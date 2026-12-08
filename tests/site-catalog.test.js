@@ -15,7 +15,7 @@ function endpoint(){
   var box={module:{exports:{}},require:function(n){
     if(n==='./_lib/admin')return A;
     if(n==='./site-score')return {_helpers:{entitle:async()=>{if(!allowed)throw Object.assign(Error('denied'),{status:403});}}};
-    if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');
+    if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');
     return C;
   },Date,Number,Object,Array};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
@@ -31,7 +31,7 @@ test('finish matching: geocodes untried rows within the budget, then derives are
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows});
   var urls=[];
   async function fetchJson(u){u=decodeURIComponent(u);urls.push(u);if(/100 B St/.test(u))return {result:{addressMatches:[{coordinates:{x:-87.62,y:41.87},matchedAddress:'100 B ST'}]}};if(/999 Far/.test(u))return {result:{addressMatches:[{coordinates:{x:-118,y:34},matchedAddress:'LA'}]}};return {result:{addressMatches:[]}};}
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return G;if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return G;if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var r=await box.module.exports._helpers.finishMatching(db,'example.com',{_fetchJson:fetchJson});
   assert.equal(r.attempted,3);assert.equal(r.matched,1);assert.equal(r.approximate,1);assert.equal(r.done,true);assert.equal(r.located,4);assert.equal(r.unmatched,1);
@@ -45,7 +45,7 @@ test('captured listing pages land on their rows as typed fields plus trimmed tex
   var db=fakeDB(),rows=[];
   for(var i=1;i<=3;i++)rows.push({id:'crexi:'+i,addr:i+' A St',city:'Chicago',state:'IL',zip:'60601',fullAddress:i+' A St, Chicago, IL 60601',lat:41.8,lon:-87.6,geocode:{status:'matched',accuracy:'street-interpolated'},listed:{url:'https://www.crexi.com/properties/'+i+'/x',askPrice:null}});
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows});
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var page='1 A St, Chicago, IL 60601 For Sale\n$2,450,000 | 12 days on market\nWarehouse\nDetails\nSquare Footage\t52,000\tYear Built\t1978\nNOI\t$100,000\nJane Broker PRO\nIL IL: #475.1\nView phone number\nAcme Realty\nListed by Acme Realty - Chicago.';
   var captures=[{listingId:'1',url:'https://www.crexi.com/properties/1/x',text:page,capturedAt:'2026-09-22T10:00:00Z'},{listingId:'999',text:'Unpriced | 1 day on market'}];
@@ -102,7 +102,7 @@ test('circuit attribution: reads matched rows once, publishes with the circuits 
   await db.collection('toolData').doc('example.com').collection('tools').doc('sitefinderCatalog').set({matchingDone:true,matchedAt:'M'},{merge:true});
   db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db.collection);
   /* the worker path reads through comed-service.fetchJson; here that is a service that refuses, never the network */
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/comed-service')return Object.assign({},require('../api/_lib/comed-service'),{fetchJson:async()=>({error:{code:403,message:'Access denied'}})});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return Object.assign({},require('../api/_lib/comed-service'),{fetchJson:async()=>({error:{code:403,message:'Access denied'}})});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var H=box.module.exports._helpers,asked=[];
   async function fetchJson(u){asked.push(u);if(/42\.04/.test(u))return {features:[{attributes:{Feeder:'C785',Feeder_N:'F4661',SS_N:'S0741',BESS_HC:1500,Feeder_Q:100}}]};return {features:[]};}
@@ -121,4 +121,55 @@ test('circuit attribution: reads matched rows once, publishes with the circuits 
   assert.equal(err.attempted,0);assert.equal(err.done,false);assert.match(err.transportError,/403/);assert.equal(db2.docs.get('toolData/example.com/tools/sitefinderCatalog').circuitsDone,undefined);
   db2.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db2.collection);
   var tick=await H.attributeNextCatalogue(db2,5000);assert.equal(tick.orgId,'example.com','the worker keeps trying a catalogue the service refused');assert.equal(tick.attempted,0);assert.match(tick.transportError,/403/);
+});
+
+/* ── statewide catalogue: lease listings, a second file, the utility and the list ── */
+function leaseRow(n,extra){return Object.assign({id:'crexi:lease-'+n,addr:n+' Lease Ave',city:'Peoria',state:'IL',zip:'61602',fullAddress:n+' Lease Ave, Peoria, IL 61602',lat:null,lon:null,listed:{url:'https://www.crexi.com/lease/properties/'+n+'/x',askRate:'$14/SF/YR',forSale:true}},extra||{});}
+test('a lease listing is read off its own address: id, sale/lease and rate; a forged flag or a mismatched id is refused',function(){
+  var d={manifest:{orgId:'example.com'},rows:[leaseRow(7)]},v=C.validate(d,'example.com');
+  assert.equal(v.rows[0].listed.forLease,true);assert.equal(v.rows[0].listed.forSale,false,'the file cannot call a lease listing a sale');
+  assert.equal(v.rows[0].listed.askRate,'$14/SF/YR');assert.equal(v.rows[0].listed.askPrice,null);
+  var s=sample();assert.equal(C.validate(s,'example.com').rows[0].listed.forSale,true);assert.equal(C.validate(s,'example.com').rows[0].listed.forLease,undefined);
+  var bad=leaseRow(7);bad.id='crexi:7';assert.throws(()=>C.validate({manifest:{orgId:'example.com'},rows:[bad]},'example.com'),/identity/);
+  var sale=sample();sale.rows[0].id='crexi:lease-123';assert.throws(()=>C.validate(sale,'example.com'),/identity/);
+  var other=leaseRow(8);other.listed.url='https://www.crexi.com.evil.example/lease/properties/8/x';assert.throws(()=>C.validate({manifest:{orgId:'example.com'},rows:[other]},'example.com'));
+  /* a sale and a lease listing may share a number: they are two listings */
+  var both={manifest:{orgId:'example.com'},rows:[sample().rows[0],leaseRow(123)]};assert.equal(C.validate(both,'example.com').rows.length,2);
+});
+test('the catalogue holds a state: more than 10,000 rows, never more than MAX_ROWS',function(){
+  var rows=[];for(var i=1;i<=10001;i++)rows.push({id:'crexi:'+i,addr:i+' A St',lat:null,lon:null,listed:{url:'https://www.crexi.com/properties/'+i+'/x'}});
+  assert.equal(C.validate({manifest:{orgId:'example.com'},rows:rows},'example.com').rows.length,10001);
+  assert.equal(C.MAX_ROWS,20000);var big=[];for(var j=1;j<=C.MAX_ROWS+1;j++)big.push(rows[0]);
+  assert.throws(()=>C.validate({manifest:{orgId:'example.com'},rows:big},'example.com'),/Invalid catalog/);
+});
+test('merge adds only listings not held and keeps a held row as it stands',function(){
+  var held=[{id:'crexi:1',addr:'old',lat:41.8,lon:-87.6,feederId:'W1'}],m=C.merge(held,[{id:'crexi:1',addr:'new'},{id:'crexi:lease-2',addr:'lease'}]);
+  assert.equal(m.added,1);assert.equal(m.kept,1);assert.equal(m.rows[0].addr,'old');assert.equal(m.rows[0].feederId,'W1');assert.equal(m.rows[1].id,'crexi:lease-2');
+});
+test('utility attribution: only rows ComEd had nothing for; names the first strong utility; a layer that did not answer marks nothing',async function(){
+  var U=require('../api/_lib/utility-attribution');
+  function r(n,st,extra){return Object.assign({id:'crexi:'+n,lat:39.8,lon:-89.6,geocode:{status:'matched'},circuit:{attempted:true,status:st}},extra||{});}
+  var rows=[r(1,'attributed'),r(2,'none'),r(3,'none',{geocode:{status:'approximate'}}),{id:'crexi:4',lat:39.8,lon:-89.6,geocode:{status:'matched'}},r(5,'none',{utility:{attempted:true,name:'X'}})];
+  assert.deepEqual(U.candidates(rows).map(x=>x.id),['crexi:2']);
+  assert.equal(U.nameOf(rows[0]),'ComEd');assert.equal(U.nameOf(rows[1]),'');assert.equal(U.nameOf(rows[4]),'X');
+  assert.deepEqual(U.pick({confident:true,candidates:[{name:'Weak Co',weak:true},{name:'AMEREN ILLINOIS CO',display:'Ameren Illinois',eiaId:56697}]}),{name:'Ameren Illinois',eiaId:'56697',confident:true,others:0});
+  assert.equal(U.pick({candidates:[{name:'Unassigned',unassigned:true}]}),null);
+  /* every territory layer fails: the pass stops, the row stays untried */
+  var down=await U.attributeRows(rows,async function(){throw Error('down');},{budgetMs:2000,concurrency:1});
+  assert.equal(down.attempted,0);assert.match(down.transportError,/did not answer/);assert.equal(rows[1].utility,undefined);assert.equal(down.remaining,1);
+});
+test('the list export: every row with utility, circuit and what is left; no circuit says nothing, never 0; paged; members may read it',async function(){
+  var h=endpoint(),H=h.api._helpers;
+  var rows=[{id:'crexi:1',addr:'1 A St',city:'Chicago',state:'IL',zip:'60601',type:'Industrial',sqft:50000,lat:41.8,lon:-87.6,geocode:{status:'matched'},circuit:{attempted:true,status:'attributed'},feederId:'W3112',sub:'S0661',nameplate:1000,queue:380,listed:{forSale:true,url:'https://www.crexi.com/properties/1/x',askPrice:2000000},observedAt:'2026-12-08'},
+    {id:'crexi:lease-2',addr:'2 B St',city:'Peoria',state:'IL',zip:'61602',type:'Office',lat:40.7,lon:-89.6,geocode:{status:'matched'},circuit:{attempted:true,status:'none'},feederId:'',nameplate:null,queue:0,utility:{attempted:true,name:'Ameren Illinois'},listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/2/x',askRate:'$14/SF/YR'}},
+    {id:'crexi:3',addr:'3 C St',city:'Cairo',state:'IL',zip:'62914',type:'Vacant Land',lat:null,lon:null,listed:{forSale:true,url:'https://www.crexi.com/properties/3/x'}}];
+  var out=H.exportRows({manifest:{version:'v',source:'s'},rows:rows},{});
+  var col=function(n){return out.columns.indexOf(n);};
+  assert.equal(out.total,3);assert.equal(out.parts,1);
+  assert.equal(out.rows[0][col('Utility')],'ComEd');assert.equal(out.rows[0][col('Available kW')],620);assert.equal(out.rows[0][col('Circuit')],'W3112');assert.equal(out.rows[0][col('Listing')],'for sale');
+  assert.equal(out.rows[1][col('Utility')],'Ameren Illinois');assert.equal(out.rows[1][col('Available kW')],'','a row with no circuit says nothing, never 0');assert.equal(out.rows[1][col('Listing')],'for lease');assert.equal(out.rows[1][col('Lease rate')],'$14/SF/YR');
+  assert.equal(out.rows[2][col('Location')],'not placed');assert.equal(out.rows[2][col('Utility')],'');
+  assert.equal(out.rows[1][col('Crexi link')],'https://www.crexi.com/lease/properties/2/x');
+  assert.throws(()=>H.exportRows({manifest:{version:'v'},rows:rows},{part:1}),/Invalid part/);
+  assert.throws(()=>H.exportRows({manifest:null,rows:[]},{}),/No listing snapshot/);
 });

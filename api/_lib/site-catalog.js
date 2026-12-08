@@ -5,16 +5,25 @@ var crypto=require('crypto'),same=require('util').isDeepStrictEqual,detail=requi
    (detailText, up to 3,000 chars) is several times the size of a search-card
    row, and a page document has to stay well inside Firestore's 1 MB. */
 var PAGE_ROWS=50;
+/* The most rows one workspace's catalogue holds. Was 10,000 (one county, for sale);
+   a state's sale and lease listings together are past that. 20,000 rows is 400 page
+   documents, inside one Firestore batch (500 writes). */
+var MAX_ROWS=20000;
+/* A listing's page on Crexi: for sale /properties/<n>/…, for lease /lease/properties/<n>/….
+   The two number their listings apart, so a lease row's id says so (crexi:lease-<n>). */
+var LISTING_URL=/^https:\/\/www\.crexi\.com\/(lease\/)?properties\/(\d+)\//;
+function listingOf(url){var m=LISTING_URL.exec(String(url||''));return m?{lease:!!m[1],n:m[2],id:'crexi:'+(m[1]?'lease-':'')+m[2]}:null;}
 /* `opts.keepCircuits`: a server pass (circuit attribution, a re-publish after
    geocoding or a captured page) carries each row's attributed circuit through;
    a staff import never does, so an uploaded file cannot name a circuit. */
 function validate(data,org,opts){
-  if(!data||!data.manifest||data.manifest.orgId!==org||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>10000)throw Error('Invalid catalog or destination');
+  if(!data||!data.manifest||data.manifest.orgId!==org||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>MAX_ROWS)throw Error('Invalid catalog or destination');
   var ids=new Set();
   var rows=data.rows.map(function(r){
-    if(!r||!/^crexi:\d+$/.test(r.id)||ids.has(r.id)||!r.addr||!r.listed||!/^https:\/\/www\.crexi\.com\/properties\/\d+\//.test(r.listed.url))throw Error('Invalid or duplicate listing');
+    var L=r&&r.listed?listingOf(r.listed.url):null;
+    if(!r||!/^crexi:(lease-)?\d+$/.test(r.id)||ids.has(r.id)||!r.addr||!L)throw Error('Invalid or duplicate listing');
     ids.add(r.id);var placed=r.lat!==null&&r.lon!==null;
-    if(r.id!=='crexi:'+r.listed.url.split('/')[4])throw Error('Listing identity does not match URL');
+    if(r.id!==L.id)throw Error('Listing identity does not match URL');
     if(placed&&(!(typeof r.lat==='number')||!(typeof r.lon==='number')||!isFinite(r.lat)||!isFinite(r.lon)||Math.abs(r.lat)>90||Math.abs(r.lon)>180))throw Error('Invalid coordinates');
     /* A placed row carries its evidence: a Census match, or an area centre derived from
        matched neighbours (api/_lib/geocode-listings.js). Either way the card can say
@@ -32,7 +41,14 @@ function validate(data,org,opts){
         out.feederId=r.feederId.trim();out.sub=String(r.sub||'').slice(0,40);out.nameplate=r.nameplate;out.queue=typeof r.queue==='number'&&isFinite(r.queue)&&r.queue>0?r.queue:0;
       }
     }
-    out.listed={forSale:true,url:r.listed.url,askPrice:typeof r.listed.askPrice==='number'&&isFinite(r.listed.askPrice)?r.listed.askPrice:null,asOf:r.observedAt||''};
+    /* The serving utility named for a row with no ComEd circuit (api/_lib/utility-attribution.js):
+       a server pass's answer, carried like a circuit and never taken from an upload. */
+    if(opts&&opts.keepCircuits&&placed&&r.utility&&typeof r.utility==='object'&&r.utility.attempted===true){
+      var u=r.utility;out.utility={attempted:true,name:String(u.name||'').slice(0,80),eiaId:String(u.eiaId||'').slice(0,12),confident:u.confident===true,others:Math.max(0,Math.min(12,Number(u.others)||0)),at:String(u.at||'').slice(0,40)};
+    }
+    /* Sale or lease is read off the listing's own address, never off a flag in the file. */
+    out.listed={forSale:!L.lease,url:r.listed.url,askPrice:typeof r.listed.askPrice==='number'&&isFinite(r.listed.askPrice)?r.listed.askPrice:null,asOf:r.observedAt||''};
+    if(L.lease){out.listed.forLease=true;if(typeof r.listed.askRate==='string'&&r.listed.askRate.trim())out.listed.askRate=r.listed.askRate.trim().slice(0,40);}
     if(Buffer.byteLength(JSON.stringify(out))>20000)throw Error('Listing too large');return out;
   });
   return {rows:rows,version:crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
@@ -86,4 +102,12 @@ function applyCaptures(rows,captures){
   });
   return {rows:rows,applied:applied,unknown:unknown,fields:fields};
 }
-module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,PAGE_ROWS:PAGE_ROWS};
+/* A second file added to the catalogue already published (a state's lease listings
+   after its sale listings: one request cannot carry both). A listing already held keeps
+   its row, with its location and its circuit; only listings not held are added. */
+function merge(existing,incoming){
+  var have={},out=(existing||[]).slice(),added=0;out.forEach(function(r){have[r.id]=1;});
+  (incoming||[]).forEach(function(r){if(r&&!have[r.id]){have[r.id]=1;out.push(r);added++;}});
+  return {rows:out,added:added,kept:out.length-added};
+}
+module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS};
