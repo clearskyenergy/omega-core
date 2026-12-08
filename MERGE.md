@@ -4110,3 +4110,16 @@ listing. `clearsky-sitefinder.html` draws them as canvas dots under the
 page's own pins ("Imported listings" in the map key, on by default), coloured
 by the hosting-capacity key from the server's figure; a dot opens its listing.
 `tests/site-catalog.test.js`. NOT run here: `npm run test:sitefinder-ui`.
+
+## The Site Finder ledger badge follows the ledger (2026-12-08)
+
+A Solela owner's session read LOCAL ONLY while a fresh listener on
+`capacityAllocations` answered from the server and a second `L.attach` came
+back shared at once. Two faults in `clearsky-sitefinder.html`: the badge was
+only ever set to "Shared ledger" by the first attach's callback, so a ledger
+that dropped to local for a moment and came back left the badge red; and a
+first attach that never got its server answer was never asked again. The
+badge now follows `L.mode()` both ways (`sharedMode`), and a signed-in
+session that is local with nothing refused re-attaches, twice at most. Why
+the first attach misses its answer is NOT found. NOT run here:
+`npm run test:sitefinder-ui`.

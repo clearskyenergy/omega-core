@@ -8046,6 +8046,7 @@
         /* Fill the claim name from the account so nobody has to type one
            before their first hold. Anything typed afterwards wins. */
         seedRepFromAccount(u2);
+        LEDGER_DB = db; ledgerRetries = 0;
         L.attach(db, ORG, function (err) {
           if (err) {
             /* The org resolved correctly from the email domain, which is
@@ -8062,14 +8063,7 @@
               "later/firestore-clearsky-ledger.rules.");
             return;
           }
-          var t = document.getElementById("srcTag");
-          t.textContent = "Shared ledger \u00b7 " + (u2.email || u2.uid).split("@")[0];
-          t.title = "Claims are visible to everyone in " + ORG +
-                    ". Signed in as " + (u2.email || u2.uid) + "." +
-                    (note ? "  " + note : "");
-          t.style.cssText = "color:#2ea043;background:#eef8f0;border-color:#c6e6cd";
-          t.onclick = null;
-          SYNC_NOTE = "";
+          sharedMode(u2, note);
           refreshAll(ST.sel);
         });
       }
@@ -8077,6 +8071,24 @@
   }
 
   var SYNC_NOTE = "";
+  /* The database the ledger attached with, kept so the badge's one retry
+     (below) attaches to the same one. */
+  var LEDGER_DB = null, ledgerRetries = 0;
+
+  /* The badge when the ledger IS shared. Its own function because the ledger
+     can drop to local for a moment (a snapshot served from cache, the tab in
+     the background) and come back, and the badge has to come back with it:
+     it once stayed red on LOCAL ONLY for a session whose ledger was shared. */
+  function sharedMode(u2, note) {
+    var t = document.getElementById("srcTag");
+    t.textContent = "Shared ledger \u00b7 " + (u2.email || u2.uid).split("@")[0];
+    t.title = "Claims are visible to everyone in " + ORG +
+              ". Signed in as " + (u2.email || u2.uid) + "." +
+              (note ? "  " + note : "");
+    t.style.cssText = "color:#2ea043;background:#eef8f0;border-color:#c6e6cd";
+    t.onclick = null;
+    SYNC_NOTE = "";
+  }
 
   function localMode(why, signedOut) {
     var t = document.getElementById("srcTag");
@@ -8109,8 +8121,21 @@
       refreshAll();
       var id = ST.sel && ST.sel.id ? ST.sel.id : ST.sel;
       if (id && ST.byId[id]) refreshScoredDrawer(ST.byId[id]);
-      if (L.mode() !== 'shared' && !SYNC_NOTE) {
+      var cu = window.firebase && firebase.auth().currentUser;
+      if (L.mode() === 'shared') {
+        /* Back to shared after a local spell: the badge follows. */
+        if (cu && document.getElementById("srcTag").textContent.indexOf("Shared ledger") !== 0) sharedMode(cu, "");
+      } else if (!SYNC_NOTE) {
         localMode('The shared ledger is not confirmed. Holds are not confirmed for the team.');
+        /* Signed in, nothing refused, and still not shared: the first attach
+           did not get its answer from the server. Ask again, twice at most. */
+        if (cu && LEDGER_DB && ledgerRetries < 2) {
+          ledgerRetries++;
+          setTimeout(function () {
+            if (L.mode() === 'shared' || firebase.auth().currentUser !== cu) return;
+            L.attach(LEDGER_DB, ORG, function (err) { if (!err && L.mode() === 'shared') sharedMode(cu, ""); });
+          }, 3000);
+        }
       }
     }, 0);
   });
