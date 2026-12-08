@@ -4087,3 +4087,14 @@ names no circuit, owner or score. A plain member still only reads and exports;
 `details`, `circuits` and `utilities` stay with staff and the worker. The search
 answer carries `canManage`, which is all the page's import panel follows.
 `tests/site-catalog.test.js`. NOT run here: `npm run test:sitefinder-ui`.
+
+## The listing catalogue publishes a group of pages at a time (2026-12-08)
+
+The first statewide load (10,503 listings, 211 page documents) imported, and
+then every "Match remaining locations" round answered 504: `publish()` and
+`catalog()` read each page document in turn (once to check, once to read
+back), which with 200+ pages is the function's whole 60 seconds. Both now
+read `GROUP` (40) pages together, and each group's writes are their own
+batch. A version's pages are still written before the manifest, which is set
+last in its transaction, so a half-written version is never served and a
+retry finds its pages already there. `tests/site-catalog.test.js`.
