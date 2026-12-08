@@ -192,3 +192,19 @@ test('a catalogue of hundreds of pages publishes and reads back whole, in order,
   assert.equal(data.rows.length,rows.length);assert.equal(data.rows[0].id,'crexi:1');assert.equal(data.rows[rows.length-1].id,'crexi:'+rows.length);
   var again=await C.publish(db,'example.com',{manifest:{orgId:'example.com'},rows:rows});assert.equal(again.imported,rows.length,'a retry of the same version reads back the same rows');
 });
+
+test('pins: every placed listing as a bare dot with what is left on its circuit; an unplaced one is counted, never drawn; a pin opens by id',function(){
+  var h=endpoint(),H=h.api._helpers;
+  var rows=[{id:'crexi:1',fullAddress:'1 A St',lat:41.800004,lon:-87.600004,geocode:{status:'matched'},circuit:{attempted:true,status:'attributed'},feederId:'W1',nameplate:1000,queue:380,listed:{forSale:true,url:'u'}},
+    {id:'crexi:lease-2',fullAddress:'2 B St',lat:40.7,lon:-89.6,geocode:{status:'approximate'},listed:{forSale:false,forLease:true,url:'u'}},
+    {id:'crexi:3',fullAddress:'3 C St',lat:41.9,lon:-87.7,geocode:{status:'matched'},circuit:{attempted:true,status:'none'},nameplate:null,listed:{forSale:true,url:'u'}},
+    {id:'crexi:4',fullAddress:'4 D St',lat:null,lon:null,listed:{forSale:true,url:'u'}}];
+  var out=H.pinsOf({manifest:{version:'v'},rows:rows});
+  assert.equal(out.total,4);assert.equal(out.placed,3);assert.equal(out.unplaced,1);
+  assert.equal(JSON.stringify(out.pins[0]),JSON.stringify(['crexi:1',41.8,-87.6,0,620,0,2]));
+  assert.equal(JSON.stringify(out.pins[1]),JSON.stringify(['crexi:lease-2',40.7,-89.6,1,null,1,0]));
+  assert.equal(JSON.stringify(out.pins[2]),JSON.stringify(['crexi:3',41.9,-87.7,0,null,0,1]),'asked, none published: no figure, never 0');
+  assert.equal(JSON.stringify(out).indexOf('A St'),-1,'a pin carries no address');
+  var one=H.select({manifest:null,rows:rows},{id:'crexi:lease-2'});assert.equal(one.total,1);assert.equal(one.rows[0].id,'crexi:lease-2');
+  assert.throws(()=>H.pinsOf({manifest:null,rows:[]}),/No listing snapshot/);
+});

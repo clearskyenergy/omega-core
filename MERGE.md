@@ -4098,3 +4098,15 @@ read `GROUP` (40) pages together, and each group's writes are their own
 batch. A version's pages are still written before the manifest, which is set
 last in its transaction, so a half-written version is never served and a
 retry finds its pages already there. `tests/site-catalog.test.js`.
+
+## Every imported listing on the Site Finder map (2026-12-08)
+
+Tommy, with 10,503 listings loaded and a page of them drawn: "get all the
+sites pins on here … im not seeing the whole 10k plus sites".
+`api/site-catalog.js` `pins` hands the whole snapshot as bare dots (id,
+position, sale or lease, available kW, approximate, circuit standing; no
+address, price or owner; any member), and search takes `id` to open one
+listing. `clearsky-sitefinder.html` draws them as canvas dots under the
+page's own pins ("Imported listings" in the map key, on by default), coloured
+by the hosting-capacity key from the server's figure; a dot opens its listing.
+`tests/site-catalog.test.js`. NOT run here: `npm run test:sitefinder-ui`.

@@ -780,6 +780,13 @@
     <span><i style="background:#C9CDD2"></i>0–500 kW</span>
   </div>
   <label><input type="checkbox" id="lyCI"><span>C&amp;I / industrial parcels <b id="cCI">–</b></span></label>
+  <label><input type="checkbox" id="lyListings" checked><span>Imported listings <b id="cListings">–</b></span></label>
+  <div class="lgKey" id="listingsKey">
+    <span><i style="background:#E8590C"></i>1001 kW + free</span>
+    <span><i style="background:#F2B705"></i>501–1000 kW</span>
+    <span><i style="background:#C9CDD2"></i>0–500 kW</span>
+    <span><i style="background:#3B6FB6"></i>no circuit read yet, or none published</span>
+  </div>
   <label><input type="checkbox" id="lyILS"><span>Illinois Shines solar <b id="cILS">–</b></span></label>
   <div class="lgKey" id="ilsKey" hidden>
     <span><i style="background:#F59E0B"></i>energised</span>
@@ -1034,7 +1041,7 @@
   };
 
   var catalogPage = 0, catalogEpoch = 0, catalogMore = false;
-  function loadCatalog(page) {
+  function loadCatalog(page, id) {
     var el = document.getElementById('catalogStatus');
     var user = window.firebase && firebase.auth().currentUser;
     var epoch = ++catalogEpoch, org = ORG;
@@ -1042,7 +1049,7 @@
     el.textContent = 'Loading shared listings…';
     user.getIdToken().then(function (token) {
       return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-        body:JSON.stringify({orgId:org,page:page,q:document.getElementById('catalogQuery').value}) });
+        body:JSON.stringify(id ? {orgId:org,page:0,id:id} : {orgId:org,page:page,q:document.getElementById('catalogQuery').value}) });
     }).then(function (res) { return res.json().then(function (data) { if (!res.ok) throw new Error(data.error || 'Catalog unavailable'); return data; }); })
     .then(function (data) {
       if (epoch !== catalogEpoch || org !== ORG || firebase.auth().currentUser !== user) return;
@@ -1058,6 +1065,9 @@
       document.getElementById('catalogPrev').disabled = page === 0;
       document.getElementById('catalogNext').disabled = !catalogMore;
       render();
+      /* Opened from a pin: the one listing asked for, selected. */
+      if (id && ST.catalog.length) { el.textContent = 'Showing the listing you picked on the map. Search listings brings the list back.'; select(ST.catalog[0].id, true); }
+      loadListingPins(false);
     })['catch'](function (err) { if(epoch===catalogEpoch) el.textContent = err.message; });
   }
   /* A listing row from the shared snapshot. A Census match is a street
@@ -1488,6 +1498,57 @@
   }
   var markerLayer = window.L.layerGroup().addTo(map);
   var MARKERS = {};
+
+  /* ── EVERY IMPORTED LISTING, ON THE MAP AT ONCE ───────────────────────
+     The list shows a page of the snapshot; a state is ten thousand rows. The
+     server hands the whole snapshot as bare pins (/api/site-catalog
+     {action:'pins'}: where, sale or lease, what is left on the circuit) and
+     they are drawn as canvas dots under the page's own pins. The colour is
+     the hosting-capacity key's; nothing is worked out here. A dot opens its
+     listing through the ordinary search, by id. */
+  var listingLayer = window.L.layerGroup(), listingPins = { version: "", loading: false, org: "" };
+  function listingColor(p) {
+    if (p[6] !== 2 || p[4] == null) return "#3B6FB6";
+    return p[4] > 1000 ? "#E8590C" : p[4] > 500 ? "#F2B705" : "#C9CDD2";
+  }
+  function drawListingPins(pins) {
+    listingLayer.clearLayers();
+    for (var i = 0; i < pins.length; i++) {
+      (function (p) {
+        var m = window.L.circleMarker([p[1], p[2]], { radius: 4, weight: 1, color: "#1c2430",
+          fillColor: listingColor(p), fillOpacity: p[5] ? 0.3 : 0.9, dashArray: p[5] ? "2 2" : null });
+        m.on("click", function () { openListing(p[0]); });
+        m.addTo(listingLayer);
+      })(pins[i]);
+    }
+  }
+  function loadListingPins(force) {
+    var box = document.getElementById("lyListings"), count = document.getElementById("cListings");
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (!box || !box.checked) { map.removeLayer(listingLayer); return; }
+    if (!map.hasLayer(listingLayer)) listingLayer.addTo(map);
+    if (!user || listingPins.loading) return;
+    listingPins.loading = true;
+    user.getIdToken().then(function (token) {
+      return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ action: "pins", orgId: org }) });
+    }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Pins unavailable"); return d; }); })
+    .then(function (d) {
+      listingPins.loading = false;
+      if (org !== ORG) return;
+      count.textContent = d.placed.toLocaleString();
+      count.title = d.placed.toLocaleString() + " of " + d.total.toLocaleString() + " listings are on the map; " + d.unplaced.toLocaleString() + " have no location yet. A faint dot sits at the centre of its ZIP, not on the parcel.";
+      if (!force && d.version === listingPins.version && org === listingPins.org) return;
+      listingPins.version = d.version; listingPins.org = org;
+      drawListingPins(d.pins);
+    })["catch"](function () { listingPins.loading = false; count.textContent = "!"; });
+  }
+  function openListing(id) {
+    var btn = document.querySelector('[data-view="catalog"]');
+    if (ST.view !== "catalog" && btn) btn.click();
+    loadCatalog(0, id);
+  }
+  document.getElementById("lyListings").onchange = function () { loadListingPins(false); };
 
   /* ------------------------------------------------------------- provider
      Real data or nothing. The demo provider fabricates addresses, owners,
@@ -7962,6 +8023,7 @@
 
       function attachNow(u2, note) {
         if (ST.view === 'catalog') loadCatalog(0);
+        loadListingPins(true);
         if (window.OmegaSiteSaves) {
           window.OmegaSiteSaves.init(ORG, u2, function (err) {
             if (_savedAuth !== u2.uid) return;

@@ -31,7 +31,9 @@ function select(data,b){
   if(!Number.isInteger(page)||page<0||page>1000)throw A.httpError(400,'Invalid page');
   if(!isFinite(minKw)||minKw<0)throw A.httpError(400,'Invalid minimum');
   if(b.sort&&b.sort!=='capacity'&&b.sort!=='default')throw A.httpError(400,'Invalid sort');
-  var rows=data.rows.filter(function(r){return !q||[r.fullAddress,r.type,r.subtype].join(' ').toLowerCase().indexOf(q)>=0;});
+  /* `id` opens one listing: a pin on the map names its row and nothing else. */
+  var one=b.id!=null?String(b.id).slice(0,40):'';
+  var rows=data.rows.filter(function(r){return one?r.id===one:(!q||[r.fullAddress,r.type,r.subtype].join(' ').toLowerCase().indexOf(q)>=0);});
   if(minKw>0)rows=rows.filter(function(r){var a=avail(r);return a!=null&&a>=minKw;});
   /* Sorted by what is left on the circuit, county-wide, so the first page IS the shortlist; rows with no attributed circuit come last. */
   if(b.sort==='capacity')rows=rows.slice().sort(function(x,y){var a=avail(x),c=avail(y);if((a==null)!==(c==null))return a==null?1:-1;if(a!=null&&a!==c)return c-a;return x.id<y.id?-1:x.id>y.id?1:0;});
@@ -88,6 +90,7 @@ module.exports=A.handler(async function(req,res){
     return nameUtilities(A.db(),org,b);
   }
   if(b.action==='export')return exportRows(await catalog(A.db(),org),b);
+  if(b.action==='pins')return pinsOf(await catalog(A.db(),org));
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
   var found=select(await catalog(A.db(),org),b);found.canManage=!!manages;return found;
 });
@@ -208,6 +211,22 @@ async function nameNextCatalogue(db,budgetMs){
    the workspace; `part` pages it so one answer stays well inside the response limit.
    Available kW is the published hosting capacity less the queue, as `avail` has it; a
    row with no circuit says nothing, never 0. */
+/* Every placed listing as a pin, for the map: [id, lat, lon, lease 0|1, available kW or
+   null, approximate 0|1, circuit 0 not asked yet | 1 asked, none published | 2 on a circuit].
+   One compact answer for the whole catalogue (a state is under a megabyte), so the map can
+   show all of it at once; a pin carries no address, price or owner, and the card is read
+   through the ordinary search by id. Any member of the workspace. */
+function pinsOf(data){
+  if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var pins=[];
+  data.rows.forEach(function(r){
+    if(r.lat==null||r.lon==null)return;
+    var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null;
+    pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
+      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0)]);
+  });
+  return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,pins:pins};
+}
 var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Location','Latitude','Longitude','Crexi link','Listing seen'];
 var EXPORT_PART=5000;
 function exportRows(data,b){
@@ -225,5 +244,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure for the circuit at a street-matched address, less its queue; other utilities are named only.'};
 }
-module.exports._helpers={nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
