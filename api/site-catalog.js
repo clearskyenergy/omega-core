@@ -38,8 +38,14 @@ module.exports=A.handler(async function(req,res){
   var caller=await A.authenticate(req),b=req.body||{},org=A.safeOrg(b.orgId||caller.orgId);
   if(!org)throw A.httpError(400,'Invalid workspace');if(!await A.canActInOrg(caller,org))throw A.httpError(403,'Not your workspace');
   await access(caller,org);
+  /* Who may load and place a workspace's own listing snapshot: ClearSky staff, or an owner
+     or administrator of that ACTIVE workspace acting in it (admin.clientAdmin; Tommy,
+     2026-12-08: "i need the sites to be loaded … into this system", from a Solela login).
+     The file is still validated row by row and can name no circuit, owner or score, and it
+     lands in the caller's own workspace only. A plain member reads and exports, never loads. */
+  var manages=caller.staff||(caller.orgId===org&&await A.clientAdmin(caller,org));
   if(b.action==='import'){
-    if(!caller.staff)throw A.httpError(403,'ClearSky staff import required');
+    if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may import listings');
     var incoming;try{incoming=importer.validate(b.catalog,org);}catch(e){throw A.httpError(400,e.message);}
     /* `append:true` adds a file to the catalogue already published (a state's lease
        listings after its sale listings; one request carries about 4 MB). Rows already
@@ -65,7 +71,7 @@ module.exports=A.handler(async function(req,res){
     return {applied:tally.applied,unknown:tally.unknown,fields:tally.fields,detailed:published?published.manifest.detailed:(data.manifest.detailed||0),count:data.manifest.count,version:published?published.manifest.version:data.manifest.version};
   }
   if(b.action==='geocode'){
-    if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
+    if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may match listings');
     return finishMatching(A.db(),org,b);
   }
   if(b.action==='circuits'){
@@ -78,7 +84,7 @@ module.exports=A.handler(async function(req,res){
   }
   if(b.action==='export')return exportRows(await catalog(A.db(),org),b);
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
-  return select(await catalog(A.db(),org),b);
+  var found=select(await catalog(A.db(),org),b);found.canManage=!!manages;return found;
 });
 /* Match the remaining listings to the map. Pass 1 runs the Census geocoder over rows it
    has not tried yet (a time budget, not a row count, bounds one call); once every row
