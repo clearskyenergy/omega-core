@@ -12,8 +12,13 @@ async function catalog(db,org){
   if(!snap.exists)return {manifest:null,rows:[]};var m=snap.data();
   if(m.kind!=='sitefinder-catalog'||m.orgId!==org||! /^[a-f0-9]{20}$/.test(m.version)||!Number.isInteger(m.pages)||m.pages<1||m.pages>Math.ceil(importer.MAX_ROWS/importer.PAGE_ROWS))throw A.httpError(503,'Invalid listing catalog');
   var c=CACHE[org];if(c&&c.manifest.version===m.version&&Date.now()-c.at<60000)return c;
+  /* A group of pages at a time, in order: 200+ documents read one by one is most of a minute. */
   var rows=[];
-  for(var i=0;i<m.pages;i++){var d=await root.doc('sitefinderCatalog_'+m.version+'_'+i).get();if(!d.exists||!Array.isArray(d.data().rows))throw A.httpError(503,'Listing catalog incomplete');rows=rows.concat(d.data().rows);}
+  for(var g=0;g<m.pages;g+=importer.GROUP){
+    var refs=[];for(var i=g;i<Math.min(m.pages,g+importer.GROUP);i++)refs.push(root.doc('sitefinderCatalog_'+m.version+'_'+i));
+    var docs=await Promise.all(refs.map(function(r){return r.get();}));
+    docs.forEach(function(d){if(!d.exists||!Array.isArray(d.data().rows))throw A.httpError(503,'Listing catalog incomplete');rows=rows.concat(d.data().rows);});
+  }
   if(rows.length!==m.count)throw A.httpError(503,'Listing catalog count mismatch');
   if(Object.keys(CACHE).length>20)CACHE=Object.create(null);
   return CACHE[org]={manifest:m,rows:rows,at:Date.now()};

@@ -9,6 +9,8 @@ var PAGE_ROWS=50;
    a state's sale and lease listings together are past that. 20,000 rows is 400 page
    documents, inside one Firestore batch (500 writes). */
 var MAX_ROWS=20000;
+/* Page documents read or written together (see publish). */
+var GROUP=40;
 /* A listing's page on Crexi: for sale /properties/<n>/…, for lease /lease/properties/<n>/….
    The two number their listings apart, so a lease row's id says so (crexi:lease-<n>). */
 var LISTING_URL=/^https:\/\/www\.crexi\.com\/(lease\/)?properties\/(\d+)\//;
@@ -62,14 +64,24 @@ function validate(data,org,opts){
 async function publish(db,org,input,opts){
   var data=validate(input,org,opts),root=db.collection('toolData').doc(org).collection('tools'),ref=root.doc('sitefinderCatalog'),old=await ref.get();
   if(old.exists&&old.data().kind!=='sitefinder-catalog')throw Error('Existing unrelated document');
-  var pages=Math.ceil(data.rows.length/PAGE_ROWS),batch=db.batch();
-  for(var i=0;i<pages;i++){
-    var pageRef=root.doc('sitefinderCatalog_'+data.version+'_'+i),existing=await pageRef.get();
-    if(!existing.exists)batch.create(pageRef,{kind:'sitefinder-catalog-page',orgId:org,version:data.version,page:i,rows:data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS)});
-    else if(!same(existing.data().rows,data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS)))throw Error('Existing version differs');
+  /* Pages are read and written a group at a time, never one by one: a state's catalogue
+     is 200+ page documents, and reading each in turn (once to check, once to read back)
+     took the import past the function's 60 seconds. Each group's writes are their own
+     batch, well inside Firestore's 10 MB a commit. */
+  var pages=Math.ceil(data.rows.length/PAGE_ROWS),verified=0;
+  function pageRefOf(i){return root.doc('sitefinderCatalog_'+data.version+'_'+i);}
+  function rowsOf(i){return data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS);}
+  for(var g=0;g<pages;g+=GROUP){
+    var idx=[];for(var i=g;i<Math.min(pages,g+GROUP);i++)idx.push(i);
+    var had=await Promise.all(idx.map(function(i){return pageRefOf(i).get();})),batch=db.batch(),writes=0;
+    idx.forEach(function(i,k){
+      if(!had[k].exists){batch.create(pageRefOf(i),{kind:'sitefinder-catalog-page',orgId:org,version:data.version,page:i,rows:rowsOf(i)});writes++;}
+      else if(!same(had[k].data().rows,rowsOf(i)))throw Error('Existing version differs');
+    });
+    if(writes)await batch.commit();
+    var back=await Promise.all(idx.map(function(i){return pageRefOf(i).get();}));
+    back.forEach(function(s){verified+=s.exists&&Array.isArray(s.data().rows)?s.data().rows.length:0;});
   }
-  await batch.commit();
-  var verified=0;for(var p=0;p<pages;p++){var s=await root.doc('sitefinderCatalog_'+data.version+'_'+p).get();verified+=s.data().rows.length;}
   if(verified!==data.rows.length)throw Error('Catalog read-back failed');
   var m=Object.assign({},data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
   await db.runTransaction(async function(t){var now=await t.get(ref);if(now.exists!==old.exists||(now.exists&&now.updateTime.toMillis()!==old.updateTime.toMillis()))throw Error('Catalog changed; retry');t.set(ref,m);});
@@ -110,4 +122,4 @@ function merge(existing,incoming){
   (incoming||[]).forEach(function(r){if(r&&!have[r.id]){have[r.id]=1;out.push(r);added++;}});
   return {rows:out,added:added,kept:out.length-added};
 }
-module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS};
+module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS,GROUP:GROUP};

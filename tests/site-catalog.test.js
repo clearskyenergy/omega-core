@@ -183,3 +183,12 @@ test('a workspace owner or administrator loads its own snapshot; a member does n
   await assert.rejects(h.api({method:'POST',token:true,body:{action:'import',orgId:'other.com',catalog:sample()}},res),{status:403},'never another workspace');
   await assert.rejects(h.api({method:'POST',token:true,body:{action:'circuits'}},res),{status:403},'the circuit pass stays with staff and the worker');
 });
+
+test('a catalogue of hundreds of pages publishes and reads back whole, in order, a group of pages at a time',async function(){
+  var db=fakeDB(),rows=[];for(var i=1;i<=C.PAGE_ROWS*C.GROUP*2+7;i++)rows.push({id:'crexi:'+i,addr:i+' A St',lat:null,lon:null,listed:{url:'https://www.crexi.com/properties/'+i+'/x'}});
+  var out=await C.publish(db,'example.com',{manifest:{orgId:'example.com'},rows:rows});
+  assert.equal(out.imported,rows.length);assert.equal(out.manifest.pages,C.GROUP*2+1);
+  var h=endpoint(),data=await h.api._helpers.catalog(db,'example.com');
+  assert.equal(data.rows.length,rows.length);assert.equal(data.rows[0].id,'crexi:1');assert.equal(data.rows[rows.length-1].id,'crexi:'+rows.length);
+  var again=await C.publish(db,'example.com',{manifest:{orgId:'example.com'},rows:rows});assert.equal(again.imported,rows.length,'a retry of the same version reads back the same rows');
+});
