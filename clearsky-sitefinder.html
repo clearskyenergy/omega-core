@@ -5248,6 +5248,7 @@
      the sources it already has — a feed nobody has configured must degrade
      to the previous behaviour, never to an error. */
   function loadOrgFeeds() {
+    var db = LEDGER_DB;
     if (!db || !ORG || !window.OmegaListings || !OmegaListings.configure) return;
     db.collection("toolData").doc(ORG).collection("prefs").doc("apiSettings")
       .get()
@@ -5265,6 +5266,7 @@
   }
 
   function loadOrgPricing() {
+    var db = LEDGER_DB;
     if (!db || !ORG) return;
     db.collection("toolData").doc(ORG).collection("tools").doc("costestimator")
       .get()
@@ -8022,6 +8024,12 @@
       }
 
       function attachNow(u2, note) {
+        /* The one database handle, where the functions outside this handler
+           can read it. loadOrgPricing() and loadOrgFeeds() used a bare `db`
+           that only exists in here: the ReferenceError ended attachNow before
+           L.attach was reached, which is why every signed-in session read
+           LOCAL ONLY. */
+        LEDGER_DB = db; ledgerRetries = 0;
         if (ST.view === 'catalog') loadCatalog(0);
         loadListingPins(true);
         if (window.OmegaSiteSaves) {
@@ -8046,7 +8054,6 @@
         /* Fill the claim name from the account so nobody has to type one
            before their first hold. Anything typed afterwards wins. */
         seedRepFromAccount(u2);
-        LEDGER_DB = db; ledgerRetries = 0;
         L.attach(db, ORG, function (err) {
           if (err) {
             /* The org resolved correctly from the email domain, which is

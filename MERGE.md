@@ -4120,6 +4120,9 @@ only ever set to "Shared ledger" by the first attach's callback, so a ledger
 that dropped to local for a moment and came back left the badge red; and a
 first attach that never got its server answer was never asked again. The
 badge now follows `L.mode()` both ways (`sharedMode`), and a signed-in
-session that is local with nothing refused re-attaches, twice at most. Why
-the first attach misses its answer is NOT found. NOT run here:
+session that is local with nothing refused re-attaches, twice at most. The
+cause was then found in the console: `loadOrgPricing()` and `loadOrgFeeds()`
+read a bare `db` that exists only inside the sign-in handler, so
+`attachNow` threw `ReferenceError: db is not defined` before it reached
+`L.attach`. Both now read the handle the handler stores (`LEDGER_DB`). NOT run here:
 `npm run test:sitefinder-ui`.
