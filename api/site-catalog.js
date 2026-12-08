@@ -2,7 +2,7 @@
  * Read-only, authenticated listing snapshots in existing tenant toolData.
  */
 'use strict';
-var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service');
+var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution');
 /* One staff call finishes as much of the unplaced remainder as fits in the function's
    60 s ceiling (vercel.json) and publishes; the page calls again until `done`. */
 var GEOCODE_BUDGET_MS=38000;
@@ -10,7 +10,7 @@ var CACHE=Object.create(null);
 async function catalog(db,org){
   var root=db.collection('toolData').doc(org).collection('tools'),snap=await root.doc('sitefinderCatalog').get();
   if(!snap.exists)return {manifest:null,rows:[]};var m=snap.data();
-  if(m.kind!=='sitefinder-catalog'||m.orgId!==org||! /^[a-f0-9]{20}$/.test(m.version)||!Number.isInteger(m.pages)||m.pages<1||m.pages>250)throw A.httpError(503,'Invalid listing catalog');
+  if(m.kind!=='sitefinder-catalog'||m.orgId!==org||! /^[a-f0-9]{20}$/.test(m.version)||!Number.isInteger(m.pages)||m.pages<1||m.pages>Math.ceil(importer.MAX_ROWS/importer.PAGE_ROWS))throw A.httpError(503,'Invalid listing catalog');
   var c=CACHE[org];if(c&&c.manifest.version===m.version&&Date.now()-c.at<60000)return c;
   var rows=[];
   for(var i=0;i<m.pages;i++){var d=await root.doc('sitefinderCatalog_'+m.version+'_'+i).get();if(!d.exists||!Array.isArray(d.data().rows))throw A.httpError(503,'Listing catalog incomplete');rows=rows.concat(d.data().rows);}
@@ -40,7 +40,19 @@ module.exports=A.handler(async function(req,res){
   await access(caller,org);
   if(b.action==='import'){
     if(!caller.staff)throw A.httpError(403,'ClearSky staff import required');
-    try{importer.validate(b.catalog,org);}catch(e){throw A.httpError(400,e.message);}
+    var incoming;try{incoming=importer.validate(b.catalog,org);}catch(e){throw A.httpError(400,e.message);}
+    /* `append:true` adds a file to the catalogue already published (a state's lease
+       listings after its sale listings; one request carries about 4 MB). Rows already
+       held keep their location and circuit; the scheduled worker picks up the new ones. */
+    if(b.append===true){
+      var held=await catalog(A.db(),org);if(!held.manifest)throw A.httpError(404,'No listing snapshot to add to; import the first file without append');
+      var merged=importer.merge(held.rows.map(function(r){return JSON.parse(JSON.stringify(r));}),incoming.rows);
+      if(merged.rows.length>importer.MAX_ROWS)throw A.httpError(400,'The catalogue would hold '+merged.rows.length+' listings; the most is '+importer.MAX_ROWS);
+      var src=String(held.manifest.source||''),add=String(incoming.manifest.source||'');
+      var appended=merged.added?await importer.publish(A.db(),org,{manifest:{orgId:org,source:(src&&add&&src.indexOf(add)<0?src+' + '+add:src||add).slice(0,200)},rows:merged.rows},{keepCircuits:true}):null;
+      if(appended)delete CACHE[org];
+      return {imported:merged.added,kept:merged.kept,count:merged.rows.length,appended:true,manifest:appended?appended.manifest:held.manifest,starredSitesModified:false};
+    }
     var result=await importer.publish(A.db(),org,b.catalog);delete CACHE[org];return result;
   }
   if(b.action==='details'){
@@ -60,6 +72,11 @@ module.exports=A.handler(async function(req,res){
     if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
     return attributeCircuits(A.db(),org,b);
   }
+  if(b.action==='utilities'){
+    if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
+    return nameUtilities(A.db(),org,b);
+  }
+  if(b.action==='export')return exportRows(await catalog(A.db(),org),b);
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
   return select(await catalog(A.db(),org),b);
 });
@@ -142,5 +159,60 @@ async function attributeNextCatalogue(db,budgetMs){
   var org=await nextCatalogueToAttribute(db);if(!org)return null;
   var r=await attributeCircuits(db,org,{budgetMs:budgetMs||25000});r.orgId=org;return r;
 }
-module.exports._helpers={select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+/* Name the serving utility for matched rows ComEd's map had nothing for
+   (api/_lib/utility-attribution.js). One bounded pass per call, published onto the rows;
+   the scheduled worker calls it after the circuits are done. */
+async function nameUtilities(db,org,b){
+  var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
+  if(b.reset)rows.forEach(function(r){delete r.utility;});
+  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS));
+  var pass=await util.attributeRows(rows,b._fetchJson||util.fetchJson,{budgetMs:budget,concurrency:3});
+  var changed=pass.attempted>0||!!b.reset;
+  var result=changed?await importer.publish(db,org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
+  if(changed)delete CACHE[org];
+  var done=pass.remaining===0&&!pass.transportError,marks={};
+  /* A publish writes a fresh manifest: the earlier passes' marks are carried over. */
+  if(result)['matchingDone','matchedAt','circuitsDone','circuitsAt'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();}
+  if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
+  return {attempted:pass.attempted,named:pass.named,none:pass.none,transportError:pass.transportError,
+    count:(result?result.manifest:data.manifest).count,remainingToTry:pass.remaining,done:done,version:(result?result.manifest:data.manifest).version||null};
+}
+async function nextCatalogueToName(db){
+  var refs=await db.collection('toolData').listDocuments();
+  for(var i=0;i<refs.length;i++){
+    var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
+    if(!m.exists)continue;var d=m.data();
+    if(d.kind==='sitefinder-catalog'&&d.circuitsDone&&!d.utilitiesDone)return refs[i].id;
+  }
+  return null;
+}
+async function nameNextCatalogue(db,budgetMs){
+  var org=await nextCatalogueToName(db);if(!org)return null;
+  var r=await nameUtilities(db,org,{budgetMs:budgetMs||25000});r.orgId=org;return r;
+}
+/* The whole catalogue as a list, for a spreadsheet: every listing with its utility, its
+   circuit and what is left on it, and the listing's own link. Read-only, any member of
+   the workspace; `part` pages it so one answer stays well inside the response limit.
+   Available kW is the published hosting capacity less the queue, as `avail` has it; a
+   row with no circuit says nothing, never 0. */
+var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Location','Latitude','Longitude','Crexi link','Listing seen'];
+var EXPORT_PART=5000;
+function exportRows(data,b){
+  if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var part=Number(b.part||0),parts=Math.max(1,Math.ceil(data.rows.length/EXPORT_PART));
+  if(!Number.isInteger(part)||part<0||part>=parts)throw A.httpError(400,'Invalid part');
+  var rows=data.rows.slice(part*EXPORT_PART,(part+1)*EXPORT_PART).map(function(r){
+    var l=r.listed||{},a=avail(r),has=!!(r.circuit&&r.circuit.status==='attributed');
+    var where=r.lat==null?'not placed':(r.geocode&&r.geocode.status==='matched'?'street match':'area centre, not the parcel');
+    return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
+      l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
+      has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',
+      where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||''];
+  });
+  return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
+    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure for the circuit at a street-matched address, less its queue; other utilities are named only.'};
+}
+module.exports._helpers={nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};

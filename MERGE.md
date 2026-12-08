@@ -4046,3 +4046,33 @@ and immediately reopening Outputs no longer loses its export session. A
 Chromium check exercises workspace save/reopen, these inputs, and downloads
 a real permit PDF using isolated fixtures. Site qualification decisions also
 survive project restore. No classic editor source was changed.
+
+## Site Finder listing catalogue goes statewide (2026-12-08)
+
+Tommy: "all the building listings in the state of illinois … if they are in
+comed or ameren territory and the avaiable load capacity on that site, and if
+the site is for sale or lease". The catalogue was one county, for sale, 10,000
+rows, ComEd only.
+
+- `api/_lib/site-catalog.js`: a lease listing (`/lease/properties/<n>/`, id
+  `crexi:lease-<n>`) is accepted and its sale/lease standing is read off its own
+  address, never off the file; `MAX_ROWS` 20,000 (400 page documents, one
+  Firestore batch); `merge()` adds a second file's listings to the snapshot
+  held (`import` with `append: true`), because one request carries about 4 MB.
+- `api/_lib/geocode-listings.js`: the acceptance box is Illinois, not Cook
+  County and its neighbours.
+- `api/_lib/utility-attribution.js` (new): names the serving utility for a
+  matched row ComEd's map had nothing for, through `utility-territory.js`.
+  It reads NO Ameren capacity: the registry holds Ameren's maps to single
+  lookups a person asks for, never a bulk pass. The worker runs it after the
+  circuits (`logic-worker.js`).
+- `api/site-catalog.js`: `utilities` (staff) and `export` (any member of the
+  workspace): every row with utility, circuit, published capacity, queue,
+  available kW and the listing's link, 5,000 rows a part.
+- `clearsky-sitefinder.html`: *Export all listings*, *Add to the snapshot
+  already imported*, the lease link and rate and the named utility on a card.
+
+Held by `tests/site-catalog.test.js` (`npm run test:sitecatalog`). NOT run
+here: `npm run test:sitefinder-ui` (no Chromium in the session that wrote
+this); run it before merging. `scripts/prepare-site-catalog.js` is unchanged
+and still Cook County, for sale, one workspace.

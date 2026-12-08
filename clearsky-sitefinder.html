@@ -734,9 +734,11 @@
       <button id="catalogSearch" type="button">Search listings</button>
       <button id="catalogPrev" type="button">Previous</button>
       <button id="catalogNext" type="button">Next</button>
+      <button id="catalogExport" type="button" title="Every imported listing with its utility, circuit, available kW and listing link, as a spreadsheet">Export all listings</button>
       <p id="catalogStatus" role="status">Sign in to browse your workspace's imported listings.</p>
       <details id="catalogImport" hidden><summary>Staff: import verified listing snapshot</summary>
         <label for="catalogFile">Prepared catalog JSON</label><input id="catalogFile" type="file" accept="application/json,.json">
+        <label style="display:block;margin:6px 0"><input id="catalogAppend" type="checkbox"> Add to the snapshot already imported (a second file, such as lease listings; listings already held are kept as they are)</label>
         <button id="catalogUpload" type="button">Import into this workspace</button>
         <p style="margin:10px 0 4px"><button id="catalogMatch" type="button">Match remaining locations</button>
           <small>Runs the Census geocoder over every listing without a pin, trying several spellings of each address, then places what is left at the centre of its ZIP. The scheduled worker does this on its own within the hour of an import; press it for an immediate run.</small></p>
@@ -1073,7 +1075,8 @@
       (approx ? ', ' + approx.toLocaleString() + ' sit at the centre of their ZIP' : '') +
       (left ? ', ' + left.toLocaleString() + ' still need a location.' : '. Every listing is on the map.') +
       (m.detailed ? ' ' + m.detailed.toLocaleString() + ' carry listing page details.' : '') +
-      (m.circuitsTried ? ' ' + (m.circuits || 0).toLocaleString() + ' of ' + m.circuitsTried.toLocaleString() + ' asked sit on a published ComEd circuit.' : '');
+      (m.circuitsTried ? ' ' + (m.circuits || 0).toLocaleString() + ' of ' + m.circuitsTried.toLocaleString() + ' asked sit on a published ComEd circuit.' : '') +
+      (m.count > m.located || !m.circuitsTried ? ' Locations and circuits fill in on their own after an import.' : '');
   }
   /* Staff: finish placing the catalogue. One call does as much as fits in
      the function's time ceiling and publishes; this loops until the server
@@ -1259,19 +1262,51 @@
   document.getElementById('catalogQuery').onkeydown = function (e) { if(e.key === 'Enter')loadCatalog(0); };
   document.getElementById('catalogPrev').onclick = function () { if(catalogPage>0)loadCatalog(catalogPage-1); };
   document.getElementById('catalogNext').onclick = function () { if(catalogMore)loadCatalog(catalogPage+1); };
+  /* The whole snapshot as one CSV: the server's own columns and rows
+     (/api/site-catalog {action:'export'}), fetched a part at a time. Nothing
+     is worked out here. */
+  var exportRunning = false;
+  document.getElementById('catalogExport').onclick = function () {
+    var user = window.firebase && firebase.auth().currentUser, status = document.getElementById('catalogStatus'), org = ORG;
+    if (!user) { status.textContent = 'Sign in to export the listing snapshot.'; return; }
+    if (exportRunning) return;
+    exportRunning = true;
+    var lines = [], note = '';
+    function part(n) {
+      return user.getIdToken().then(function (token) {
+        return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify({action:'export',orgId:org,part:n}) });
+      }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Export failed'); return d; }); })
+      .then(function (d) {
+        if (n === 0) { lines.push(d.columns.map(csvCell).join(',')); note = d.note || ''; }
+        d.rows.forEach(function (r) { lines.push(r.map(csvCell).join(',')); });
+        status.textContent = 'Exporting… ' + (lines.length - 1).toLocaleString() + ' of ' + d.total.toLocaleString() + ' listings';
+        return n + 1 < d.parts ? part(n + 1) : d;
+      });
+    }
+    part(0).then(function (d) {
+      exportRunning = false;
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type:'text/csv' }));
+      a.download = 'sitefinder-listings-' + new Date().toISOString().slice(0,10) + '.csv';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      status.textContent = 'Exported ' + d.total.toLocaleString() + ' listings. ' + note;
+    })['catch'](function (e) { exportRunning = false; status.textContent = 'Export not finished: ' + e.message; });
+  };
   document.getElementById('catalogUpload').onclick = function () {
     var file = document.getElementById('catalogFile').files[0], user = window.firebase && firebase.auth().currentUser;
     var status = document.getElementById('catalogStatus'), org = ORG;
     if (!file || !user) { status.textContent = 'Select the prepared JSON file and sign in first.'; return; }
     if(file.size>4400000){status.textContent='File too large. Use compact prepared JSON under 4.4 MB.';return;}
-    if (!window.confirm('Import this listing snapshot into '+org+'? Existing starred sites and holds will not be changed.')) return;
+    var append = !!document.getElementById('catalogAppend').checked;
+    if (!window.confirm((append ? 'Add this file to the listing snapshot in ' : 'Import this listing snapshot into ')+org+'? '+(append ? 'Listings already held are kept.' : 'It replaces the snapshot there now.')+' Existing starred sites and holds will not be changed.')) return;
     var reader=new FileReader();reader.onload=function(){
       var data;try{data=JSON.parse(reader.result);}catch(e){status.textContent='Invalid JSON';return;}
       if(!data.manifest||data.manifest.orgId!==org){status.textContent='The file belongs to a different workspace.';return;}
       status.textContent='Importing and verifying shared listing snapshot…';
-      user.getIdToken().then(function(token){return fetch('/api/site-catalog',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'import',orgId:org,catalog:data})});})
+      user.getIdToken().then(function(token){return fetch('/api/site-catalog',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'import',orgId:org,catalog:data,append:append})});})
         .then(function(res){return res.json().then(function(d){if(!res.ok)throw Error(d.error||'Import failed');return d;});})
-        .then(function(d){if(ORG!==org)return;status.textContent='Verified '+d.imported+' imported listings. Starred sites unchanged.';loadCatalog(0);})
+        .then(function(d){if(ORG!==org)return;status.textContent=d.appended?'Added '+d.imported+' listings; '+d.kept+' already held were kept. The snapshot holds '+d.count+'. Starred sites unchanged.':'Verified '+d.imported+' imported listings. Starred sites unchanged.';loadCatalog(0);})
         ['catch'](function(e){status.textContent='Import not confirmed: '+e.message;});
     };reader.readAsText(file);
   };
@@ -3786,9 +3821,11 @@
       '</div>' +
       '<div class="bd">' +
         energyLeadHtml(r) +
-        (r.listed && /^https:\/\/www\.crexi\.com\/properties\/\d+\//.test(r.listed.url || '')
+        (r.listed && /^https:\/\/www\.crexi\.com\/(?:lease\/)?properties\/\d+\//.test(r.listed.url || '')
           ? '<p><a data-noselect="1" href="' + esc(r.listed.url) + '" target="_blank" rel="noopener noreferrer"><b>Open Crexi listing &amp; photos ↗</b></a>' +
+            (r.listed.forLease ? ' · for lease' + (r.listed.askRate ? ' ' + esc(r.listed.askRate) : '') : '') +
             (r.listed.askPrice != null ? ' · ' + money(r.listed.askPrice) : '') +
+            (r.utility && r.utility.name ? '<br><small>Utility: ' + esc(r.utility.name) + (r.utility.confident ? '' : ' (not certain; check the address with the utility)') + ' · no ComEd circuit at this address</small>' : '') +
             '<br><small>Listing snapshot ' + esc((r.observedAt || '').slice(0,10)) + ' · availability not reverified</small>' +
             (r.geocode ? '<br><small>' + (r.lat == null ? 'Location unresolved — no map pin'
               : r.approx && r.approxKind === 'area centre' ? 'Pin is the centre of ' + esc(r.geocode.area || 'its ZIP') + ', not the parcel — open the card to place it'
