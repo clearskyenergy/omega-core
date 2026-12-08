@@ -736,7 +736,7 @@
       <button id="catalogNext" type="button">Next</button>
       <button id="catalogExport" type="button" title="Every imported listing with its utility, circuit, available kW and listing link, as a spreadsheet">Export all listings</button>
       <p id="catalogStatus" role="status">Sign in to browse your workspace's imported listings.</p>
-      <details id="catalogImport" hidden><summary>Staff: import verified listing snapshot</summary>
+      <details id="catalogImport" hidden><summary>Import a listing snapshot (workspace owner, administrator or ClearSky staff)</summary>
         <label for="catalogFile">Prepared catalog JSON</label><input id="catalogFile" type="file" accept="application/json,.json">
         <label style="display:block;margin:6px 0"><input id="catalogAppend" type="checkbox"> Add to the snapshot already imported (a second file, such as lease listings; listings already held are kept as they are)</label>
         <button id="catalogUpload" type="button">Import into this workspace</button>
@@ -1048,6 +1048,9 @@
       if (epoch !== catalogEpoch || org !== ORG || firebase.auth().currentUser !== user) return;
       catalogPage = page; catalogMore = data.hasMore;
       ST.catalog = (data.rows || []).map(function (r) { return enrich(catalogRow(r)); });
+      /* The server says whether this person may load listings here (staff, or this
+         workspace's owner or administrator); the panel only follows it. */
+      if (data.canManage) document.getElementById('catalogImport').hidden = false;
       el.textContent = data.manifest ? data.total.toLocaleString() + ' listings · page ' + (page+1) +
         ' · snapshot, not a live Crexi feed. ' + catalogCoverage(data.manifest) + ' Energy filters apply to this page.' : 'No listing snapshot imported for this workspace.';
       var matchBtn = document.getElementById('catalogMatch');

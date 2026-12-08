@@ -8,8 +8,8 @@ test('invalid or unproven coordinates are rejected',function(){var d=sample();d.
 function fakeDB(){var docs=new Map(),writes=[];function ref(p){return {path:p,id:p.split('/').pop(),collection:k=>ref(p+'/'+k),doc:k=>ref(p+'/'+k),get:async()=>({exists:docs.has(p),data:()=>docs.get(p),updateTime:{toMillis:()=>1}}),set:async(d,o)=>{docs.set(p,o&&o.merge?Object.assign({},docs.get(p)||{},d):d);writes.push(p);}};}return {docs,writes,collection:ref,batch:()=>{var ops=[];return {create:(r,d)=>ops.push([r.path,d]),commit:async()=>ops.forEach(([p,d])=>{assert(!docs.has(p));docs.set(p,d);writes.push(p);})};},runTransaction:async f=>f({get:r=>r.get(),set:(r,d)=>{docs.set(r.path,d);writes.push(r.path);}})};}
 test('publish is retryable, read-back verified and writes only existing tenant toolData; stars untouched',async function(){var db=fakeDB();db.docs.set('sites/star',{saved:true,notes:'preserve'});var a=await C.publish(db,'example.com',sample());assert.equal(a.imported,1);await C.publish(db,'example.com',sample());assert.deepEqual(db.docs.get('sites/star'),{saved:true,notes:'preserve'});assert(db.writes.every(p=>p.startsWith('toolData/example.com/tools/sitefinderCatalog')));});
 function endpoint(){
-  var caller={orgId:'example.com',staff:false},allowed=true,reads=0;
-  var A={httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f,safeOrg:s=>/^[a-z.]+$/.test(s)?s:'',
+  var caller={orgId:'example.com',staff:false},allowed=true,reads=0,admin=false;
+  var A={httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f,safeOrg:s=>/^[a-z.]+$/.test(s)?s:'',clientAdmin:async()=>admin,
     authenticate:async req=>{if(!req.token)throw Object.assign(Error('auth'),{status:401});return caller;},
     canActInOrg:async(c,o)=>c.orgId===o,db:()=>{reads++;return fakeDB();}};
   var box={module:{exports:{}},require:function(n){
@@ -19,7 +19,7 @@ function endpoint(){
     return C;
   },Date,Number,Object,Array};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
-  return {api:box.module.exports,setAllowed:v=>allowed=v,reads:()=>reads};
+  return {api:box.module.exports,setAllowed:v=>allowed=v,setAdmin:v=>admin=v,caller:caller,reads:()=>reads};
 }
 test('API denies signed-out, foreign tenant, disabled entitlement and nonstaff imports before data reads',async function(){var h=endpoint(),res={setHeader:()=>{}};await assert.rejects(h.api({method:'POST',body:{}},res),{status:401});await assert.rejects(h.api({method:'POST',token:true,body:{orgId:'other.com'}},res),{status:403});await assert.rejects(h.api({method:'POST',token:true,body:{action:'import',catalog:sample()}},res),{status:403});h.setAllowed(false);await assert.rejects(h.api({method:'POST',token:true,body:{}},res),{status:403});assert.equal(h.reads(),0);});
 test('search and bounds retain unlocated records only in text search, with explicit pagination',function(){var h=endpoint(),rows=[];for(var i=0;i<101;i++)rows.push({fullAddress:'Chicago '+i,lat:i?41:null,lon:i?-87:null});var a=h.api._helpers.select({manifest:null,rows},{q:'Chicago'});assert.equal(a.total,101);assert.equal(a.rows.length,100);assert.equal(a.hasMore,true);assert.equal(h.api._helpers.select({rows},{bbox:{n:42,s:40,e:-86,w:-88}}).total,100);});
@@ -172,4 +172,14 @@ test('the list export: every row with utility, circuit and what is left; no circ
   assert.equal(out.rows[1][col('Crexi link')],'https://www.crexi.com/lease/properties/2/x');
   assert.throws(()=>H.exportRows({manifest:{version:'v'},rows:rows},{part:1}),/Invalid part/);
   assert.throws(()=>H.exportRows({manifest:null,rows:[]},{}),/No listing snapshot/);
+});
+
+test('a workspace owner or administrator loads its own snapshot; a member does not, and nobody loads into another workspace',async function(){
+  var h=endpoint(),res={setHeader:()=>{}};
+  await assert.rejects(h.api({method:'POST',token:true,body:{action:'import',catalog:sample()}},res),{status:403},'a plain member is refused');
+  await assert.rejects(h.api({method:'POST',token:true,body:{action:'geocode'}},res),{status:403});
+  h.setAdmin(true);
+  var out=await h.api({method:'POST',token:true,body:{action:'import',catalog:sample()}},res);assert.equal(out.imported,1);
+  await assert.rejects(h.api({method:'POST',token:true,body:{action:'import',orgId:'other.com',catalog:sample()}},res),{status:403},'never another workspace');
+  await assert.rejects(h.api({method:'POST',token:true,body:{action:'circuits'}},res),{status:403},'the circuit pass stays with staff and the worker');
 });

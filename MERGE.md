@@ -4076,3 +4076,14 @@ Held by `tests/site-catalog.test.js` (`npm run test:sitecatalog`). NOT run
 here: `npm run test:sitefinder-ui` (no Chromium in the session that wrote
 this); run it before merging. `scripts/prepare-site-catalog.js` is unchanged
 and still Cook County, for sale, one workspace.
+
+## A workspace owner or administrator loads its own listing snapshot (2026-12-08)
+
+Tommy, from a Solela login: "i need the sites to be loaded … into this system".
+`api/site-catalog.js` `import` and `geocode` were ClearSky staff only; they now
+also take an owner or administrator of the ACTIVE workspace acting in its own
+workspace (`admin.clientAdmin`). The file is validated exactly as before and
+names no circuit, owner or score. A plain member still only reads and exports;
+`details`, `circuits` and `utilities` stay with staff and the worker. The search
+answer carries `canManage`, which is all the page's import panel follows.
+`tests/site-catalog.test.js`. NOT run here: `npm run test:sitefinder-ui`.
