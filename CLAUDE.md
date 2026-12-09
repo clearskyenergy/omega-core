@@ -1952,6 +1952,16 @@ stand-in copy read after the primary failed; never an error, a timeout or a
 partial reading (a layer, join or season that did not answer); SDG&E is
 never cached.
 `scripts/tests/thostingsources.js`; `npm run check:hosting` is the live check.
+**A Site Finder listing carries its own utility's answer** (2026-12-09, Tommy:
+"the software needs to take the information and merge it together like it did
+for the other sites"): `api/site-catalog.js` `action: 'circuit'` asks this door
+in-process for ONE listing when its card opens, and `readListings` (the
+scheduled worker) asks the same question for every listing in states whose
+wired utilities are all on `listing-circuit.js BULK`. Readings live beside the
+catalogue (`sitefinderReads…`) and are laid over its rows at read time, in the
+shape ComEd's pass writes; never a map that did not answer, a guessed utility,
+a half read or SDG&E. A utility joins `BULK` only after its `termsNote` is
+read (Ameren is never on it). `tests/listing-circuit.test.js`.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly

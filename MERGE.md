@@ -1,5 +1,79 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: every listing carries its own utility's hosting capacity (2026-12-09)
+
+Tommy, from Solela, over the Voltus sets outside Illinois: "the listings are
+great but not without the energy data to create value on that property … the
+pin is associated to an address on the map which has the crexi information,
+but then also has the information from the utility on that address and the
+software needs to take the information and merge it together like it did for
+the other sites"; of the blue dots: "that needs to be fixed … to reflect the
+real time data"; and of the legend: "for imported listings i want it to say
+'PJM Listings'".
+
+- `api/_lib/listing-circuit.js` (new): the national door's answer for one
+  listing, kept small (`reading`), in `toolData/{org}/tools/sitefinderReads…`
+  (eight shards a set, oldest dropped past 1,800 a shard), and LAID OVER the
+  catalogue rows at read time (`overlay`): `feederId`, `sub`, `nameplate`,
+  `queue`, `circuit{national:true…}`, `utility{}`: the shape ComEd's pass
+  writes, so the pins, the minimum-kW filter, the card and the export need no
+  second rule. The catalogue is never republished for a reading (a publish
+  rewrites a whole set; two opens would race). Never kept: a map that did not
+  answer, a guessed utility, a half-answered read, SDG&E's figures. ComEd's
+  own answer on a row always stands, and a reading taken where the pin no
+  longer is does not apply.
+- `api/site-catalog.js` `action: 'circuit'`: opening a listing outside ComEd
+  asks `hosting-capacity._helpers.run` in-process for that ONE point, behind
+  the door's own plan gate and the person's own thirty a minute; `{id, set}`
+  keeps the answer with the listing, `{lat, lng}` (a searched address, a map
+  click) answers and keeps nothing; an area-centre pin is refused (its
+  circuit would be somebody else's).
+- **The background pass** (`readListings`, the scheduled worker after ComEd's
+  pass and before the utility-name pass): the same one-point question for
+  each listing not yet read, three at a time, in states whose wired utilities
+  are ALL on `LC.BULK` (Pepco, Delmarva, Potomac Edison, PSE&G, JCP&L, ACE,
+  Rockland: DC, DE, MD, NJ). A reading stands thirty days; a map that did not
+  answer is asked again after a day and is never shown as an answer; six
+  misses in a row stop the pass. **This is a decision, not a default**: the
+  PJM handoff said "No bulk reads of utility maps. One point lookup per
+  question." Tommy then asked for every listing to carry its capacity. The
+  pass is point lookups, one listing at a time, about twenty to forty a
+  five-minute tick, never a layer harvest; Ameren (whose terms forbid bots),
+  ComEd (its own pass), SCE and SDG&E are not on the list, and a utility is
+  added to `BULK` only after its `termsNote` is read. Legal sign-off on each
+  `termsNote` still stands as the registry says.
+- `api/_lib/utility-attribution.js` v2: a listing outside Illinois is named
+  by the territory pass without waiting for ComEd's attempt (it never had
+  one), and a set finished under v1 is walked again (`utilitiesLadder`).
+- **One form for every utility** (Tommy, the same day: "i want all the
+  utility details to be uniform to how comed did it so if you have to
+  translate that please do but this tool must be consistent and easy to
+  use"). The server translates a utility's figures into the field names
+  ComEd publishes (`listing-circuit.js comedShape` → the row's `published`:
+  FEEDER, SS_N, BESS_HC, PV_HC_kW, EV_HC_kW, Feeder_Q, BUFF_DIST; a side the
+  utility does not publish is left out, never zero), and
+  `clearsky-sitefinder.html` draws it with the blocks a ComEd card is drawn
+  by: "Verified against source" ("Circuit F12 confirmed by Pepco,
+  address-resolved"), the Circuit block, "Pepco's published record", the
+  report card's Battery / Solar / Large load rows, "Pepco queue on this
+  feeder", Queue refreshed, Buffer distance, "Open the Pepco map here". One
+  helper names the utility (`utilityName`), one names the circuit as its
+  utility does (`circuitName`; `feederId` stays the ledger's key). Nothing on
+  such a card speaks of ComEd; who may serve the point is listed only where
+  no circuit is published.
+  The legend's name for listings is the workspace's (`action: 'label'`, an
+  owner or administrator; `listingsLabel` on the sets document), never a
+  tenant's word in core.
+- Found while checking live: PSE&G's generation service now answers "Token
+  Required", so its points read half-answered and are not kept until the
+  registry is corrected (the hosting scout's second pass has it).
+- Capacity is read only where a utility's map is wired. Ohio, Pennsylvania,
+  Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina and
+  Tennessee listings get the utility's NAME now and a figure when the
+  registry gains their maps.
+- Held by `tests/listing-circuit.test.js` (in `test:sitecatalog`) and
+  `scripts/test-sitefinder-ui.js`.
+
 ## Site Finder: the map draws every listing set (2026-12-09)
 
 Tommy, from Solela, after the 14 Voltus Battery Network sets were imported

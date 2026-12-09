@@ -810,7 +810,7 @@
     <span><i style="background:#C9CDD2"></i>0–500 kW</span>
   </div>
   <label><input type="checkbox" id="lyCI"><span>C&amp;I / industrial parcels <b id="cCI">–</b></span></label>
-  <label><input type="checkbox" id="lyListings" checked><span>Imported listings <b id="cListings">–</b></span></label>
+  <label><input type="checkbox" id="lyListings" checked><span><span id="lyListingsName">Imported listings</span> <b id="cListings">–</b></span></label>
   <!-- The map draws every listing set at once; this narrows the dots to one. The listings
        tab has its own picker for which set it searches. -->
   <div id="legendSetBox" class="lgSet" hidden><select id="legendSet" aria-label="Listing sets shown on the map" title="The map draws every listing the workspace holds. Choose one set to see only its listings and go to them."><option value="*">Every listing set</option></select></div>
@@ -994,6 +994,7 @@
 <script src="omega-site-saves.js"></script>
 <script src="omega-site-score.js"></script>
 <script src="omega-comed-layers.js"></script>
+<script src="/omega-grid-verdict.js"></script>
 <script src="omega-listings-source.js"></script>
 <script src="omega-comed-listings.js"></script>
 <script src="omega-site-market.js"></script>
@@ -1086,6 +1087,12 @@
      chooses which set that tab searches, exports and imports into. The map's legend
      (#legendSet) chooses which sets the map draws: every one of them unless narrowed.
      Both are filled from the server's one list. */
+  /* The workspace's own word for its listings on the legend ("PJM Listings"); the server
+     sends it with the sets (api/site-catalog.js `label`). None keeps the page's own. */
+  function drawListingsLabel(word) {
+    var el = document.getElementById('lyListingsName');
+    if (el && typeof word === 'string') el.textContent = word || 'Imported listings';
+  }
   function drawCatalogSets(sets) {
     var was = JSON.stringify(catalogSets);
     catalogSets = Array.isArray(sets) ? sets : [];
@@ -1141,8 +1148,8 @@
     .then(function (data) {
       if (epoch !== catalogEpoch || org !== ORG || set !== catalogSet || firebase.auth().currentUser !== user) return;
       catalogPage = page; catalogMore = data.hasMore;
-      drawCatalogSets(data.sets);
-      ST.catalog = (data.rows || []).map(function (r) { return enrich(catalogRow(r)); });
+      drawCatalogSets(data.sets); drawListingsLabel(data.listingsLabel);
+      ST.catalog = (data.rows || []).map(function (r) { r.listingSet = data.set != null ? data.set : catalogSet; return enrich(catalogRow(r)); });
       /* The server says whether this person may load listings here (staff, or this
          workspace's owner or administrator); the panel only follows it. */
       if (data.canManage) document.getElementById('catalogImport').hidden = false;
@@ -1175,7 +1182,117 @@
       r.addressResolved = r.circuit.addressResolved !== false;
       r.capacityGrain = r.circuit.grain || '';
     }
+    if (r && r.circuit && r.circuit.national) layPublished(r, r.published);
     return r;
+  }
+  /* A SITE OUTSIDE COMED IS READ FROM ITS OWN UTILITY (2026-12-09, Tommy: "the listings are
+     great but not without the energy data to create value on that property"). ComEd's layer
+     covers northern Illinois. Anywhere else the card asks the national hosting-capacity door
+     through /api/site-catalog `circuit` when it opens: whose wire it is, the circuit, and
+     what that utility publishes as left on it. A listing keeps the answer on the server
+     (api/_lib/listing-circuit.js), so its dot and its card carry it for everybody after;
+     the scheduled worker reads the rest in the background where the utility's terms allow.
+     The row then has the SAME fields a ComEd row has (feederId, sub, nameplate, queue), so
+     the ledger, the score and the battery size work on it with no special case;
+     r.circuit.national marks whose words to use. */
+  function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
+  /* ONE FORM FOR EVERY UTILITY (Tommy: "i want all the utility details to be uniform to how
+     comed did it"). The card has one set of blocks. A row another utility answered carries
+     that utility's figures under ComEd's field names (r.comed, translated on the server by
+     listing-circuit.js comedShape), so the same blocks draw it; only the name changes. */
+  function utilityName(r) { var n = natOf(r); return n ? (n.utility || "The utility") : "ComEd"; }
+  /* The circuit as its utility names it (r.feederId is the ledger's key, which carries the utility). */
+  function circuitName(r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ""); }
+  function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
+  function offComed(r) { return !!(r && r.lat != null && r.lon != null && LAY && LAY.inTerritory && !LAY.inTerritory(r.lat, r.lon)); }
+  /* The utility's published record in ComEd's field names, and the two figures the card
+     reads beside it. */
+  function layPublished(r, pub) {
+    r.comed = pub || null;
+    r.buffFt = pub && pub.BUFF_DIST != null ? pub.BUFF_DIST : null;
+    r.queueRefreshed = (natOf(r) && natOf(r).refreshed) || null;
+  }
+  /* Lay the door's answer onto the record, in place. True when it named a utility. */
+  function applyNational(r, d) {
+    var f = d && d.fields;
+    r.hosting = (d && d.answer) || null; r.hostingStored = !!(d && d.stored);
+    if (!f) return false;
+    r.feederId = f.feederId || ""; r.sub = f.sub || ""; r.nameplate = f.nameplate; r.queue = f.queue || 0;
+    r.circuit = f.circuit; r.utility = f.utility; r.comedCovering = 0;
+    layPublished(r, f.published);
+    r.capacityGrain = f.circuit.grain || "";
+    if (f.circuit.status === "attributed") r.addressResolved = f.circuit.addressResolved !== false;
+    if (f.circuit.utility) r.offTerritory = false;
+    /* The ledger keeps the first figure it is given; a fresh read replaces it. */
+    if (r.feederId && r.nameplate != null) L.setFeeder(r.feederId, { nameplate: r.nameplate, queue: r.queue || 0, sub: r.sub || "" });
+    return true;
+  }
+  /* Ask the utility that serves this record's point. A listing is asked by its id, so the
+     server keeps the answer with it; anything else (a searched address, a map click) by its
+     point, and nothing is kept. */
+  function askUtility(r, cb) {
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (!user) { cb(new Error("Sign in to read the utility")); return; }
+    var listing = !!(r.listed && !/^site:/.test(String(r.id)));
+    var set = r.listingSet != null ? r.listingSet : listingPins.setOf[r.id] != null ? listingPins.setOf[r.id] : catalogSet;
+    function post(body) {
+      return user.getIdToken().then(function (token) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+      }).then(function (res) { return res.json()["catch"](function () { return {}; }).then(function (d) {
+        if (!res.ok) { var e = new Error(d.error || ("The utility lookup returned " + res.status)); e.status = res.status; throw e; }
+        return d;
+      }); });
+    }
+    var byPoint = { orgId: org, action: "circuit", lat: r.lat, lng: r.lon };
+    (listing ? post({ orgId: org, action: "circuit", set: set, id: r.id })["catch"](function (e) {
+      /* a starred copy of a listing that has left the snapshot, or one from another set */
+      if (e && e.status === 404) return post(byPoint);
+      throw e;
+    }) : post(byPoint)).then(function (d) {
+      if (org !== ORG) return;
+      if (listing && d.stored) r.listingSet = set;
+      cb(null, d, listing ? set : null);
+    })["catch"](function (e) { if (org === ORG) cb(e); });
+  }
+  /* The listing's dot, once its utility has answered: its colour and its sentence. */
+  function repaintListingPin(r, set) {
+    var got = set != null ? listingPins.bySet[set] : null, i, p;
+    if (!got) return;
+    for (i = 0; i < got.pins.length; i++) {
+      p = got.pins[i];
+      if (p[0] !== r.id) continue;
+      p[6] = r.circuit && r.circuit.status === "attributed" ? 2 : 1;
+      p[4] = p[6] === 2 && r.nameplate != null ? Math.max(0, Math.round(r.nameplate - (r.queue || 0))) : null;
+      p[8] = 1; p[9] = 1;
+      composeListingPins();
+      return;
+    }
+  }
+  /* The door's answer in the shape ComEd's own probe hands the check block, so one block
+     says the same sentences about every utility. */
+  function natLive(r, a, err) {
+    var u = a && a.utility ? (a.utility.display || a.utility.name) : "";
+    var live = { covering: 0, national: true, who: u || (natOf(r) ? utilityName(r) : "The utility") };
+    if (err) { live.circuitErr = err; return live; }
+    if (!a) return live;
+    if (a.coverage === "unreachable") { live.circuitErr = "its map did not respond"; return live; }
+    var best = a.best != null && a.circuits ? a.circuits[a.best] : null;
+    if (a.coverage === "read" && best && best.publishedKw != null) {
+      live.feederId = best.id || ""; live.sub = best.substation || ""; live.nameplate = best.publishedKw;
+      live.addressResolved = !!(a.source && a.source.addressResolved);
+      return live;
+    }
+    live.note = a.note || "";
+    var GVc = window.OmegaGridVerdict, who = GVc && GVc.whoServes ? GVc.whoServes(a) : null, i, it;
+    if (who) {
+      live.serves = [esc(who.head)];
+      for (i = 0; i < who.items.length; i++) {
+        it = who.items[i];
+        live.serves.push(esc(it.name) + esc(it.mark || "") + (it.why ? " (" + esc(it.why) + ")" : "") + (it.says ? ": " + esc(it.says) : ""));
+      }
+      if (who.confirm) live.serves.push(esc(who.confirm));
+    }
+    return live;
   }
   /* Where a listing's pin came from, for the card and the drawer. `lot` is true
      when a county's own record of the address placed it. */
@@ -1707,9 +1824,9 @@
      the position was found. */
   function listingTitle(p) {
     var kw = listingHasKw(p)
-      ? Math.round(p[4]).toLocaleString() + " kW left on the circuit, from ComEd's hosting capacity map" +
+      ? Math.round(p[4]).toLocaleString() + " kW left on the circuit, from " + (p[9] ? "its utility's published hosting capacity" : "ComEd's hosting capacity map") +
         (p[8] === 0 ? " (the best circuit in this block; no feeder is mapped within reach of the address)" : "")
-      : p[6] === 1 ? "No ComEd circuit is published here" : "Circuit not read yet";
+      : p[6] === 1 ? (p[9] ? "Its utility publishes no circuit at this point" : "No ComEd circuit is published here") : "Circuit not read yet";
     var where = p[7] === 1 ? "Pin is on the parcel, by the county's record of this address"
       : p[7] === 2 ? "Pin is the county's address point for this address"
       : p[7] === 3 ? "Pin is between the two neighbouring lots on the county's record; no record carries this number"
@@ -1842,6 +1959,7 @@
         /* Every answer names the workspace's listing sets: that is how the map learns
            which others to ask for, in any view. */
         if (Array.isArray(d.sets)) drawCatalogSets(d.sets);
+        drawListingsLabel(d.listingsLabel);
       })["catch"](function () {
         if (org !== ORG || epoch !== listingPins.epoch) return;
         if (!listingPins.bySet[key]) { listingPins.failed[key] = Date.now(); listingPins.dirty = true; }
@@ -1903,6 +2021,7 @@
       if (org !== ORG) { layNote(""); return; }
       if (!row) throw new Error("it is no longer in the snapshot");
       layNote("");
+      row.listingSet = set;
       showListing(row);
     })["catch"](function (err) { listingOpening = ""; layNote("That listing could not be opened: " + (err && err.message ? err.message : "no answer") + "."); });
   }
@@ -1977,7 +2096,7 @@
              headline: broke ? "Could not reach ComEd"
                      : odd ? "Empty answer from every ComEd layer"
                      : (LAY.inTerritory && !LAY.inTerritory(lat, lon))
-                         ? "Outside the mapped utility territory"
+                         ? "Outside ComEd \u2014 the serving utility is read on the card"
                      : "No ComEd circuit published here",
              why: broke
                ? "Every ComEd layer refused or failed to answer, including the " +
@@ -3268,7 +3387,7 @@
     var rec = {
       id: "site:" + lat.toFixed(5) + "," + lon.toFixed(5),
       addr: (p && p.addr) || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
-      city: (p && p.city) || (r ? r.city : ""), state: "IL", zip: "",
+      city: (p && p.city) || (r ? r.city : ""), state: LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL", zip: "",
       lat: lat, lon: lon,
       type: r ? r.type : "Site lookup",
       subtype: p ? (p.county + " parcel") : "Checked address",
@@ -3899,13 +4018,13 @@
     var st = r.circ;
     if (!p.n) {
       return '<div class="sec"><h4>Others on this circuit</h4><p class="note">' +
-        'No other property in the current view sits on <b>' + esc(r.feederId) +
+        'No other property in the current view sits on <b>' + esc(circuitName(r)) +
         '</b>. That is a floor, not a total \u2014 widen the map to see the rest ' +
         'of the circuit.</p></div>';
     }
     var lines = [];
     lines.push('<b>' + p.n + '</b> other propert' + (p.n === 1 ? "y" : "ies") +
-      ' in view sit' + (p.n === 1 ? "s" : "") + ' on ' + esc(r.feederId) +
+      ' in view sit' + (p.n === 1 ? "s" : "") + ' on ' + esc(circuitName(r)) +
       (p.ci ? ', <b>' + p.ci + '</b> of them commercial or industrial' : "") + '.');
 
     /* The competitive read. Deliberately not a score — it is a ratio a rep
@@ -3996,15 +4115,20 @@
 
   function reportCardForRecord(r) {
     var lead = '<div class="sec" id="siteEnergy"><h4>Energy assessment</h4>' + energyLeadHtml(r);
-    if (r.offTerritory) {
-      return lead + '<p class="note">' +
-        '<b>No utility is mapped at this address.</b> This tool currently ' +
-        'carries one hosting-capacity layer \u2014 ComEd, in northern Illinois ' +
-        '\u2014 so there is no circuit to read here and no battery to size. ' +
-        'Everything else on this card is still real: the address, the position, ' +
-        'and whatever the county publishes about the parcel.</p></div>';
-    }
+    var nat = natOf(r);
     if (!r.feederId || !r.circ || !r.circ.known) {
+      if (nat) {
+        return lead + '<p class="note"><b>' + esc(utilityName(r)) + ' publishes no circuit at this address</b>, so there is nothing to size ' +
+          'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
+          'The address, the position and the listing are still real.</p></div>';
+      }
+      if (r.offTerritory || offComed(r)) {
+        return lead + '<p class="note">' +
+          '<b>The utility at this address has not been read yet.</b> It is asked when ' +
+          'this card opens: whose wire it is, the circuit, and what that utility ' +
+          'publishes as available on it. Until it answers there is no circuit to ' +
+          'size a battery against.</p></div>';
+      }
       return lead + '<p class="note">' +
         'No circuit is attributed to this site yet, so there is nothing to size ' +
         'a battery against. Zoom to 14+ so circuits resolve, or search the ' +
@@ -4025,10 +4149,11 @@
         ? " \u2014 limited by the customer\u2019s peak"
         : " \u2014 limited by the circuit") + '</div></div>' +
       '<div class="grid2">' +
-      g("Circuit", esc(r.feederId)) +
+      g("Utility", esc(utilityName(r))) +
+      g("Circuit", esc(circuitName(r))) +
       g("Substation", r.sub ? esc(r.sub) : "N/A") +
       productRowsHtml(r.comed) +
-      g("ComEd queue on this feeder", fmt(st.queue) + " kW") +
+      g(esc(utilityName(r)) + " queue on this feeder", nat && nat.queuedKw == null ? (nat.queueNetted ? "Already netted by the utility" : "Not published") : fmt(st.queue) + " kW") +
       g("Queue refreshed", r.queueRefreshed ? esc(String(r.queueRefreshed)) : "N/A") +
       g("Buffer distance", r.buffFt != null ? fmt(r.buffFt) + " ft" : "N/A") +
       g("Your team\u2019s firm claims", fmt(st.firm) + " kW") +
@@ -4191,10 +4316,11 @@
     var known = !!(r.circ && r.circ.known) && !r.offTerritory, left = known ? (r.circ.sellable || 0) : 0;
     var cls = held ? "partial" : !known ? "unknown" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
-      : r.offTerritory ? "No utility mapped"
-      : known ? (left > 0 ? fmt(left) + (long ? " kW available on " + (r.feederId || "the circuit") : " kW free")
-                          : (long ? "No capacity left on " + (r.feederId || "the circuit") : "No capacity"))
+      : r.offTerritory ? "Utility not read yet"
+      : known ? (left > 0 ? fmt(left) + (long ? " kW available on " + (circuitName(r) || "the circuit") : " kW free")
+                          : (long ? "No capacity left on " + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
+      : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "No published circuit" : "Circuit not read yet";
     return '<span class="kwPill ' + cls + '">' + esc(txt) + '</span>';
   }
@@ -4279,7 +4405,8 @@
           (ownLive.length ? "#c98a2b"
            : r.offTerritory ? "#8a94a0" : r.cst.color) + '">' +
           esc(ownLive.length ? "You hold this"
-              : r.offTerritory ? "No utility mapped" : r.cst.label) + '</span>' +
+              : r.offTerritory ? "Utility not read yet"
+              : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
         /* The address is the link. A rep reads the address first and wants
@@ -4304,8 +4431,10 @@
         (r.listed && /^https:\/\/www\.crexi\.com\/(?:lease\/)?properties\/\d+\//.test(r.listed.url || '')
           ? '<p><a data-noselect="1" href="' + esc(r.listed.url) + '" target="_blank" rel="noopener noreferrer"><b>Open Crexi listing &amp; photos ↗</b></a>' +
             (r.listed.forLease ? ' · for lease' + (r.listed.askRate ? ' ' + esc(r.listed.askRate) : '') : '') +
-            (!r.feederId && r.utility && r.utility.name ? '<br><small>Utility: ' + esc(r.utility.name) + (r.utility.confident ? '' : ' (not certain; check the address with the utility)') + ' · no ComEd circuit at this address</small>' : '') +
-            (r.feederId && r.addressResolved === false ? '<br><small>Capacity is the best circuit in this ' + esc(String(r.capacityGrain || 'block').split(',')[0]) + ' on ComEd\u2019s hosting map; no feeder is mapped within reach of the address</small>' : '') +
+            (!r.feederId && r.utility && r.utility.name ? '<br><small>Utility: ' + esc(r.utility.name) + (r.utility.confident ? '' : ' (not certain; check the address with the utility)') +
+              ' · ' + (natOf(r) ? 'no published circuit at this address' : offComed(r) ? 'circuit not read yet' : 'no ComEd circuit at this address') + '</small>' : '') +
+            (r.feederId ? '<br><small>Utility: ' + esc(utilityName(r)) + '</small>' : '') +
+            (r.feederId && r.addressResolved === false ? '<br><small>Capacity is the ' + (natOf(r) ? 'nearest circuit' : 'best circuit in this ' + esc(String(r.capacityGrain || 'block').split(',')[0])) + ' on ' + esc(utilityName(r)) + '\u2019s hosting map; no feeder is mapped within reach of the address</small>' : '') +
             '<br><small>Listing snapshot ' + esc((r.observedAt || '').slice(0,10)) + ' · availability not reverified</small>' +
             (r.geocode ? '<br><small>' + (r.lat == null ? 'Location unresolved — no map pin'
               : r.approx && r.approxKind === 'area centre' ? 'Pin is the centre of ' + esc(r.geocode.area || 'its ZIP') + ', not the parcel — open the card to place it'
@@ -4336,7 +4465,7 @@
         (shows("circuit") ? meterHtml(r.circ) : '') +
         (shows("feeder") || shows("score")
           ? '<div class="mt" style="margin-top:7px;font-family:var(--mono);font-size:11px">' +
-            (shows("feeder") ? esc(r.feederId) + (r.sub ? ' \u00b7 ' + esc(r.sub) : '') : '') +
+            (shows("feeder") ? esc(circuitName(r)) + (r.sub ? ' \u00b7 ' + esc(r.sub) : '') : '') +
             (shows("feeder") && shows("score") ? ' &middot; ' : '') +
             (shows("score") ? 'score ' + (r.score == null ? 'pending' : r.score) +
               /* A capped score has to say it is capped, or it reads as a poor
@@ -4921,10 +5050,12 @@
   function markerHtml(r, state) {
     var known = !!(r.circ && r.circ.known) && !r.offTerritory, kw = known ? (r.circ.sellable || 0) : null;
     var st = (state || "") + (SEEN[r.id] ? " seen" : "");
+    /* its own utility's circuit, by the utility's name for it (r.feederId is the ledger's key) */
+    var wire = circuitName(r) || "the circuit";
     if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
-      (r.offTerritory ? " · no utility mapped here" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
+      (natOf(r) ? " · no published circuit (" + esc(utilityName(r)) + ")" : r.offTerritory ? " · utility not read yet: open the card" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
     return '<div class="mkb' + st + (kw <= 0 ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
-             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(r.feederId || "the circuit") : "no capacity left on " + esc(r.feederId || "the circuit")) + '">' +
+             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : "no capacity left on " + esc(wire)) + '">' +
              esc(pinLabel(kw)) +
            '</div>';
   }
@@ -5071,36 +5202,41 @@
   function verifyBlock(state, r, live) {
     if (state === "busy") {
       return '<div class="sec" id="dVerify"><h4>Verifying against source</h4>' +
-        '<p class="note">Asking ComEd for the circuit at this point and the ' +
-        'county for the parcel\u2026</p></div>';
+        '<p class="note">' + (offComed(r)
+          ? 'Asking the utility that serves this point for its circuit and what it publishes as available, and the county for the parcel\u2026'
+          : 'Asking ComEd for the circuit at this point and the county for the parcel\u2026') + '</p></div>';
     }
-    var rows = [], warn = [];
+    /* A redraw (a score landing) keeps what the utility said. */
+    if (r && r.hosting && !live.who) { var kept = natLive(r, r.hosting, null); kept.parcel = live.parcel; live = kept; }
+    var rows = [], warn = [], who = live.who || "ComEd", nat = !!live.national;
 
     /* --- circuit ---------------------------------------------------- */
     if (live.circuitErr) {
-      rows.push("ComEd did not answer: " + esc(live.circuitErr) +
+      rows.push(esc(who) + " did not answer: " + esc(live.circuitErr) +
                 ". The circuit on this card is unverified.");
     } else if (!live.feederId) {
-      rows.push("ComEd publishes no circuit at this exact point. The card\u2019s " +
-                "circuit came from the surrounding viewport and should be " +
-                "confirmed with the utility.");
-    } else if (String(live.feederId) !== String(r.feederId)) {
-      warn.push("CIRCUIT DIFFERS. The card says <b>" + esc(r.feederId) +
-        "</b>; ComEd says <b>" + esc(live.feederId) + "</b>" +
+      rows.push(esc(who) + " publishes no circuit at this exact point." + (nat
+        ? (live.note ? " " + esc(live.note) : "")
+        : " The card\u2019s circuit came from the surrounding viewport and should be " +
+          "confirmed with the utility."));
+      if (live.serves) rows.push("<small>" + live.serves.join("<br>") + "</small>");
+    } else if (String(live.feederId) !== String(circuitName(r))) {
+      warn.push("CIRCUIT DIFFERS. The card says <b>" + esc(circuitName(r)) +
+        "</b>; " + esc(who) + " says <b>" + esc(live.feederId) + "</b>" +
         (live.sub ? " on " + esc(live.sub) : "") + " at this point" +
-        (live.addressResolved ? ", resolved on layer 75" : "") +
+        (live.addressResolved ? (nat ? ", address-resolved" : ", resolved on layer 75") : "") +
         ". Anything quoted from the card\u2019s circuit is quoting the wrong " +
         "feeder.");
     } else {
-      rows.push("Circuit <b>" + esc(live.feederId) + "</b> confirmed by ComEd" +
-        (live.addressResolved ? " on layer 75, address-resolved" : "") +
+      rows.push("Circuit <b>" + esc(live.feederId) + "</b> confirmed by " + esc(who) +
+        (live.addressResolved ? (nat ? ", address-resolved" : " on layer 75, address-resolved") : "") +
         (live.covering > 1 ? " \u2014 " + live.covering +
           " circuits cover this point and this is the one with most headroom" : "") +
         ".");
       if (live.nameplate != null && r.nameplate != null &&
           Math.abs(live.nameplate - r.nameplate) > 1) {
         warn.push("CAPACITY MOVED. The card was built with <b>" +
-          fmt(r.nameplate) + " kW</b>; ComEd now publishes <b>" +
+          fmt(r.nameplate) + " kW</b>; " + esc(who) + " now publishes <b>" +
           fmt(live.nameplate) + " kW</b> on this circuit. The map refreshes " +
           "quarterly, so a card held open across a refresh goes stale.");
       }
@@ -5150,6 +5286,7 @@
       if(unplaced)unplaced.innerHTML = '<h4>Location not verified</h4><p>No circuit or parcel lookup was made. Confirm this listing address before sizing or holding grid capacity.</p>';
       return;
     }
+    if (offComed(r)) { verifyNational(r); return; }
     var live = { covering: 0 }, pending = 2;
     function done() {
       if (--pending) return;
@@ -5176,6 +5313,37 @@
         live.addressResolved = res.addressResolved;
         live.covering = res.rows.length;
       }
+      done();
+    });
+    SRC.parcelAt(r.lat, r.lon, function (e, p) { live.parcel = p || null; done(); });
+  }
+
+  /* The same verify-on-open for a site outside ComEd: one lookup of the utility that
+     serves this point, for the one card being opened. The answer is laid onto the record,
+     so the pill, the circuit block, the battery size and the list card all follow it. */
+  function verifyNational(r) {
+    var live = {}, pending = 2, set = null;
+    function shown() { return (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id; }
+    function shape() { var l = natLive(r, live.answer, live.err || null); l.parcel = live.parcel; return l; }
+    function done() {
+      if (--pending) return;
+      var changed = !live.err && applyNational(r, live);
+      if (changed) { enrich(r); repaintListingPin(r, set); }
+      if (shown()) {
+        if (changed) {
+          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
+          document.getElementById("dBody").innerHTML = drawerHtml(r) + verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
+          wireDrawer(r);
+        } else {
+          var el = document.getElementById("dVerify");
+          if (el) el.outerHTML = verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
+        }
+      }
+      if (changed) render();
+    }
+    askUtility(r, function (err, d, inSet) {
+      if (err) live.err = err.message || "no answer";
+      else { live.answer = d.answer; live.fields = d.fields; live.stored = d.stored; set = inSet; }
       done();
     });
     SRC.parcelAt(r.lat, r.lon, function (e, p) { live.parcel = p || null; done(); });
@@ -5210,8 +5378,9 @@
 
   function openDrawer(r) {
     document.getElementById("dAddr").textContent = r.addr;
+    var place = [r.city, [r.state, r.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
     document.getElementById("dSub").textContent =
-      r.city + ", " + r.state + " " + r.zip + "  \u00b7  " + (r.subtype || r.type);
+      (place ? place + "  \u00b7  " : "") + (r.subtype || r.type);
     document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
     document.getElementById("dBody").innerHTML =
       drawerHtml(r) + verifyBlock("busy", r, {});
@@ -5248,8 +5417,9 @@
 
      Labels follow ComEd's own popup wording where we know it, so the card
      and the utility's map say the same words about the same number. */
-  function comedRecordHtml(attrs, covering) {
+  function comedRecordHtml(attrs, covering, who) {
     if (!attrs) return "";
+    who = who || "ComEd";
     var L = LAY.COMED_LABELS || {};
     var keys = [], p;
     for (p in attrs) if (attrs.hasOwnProperty(p)) keys.push(p);
@@ -5264,12 +5434,15 @@
       out += g(esc(label), '<small>' + esc(String(raw)) + '</small>');
     }
     return out
-      ? '<div class="sec"><h4>ComEd\u2019s published record</h4>' +
+      ? '<div class="sec"><h4>' + esc(who) + '\u2019s published record</h4>' +
         '<div class="grid2">' + out + '</div>' +
-        '<p class="note">Every field ComEd returned for the circuit covering this ' +
+        (who === "ComEd"
+        ? '<p class="note">Every field ComEd returned for the circuit covering this ' +
         'point, unmodified and in ComEd\u2019s own wording. If the circuit shown ' +
         'above does not match ComEd\u2019s map, the identifier they use is one of ' +
-        'these \u2014 quote that one when you call.' +
+        'these \u2014 quote that one when you call.'
+        : '<p class="note">What ' + esc(who) + ' publishes for the circuit at this point, under the ' +
+        'same headings as every other utility here. Quote the feeder above when you call.') +
         (covering > 1 ? " " + covering + " circuits cover this point; this is the " +
           "one with the most headroom." : "") + '</p></div>'
       : "";
@@ -6646,25 +6819,36 @@
     return "/comed-capacity?" + q.join("&");
   }
 
+  /* The utility's own map for this site: ComEd's Capacity Finder inside its territory;
+     anywhere else, the page the utility that answered publishes (none until it has). */
+  function utilityMapLink(r) {
+    if (!offComed(r)) {
+      return '<a class="pri btnLink" id="gaComEd" data-noselect="1" target="_blank" rel="noopener" ' +
+        'href="' + esc(comedUrl(r)) + '" title="Opens the ComEd Capacity Finder centred on this site">Open the ComEd map here</a>';
+    }
+    var n = natOf(r), u = n && /^https:\/\/[^\s"'<>]+$/i.test(String(n.verifyUrl || "")) ? n.verifyUrl : "";
+    return u ? '<a class="pri btnLink" id="gaUtility" data-noselect="1" target="_blank" rel="noopener noreferrer" href="' + esc(u) +
+      '" title="Opens ' + esc(n.verifyLabel || "the utility\u2019s map") + '">Open the ' + esc(utilityName(r)) + ' map here</a>' : '';
+  }
   function gridAtlasHtml(r) {
     var st = _ga[r.id];
     var head = '<div class="sec"><h4>Grid Atlas \u00b7 transmission near this point</h4>';
     if (!st) {
       return head +
         '<div class="setKeyRow">' +
-        '<a class="pri btnLink" id="gaComEd" data-noselect="1" target="_blank" rel="noopener" ' +
-          'href="' + esc(comedUrl(r)) + '" ' +
-          'title="Opens the ComEd Capacity Finder centred on this site">' +
-          'Open the ComEd map here</a>' +
+        utilityMapLink(r) +
         '<button class="ghost" id="gaRun" data-noselect="1" data-ga-id="' + esc(r.id) +
           '" title="National transmission data \u2014 not circuit capacity">' +
           'National grid data</button>' +
         '</div>' +
         /* Two sources, and they answer different questions. Saying which is
            which stops a rep reading transmission proximity as capacity. */
-        '<p class="note"><b>The ComEd map</b> opens on this exact point with the ' +
+        (offComed(r)
+          ? (utilityMapLink(r) ? '<p class="note"><b>The ' + esc(utilityName(r)) + ' map</b> is the utility\u2019s own \u2014 hosting capacity, circuits and ' +
+            'substations as it publishes them. Search this address there.</p>' : '')
+          : '<p class="note"><b>The ComEd map</b> opens on this exact point with the ' +
         'address already in its search box \u2014 hosting capacity, circuits and ' +
-        'substations as the utility publishes them.</p>' +
+        'substations as the utility publishes them.</p>') +
         '<p class="note"><b>Look up the grid here</b> is different: nearest ' +
         'substations and transmission from national data, available everywhere ' +
         'including where the hosting-capacity layer has nothing. ' +
@@ -6704,9 +6888,7 @@
       '<p class="note"><b>Transmission proximity, not feeder capacity.</b> It does not say how ' +
       'many kW this circuit will accept \u2014 that is the circuit block above, and where that ' +
       'is blank it is still blank.</p>' +
-      '<div class="setKeyRow" style="margin-top:8px">' +
-      '<a class="pri btnLink" id="gaComEd" data-noselect="1" target="_blank" rel="noopener" ' +
-        'href="' + esc(comedUrl(r)) + '">Open the ComEd map here</a></div></div>';
+      '<div class="setKeyRow" style="margin-top:8px">' + utilityMapLink(r) + '</div></div>';
   }
 
   function runGridAtlas(r) {
@@ -6752,7 +6934,7 @@
         }).join('') + '</span>' +
       '</div>' +
       '<div class="szCap">Capped at <b>' + fmt(pick.cap) + ' kW</b> \u2014 what is still ' +
-        'sellable on ' + esc(r.feederId) + ' after the queue, filed projects and your ' +
+        'sellable on ' + esc(circuitName(r)) + ' after the queue, filed projects and your ' +
         'team\u2019s holds. Duration is an equipment choice and is not capped: an 8-hour ' +
         'system at this kW still draws this kW.' +
         (pick.custom ? ' <a href="#" data-noselect="1" data-szreset="' + esc(r.id) +
@@ -7077,11 +7259,10 @@
   function utilityNote(lat, lon) {
     var t = LAY.territoryAt && LAY.territoryAt(lat, lon);
     if (!t) {
-      return "No utility in this tool\u2019s registry serves this address. " +
-        "Everything else on this card is real \u2014 the address, the position, " +
-        "the satellite view, whatever the county publishes \u2014 there is just " +
-        "no wire to read. Adding a utility means adding its territory and its " +
-        "published capacity service to utilities.json.";
+      return "This point is outside ComEd\u2019s map. The utility that serves it is " +
+        "asked when this card opens \u2014 whose wire it is, the circuit, and what " +
+        "that utility publishes as available \u2014 and the answer is under " +
+        "\u201cRead from the utility\u201d on this card.";
     }
     if (t.hasMap === false) {
       return "<b>" + esc(t.name) + "</b> serves this address and does NOT publish " +
@@ -7219,7 +7400,7 @@
     h.push(gridAtlasHtml(r));
 
     /* -- circuit -------------------------------------------------------- */
-    h.push('<div class="sec" id="siteCircuit"><h4>Circuit ' + esc(r.feederId || 'not yet identified') + (r.sub ? ' \u00b7 ' + esc(r.sub) : '') + '</h4>' +
+    h.push('<div class="sec" id="siteCircuit"><h4>Circuit ' + esc(circuitName(r) || 'not yet identified') + (r.sub ? ' \u00b7 ' + esc(r.sub) : '') + '</h4>' +
       meterHtml(st, true) + keysHtml() +
       '<div class="grid2" style="margin-top:13px">' +
         g("Hosting capacity", st.known ? fmt(st.nameplate) + " kW" : "unknown") +
@@ -7242,7 +7423,7 @@
        a rep scanning a card needs the competitive picture before the
        paperwork trail. */
     /* The utility's own record, on every card. */
-    h.push(comedRecordHtml(r.comed, r.comedCovering));
+    h.push(comedRecordHtml(r.comed, r.comedCovering, utilityName(r)));
     h.push(peersHtml(r));
     h.push('<div class="sec"><h4>Interconnection activity on this circuit</h4>');
     if (!live.length && !st.queue) {
@@ -7331,7 +7512,7 @@
     if (SYNC_NOTE) {
       h.push('<div class="warn"><b>This claim will not be shared.</b> ' +
         esc(SYNC_NOTE) + ' Until that is fixed, another rep can hold the same ' +
-        'capacity on ' + esc(r.feederId || "this circuit") +
+        'capacity on ' + esc(circuitName(r) || "this circuit") +
         ' and neither of you will be warned.</div>');
     }
     if (own) {
@@ -7435,9 +7616,11 @@
       g("Source", r.annualKwh ? '<small>' + esc(r.annualKwh.src) + '</small>' : "N/A") +
       g("Load factor", r.lf ? r.lf.toFixed(2) : "N/A") +
       g("Estimated peak", r.peakKw ? fmt(r.peakKw) + " kW" : "N/A") +
-      g("Circuit", r.feederId ? esc(r.feederId) : "N/A") +
+      g("Circuit", r.feederId ? esc(circuitName(r)) : "N/A") +
       g("Substation", r.sub ? esc(r.sub) : "N/A") +
-      (r.circuit && r.circuit.status === 'attributed' ? g("Capacity read", r.addressResolved === false
+      (r.circuit && r.circuit.status === 'attributed' ? g("Capacity read", r.circuit.national
+        ? esc(r.circuit.grain || 'at the point') + ' \u00b7 ' + esc(r.circuit.service || '')
+        : r.addressResolved === false
         ? '<b>Block, not the address</b> \u00b7 ' + esc(r.capacityGrain || 'the best circuit in the block') + ' \u00b7 ' + esc(r.circuit.service || '')
         : 'At the address \u00b7 ComEd layer 75, within 46 m \u00b7 ' + esc(r.circuit.service || '')) : '') +
       /* ComEd's own wording. "Estimated Net Load Capacity" is the figure this
@@ -7643,9 +7826,9 @@
         if (sizePick(r).kw !== kw) setSize(r.id, kw, sizePick(r).hours);
         if (!isSaved(r.id)) starSite(r); else persistSaved();
         say(status === "prospect"
-          ? "Saved as a prospect. No capacity is held \u2014 " + r.feederId +
+          ? "Saved as a prospect. No capacity is held \u2014 " + circuitName(r) +
             " is still open to the rest of the team."
-          : "Held. " + r.feederId + " now shows " + fmt(L.feederState(r.feederId).sellable) +
+          : "Held. " + circuitName(r) + " now shows " + fmt(L.feederState(r.feederId).sellable) +
             " kW left for everyone on the team.", "ok");
         refreshAll(r.id);
       });
@@ -7655,7 +7838,7 @@
     if (rel) rel.onclick = function () {
       L.release(L.allocId(r.feederId, r.id), function (err) {
         if (err) { say(err.message, "err"); return; }
-        say("Released. The capacity is back on " + r.feederId + ".", "ok");
+        say("Released. The capacity is back on " + circuitName(r) + ".", "ok");
         refreshAll(r.id);
       });
     };

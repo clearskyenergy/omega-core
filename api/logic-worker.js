@@ -5,7 +5,9 @@ var A = require('./_lib/admin'), W = require('./_lib/logic-workflow'), crypto = 
    first workspace whose catalogue still has rows without a location (api/site-catalog.js
    finishMatching, the same code the staff button runs); once nothing is left to place,
    one circuit-attribution pass, reading each matched listing's serving circuit and its
-   hosting capacity off ComEd so the app can sort a county by available kW. Bounded so
+   hosting capacity off ComEd so the app can sort a county by available kW; then, for the
+   listings outside ComEd, one pass of the national door where the utility publishes a map
+   (readNextCatalogue), and last the utility's name for every listing left. Bounded so
    the orders above keep their share of the function's 60 s. */
 var SC = require('./site-catalog')._helpers;
 module.exports = A.handler(async function (req, res) {
@@ -18,7 +20,7 @@ module.exports = A.handler(async function (req, res) {
   var results = await Promise.all(rows.docs.map(async function (s) { return { orderId: s.id, result: await W.processOrder(s.id) }; }));
   var packaging = await require('./_lib/package-billing-runner').tick(A.db(), Date.now());
   var catalogue = null;
-  try { if (packaging.disabled || packaging.busy || !packaging.results || !packaging.results.length) catalogue = await SC.matchNextCatalogue(A.db(), 25000) || await SC.attributeNextCatalogue(A.db(), 25000) || await SC.nameNextCatalogue(A.db(), 25000); }
+  try { if (packaging.disabled || packaging.busy || !packaging.results || !packaging.results.length) catalogue = await SC.matchNextCatalogue(A.db(), 25000) || await SC.attributeNextCatalogue(A.db(), 25000) || await SC.readNextCatalogue(A.db(), 25000) || await SC.nameNextCatalogue(A.db(), 25000); }
   catch (e) { catalogue = { error: String(e && e.message || e) }; }
   return { ok: true, results: results, catalogue: catalogue, packaging: packaging };
 });

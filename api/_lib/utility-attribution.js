@@ -21,12 +21,22 @@
 'use strict';
 var UT = require('./utility-territory');
 
-/* Matched street positions the circuit pass has already tried and found no
-   ComEd circuit for. An area-centre pin is a ZIP, not a parcel. */
+/* 2: listings outside Illinois are named too (2026-12-09). A catalogue
+   finished under an earlier version is walked again; rows already tried
+   are skipped, so that costs nothing where nothing is new. */
+var VERSION = 2;
+/* A listing ComEd's pass never asks about: its state is given and is not
+   Illinois (circuit-attribution.js inState is the other half of this). */
+function elsewhere(r) { var st = String(r.state || '').trim().toUpperCase(); return !!st && st !== 'IL' && st !== 'ILLINOIS'; }
+/* Matched positions with no ComEd circuit: the ones the circuit pass tried
+   and found nothing for, and every listing in another state, which that
+   pass leaves alone (Tommy, 2026-12-09: "a lot of these sites also dont
+   have the utility mapped, you will need to fix that for every site"). An
+   area-centre pin is a ZIP, not a parcel. */
 function candidates(rows) {
   return rows.filter(function (r) {
-    return r && r.lat != null && r.lon != null && r.geocode && r.geocode.status === 'matched' &&
-      r.circuit && r.circuit.attempted && r.circuit.status !== 'attributed' && !(r.utility && r.utility.attempted);
+    return r && r.lat != null && r.lon != null && r.geocode && r.geocode.status === 'matched' && !(r.utility && r.utility.attempted) &&
+      (elsewhere(r) || (r.circuit && r.circuit.attempted && r.circuit.status !== 'attributed'));
   });
 }
 /* The territory answer → the one name a list shows. The first utility the
@@ -79,9 +89,11 @@ function fetchJson(url, o) {
   });
 }
 /* What a list calls a row's utility: ComEd where ComEd's own map answered
-   for it, else the name this pass found, else nothing said. */
+   for it, the utility whose map answered when the listing was opened
+   (listing-circuit.js), else the name this pass found, else nothing said. */
 function nameOf(row) {
+  if (row && row.circuit && row.circuit.national) return row.circuit.utility || (row.utility && row.utility.name) || '';
   if (row && row.circuit && row.circuit.status === 'attributed') return 'ComEd';
   return row && row.utility && row.utility.attempted && row.utility.name ? row.utility.name : '';
 }
-module.exports = { candidates: candidates, pick: pick, apply: apply, attributeRows: attributeRows, fetchJson: fetchJson, nameOf: nameOf };
+module.exports = { VERSION: VERSION, elsewhere: elsewhere, candidates: candidates, pick: pick, apply: apply, attributeRows: attributeRows, fetchJson: fetchJson, nameOf: nameOf };
