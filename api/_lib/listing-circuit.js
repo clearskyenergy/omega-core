@@ -50,7 +50,7 @@ function missed(lat, lon, at) {
   return { v: VERSION, at: at || new Date().toISOString(), lat: r4(lat), lon: r4(lon), coverage: MISSED, utility: '', utilityKey: '', eiaId: '', confident: false, others: 0, circuit: null };
 }
 
-function docId(set, n) { return (set ? 'sitefinderReads__' + set : 'sitefinderReads') + '_' + n; }
+function docId(set, n) { return READS.docId(set, n); }
 function shard(id) {
   var h = 2166136261, s = String(id), i;
   for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
@@ -200,53 +200,65 @@ function overlay(rows, reads) {
 
 function root(db, org) { return db.collection('toolData').doc(org).collection('tools'); }
 
-/* Every reading a set holds: { listingId: reading }. A document that is not
-   this workspace's, this set's or this kind is skipped, never an error: the
-   listings still open without it. */
-async function load(db, org, set) {
-  set = set || '';
-  var refs = [], i; for (i = 0; i < SHARDS; i++) refs.push(root(db, org).doc(docId(set, i)));
-  var docs = await Promise.all(refs.map(function (r) { return r.get(); })), out = {};
-  docs.forEach(function (d) {
-    var m = d.exists ? d.data() : null;
-    if (!m || m.kind !== KIND || m.orgId !== org || (m.set || '') !== set || !m.reads || typeof m.reads !== 'object') return;
-    Object.keys(m.reads).forEach(function (id) { if (valid(m.reads[id])) out[id] = m.reads[id]; });
-  });
-  return out;
-}
-
-/* Keep readings: { listingId: reading }. One transaction per small document,
-   so two people opening two listings, or a person and the background pass,
-   never lose one another's; past the cap the oldest go. Returns how many
-   were kept. */
-async function saveMany(db, org, set, byId) {
-  set = set || '';
-  var groups = {}, kept = 0;
-  Object.keys(byId || {}).forEach(function (raw) {
-    var id = String(raw).slice(0, 40), rd = byId[raw];
-    if (!id || !valid(rd)) return;
-    var n = shard(id); (groups[n] = groups[n] || {})[id] = rd; kept++;
-  });
-  var ns = Object.keys(groups), i;
-  for (i = 0; i < ns.length; i++) {
-    await (function (n, add) {
-      var ref = root(db, org).doc(docId(set, n));
-      return db.runTransaction(async function (tx) {
-        var snap = await tx.get(ref), m = snap.exists ? snap.data() : null, latest = '';
-        var reads = m && m.kind === KIND && m.orgId === org && (m.set || '') === set && m.reads && typeof m.reads === 'object' ? m.reads : {};
-        Object.keys(add).forEach(function (id) { reads[id] = add[id]; if (add[id].at > latest) latest = add[id].at; });
-        var ids = Object.keys(reads);
-        if (ids.length > MAX_PER_SHARD) {
-          ids.sort(function (x, y) { var p = String((reads[x] || {}).at || ''), q = String((reads[y] || {}).at || ''); return p < q ? -1 : p > q ? 1 : 0; });
-          ids.slice(0, ids.length - MAX_PER_SHARD).forEach(function (k) { delete reads[k]; });
-        }
-        tx.set(ref, { kind: KIND, orgId: org, set: set, reads: reads, updatedAt: latest });
-      });
-    })(ns[i], groups[ns[i]]);
+/* A SHARDED STORE beside the catalogue: { listingId: record } in SHARDS small
+   documents a set. `spec` = { kind, prefix, valid, max, merge? }: the
+   readings below are one; the fiber and water context
+   (api/_lib/listing-context.js) is another. A document that is not this
+   workspace's, this set's or this kind is skipped, never an error: the
+   listings still open without it. One transaction per small document, so two
+   people opening two listings, or a person and the background pass, never
+   lose one another's; past the cap the oldest go. `merge(old, new)` joins a
+   record written a part at a time. */
+function storeOf(spec) {
+  function did(set, n) { return (set ? spec.prefix + '__' + set : spec.prefix) + '_' + n; }
+  function mine(m, org, set) { return m && m.kind === spec.kind && m.orgId === org && (m.set || '') === set && m.reads && typeof m.reads === 'object'; }
+  async function load(db, org, set) {
+    set = set || '';
+    var refs = [], i; for (i = 0; i < SHARDS; i++) refs.push(root(db, org).doc(did(set, i)));
+    var docs = await Promise.all(refs.map(function (r) { return r.get(); })), out = {};
+    docs.forEach(function (d) {
+      var m = d.exists ? d.data() : null;
+      if (!mine(m, org, set)) return;
+      Object.keys(m.reads).forEach(function (id) { if (spec.valid(m.reads[id])) out[id] = m.reads[id]; });
+    });
+    return out;
   }
-  return kept;
+  /* Returns how many were kept. */
+  async function saveMany(db, org, set, byId) {
+    set = set || '';
+    var groups = {}, kept = 0;
+    Object.keys(byId || {}).forEach(function (raw) {
+      var id = String(raw).slice(0, 40), rd = byId[raw];
+      if (!id || !spec.valid(rd)) return;
+      var n = shard(id); (groups[n] = groups[n] || {})[id] = rd; kept++;
+    });
+    var ns = Object.keys(groups), i;
+    for (i = 0; i < ns.length; i++) {
+      await (function (n, add) {
+        var ref = root(db, org).doc(did(set, n));
+        return db.runTransaction(async function (tx) {
+          var snap = await tx.get(ref), m = snap.exists ? snap.data() : null, latest = '';
+          var reads = mine(m, org, set) ? m.reads : {};
+          Object.keys(add).forEach(function (id) {
+            reads[id] = spec.merge && spec.valid(reads[id]) ? spec.merge(reads[id], add[id]) : add[id];
+            if (add[id].at > latest) latest = add[id].at;
+          });
+          var ids = Object.keys(reads);
+          if (ids.length > spec.max) {
+            ids.sort(function (x, y) { var p = String((reads[x] || {}).at || ''), q = String((reads[y] || {}).at || ''); return p < q ? -1 : p > q ? 1 : 0; });
+            ids.slice(0, ids.length - spec.max).forEach(function (k) { delete reads[k]; });
+          }
+          tx.set(ref, { kind: spec.kind, orgId: org, set: set, reads: reads, updatedAt: latest });
+        });
+      })(ns[i], groups[ns[i]]);
+    }
+    return kept;
+  }
+  async function save(db, org, set, id, rd) { var o = {}; o[id] = rd; return (await saveMany(db, org, set, o)) === 1; }
+  return { docId: did, load: load, saveMany: saveMany, save: save };
 }
-async function save(db, org, set, id, rd) { var o = {}; o[id] = rd; return (await saveMany(db, org, set, o)) === 1; }
+var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
+var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
 module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, due: due, saveMany: saveMany, docId: docId, shard: shard,
-  storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };
+  storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

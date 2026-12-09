@@ -9,6 +9,7 @@ var GEOCODE_BUDGET_MS=38000;
 var CACHE=Object.create(null);
 /* What each set's listings were read as by their own utility (api/_lib/listing-circuit.js), held half a minute. */
 var READS=Object.create(null),READS_MS=30000;
+var LX=require('./_lib/listing-context'),CONTEXT_PER_MINUTE=20;
 /* `set` names one of the workspace's listing sets (api/_lib/site-catalog.js); none is its first catalogue. */
 function keyOf(org,set){return org+'|'+(set||'');}
 function drop(org,set){delete CACHE[keyOf(org,set)];}
@@ -62,8 +63,8 @@ async function shown(db,org,set){
    hosting-capacity door answers (api/hosting-capacity.js run(), in-process: whose wire, what
    that utility publishes there, what is left), under the door's own gate and the person's
    own thirty a minute, so this is never a way round either. It is one lookup for the one
-   listing a person opened, which is what every registry entry's terms allow; a background
-   pass over a catalogue is the thing they do not. A listing keeps the answer
+   listing a person opened; the background pass below asks the same one-point question only
+   of the utilities on listing-circuit.js BULK. A listing keeps the answer
    (listing-circuit.js) so its pin, card and export carry it afterwards; a bare point (an
    address somebody searched) is answered and nothing is kept. A listing pinned to the
    centre of its ZIP is refused: the circuit there is somebody else's. */
@@ -88,6 +89,51 @@ async function readCircuit(db,org,set,b,caller,deps){
   /* what the page lays onto its card: the same fields the overlay gives a stored reading */
   var laid=LC.applyTo(row||{id:'',lat:lat,lon:lng},rd),f=laid.circuit&&laid.circuit.national?{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility,published:laid.published||null}:null;
   return {answer:answer,reading:rd,stored:stored,fields:f};
+}
+/* FIBER AND WATER FOR ONE LISTING, OR ONE POINT (2026-12-09, Tommy: "build an API
+   integration from the system that pulls fiber details from grid atlas, and water details,
+   so we can see that detail in the property card"). `part` is 'fiber' or 'water'; the card
+   asks for each on its own, because water answers in a second and fiber in up to forty.
+   Fiber is Grid Atlas's own service (api/network-proximity.js) run in-process with the
+   caller's own token, so ITS plan gate decides and a workspace without Grid Atlas is told
+   so; the answer is reduced by the portfolio screen's one reader (grid-screen fromNetwork).
+   Water is api/_lib/site-water.js (EPA, FEMA, USGS: public, one point). A listing keeps each
+   part thirty days (listing-context.js), so the next person sees it at once and the metered
+   FCC lookup is not spent twice; `refresh` reads again. A part that did not answer is said
+   and never kept; a bare point keeps nothing; an area-centre pin is refused. */
+function liveNetwork(req){
+  var G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{};
+  /* a LITERAL require: the deploy bundles a function from the requires it can read (scripts/tests/tscreenbundle.js) */
+  return function(body){return G.invoke(require('./network-proximity'),{method:'POST',headers:headers,body:body,query:{}},G.TIMEOUT.network);};
+}
+function liveWater(lat,lng){return require('./_lib/site-water').read(lat,lng,{fetchJson:require('./hosting-capacity')._helpers.liveFetchJson});}
+async function readContext(db,org,set,b,caller,req,deps){
+  deps=deps||{};
+  var part=String(b.part||'');if(LX.PARTS.indexOf(part)<0)throw A.httpError(400,'part must be fiber or water');
+  require('./_lib/embed').rateLimit('context:'+(caller.uid||caller.email||caller.orgId),CONTEXT_PER_MINUTE);
+  var id=b.id!=null?String(b.id).slice(0,40):'',row=null,lat,lng;
+  if(id){
+    var data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+    row=data.rows.filter(function(r){return r.id===id;})[0];if(!row)throw A.httpError(404,'No such listing');
+    if(row.lat==null||row.lon==null)throw A.httpError(409,'This listing has no location yet, so there is no point to read');
+    if(!(row.geocode&&row.geocode.status==='matched'))throw A.httpError(409,'This listing is pinned to the centre of its area, not to its address; what is read there would be another property\'s');
+    lat=row.lat;lng=row.lon;
+    if(!b.refresh){var held;try{held=await LX.load(db,org,set);}catch(e){held={};}var kept=LX.partFor(row,held[id],part);if(kept)return {part:part,cached:true,stored:true,value:kept};}
+  }else{
+    lat=b.lat===null||b.lat===undefined||b.lat===''?NaN:Number(b.lat);lng=b.lng===null||b.lng===undefined||b.lng===''?NaN:Number(b.lng);
+    if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw A.httpError(400,'A listing id, or lat and lng, is required');
+  }
+  var at=new Date().toISOString(),value=null,keep=null,error='';
+  if(part==='water'){
+    var w=await (deps.water||liveWater)(lat,lng);
+    keep=LX.waterPart(w,at);value=keep||LX.waterPart(Object.assign({},w,{whole:true}),at);
+  }else{
+    var net=require('./_lib/portfolio/grid-screen').fromNetwork(await (deps.network||liveNetwork(req))({lat:lat,lng:lng}));
+    keep=value=LX.fiberPart(net,at);if(!value)error=String(net&&net.error||'the fiber check did not answer').slice(0,200);
+  }
+  var stored=false;
+  if(row&&keep)stored=await LX.save(db,org,set,id,LX.record(lat,lng,part,keep));
+  return {part:part,cached:false,stored:stored,value:value,error:error||undefined};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
@@ -160,6 +206,7 @@ module.exports=A.handler(async function(req,res){
     return nameUtilities(A.db(),org,b);
   }
   if(b.action==='circuit')return readCircuit(A.db(),org,set,b,caller);
+  if(b.action==='context')return readContext(A.db(),org,set,b,caller,req);
   if(b.action==='label'){
     if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may name the listings');
     var word=typeof b.label==='string'?b.label.trim():null;
@@ -399,5 +446,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only.'};
 }
-module.exports._helpers={readCircuit:readCircuit,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,readContext:readContext,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
