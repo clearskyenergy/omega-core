@@ -42,9 +42,15 @@ var SOURCE = sourceOf(LADDER[0]);
    pin is somebody's ZIP, not their parcel, and a circuit read there would be
    quoted as if it were. A row that found a circuit is done; a row that found
    none under the first ladder is asked again. */
+/* ComEd is an Illinois utility: a listing the catalogue places in another
+   state is never asked (a listing set may be another state altogether), and
+   is left unmarked rather than stamped "no circuit" by a map that does not
+   cover it. A row with no state on it is asked, as before. */
+function inState(r) { var st = String(r.state || '').trim().toUpperCase(); return !st || st === 'IL' || st === 'ILLINOIS'; }
 function candidates(rows) {
   return rows.filter(function (r) {
     if (!r || r.lat == null || r.lon == null || !r.geocode || r.geocode.status !== 'matched') return false;
+    if (!inState(r)) return false;
     var c = r.circuit;
     return !(c && c.attempted && (c.status === 'attributed' || c.ladder >= VERSION));
   });

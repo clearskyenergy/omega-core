@@ -1,5 +1,47 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: listing sets, the Voltus Battery Network picker (2026-12-08)
+
+Tommy, from Solela: "the same lists for each state in the PJM territory that
+we can put to site finder and have a filter for VOLTUS BATTERY NETWORK which
+will basically be these crexi sites". A workspace's catalogue was ONE
+snapshot of at most 20,000 rows, read whole by every request; the PJM
+footprint is 66,000 listings across 13 states and DC. So a workspace now
+holds LISTING SETS beside its first catalogue:
+
+- A prepared file names its set in its own manifest (`set`, a slug; `label`;
+  `network`). No `set` is the workspace's first catalogue, exactly as before.
+  `api/_lib/site-catalog.js` `setOf` / `docId` / `carry`: a set's manifest is
+  `sitefinderCatalog__<set>`, its pages `sitefinderCatalog__<set>_<version>_<i>`,
+  each set its own 20,000 rows; `sitefinderCatalogSets` lists a workspace's
+  sets for the picker and the worker.
+- `api/site-catalog.js` takes `set` on every action (search, pins, export,
+  import and append, details, geocode, circuits, utilities), caches per set,
+  and returns `sets` with a search. An import lands in the set the FILE names;
+  a request may repeat it, never contradict it. The scheduled worker walks
+  each workspace's first catalogue and then its sets (`eachCatalogue`).
+- A row may carry the position its own listing publishes: `geocode.source`
+  `Crexi listing`, status `matched`. It is counted apart (`listingPins`), the
+  panel says "sit at the position their listing gives" and the export says
+  "listing position", never Census.
+- ComEd's map is asked only about a listing in Illinois
+  (`circuit-attribution.js inState`); a set in another state is finished in
+  one worker tick, unmarked, and the utility-naming pass has nothing to do
+  there. Naming the utility for a whole state is a bulk pass that is NOT
+  built; a rep reads one site through the hosting-capacity door.
+- `clearsky-sitefinder.html`: a **Listing set** picker on the Crexi listings
+  panel, grouped by network; the list, the map's listing dots, the export and
+  the staff controls follow it. The import takes several files at once and
+  sends a large file a part at a time (about 3 MB each; the first part
+  imports, the rest append), so one file a state is one import.
+
+Not built: one search across every set of a network; utility names and
+hosting capacity for sets outside Illinois; removing a set; cleaning the
+page documents of superseded versions (as before).
+Held by `tests/site-catalog.test.js` (a set beside the first catalogue, the
+picker's list, the worker, the listing position) and
+`scripts/test-sitefinder-ui.js` (the picker, a set's own list and coverage).
+
 ## Who serves this point, on all three surfaces (2026-10-20)
 
 Prime's Circuit step lists who may serve a point and what each utility
