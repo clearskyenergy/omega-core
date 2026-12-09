@@ -300,6 +300,7 @@ const rows = [
     assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
     assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
     await page.locator('.mkb[title*="9 Ohio Warehouse · 2,400 kW available on F12"]').first().waitFor({state:'attached'});
+    if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteCircuit').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT}); }
     assert.equal(await page.locator('#lyListingsName').innerText(),'PJM Listings','the workspace\'s own word for its listings');
     await page.selectOption('#legendSet','*');
     await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
