@@ -121,7 +121,11 @@ function storable(answer) {
   if (a.body && a.body.sideUnanswered) return false;
   var key = (a.source && a.source.key) || (a.utility && a.utility.key);
   var entry = key ? HS.byKey(key) : null;
-  return !(entry && entry.cache === false);
+  /* `cache: false` bars keeping what a utility's MAP said. An answer that only names a
+     utility whose map is not wired (BGE, PECO, Dominion: barred by their terms) took
+     nothing from that map, and is kept: otherwise every listing they serve would read
+     "not read yet" for ever and hold up the listings behind it. */
+  return !(entry && entry.cache === false && (entry.status === 'verified' || a.coverage === 'read' || (a.circuits && a.circuits.length)));
 }
 
 /* The door's answer → the compact record a listing keeps. */
@@ -253,6 +257,15 @@ function root(db, org) { return db.collection('toolData').doc(org).collection('t
    people opening two listings, or a person and the background pass, never
    lose one another's; past the cap the oldest go. `merge(old, new)` joins a
    record written a part at a time. */
+/* A record is kept as { at, j: its JSON }: two indexed leaves, not its twenty-six. Firestore
+   indexes every leaf of a map and allows a document 40,000 index entries, so a document of
+   whole readings was full at about 770 of them, well under the 1,800 the cap allows (Ohio is
+   948 a document). A record kept whole before this is still read. */
+function pack(rd) { return { at: String(rd.at || ''), j: JSON.stringify(rd) }; }
+function unpack(x) {
+  if (x && typeof x.j === 'string') { try { return JSON.parse(x.j); } catch (e) { return null; } }
+  return x;
+}
 function storeOf(spec) {
   function did(set, n) { return (set ? spec.prefix + '__' + set : spec.prefix) + '_' + n; }
   function mine(m, org, set) { return m && m.kind === spec.kind && m.orgId === org && (m.set || '') === set && m.reads && typeof m.reads === 'object'; }
@@ -264,7 +277,7 @@ function storeOf(spec) {
       var m = d.exists ? d.data() : null;
       if (!mine(m, org, set)) return;
       Object.keys(m.reads).forEach(function (id) {
-        var x = m.reads[id], had = out[id];
+        var x = unpack(m.reads[id]), had = out[id];
         if (!spec.valid(x)) return;
         /* two copies (one kept before the store had more documents): the newer, or the two parts joined */
         if (!had) out[id] = x;
@@ -291,7 +304,8 @@ function storeOf(spec) {
           var snap = await tx.get(ref), m = snap.exists ? snap.data() : null, latest = '';
           var reads = mine(m, org, set) ? m.reads : {};
           Object.keys(add).forEach(function (id) {
-            reads[id] = spec.merge && spec.valid(reads[id]) ? spec.merge(reads[id], add[id]) : add[id];
+            var old = unpack(reads[id]);
+            reads[id] = pack(spec.merge && spec.valid(old) ? spec.merge(old, add[id]) : add[id]);
             if (add[id].at > latest) latest = add[id].at;
           });
           var ids = Object.keys(reads);
@@ -312,4 +326,4 @@ var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: 
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
 module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
-  storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };
+  storeOf: storeOf, pack: pack, unpack: unpack, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

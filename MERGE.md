@@ -26,6 +26,26 @@ Tommy, told that SMECO was proven by point and left off pending his word:
   readings and asked for them again for ever. A reading kept under the old
   count stays where it is; `load` reads every document and the newer copy
   wins (the fiber and water store joins the two parts).
+- **A document of readings stays inside Firestore's index limit.** A reading
+  is kept as `{ at, j: its JSON }` (`listing-circuit.js pack`/`unpack`): two
+  indexed leaves, not twenty-six. Firestore indexes every leaf of a map and
+  allows a document 40,000 index entries, so a document of whole readings
+  was full near 770 of them; Ohio is 948 a document. Whole readings kept
+  before are still read.
+- **A no-figure answer naming BGE, PECO or Dominion is kept.** `cache: false`
+  bars keeping what a utility's map said; an answer that only names a utility
+  whose map is not wired took nothing from it. Without this every listing
+  they serve would have read "not read yet" for ever (`storable`).
+- **The background read says what it did, and one broken set no longer holds
+  the rest.** On the live site Maryland's read kept nothing for two hours
+  after #455 (still 1,960 of 3,375 at 20:48 UTC) while Indiana and Kentucky
+  finished, each listing read fine when opened, and Vercel's log held
+  nothing: the worker answered 200 and logged no line. Now each tick logs
+  one line (`[catalogue read]`: the sets walked, asked and kept, and `why`
+  for every failure, with no listing data); a set whose read throws is named
+  (`broke`) and skipped; an answer the reading cannot be made of fails alone.
+  **The cause of Maryland's stall is not yet known**; the first log lines
+  after deploy are how it is found.
 - `docs/HOSTING-PJM.md` (third pass) has the terms verbatim and the live
   readings.
 
