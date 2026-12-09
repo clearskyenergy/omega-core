@@ -1,5 +1,34 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
+
+`api/_lib/hosting-sources.js` gains DE, DC, MD and PA: a `STATE_BOX` each,
+then `STATES`, and 22 entries under their own date, `PJM_VERIFIED_AT`
+(`2026-12-09`, exported with `PJM_STATES`; `thostingsources.js` accepts
+it only for an entry in those states). Every layer, field and test point
+was read live that day; `docs/HOSTING-PJM.md` is the record.
+
+- **Verified:** Pepco (PHI layers 0–1) and Delmarva (2–3) are ACE's data
+  and reader (`readAceGen`, the PHI web map's `resolve`, the June
+  publication as the stale stand-in, EV load). Delmarva joins PHI's DER
+  restriction as a required layer; Pepco has none, because PHI's
+  restriction service carries no Pepco feeder, and its note says so.
+  Potomac Edison's Maryland side reads FirstEnergy's
+  `Hosting_Capacity_MD_WFL1` layer 1 (`readPeMd`: feeder grid, MW, the
+  limiting factor, queue subtracted; generation only).
+- **Candidate:** BGE (grid-block min/max, no feeder), PECO (a load map in
+  MVA bands), SMECO (2024 MW bands), Choptank (a restriction map).
+- **None:** Delaware Electric Co-op (a tier map with no figure), PPL,
+  Duquesne, Met-Ed, Penelec, Penn Power, West Penn, UGI, Citizens',
+  Wellsborough, and the DE/MD/PA municipal and co-op groups.
+  `pjm(none(...))` stamps each with the PJM date.
+- Tests: Felton now sits in `['NJ', 'DE', 'MD']` and the door names
+  Delaware Electric Co-op by its own entry (it was "not wired"); door
+  tests at Rockville, Wilmington (a 0 kW restriction reads 0) and
+  Frederick. The existing 99 entries are unchanged.
+- Not here: Ohio, Virginia, West Virginia (second pass); BGE and PECO
+  readers; moving ACE and Delmarva to the newer `PHI_Restrictions_10_23_26`.
+
 ## Site Finder: listing sets, the Voltus Battery Network picker (2026-12-08)
 
 Tommy, from Solela: "the same lists for each state in the PJM territory that

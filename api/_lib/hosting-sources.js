@@ -84,11 +84,14 @@ var CS = require('./comed-service');
    2026-10-28: Texas utility by utility (docs/HOSTING-TEXAS.md): every entry
    is `none`, each with the route its utility offers instead and the PUCT's
    own public boundary viewer as the person's check. */
-var VERSION = 'hosting-sources-2026-10-28.1';   /* .1: adversarial verification — TX box west of Las Cruces, Fannin County EC and the City of Bartlett named */
+var VERSION = 'hosting-sources-2026-12-09.1';   /* .1: PJM first pass — Delaware, DC, Maryland, Pennsylvania (Pepco, Delmarva, Potomac Edison MD verified; docs/HOSTING-PJM.md) */
+/* was 'hosting-sources-2026-10-28.1': adversarial verification — TX box west of Las Cruces, Fannin County EC and the City of Bartlett named */
 var VERIFIED_AT = '2026-10-17';
 var AZ_VERIFIED_AT = '2026-10-20';
 var TX_VERIFIED_AT = '2026-10-28';
-var STATES = ['IL', 'FL', 'GA', 'NJ', 'AZ', 'CA', 'CT', 'MA', 'RI', 'TX'];
+var PJM_VERIFIED_AT = '2026-12-09';   /* Delaware, DC, Maryland and Pennsylvania (docs/HOSTING-PJM.md): every layer, field and test point read live that day */
+var PJM_STATES = ['DE', 'DC', 'MD', 'PA'];
+var STATES = ['IL', 'FL', 'GA', 'NJ', 'AZ', 'CA', 'CT', 'MA', 'RI', 'TX'].concat(PJM_STATES);
 var MODES = ['storage', 'export', 'load'];
 var DOE_ATLAS = 'https://www.energy.gov/eere/us-atlas-electric-distribution-system-hosting-capacity-maps';
 
@@ -98,7 +101,13 @@ var STATE_BOX = {
   IL: [36.92, -91.57, 42.56, -86.97], FL: [24.34, -87.69, 31.05, -79.92], GA: [30.31, -85.66, 35.05, -80.79],
   NJ: [38.88, -75.61, 41.41, -73.84], AZ: [31.28, -114.87, 37.05, -108.99], CA: [32.48, -124.53, 42.06, -114.08],
   CT: [40.93, -73.78, 42.10, -71.74], MA: [41.19, -73.56, 42.94, -69.88], RI: [41.10, -71.96, 42.07, -71.07],
-  TX: [25.6, -106.70, 36.6, -93.4]   /* west bound east of Las Cruces: EPE's New Mexico side is the NMPRC's, not the PUCT's (El Paso, -106.485, stays inside) */
+  TX: [25.6, -106.70, 36.6, -93.4],  /* west bound east of Las Cruces: EPE's New Mexico side is the NMPRC's, not the PUCT's (El Paso, -106.485, stays inside) */
+  /* PJM, 2026-12-09. These overlap one another and New Jersey's box (Wilmington
+     and Felton sit inside NJ's padding; DC sits wholly inside Maryland's): a
+     point gets every state whose box it is in, an EIA id still decides the
+     utility, and a group answers only for a utility OF its own state. */
+  DE: [38.40, -75.80, 39.85, -75.00], DC: [38.78, -77.13, 39.00, -76.90],
+  MD: [37.88, -79.49, 39.73, -75.04], PA: [39.71, -80.53, 42.27, -74.68]
 };
 
 /* ── parse rules ─────────────────────────────────────────────────────── */
@@ -298,6 +307,19 @@ function readAceCap(a) {
   return part({ id: str(a.FEEDERID || a.Circuit, 40), capKw: kw,
     capNote: 'restricted to ' + kw + ' kW of new DER' + (a.Restriction_Category ? ' (category ' + str(a.Restriction_Category, 10) + ')' : '') });
 }
+/* Potomac Edison, Maryland (FirstEnergy, Hosting_Capacity_MD_WFL1 layer 1):
+   one cell of a feeder grid, MW. FEEDER is "SUBSTATION # FEEDER"; the labels
+   are FirstEnergy's own popup's: LF_HOSTING_CAPACIT "Available Capacity
+   (Dist.)(MW)", RATED_CAP_GEN "In Queue Generation (Dist.)(MW)", INSERT_DATE
+   "Feeder Last Update", LF_HOST_CAP_CAUSE "Limiting Factor (Dist.)". The
+   load and battery fields are empty and not shown by FirstEnergy: never read. */
+function readPeMd(a) {
+  var f = str(a.FEEDER, 80), cut = f.indexOf('#');
+  var p = part({ id: f, sub: cut > 0 ? str(f.slice(0, cut), 60) : '', name: cut > 0 ? str(f.slice(cut + 1), 60) : '',
+    kv: kvOf(a.FEEDER_VOLTAGE), gen: toKw(a.LF_HOSTING_CAPACIT, 'MW'), genQueue: toKw(a.RATED_CAP_GEN, 'MW'), refreshed: dateOf(a.INSERT_DATE) });
+  if (a.LF_HOST_CAP_CAUSE) p.flags.push('generation limited by ' + str(a.LF_HOST_CAP_CAUSE, 60));
+  return p;
+}
 function readAceLoad(a) { return part({ id: str(a.FEEDERID || a.Feeder, 40), sub: str(a.Substation, 60), load: nonNeg(toKw(a.Capacity_MW, 'MW')) }); }
 
 /* Rockland Electric (O&R): MW throughout. The site value is the SECTION
@@ -442,6 +464,8 @@ function L(url, ids, outFields, read, opts) {
   var k; for (k in (opts || {})) if (opts.hasOwnProperty(k)) o[k] = opts[k];
   return o;
 }
+/* A PJM entry was checked on PJM_VERIFIED_AT, not on the day none() defaults to. */
+function pjm(e) { e.verifiedAt = PJM_VERIFIED_AT; return e; }
 function none(key, display, eiaIds, states, type, viewerUrl, note, extra) {
   var e = { key: key, display: display, eiaIds: eiaIds, states: states, type: type, status: 'none', verifiedAt: VERIFIED_AT,
     terms: 'n/a', publishes: { gen: false, load: false, storage: false }, viewerUrl: viewerUrl || null,
@@ -588,6 +612,94 @@ var ENTRIES = [
      never named Sussex REC */
   none('sussex-rec', 'Sussex Rural Electric Cooperative', ['40299'], ['NJ'], 'coop', 'https://www.sussexrec.com/interconnection',
     'Sussex REC publishes no hosting capacity; a system over 100 kW may need an independent engineering assessment. It is supplied by JCP&L\'s 34.5 kV ties.'),
+
+  /* ═══ PJM: DELAWARE, DC, MARYLAND, PENNSYLVANIA (2026-12-09,
+     docs/HOSTING-PJM.md). Pepco and Delmarva are the same company's data as
+     Atlantic City Electric (PHI, under Exelon): the same dated service, the
+     same fields, read the same way (readAceGen: the smaller of
+     Allowable_PV_kW and Transformer_Large_Gen_HC, pending generation taken
+     off). The dated service is found again through PHI's own web map when it
+     is renamed, and the June 2026 publication is the stale stand-in. ═══ */
+  { key: 'pepco', display: 'Pepco', legal: 'Potomac Electric Power Co', eiaIds: ['15270'], holding: 'Exelon', states: ['DC', 'MD'], type: 'IOU',
+    status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'public', termsNote: 'PHI publishes these layers publicly; values not guaranteed. Single lookups, attributed and linked.',
+    test: [39.084, -77.153], bbox: [38.5, -77.6, 39.4, -76.6], kind: 'arcgis', grain: 'line-section', geometry: 'line', radii: [60, 150, 400], resolvedWithinM: 60,
+    publishes: { gen: true, load: true, storage: false }, units: 'kW (generation); MW (EV load)', queue: 'subtract',
+    layers: [L(PHI + 'PHI_Hosting_Capacity10_2_2026/FeatureServer', [0, 1], ACE_GEN_FIELDS, readAceGen,
+               { for: GEN, resolve: { webmap: '5a5650aece5f462f9266ac792e4380fb', match: '/PHI_Hosting_Capacity\\d{1,2}_\\d{1,2}_\\d{4}/FeatureServer' } }),
+             ACE_LOAD],
+    fallback: { label: 'the June 2026 publication', stale: true, layers: [L(PHI + 'PHI_Hosting_Capacity_Public/FeatureServer', [0, 1], ACE_GEN_FIELDS, readAceGen, { for: GEN }), ACE_LOAD] },
+    viewerUrl: 'https://www.pepco.com/smart-energy/my-green-power-connection/developers-contractors/technical-consideration/hosting-capacity-map', viewerLabel: "Pepco's hosting capacity map",
+    note: 'Read as Atlantic City Electric is: the smaller of Allowable_PV_kW and Transformer_Large_Gen_HC, pending generation subtracted. PHI\'s DER restriction service carries no Pepco feeder (Atlantic City and Delmarva only, 2026-12-09), so no restriction cap is applied and none is claimed: a restricted Pepco feeder would not show here. Downtown Washington is an underground secondary network that PHI maps separately (DC_UG_Secondary_Network) with no hosting figure; a site there is studied by Pepco.' },
+  { key: 'delmarva', display: 'Delmarva Power', legal: 'Delmarva Power & Light Co', eiaIds: ['5027'], holding: 'Exelon', states: ['DE', 'MD'], type: 'IOU',
+    status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'public', termsNote: 'PHI publishes these layers publicly; values not guaranteed. Single lookups, attributed and linked.',
+    test: [39.7459, -75.5466], bbox: [37.9, -76.3, 39.85, -75.0], kind: 'arcgis', grain: 'line-section', geometry: 'line', radii: [60, 150, 400], resolvedWithinM: 60,
+    publishes: { gen: true, load: true, storage: false }, units: 'kW (generation); MW (EV load)', queue: 'subtract',
+    layers: [L(PHI + 'PHI_Hosting_Capacity10_2_2026/FeatureServer', [2, 3], ACE_GEN_FIELDS, readAceGen,
+               { for: GEN, resolve: { webmap: '5a5650aece5f462f9266ac792e4380fb', match: '/PHI_Hosting_Capacity\\d{1,2}_\\d{1,2}_\\d{4}/FeatureServer' } }),
+             ACE_CAP, ACE_LOAD],
+    fallback: { label: 'the June 2026 publication', stale: true, layers: [L(PHI + 'PHI_Hosting_Capacity_Public/FeatureServer', [2, 3], ACE_GEN_FIELDS, readAceGen, { for: GEN }), ACE_CAP, ACE_LOAD] },
+    viewerUrl: 'https://www.delmarva.com/smart-energy/my-green-power-connection/developers-contractors/technical-consideration/hosting-capacity-map', viewerLabel: "Delmarva Power's hosting capacity map",
+    note: 'Read as Atlantic City Electric is: the smaller of Allowable_PV_kW and Transformer_Large_Gen_HC, pending generation subtracted, then PHI\'s DER restriction for the feeder caps what is left (a required join: no reading without it). The cities of Dover, Newark, Milford, Seaford, Lewes and the other Delaware municipal systems are their own utilities and are never answered with Delmarva\'s figures.' },
+  /* Potomac Edison's Maryland side (FirstEnergy): a feeder grid, MW, refreshed
+     weekly or so (newest "Feeder Last Update" 2026-11-23 on 2026-12-09). Its
+     West Virginia side is the second pass. */
+  { key: 'potomac-edison', display: 'Potomac Edison', legal: 'The Potomac Edison Company', eiaIds: ['15263'], holding: 'FirstEnergy', states: ['MD'], type: 'IOU',
+    status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'public', termsNote: 'FirstEnergy publishes the Maryland map publicly; values not guaranteed. Single lookups, attributed and linked.',
+    test: [39.4143, -77.4105], bbox: [39.2, -79.5, 39.73, -76.85], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [40, 75, 150], resolvedWithinM: null,
+    publishes: { gen: true, load: false, storage: false }, units: 'MW', queue: 'subtract',
+    layers: [L(FIRSTENERGY + 'Hosting_Capacity_MD_WFL1/FeatureServer', [1],
+               ['FEEDER', 'FEEDER_VOLTAGE', 'LF_HOSTING_CAPACIT', 'RATED_CAP_GEN', 'IN_SERVICE_GEN', 'LF_HOST_CAP_CAUSE', 'INSERT_DATE'], readPeMd, { for: GEN })],
+    viewerUrl: 'https://www.firstenergycorp.com/feconnect/maryland/MD-hosting-capacity-map.html', viewerLabel: "Potomac Edison's Maryland hosting capacity map",
+    note: 'A grid of cells, each naming its feeder ("SUBSTATION # FEEDER"), the available distribution capacity for generation in MW and what limits it (thermal, voltage, 3V0 overvoltage, reverse power flow). FirstEnergy does not say whether the figure is net of the generation in its queue, so the queue is subtracted. Generation only: no load or storage figure is published. Hagerstown and Thurmont, inside the territory, are their own municipal utilities.' },
+  { key: 'bge', display: 'BGE', legal: 'Baltimore Gas & Electric Co', eiaIds: ['1167'], holding: 'Exelon', states: ['MD'], type: 'IOU', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'public',
+    publishes: { gen: true, load: true, storage: false },
+    viewerUrl: 'https://www.bge.com/smart-energy/my-green-power-connection/developers-contractors/hosting-capacity-map', viewerLabel: "BGE's hosting capacity map",
+    note: 'BGE publishes remaining PV hosting capacity in kW (updated 2026-10-15) only as grid blocks, from about 100 m to 1.6 km a side, each holding the lowest and highest figure of every line segment inside it, neighbouring feeders included, with no feeder named; its restricted circuits are a separate map. Which figure applies to an address is not stated, so it is not wired. Read BGE\'s map, and its restricted-circuits map, for the site.' },
+  pjm(none('dec-de', 'Delaware Electric Cooperative', ['5070'], ['DE'], 'coop', 'https://www.delaware.coop/energy-savings-programs/solar-interconnections',
+    'Delaware Electric Cooperative publishes a feeder map in three tiers (no new connections, non-export only, available) and no capacity figure. Read the tier on the co-op\'s map and ask its interconnection team.')),
+  pjm(none('de-munis', 'Delaware municipal utilities', ['5335', '13519', '12478', '12540', '17457', '16852', '10935', '13424', '3732'], ['DE'], 'group', 'https://www.demecinc.net/contact/',
+    'No Delaware municipal utility (Dover, Newark, Middletown, Milford, Smyrna, Seaford, Lewes, New Castle, Clayton) publishes hosting capacity; contact the city\'s electric department or DEMEC. Delmarva\'s figures never apply inside them.', { group: { states: ['DE'], types: ['MUNICIPAL', 'POLITICAL SUBDIVISION', 'STATE'] } })),
+  { key: 'smeco', display: 'SMECO', legal: 'Southern Maryland Electric Cooperative', eiaIds: ['17637'], states: ['MD'], type: 'coop', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'unknown',
+    publishes: { gen: true, load: false, storage: false },
+    viewerUrl: 'https://www.smeco.coop/services/solar-net-metering/', viewerLabel: "SMECO's solar hosting capacity map",
+    note: 'SMECO publishes a solar hosting capacity map by circuit section in MW bands (0–1 up to 8–10 MW) from October 2024 data. It is not wired here; read the co-op\'s map and ask SMECO.' },
+  { key: 'choptank', display: 'Choptank Electric Cooperative', eiaIds: ['3503'], states: ['MD'], type: 'coop', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'unknown',
+    publishes: { gen: false, load: false, storage: false },
+    viewerUrl: 'https://choptankelectric.coop/solar', viewerLabel: "Choptank Electric's solar page",
+    note: 'Choptank publishes which substations are closed to new solar or limited to Level 1 (its November 2026 restriction map) and a large-project queue, but no capacity figure. Not wired; read the restriction map and ask the co-op.' },
+  pjm(none('md-coops', 'Maryland electric cooperatives', [], ['MD'], 'group', null,
+    'No other Maryland cooperative publishes hosting capacity; ask the co-op.', { group: { states: ['MD'], types: ['COOPERATIVE'] } })),
+  pjm(none('md-munis', 'Maryland municipal utilities', ['7908', '5625', '18901', '1615', '20729'], ['MD'], 'group', 'https://www.hagerstownmd.org/1839/Solar-Installation-Information',
+    'No Maryland municipal utility publishes hosting capacity. Hagerstown Light Department (linked) and Easton Utilities (eastonutilities.com/solar-and-net-metering) each have an interconnection page; Thurmont, Berlin and Williamsport are by contact.', { group: { states: ['MD'], types: ['MUNICIPAL', 'POLITICAL SUBDIVISION', 'STATE'] } })),
+
+  /* Pennsylvania: no utility publishes a generation hosting capacity map
+     (2026-12-09; the DOE atlas lists none). PECO publishes a LOAD map. */
+  { key: 'peco', display: 'PECO', legal: 'PECO Energy Co', eiaIds: ['14940'], holding: 'Exelon', states: ['PA'], type: 'IOU', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'public',
+    publishes: { gen: false, load: true, storage: false },
+    viewerUrl: 'https://www.peco.com/doing-business-with-us/large-customer-services', viewerLabel: "PECO's load capacity map (Large Customer Services)",
+    note: 'PECO publishes estimated available distribution capacity for LOAD, in MVA bands (under 0.5 to over 5 MVA), on quad grids with no feeder named and no as-of date (the data was last edited April 2025), and a separate DER interconnection viability map that scores feeders (Potentially Viable, Viable with Solution, Center City Network) with no kW. No generation or storage figure is published. Not wired; ask PECO\'s interconnection team.' },
+  pjm(none('ppl', 'PPL Electric Utilities', ['14715'], ['PA'], 'IOU', 'https://www.pplelectric.com/utility/about-us/electric-rates-and-rules/customer-owned-generation/frequently-asked-questions',
+    'PPL says it does not currently publish any hosting capacity maps or feeder-level figures. Ask through its customer-owned generation process.')),
+  pjm(none('duquesne', 'Duquesne Light', ['5487'], ['PA'], 'IOU', 'https://www.duquesnelight.com/energy-money-savings/customer-owned-generation',
+    'Duquesne Light publishes no hosting capacity; its customer-owned generation page lists the application levels and fees (Interconnection@duqlight.com).')),
+  pjm(none('met-ed', 'Met-Ed', ['12390'], ['PA'], 'IOU', 'https://www.firstenergycorp.com/feconnect/pennsylvania.html',
+    'Met-Ed (FirstEnergy Pennsylvania) publishes no hosting capacity map; FirstEnergy\'s Pennsylvania interconnection page has the application. (FirstEnergy publishes maps for New Jersey and Maryland only.)', { holding: 'FirstEnergy' })),
+  pjm(none('penelec', 'Penelec', ['14711'], ['PA'], 'IOU', 'https://www.firstenergycorp.com/feconnect/pennsylvania.html',
+    'Penelec (FirstEnergy Pennsylvania) publishes no hosting capacity map; FirstEnergy\'s Pennsylvania interconnection page has the application.', { holding: 'FirstEnergy' })),
+  pjm(none('penn-power', 'Penn Power', ['14716'], ['PA'], 'IOU', 'https://www.firstenergycorp.com/feconnect/pennsylvania.html',
+    'Penn Power (FirstEnergy Pennsylvania) publishes no hosting capacity map; FirstEnergy\'s Pennsylvania interconnection page has the application.', { holding: 'FirstEnergy' })),
+  pjm(none('west-penn', 'West Penn Power', ['20387'], ['PA'], 'IOU', 'https://www.firstenergycorp.com/feconnect/pennsylvania.html',
+    'West Penn Power (FirstEnergy Pennsylvania) publishes no hosting capacity map; FirstEnergy\'s Pennsylvania interconnection page has the application.', { holding: 'FirstEnergy' })),
+  pjm(none('ugi-pa', 'UGI Utilities (electric)', ['19390'], ['PA'], 'IOU', 'https://www.ugi.com/resources-for-customer-generation/',
+    'UGI publishes no hosting capacity; customer generation forms come from dginterconnection@ugi.com.')),
+  pjm(none('citizens-pa', "Citizens' Electric", ['3597'], ['PA'], 'IOU', 'https://citizenselectric.com/contact-us/',
+    "Citizens' Electric (Lewisburg) publishes no hosting capacity and has no interconnection page; contact the utility.")),
+  pjm(none('wellsborough-pa', 'Wellsborough Electric', ['20334'], ['PA'], 'IOU', 'https://wellsboroelectric.com/customer-service/contact-us/',
+    'Wellsborough Electric publishes no hosting capacity and has no interconnection page; contact the utility.')),
+  pjm(none('pa-coops', 'Pennsylvania electric cooperatives', ['40220', '40224', '40292', '40222', '40293', '40290', '40219', '40289', '40167', '40221', '40223', '40291', '13205'], ['PA'], 'group', 'https://www.prea.com/member-cooperatives',
+    'No Pennsylvania cooperative publishes hosting capacity; find the co-op through PREA and ask it.', { group: { states: ['PA'], types: ['COOPERATIVE'] } })),
+  pjm(none('pa-munis', 'Pennsylvania municipal utilities', ['3329', '10702', '5935', '15541', '5828', '14792', '12474', '1823', '10882', '7719', '16780', '18456', '14124', '10494', '21160', '12523', '16853', '15104', '7256', '8254', '20232', '1618', '20206', '17337', '5442', '3170', '13489', '12817', '5586', '16375', '20070', '7359', '8826', '18284', '10959'], ['PA'], 'group', null,
+    'No Pennsylvania borough electric system publishes hosting capacity; contact the borough\'s electric department. A neighbouring utility\'s figures do not apply.', { group: { states: ['PA'], types: ['MUNICIPAL', 'POLITICAL SUBDIVISION', 'STATE'] } })),
 
   /* ═══ ARIZONA: nothing is published anywhere in the state (checked
      utility by utility on 2026-10-20; docs/HOSTING-ARIZONA.md). The ACC's
@@ -1237,7 +1349,7 @@ var GRAIN_WORDS = { circuit: "the utility's circuit at the address", 'grid-cell'
   transformer: 'the nearest transformer point', 'line-section': 'the nearest line section', 'line-segment': 'the nearest line segment', parcel: 'the parcel' };
 
 module.exports = {
-  VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
+  VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
   byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,
   arcgisQuery: arcgisQuery, comedQuery: comedQuery, comedHeaders: comedHeaders, envelioParcel: envelioParcel, envelioSidebar: envelioSidebar,
