@@ -2,7 +2,7 @@
  * Read-only, authenticated listing snapshots in existing tenant toolData.
  */
 'use strict';
-var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution');
+var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),parcels=require('./_lib/parcel-locate'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution');
 /* One staff call finishes as much of the unplaced remainder as fits in the function's
    60 s ceiling (vercel.json) and publishes; the page calls again until `done`. */
 var GEOCODE_BUDGET_MS=38000;
@@ -94,27 +94,38 @@ module.exports=A.handler(async function(req,res){
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
   var found=select(await catalog(A.db(),org),b);found.canManage=!!manages;return found;
 });
-/* Match the remaining listings to the map. Pass 1 runs the Census geocoder over rows it
-   has not tried yet (a time budget, not a row count, bounds one call); once every row
-   has been tried, the leftovers take an area centre derived from their matched
-   neighbours. Each call publishes a new catalogue version so nothing is lost if the
-   browser closes. `reset:true` clears the "attempted" marks and starts over. */
+/* Match the listings to the map. Pass 1 runs the Census geocoder over rows it has not
+   tried yet (a time budget, not a row count, bounds one call); once every row has been
+   tried, the leftovers take an area centre derived from their matched neighbours. Pass 2
+   then moves each pin off the street and onto its own parcel, by the county's record of
+   the lot at that site address (api/_lib/parcel-locate.js): a street match is a point
+   along the road, and a circuit read there can be the neighbour's. Each call publishes a
+   new catalogue version so nothing is lost if the browser closes. `reset:true` clears the
+   "attempted" marks and starts over; `reset:'parcels'` asks the counties again. */
 async function finishMatching(db,org,b){
   var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
-  if(b.reset)rows.forEach(function(r){if(r.lat==null)r.geocode={status:'unmatched',source:'US Census',accuracy:'unknown'};});
-  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS));
+  if(b.reset===true)rows.forEach(function(r){if(r.lat==null)r.geocode={status:'unmatched',source:'US Census',accuracy:'unknown'};});
+  if(b.reset==='parcels')rows.forEach(function(r){if(r.geocode&&!parcels.placed(r)){delete r.geocode.parcelTried;delete r.geocode.parcelErrors;}});
+  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS)),started=Date.now();
   var pass=await geo.geocodeRows(rows,b._fetchJson||geo.fetchJson,{budgetMs:budget,concurrency:6});
-  var approximate=0;
-  if(pass.remaining===0&&!pass.transportError)approximate=geo.areaFallback(rows);
-  var changed=pass.matched+approximate>0;
+  var approximate=0,streetDone=pass.remaining===0&&!pass.transportError;
+  if(streetDone)approximate=geo.areaFallback(rows);
+  /* The parcel pass takes what is left of the call's time. */
+  var lots={attempted:0,parcel:0,none:0,skipped:0,errors:0,lastError:null,remaining:parcels.candidates(rows).length},left=budget-(Date.now()-started);
+  if(streetDone&&lots.remaining&&left>4000)lots=await parcels.locateRows(rows,b._fetchParcel||parcels.fetchJson,{budgetMs:left-2000,concurrency:6});
+  var changed=pass.matched+approximate+lots.attempted+lots.errors>0||!!b.reset;
   var result=changed?await importer.publish(db,org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
   if(changed)delete CACHE[org];
   var m=result?result.manifest:data.manifest,unmatched=rows.filter(function(r){return r.lat==null;}).length;
-  var done=pass.remaining===0&&!pass.transportError;
-  /* Mark the manifest so the scheduled worker stops re-reading a finished catalogue; a fresh import writes a new manifest without the mark. */
-  if(done)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set({matchingDone:true,matchedAt:new Date().toISOString()},{merge:true});
+  var parcelsDone=streetDone&&lots.remaining===0,done=parcelsDone;
+  /* Mark the manifest so the scheduled worker stops re-reading a finished catalogue; a fresh import writes a new manifest without the marks. */
+  var marks={};
+  if(streetDone){marks.matchingDone=true;marks.matchedAt=data.manifest.matchedAt||new Date().toISOString();}
+  if(parcelsDone){marks.parcelsDone=true;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
+  if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
   return {attempted:pass.attempted,matched:pass.matched,approximate:approximate,transportError:pass.transportError,
+    parcels:{attempted:lots.attempted,placed:lots.parcel,none:lots.none,skipped:lots.skipped,errors:lots.errors,lastError:lots.lastError,remaining:lots.remaining,onParcel:m.parcel||0,atAddressPoint:m.addressPoint||0,betweenLots:m.betweenLots||0},
     count:m.count,located:m.located,unmatched:unmatched,remainingToTry:pass.remaining,done:done,version:m.version||null};
 }
 /* The catalogue the scheduled worker should work on next: the first workspace whose
@@ -126,7 +137,10 @@ async function nextCatalogueToMatch(db){
   for(var i=0;i<refs.length;i++){
     var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
     if(!m.exists)continue;var d=m.data();
-    if(d.kind==='sitefinder-catalog'&&!d.matchingDone&&Number(d.count)>Number(d.located||0))return refs[i].id;
+    if(d.kind!=='sitefinder-catalog')continue;
+    if(!d.matchingDone&&Number(d.count)>Number(d.located||0))return refs[i].id;
+    /* Placed on the street, not yet asked for its parcel. */
+    if(!d.parcelsDone&&Number(d.located||0)>0)return refs[i].id;
   }
   return null;
 }
@@ -151,11 +165,11 @@ async function attributeCircuits(db,org,b){
   var m=result?result.manifest:data.manifest,done=pass.remaining===0&&!pass.transportError;
   /* A publish writes a fresh manifest, so the geocoding mark is carried over; the circuits mark stops the worker re-reading a finished catalogue. */
   var marks={};
-  if(result&&data.manifest.matchingDone){marks.matchingDone=true;if(data.manifest.matchedAt)marks.matchedAt=data.manifest.matchedAt;}
-  if(done){marks.circuitsDone=true;marks.circuitsAt=new Date().toISOString();}
+  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(done){marks.circuitsDone=true;marks.circuitsAt=new Date().toISOString();marks.circuitsLadder=circ.VERSION;}
   if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
-  return {attempted:pass.attempted,attributed:pass.attributed,none:pass.none,transportError:pass.transportError,
-    count:m.count,circuits:m.circuits||0,circuitsTried:m.circuitsTried||0,remainingToTry:pass.remaining,done:done,version:m.version||null};
+  return {attempted:pass.attempted,attributed:pass.attributed,block:pass.block,none:pass.none,transportError:pass.transportError,
+    count:m.count,circuits:m.circuits||0,circuitsBlock:m.circuitsBlock||0,circuitsTried:m.circuitsTried||0,remainingToTry:pass.remaining,done:done,version:m.version||null};
 }
 /* The catalogue whose matched rows have not all been asked for a circuit yet. Geocoding
    comes first (matchNextCatalogue); a row placed later is picked up on the next pass
@@ -165,7 +179,10 @@ async function nextCatalogueToAttribute(db){
   for(var i=0;i<refs.length;i++){
     var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
     if(!m.exists)continue;var d=m.data();
-    if(d.kind==='sitefinder-catalog'&&!d.circuitsDone&&Number(d.located||0)-Number(d.approximate||0)>Number(d.circuitsTried||0))return refs[i].id;
+    if(d.kind!=='sitefinder-catalog')continue;
+    if(!d.circuitsDone&&Number(d.located||0)-Number(d.approximate||0)>Number(d.circuitsTried||0))return refs[i].id;
+    /* Finished under an earlier ladder (layer 75 alone): its empty rows are asked again, down the block grains. */
+    if(d.circuitsDone&&d.circuitsLadder!==circ.VERSION&&Number(d.located||0)>Number(d.approximate||0))return refs[i].id;
   }
   return null;
 }
@@ -187,7 +204,7 @@ async function nameUtilities(db,org,b){
   if(changed)delete CACHE[org];
   var done=pass.remaining===0&&!pass.transportError,marks={};
   /* A publish writes a fresh manifest: the earlier passes' marks are carried over. */
-  if(result)['matchingDone','matchedAt','circuitsDone','circuitsAt'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','circuitsDone','circuitsAt','circuitsLadder'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
   if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();}
   if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
   return {attempted:pass.attempted,named:pass.named,none:pass.none,transportError:pass.transportError,
@@ -212,22 +229,24 @@ async function nameNextCatalogue(db,budgetMs){
    Available kW is the published hosting capacity less the queue, as `avail` has it; a
    row with no circuit says nothing, never 0. */
 /* Every placed listing as a pin, for the map: [id, lat, lon, lease 0|1, available kW or
-   null, approximate 0|1, circuit 0 not asked yet | 1 asked, none published | 2 on a circuit].
+   null, approximate 0|1, circuit 0 not asked yet | 1 asked, none published | 2 on a circuit,
+   on its parcel 0|1, circuit read at the address 1 | in a block 0].
    One compact answer for the whole catalogue (a state is under a megabyte), so the map can
    show all of it at once; a pin carries no address, price or owner, and the card is read
    through the ordinary search by id. Any member of the workspace. */
 function pinsOf(data){
   if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
-  var pins=[];
+  var pins=[],onParcel=0,atAddressPoint=0,betweenLots=0;
   data.rows.forEach(function(r){
     if(r.lat==null||r.lon==null)return;
-    var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null;
+    var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:0;
+    if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;
     pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
-      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0)]);
+      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1]);
   });
-  return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,pins:pins};
+  return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,pins:pins};
 }
-var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Location','Latitude','Longitude','Crexi link','Listing seen'];
+var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen'];
 var EXPORT_PART=5000;
 function exportRows(data,b){
   if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
@@ -235,14 +254,15 @@ function exportRows(data,b){
   if(!Number.isInteger(part)||part<0||part>=parts)throw A.httpError(400,'Invalid part');
   var rows=data.rows.slice(part*EXPORT_PART,(part+1)*EXPORT_PART).map(function(r){
     var l=r.listed||{},a=avail(r),has=!!(r.circuit&&r.circuit.status==='attributed');
-    var where=r.lat==null?'not placed':(r.geocode&&r.geocode.status==='matched'?'street match':'area centre, not the parcel');
+    var where=r.lat==null?'not placed':(r.geocode&&r.geocode.precision==='parcel'?'on the parcel ('+(r.geocode.county||'county')+' record'+(r.geocode.pin?' '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='address'?'county address point ('+(r.geocode.county||'county')+(r.geocode.pin?', parcel '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='between'?'between the neighbouring lots ('+(r.geocode.county||'county')+' records '+(r.geocode.pin||'')+')':r.geocode&&r.geocode.status==='matched'?'street match, not the parcel':'area centre, not the parcel');
+    var grain=has?(r.circuit.addressResolved===false?r.circuit.grain||'block':'at the address'):'';
     return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
       l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
-      has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',
+      has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',grain,
       where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||''];
   });
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
-    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure for the circuit at a street-matched address, less its queue; other utilities are named only.'};
+    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only.'};
 }
 module.exports._helpers={pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
