@@ -92,6 +92,11 @@ function bulkStates() {
   return Object.keys(known).filter(function (st) { return !barred[st]; }).sort();
 }
 
+/* What a finished set was read FOR: the states the pass read when it marked the set. A set
+   walked before its state was added (Ohio was marked "nothing to read" an hour before its
+   utilities joined BULK) is walked again when this changes. */
+function signature() { return 'v' + VERSION + ':' + bulkStates().join(','); }
+
 /* May this answer be kept? */
 function storable(answer) {
   var a = answer || {}, t = a.territory || {};
@@ -280,5 +285,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, due: due, saveMany: saveMany, docId: docId, shard: shard,
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, due: due, saveMany: saveMany, docId: docId, shard: shard,
   storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

@@ -35,6 +35,19 @@ capacity map information so that the energy cards are active and accurate".
   with its stored reading laid on, so the cards, the score and the hosting
   filter work as on a ComEd parcel. The header says what the list is and when
   there are more than it shows.
+- **Why Maryland stopped at 1,950 of 3,375, and Ohio never started** (found on
+  the live site the same hour). Every server write of a set's rows replaced
+  its manifest, and with it the read's `readsDone` mark, so while ComEd's
+  pass was writing the two Illinois sets the read walked them again every
+  tick and never reached the next set. And Ohio, Michigan, North Carolina
+  and Indiana had been marked "nothing to read" an hour before their
+  utilities joined the list, so they would have waited thirty days.
+  `site-catalog.js publish` now carries the read's marks through a server
+  pass (a staff import carries nothing); a mark says which states it was
+  read for (`readsFor`, `listing-circuit.js signature()`), and a set marked
+  for other states is walked again; a parcel pass that moved a pin sends the
+  read back for it; and a set whose maps answer nothing at all no longer
+  holds the sets after it.
 - Not here: wiring Dominion, PECO and SMECO (bands, not figures) is the hosting
   scout's draft PR; BGE's terms still bar it.
 - Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.

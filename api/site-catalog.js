@@ -249,6 +249,8 @@ async function finishMatching(db,org,b){
   var marks={};
   if(streetDone){marks.matchingDone=true;marks.matchedAt=data.manifest.matchedAt||new Date().toISOString();}
   if(parcelsDone){marks.parcelsDone=true;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
+  /* a pin that moved is another point: the capacity read comes back for it (due() asks only the listings whose reading no longer fits) */
+  if(changed&&(pass.matched>0||approximate>0||lots.parcel>0))marks.readsDone=false;
   if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,matched:pass.matched,approximate:approximate,transportError:pass.transportError,
     parcels:{attempted:lots.attempted,placed:lots.parcel,none:lots.none,skipped:lots.skipped,errors:lots.errors,lastError:lots.lastError,remaining:lots.remaining,onParcel:m.parcel||0,atAddressPoint:m.addressPoint||0,betweenLots:m.betweenLots||0},
@@ -365,7 +367,7 @@ async function readListings(db,org,b){
   if(done){
     var waiting=0;Object.keys(reads).forEach(function(id){if(!keep[id]&&reads[id].coverage==='unreachable')waiting++;});
     Object.keys(keep).forEach(function(id){if(keep[id].coverage==='unreachable')waiting++;});
-    await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting},{merge:true});
+    await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting,readsFor:LC.signature()},{merge:true});
   }
   return {asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count};
 }
@@ -373,19 +375,23 @@ async function readListings(db,org,b){
    Illinois is not a state this pass reads (2026-12-09: the wait put every other state's
    capacity behind 13,000 Illinois listings). */
 function toRead(d){
+  /* marked for other states than the pass reads now (a utility joined the list since): walk it again */
+  if(d.readsFor!==LC.signature())return true;
   return !d.readsDone||!(Date.parse(d.readsAt||'')>Date.now()-(d.readsWaiting>0?LC.RETRY_DAYS:LC.REFRESH_DAYS)*86400000);
 }
 async function nextCatalogueToRead(db){return orgOf(await eachCatalogue(db,toRead));}
 /* A set with nothing due (no listing in a state this pass reads) is marked and passed in the same call. */
 async function readNextCatalogue(db,budgetMs){
-  var skip={},start=Date.now(),budget=budgetMs||25000,r=null;
+  var skip={},start=Date.now(),budget=budgetMs||25000,r=null,stuck=null;
   for(var tries=0;tries<40;tries++){
-    var n=await eachCatalogue(db,toRead,skip);if(!n)return null;
+    var n=await eachCatalogue(db,toRead,skip);if(!n)return stuck;
     r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:8});r.orgId=n.org;if(n.set)r.set=n.set;
+    /* this set's maps answered nothing at all (a utility's server is down): the other sets are not made to wait behind it */
+    if(r.stopped&&!r.kept&&Date.now()-start<budget-8000){skip[n.org+'|'+n.set]=true;stuck=r;r=null;continue;}
     if(r.asked>0||!r.done||Date.now()-start>budget-8000)return r;
     skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
   }
-  return r;
+  return r||stuck;
 }
 /* WHAT THE WORKER DOES NEXT (2026-12-09, Tommy: "we need the hosting capacity information
    from the utilities in the tool please asap"). The four passes ran as one chain, places

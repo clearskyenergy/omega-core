@@ -315,6 +315,22 @@ test('the worker reads capacity first: a rotation with a first choice a tick, a 
   assert.equal(got.set,'voltus-md','Illinois (nothing this pass reads) did not cost the tick');assert.equal(got.asked,1);assert.equal(got.read,1);
   assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-il').readsDone,true);
   assert.equal(await h2.H.readNextCatalogue(db,20000),null,'everything read: the turn passes on');
+  /* a set marked before its state joined the list is walked again; ComEd's rewrite of the rows keeps the read's marks; a dead map does not hold the other sets up */
+  var mdDoc='toolData/example.com/tools/sitefinderCatalog__voltus-md',mk=db.docs.get(mdDoc);
+  assert.equal(mk.readsFor,LC.signature(),'the mark says which states it was read for');
+  db.docs.set(mdDoc,Object.assign({},mk,{readsFor:'v1:DC,DE'}));assert.equal(await h2.H.nextCatalogueToRead(db),'example.com','marked for fewer states than the pass reads now');
+  db.docs.set(mdDoc,mk);assert.equal(await h2.H.nextCatalogueToRead(db),null);
+  await C.publish(db,'example.com',{manifest:C.carry(mk),rows:[row(12,'MD',39.084,-77.153,{sqft:41000})]},{keepCircuits:true});
+  var after=db.docs.get(mdDoc);assert.equal(after.readsDone,true,'a server pass that rewrites the rows keeps the read\'s marks');assert.equal(after.readsFor,LC.signature());
+  assert.equal(await h2.H.nextCatalogueToRead(db),null,'so the read is not sent back over a set ComEd\'s pass has just written');
+  await C.publish(db,'example.com',{manifest:C.carry(after),rows:[row(12,'MD',39.084,-77.153,{sqft:42000})]},{});
+  assert.equal(db.docs.get(mdDoc).readsDone,undefined,'a staff import carries nothing');
+  await h2.H.readNextCatalogue(db,20000);
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'de',set:'voltus-aa',label:'Delaware',network:'N'},rows:[1,2,3,4,5,6,7].map(function(i){return row(20+i,'DE',39.5+i/100,-75.5);})});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'nj',set:'voltus-nj',label:'New Jersey',network:'N'},rows:[row(40,'NJ',40.2,-74.7)]});
+  var h3=endpoint(db,function(lat,lng){return lng===-75.5?down(lat,lng):read(lat,lng);}),past=await h3.H.readNextCatalogue(db,20000);
+  assert.equal(past.set,'voltus-nj','Delaware\'s map is down: New Jersey is read in the same call');assert.equal(past.read,1);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-aa').readsDone,undefined,'and Delaware is still to do');
   /* the lease: a second pass stands down while one is working, and works again once it is given back or has lapsed */
   var Module=require('module'),path=require.resolve('../api/logic-worker');delete require.cache[path];
   var oldLoad=Module._load;Module._load=function(n){if(n==='./_lib/admin')return {handler:function(f){return f;},httpError:function(s,m){return Object.assign(Error(m),{status:s});},db:function(){return db;}};
