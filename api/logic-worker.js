@@ -42,7 +42,7 @@ module.exports = A.handler(async function (req, res) {
   var wanted = Buffer.from('Bearer ' + (secret || '')), got = Buffer.from(req.headers.authorization || '');
   if (!secret || got.length !== wanted.length || !crypto.timingSafeEqual(got, wanted)) throw A.httpError(401, 'Worker authorization required');
   var minute = Math.floor(Date.now() / 60000);
-  if (req.query && req.query.catalogue) {
+  if ((req.query && req.query.catalogue) || /[?&]catalogue=1(&|$)/.test(String(req.url || ''))) {
     if (minute % 5 === 0) return { ok: true, catalogue: null, standDown: true };
     return { ok: true, catalogue: await cataloguePass(minute) };
   }
