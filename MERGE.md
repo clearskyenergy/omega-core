@@ -1,5 +1,36 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: the map draws every listing set (2026-12-09)
+
+Tommy, from Solela, after the 14 Voltus Battery Network sets were imported
+and only Illinois dots showed: "i want the map to show everything … the map
+should show every listing as we go to those areas … a pin on the map that we
+can click on … the crexi listing tab is just a way to filter".
+
+- `clearsky-sitefinder.html`: the map's listing dots are no longer the one
+  set the listings tab is on. `mapSet` is `'*'` (every set the workspace
+  holds: its own listings and each named set) unless the legend's new picker
+  (`#legendSet`, under Imported listings, in every view with a map) narrows
+  it to one. Each set's pins are asked for separately, four at a time
+  (`askListingPins` / `pumpListingPins`), kept per set and composed into one
+  layer (`composeListingPins`): a listing held in two sets (the workspace's
+  Illinois catalogue and the network's Illinois set) is drawn once, and each
+  dot remembers its set, so `openListing` asks the set that holds it (it
+  asked the first catalogue, and a dot from a state's set "could not be
+  opened"). Choosing a set in either picker moves the map to that set's
+  listings (the middle 96% of its pins); the tab's picker never hides a dot.
+  76,941 dots draw in about 0.4 s on the canvas pane and pan in about 0.1 s.
+- `api/site-catalog.js`: the pins answer (`pinsAnswer`) names the workspace's
+  listing sets, which is how the map learns them without the listings tab
+  being opened; a workspace whose listings are all in sets gets an empty
+  answer with the sets named, never a 404.
+- Tests: `tests/site-catalog.test.js` (the pins answer), and
+  `scripts/test-sitefinder-ui.js` (five dots from two sets, the legend
+  picker narrowing and moving the map, an Ohio dot asked of the Ohio set).
+- Not here: a hosting-capacity layer, circuit reads and parcels outside
+  ComEd. Outside Illinois a dot is the listing's own position and reads
+  "Circuit not read yet".
+
 ## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
 
 `api/_lib/hosting-sources.js` gains DE, DC, MD and PA: a `STATE_BOX` each,

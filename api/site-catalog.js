@@ -106,7 +106,7 @@ module.exports=A.handler(async function(req,res){
     return nameUtilities(A.db(),org,b);
   }
   if(b.action==='export')return exportRows(await catalog(A.db(),org,set),b);
-  if(b.action==='pins')return pinsOf(await catalog(A.db(),org,set));
+  if(b.action==='pins')return pinsAnswer(A.db(),org,set);
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
   var found=select(await catalog(A.db(),org,set),b);found.canManage=!!manages;found.set=set;found.sets=await setsOf(A.db(),org);return found;
 });
@@ -258,6 +258,15 @@ function pinsOf(data){
   });
   return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,listingPosition:listingPosition,pins:pins};
 }
+/* The pins carry the workspace's listing sets too: the map draws every set, so it has to
+   learn which there are in any view, not only after the listings tab has been opened. A
+   workspace whose listings are all in sets has no first catalogue; that is still an
+   answer (no dots, the sets named), never a 404 that would leave the map empty. */
+async function pinsAnswer(db,org,set){
+  var held=await catalog(db,org,set),named=await setsOf(db,org);
+  var pinned=!held.manifest&&!set&&named.length?{version:'',total:0,placed:0,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:0,pins:[]}:pinsOf(held);
+  pinned.set=set||'';pinned.sets=named;return pinned;
+}
 var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen'];
 var EXPORT_PART=5000;
 function exportRows(data,b){
@@ -276,5 +285,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only.'};
 }
-module.exports._helpers={setsOf:setsOf,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
