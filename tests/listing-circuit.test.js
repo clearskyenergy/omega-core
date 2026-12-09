@@ -180,12 +180,11 @@ test('the background pass reads every due listing the same way, moves past a map
   var pins=(await h.H.pinsAnswer(db,'example.com','voltus-md')).pins;
   assert.equal(pins[0][4],3130);assert.equal(pins[0][6],2);assert.equal(pins[1][6],1);assert.equal(pins[2][6],0,'the unanswered listing still reads not read yet');
   var again=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000});assert.equal(again.asked,0,'nothing is asked twice inside its window');
-  /* Ohio has no wired utility: walked once, nothing asked */
+  /* Ohio is not a state this pass reads: walked once, nothing asked */
   var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000});
   assert.equal(oh.asked,0);assert.equal(oh.done,true);assert.equal(h.asked.length,asks);
-  /* the worker reaches a set only after ComEd's pass has marked it, and returns to one whose map has still to answer after a day */
-  assert.equal(await h.H.nextCatalogueToRead(db),null,'circuitsDone comes first');
-  m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');m.circuitsDone=true;assert.equal(await h.H.nextCatalogueToRead(db),null,'read today');
+  /* the worker does not wait for ComEd's pass (circuitsDone was never set here), and returns to a set whose map has still to answer after a day */
+  m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');assert.equal(m.circuitsDone,undefined);assert.equal(await h.H.nextCatalogueToRead(db),null,'read today');
   m.readsAt=new Date(Date.now()-2*86400000).toISOString();assert.equal(await h.H.nextCatalogueToRead(db),'example.com','a listing is waiting on its map: back in a day');
   m.readsWaiting=0;assert.equal(await h.H.nextCatalogueToRead(db),null,'nothing waiting: back in '+LC.REFRESH_DAYS+' days');
 });
@@ -237,8 +236,13 @@ test('water at a point: the supplier, the flood zone and the nearest open water,
   assert.equal(W.surfaceOf({features:[]},39,-77).status,'none');
   /* the reader: each service on its own; one that fails is "not read" and the answer is not whole */
   var asked=[],w=await W.read(39,-77,{fetchJson:async function(u){asked.push(u);if(/Water_System/.test(u))return {features:[feat({PWS_Name:'TOWN WATER',PWSID:'MD2'})]};if(/NFHL/.test(u))throw Error('timeout');return {features:[]};}});
-  assert.equal(asked.length,3);assert.ok(asked.every(function(u){return /geometry=-77%2C39&/.test(u);}),'one point, three services');
+  assert.equal(asked.length,5,'FEMA is asked three times before it is "not read"');assert.ok(asked.every(function(u){return /geometry=-77%2C39&/.test(u);}),'one point, three services');
   assert.equal(w.system.name,'Town Water');assert.equal(w.flood.status,'failed');assert.match(w.flood.note,/not read/);assert.equal(w.surface.status,'none');assert.equal(w.whole,false);
+  /* a service that is slow once, or answers with an error body once, is asked again and read: short waits first */
+  var tries={},waits=[],slow=await W.read(39,-77,{fetchJson:async function(u,o){var k=/Water_System/.test(u)?'epa':/NFHL/.test(u)?'fema':'usgs';tries[k]=(tries[k]||0)+1;if(k==='usgs')waits.push(o.timeoutMs);
+    if(k==='usgs'&&tries[k]<3)throw Error('This operation was aborted');if(k==='fema'&&tries[k]===1)return {error:{message:'Service busy'}};
+    return k==='epa'?{features:[feat({PWS_Name:'TOWN WATER',PWSID:'MD2'})]}:k==='fema'?{features:[feat({FLD_ZONE:'X',ZONE_SUBTY:'AREA OF MINIMAL FLOOD HAZARD',SFHA_TF:'F'})]}:{features:[feat({GNIS_NAME:'Mill Creek',FTYPE:460},{paths:[[[-77.01,39.001],[-76.99,39.001]]]})]};}});
+  assert.deepEqual(tries,{epa:1,fema:2,usgs:3});assert.deepEqual(waits,[5000,6000,8000]);assert.equal(slow.whole,true);assert.equal(slow.flood.zone,'X');assert.equal(slow.surface.name,'Mill Creek');
   /* a crowded two kilometres: asked again nearer */
   var rings=[],crowded=await W.read(39,-77,{fetchJson:async function(u){if(!/nhd/.test(u))return {features:[]};rings.push(/distance=(\d+)/.exec(u)[1]);
     return rings.length===1?{exceededTransferLimit:true,features:[]}:{features:[feat({GNIS_NAME:'Near Run',FTYPE:460},{paths:[[[-77.01,39.001],[-76.99,39.001]]]})]};}});
@@ -284,4 +288,44 @@ test('fiber and water for a listing: read once by the card, a part at a time, ke
   var v=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).functions;
   assert.equal(v['api/site-catalog.js'].includeFiles,v['api/network-proximity.js'].includeFiles);
   assert.match(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),/require\('\.\/network-proximity'\)/);
+});
+
+/* ── what the worker does next ───────────────────────────────────────── */
+test('the worker reads capacity first: a rotation with a first choice a tick, a pass with nothing to do gives up its turn, and two passes never run at once',async function(){
+  var db=fakeDB(),h=endpoint(db,function(){return null;}),H=h.H;
+  /* capacity holds four turns in six; every pass is reachable from every turn */
+  var firsts=[0,1,2,3,4,5].map(function(i){return H.passOrder(i)[0];});assert.deepEqual(firsts,['read','comed','read','comed','name','match']);
+  assert.equal(H.passOrder(6).join(),H.passOrder(0).join());assert.equal(H.passOrder(-1).join(),H.passOrder(5).join());
+  [0,1,2,3,4,5].forEach(function(i){assert.equal(H.passOrder(i).slice().sort().join(),'comed,match,name,read');});
+  assert.equal(H.passOrder(5)[0],'match');assert.equal(H.passOrder(0).indexOf('match'),3,'places and parcels never stand in front of capacity on a capacity turn');
+  /* the first pass with work does it; the rest are not called */
+  var called=[],work={read:null,comed:{attempted:4},name:{attempted:1},match:{attempted:9}};
+  function passes(){var o={};['read','comed','name','match'].forEach(function(k){o[k]=async function(){called.push(k);return work[k];};});return o;}
+  var r=await H.runNextPass(db,0,passes());assert.deepEqual(called,['read','comed']);assert.equal(r.pass,'comed');assert.equal(r.attempted,4);
+  called=[];r=await H.runNextPass(db,5,passes());assert.deepEqual(called,['match']);assert.equal(r.pass,'match');
+  called=[];work={read:null,comed:null,name:null,match:null};assert.equal(await H.runNextPass(db,2,passes()),null);assert.deepEqual(called,['read','comed','name','match']);
+  /* sets with nothing due are marked and passed in ONE call, so the pass reaches the set with work */
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-ky',label:'Kentucky',network:'N'},rows:[row(11,'KY',38.25,-85.76)]});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'N'},rows:[row(12,'MD',39.084,-77.153)]});
+  var h2=endpoint(db,function(lat,lng){return read(lat,lng);}),got=await h2.H.readNextCatalogue(db,20000);
+  assert.equal(got.set,'voltus-md','Kentucky (nothing this pass reads) did not cost the tick');assert.equal(got.asked,1);assert.equal(got.read,1);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-ky').readsDone,true);
+  assert.equal(await h2.H.readNextCatalogue(db,20000),null,'everything read: the turn passes on');
+  /* the lease: a second pass stands down while one is working, and works again once it is given back or has lapsed */
+  var Module=require('module'),path=require.resolve('../api/logic-worker');delete require.cache[path];
+  var oldLoad=Module._load;Module._load=function(n){if(n==='./_lib/admin')return {handler:function(f){return f;},httpError:function(s,m){return Object.assign(Error(m),{status:s});},db:function(){return db;}};
+    if(n==='./site-catalog')return {_helpers:{}};if(n==='./_lib/logic-workflow')return {};return oldLoad.apply(this,arguments);};
+  var WK;try{WK=require('../api/logic-worker')._helpers;}finally{Module._load=oldLoad;delete require.cache[path];}
+  var now=1e12,ran=0,inner=null;
+  var a=await WK.cataloguePass(7,{db:db,now:function(){return now;},run:async function(d,minute){ran++;assert.equal(minute,7);inner=await WK.cataloguePass(8,{db:db,now:function(){return now+1000;},run:async function(){ran++;return {pass:'x'};}});return {pass:'read',asked:3};}});
+  assert.deepEqual(inner,{busy:true},'a pass that starts while one is working does nothing');assert.equal(ran,1);assert.equal(a.pass,'read');
+  assert.equal((await WK.cataloguePass(9,{db:db,now:function(){return now+2000;},run:async function(){return {pass:'comed'};}})).pass,'comed','the lease is given back when the pass ends');
+  db.docs.set('worker_leases/catalogue',{until:now+WK.LEASE_MS});assert.deepEqual(await WK.cataloguePass(1,{db:db,now:function(){return now+30000;},run:async function(){return {};}}),{busy:true});
+  assert.deepEqual(await WK.cataloguePass(1,{db:db,now:function(){return now+WK.LEASE_MS+1;},run:async function(){return {pass:'name'};}}),{pass:'name'},'a pass that was stopped mid-way does not hold the lease for ever');
+  var boom=await WK.cataloguePass(1,{db:db,now:function(){return now+2*WK.LEASE_MS+2;},run:async function(){throw Error('ComEd is down');}});assert.match(boom.error,/ComEd is down/);
+  assert.equal(db.docs.get('worker_leases/catalogue').until,0,'an error gives the lease back too');
+  /* the schedule: every minute for the catalogue alone, beside the five-minute tick */
+  var crons=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).crons.filter(function(c){return /^\/api\/logic-worker/.test(c.path);});
+  assert.deepEqual(crons,[{path:'/api/logic-worker',schedule:'*/5 * * * *'},{path:'/api/logic-worker?catalogue=1',schedule:'* * * * *'}]);
+  var src=fs.readFileSync(require.resolve('../api/logic-worker'),'utf8');assert.match(src,/minute % 5 === 0\) return \{ ok: true, catalogue: null, standDown: true \}/,'the minute tick stands down when the five-minute tick runs');
 });
