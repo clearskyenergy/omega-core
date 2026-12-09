@@ -2233,6 +2233,68 @@
     return [b.s, b.n, b.w, b.e].map(function (x) { return x.toFixed(3); }).join(",");
   }
 
+  /* THE LIST OUTSIDE COMED (2026-12-09, Tommy: "so this tool works just like it does in
+     comed territoy for the rest of the pjm"). The workspace's listings in the view, from
+     the sets whose dots are in it, the most capacity left first: each row carries what its
+     own utility publishes (the server lays the stored reading on it), so the cards, the
+     energy score and the hosting filter work as they do on a ComEd parcel. At most four
+     sets and a hundred listings a set are asked; the header says when there are more. */
+  var areaEpoch = 0, AREA_SETS = 4;
+  function listingsInView(key) {
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, b = bounds(), epoch = ++areaEpoch;
+    var pins = listingPins.pins || [], per = {}, keys = [], inView = 0, i, p, k;
+    for (i = 0; i < pins.length; i++) {
+      p = pins[i];
+      if (p[1] < b.s || p[1] > b.n || p[2] < b.w || p[2] > b.e) continue;
+      k = listingPins.setOf[p[0]];
+      if (k == null) continue;
+      if (per[k] == null) { per[k] = 0; keys.push(k); }
+      per[k]++; inView++;
+    }
+    if (!user || !keys.length) {
+      ST.rows = []; ST.byId = {}; ST.listNote = ""; render();
+      head("No listings in this view", "Outside ComEd the list is your own listings. Pan to where the dots are, or turn the listings layer on; an address searched above is still read from its own utility.");
+      return;
+    }
+    keys.sort(function (x, y) { return per[y] - per[x]; });
+    keys = keys.slice(0, AREA_SETS);
+    ST.busy = true; ST.lastKey = key;
+    document.getElementById("run").disabled = true;
+    head("Listing\u2026", "Reading your listings in this view and what each one's utility publishes.");
+    user.getIdToken().then(function (token) {
+      return Promise.all(keys.map(function (set) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ orgId: org, set: set, page: 0, sort: "capacity", bbox: { n: b.n, s: b.s, e: b.e, w: b.w } }) })
+          .then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listings unavailable"); d.set = set; return d; }); });
+      }));
+    }).then(function (answers) {
+      ST.busy = false; document.getElementById("run").disabled = false;
+      if (epoch !== areaEpoch || org !== ORG) return;
+      var rows = [], byId = {}, total = 0, a, j, r;
+      for (a = 0; a < answers.length; a++) {
+        total += answers[a].total || 0;
+        for (j = 0; j < (answers[a].rows || []).length; j++) {
+          r = answers[a].rows[j];
+          if (byId[r.id]) continue;
+          r.listingSet = answers[a].set;
+          r = enrich(catalogRow(r));
+          byId[r.id] = r; rows.push(r);
+        }
+      }
+      var more = Math.max(total, inView) - rows.length;
+      ST.rows = rows; ST.byId = byId;
+      ST.listNote = "Your listings in this view" +
+        (more > 0 ? ": the " + rows.length.toLocaleString() + " with the most capacity left, of " + Math.max(total, inView).toLocaleString() + ". Zoom in for the rest" : "") +
+        ". Each carries what its own utility publishes; one whose utility publishes nothing says so.";
+      document.getElementById("mapNote").hidden = true;
+      render();
+    })["catch"](function (err) {
+      ST.busy = false; document.getElementById("run").disabled = false;
+      if (epoch !== areaEpoch) return;
+      head("Listings did not load", (err && err.message ? err.message : "No answer") + ". The list below is unchanged.");
+    });
+  }
+
   function run(force) {
     if (ST.busy) return;
     /* No property source is a normal state, not an error. Say what the tool
@@ -2253,6 +2315,10 @@
     if (!(b0.n > b0.s) || !(b0.e > b0.w)) return;
     var key = boundsKey();
     if (!force && key === ST.lastKey) return;
+    /* Outside ComEd there is no harvested parcel list, and the search said "Search failed"
+       over a map full of the workspace's own listings. There the list IS those listings. */
+    var mid = map.getCenter();
+    if (LAY && LAY.inTerritory && mid && !LAY.inTerritory(mid.lat, mid.lng)) { listingsInView(key); return; }
     if (map.getZoom() < 12) {
       head("Zoom in to search", "The area is too large to pull property records for. Zoom to a neighbourhood or a corridor.");
       return;
@@ -2269,6 +2335,7 @@
         head("Search failed", err.message + " Nothing was returned, so the list below is unchanged.");
         return;
       }
+      ST.listNote = "";
       ingest(rows || []);
       render();
       /* A provider that partly failed says so on the header. A short list
@@ -3950,6 +4017,8 @@
         ? claimed + " sit on a circuit somebody has already claimed" +
           (blocked ? ", and " + blocked + " have nothing left to sell." : ".")
         : "No circuit in this set has been claimed yet.");
+    /* the list outside ComEd says what it is on every redraw (scores arriving redraw it) */
+    if (ST.listNote && ST.view !== "saved" && ST.view !== "catalog" && ST.view !== "ledger") document.getElementById("resS").textContent += " " + ST.listNote;
 
     var h = [];
     for (i = 0; i < rows.length; i++) {

@@ -112,7 +112,13 @@ async function publish(db,org,input,opts){
     back.forEach(function(s){verified+=s.exists&&Array.isArray(s.data().rows)?s.data().rows.length:0;});
   }
   if(verified!==data.rows.length)throw Error('Catalog read-back failed');
-  var m=Object.assign({},data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
+  /* A server pass that rewrites the rows (ComEd's circuits, the utility's name) keeps the
+     capacity read's own marks: the readings live beside the catalogue and are not touched
+     by it. Without this every such write sent the read back over the whole set, and it
+     never reached the next one (2026-12-09: Maryland stopped at 1,950 of 3,375 while
+     ComEd's pass was writing Illinois). A staff import carries nothing. */
+  var kept={};if(opts&&opts.keepCircuits&&old.exists)['readsDone','readsAt','readsWaiting','readsFor'].forEach(function(k){var v=old.data()[k];if(v!==undefined)kept[k]=v;});
+  var m=Object.assign({},kept,data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
   await db.runTransaction(async function(t){var now=await t.get(ref);if(now.exists!==old.exists||(now.exists&&now.updateTime.toMillis()!==old.updateTime.toMillis()))throw Error('Catalog changed; retry');t.set(ref,m);});
   if(set){var entry={};entry[set]={label:m.label,network:m.network||'',count:m.count,importedAt:m.importedAt};
     await root.doc('sitefinderCatalogSets').set({kind:'sitefinder-catalog-sets',orgId:org,sets:entry},{merge:true});}
