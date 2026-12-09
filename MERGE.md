@@ -4256,3 +4256,133 @@ people still read their workspace. Paint only: `ST.org`, the workspace every
 request carries, is unchanged, and Account still names the client workspace
 staff are working in. Not run here: `scripts/test-sitefinder-app.js` (needs
 Chromium); its rep is a client's, so its header assertion is unchanged.
+
+## Listings in every area search, territory tags, and an export that says how to reach a site (2026-12-08)
+
+Tommy, of the Solela Site Finder: "if i dont have the improted crexi listing
+clicked on the legend to reveal, the sites should still popup like all the
+other sites when i do search this area"; "consistency is key"; "in the export
+more ways to get the crexi address for the listing and the contact details on
+the sites"; "marks or tags anything in PJM territory or ComEd territory … a
+tag collumn so we cna prioritize sites".
+
+- **Search this area returns the imported listings in it**, as the same cards
+  and the same kW pills as the property records, whether or not *Imported
+  listings* is ticked in the map key (that switch draws the WHOLE snapshot as
+  dots; it never decided what a search finds). `clearsky-sitefinder.html`
+  `loadAreaListings` asks `/api/site-catalog` once per search with the map's
+  box (`bbox`, `sort: 'capacity'`: the server's first 250 by what is left on
+  the circuit), `mergeAreaListings` puts them in `ST.rows` (flagged
+  `areaListing`) at the end of `ingest()` or when they land, and the header
+  says how many came from the snapshot, that more than 250 are in view, or
+  that the listings could not be read. A property source that fails or has
+  nothing in view no longer blanks them; a tenant with no property source
+  gets its listings too. Every filter, the sort, the star and the export
+  treat them as any other row.
+- **Territory tags, one rule** (`api/site-catalog.js` `tagsOf`): `ComEd` where
+  ComEd's own hosting map answered for the row or the utility pass named it;
+  the wholesale market (`PJM`, `MISO`…) only where the SERVING UTILITY decides
+  it (`omega-iso-market.js`, basis `utility`). A state's default is never a
+  tag (Illinois is split), and a row whose utility nobody has read says
+  nothing. Every row a list hands back carries `tags`; `select()` takes
+  `tag`; a pin carries the bits at `[9]` (1 ComEd, 2 PJM). On the page
+  `siteTags(r)` reads the server's tags for a listing and applies the same
+  reading to a property record (a matched circuit is ComEd's; sample data and
+  a rep's own imported sheet are never tagged), the card and the drawer wear
+  the chips, and the new **Territory** filter (Any · ComEd · PJM) narrows the
+  cards, the listing dots and, through the server, the listings table.
+- **Both exports say how to reach the site and its people.** The top bar's
+  Export (`clearsky-sites.csv`) had no state, ZIP, listing link or contact at
+  all and threw on a row with no owner; it now ends with `tags`, `state`,
+  `zip`, `full_address`, `on_market`, `asking_price`, `lease_rate`,
+  `crexi_link`, `crexi_listing_id`, `google_maps_link`, `listing_seen`, the
+  owner's phone, email and mailing address, and three contacts with their
+  roles: the SAME list the Call sheet shows (`callContacts`). *Export all
+  listings* (the server's `exportRows`) gains `Tags`, `Full address`,
+  `Property subtype`, `Crexi listing ID`, `Google Maps link`, the headline,
+  the listing firm, up to three brokers (name, firm, phone, email), any other
+  number or address printed on the page and the day it was captured. No
+  column already in either sheet moved. A cell of somebody else's text that
+  starts with `= + - @` is written as text (`csvText`).
+- **Honest limit:** the list import carries no people. A listing's broker
+  columns fill only once its Crexi page has been captured (the staff
+  bookmarklet → `detail`); until then they are blank, never guessed, and
+  Crexi masks most phone numbers behind its own button.
+- Also on #440's branch: `tpricesite.js` and `tstar.js` read two places in
+  the page by shape, which the listing-pin layer had moved; same behaviour,
+  written so both read what they were written for. And the data check
+  `freshness.comed-service` had failed on `main` since December began: it
+  expected a new ComEd service name every month, and ComEd publishes one
+  when it updates (JUN2026, then SEP2026). `comed-service.js
+  SERVICE_CONFIRMED` is the day the service was last asked (2026-12-08:
+  SEP2026 answers, no later name exists) and the check accepts a name behind
+  the calendar only while that reading is under 45 days old.
+
+Held by `tests/site-catalog.test.js` (tags, the `tag` filter, pin bits, both
+sets of export columns) and `scripts/test-sitefinder-ui.js` (the key switched
+off, Search this area, the listing's card, pill and drawer; the chips; the
+Territory filter; the downloaded sheet read back cell by cell).
+
+## Site Finder pins: two more county registers, a unit's own point, and a second location pass (2026-12-09)
+
+Tommy, with a screenshot of 1125 S Main Street H, Lombard, its pin on South
+Main Street: "again make sure that the pins are accurate". The Census point
+was street-interpolated, 190 m from the storefront; DuPage's parcel layer
+holds the shopping centre as one lot under another number, so pass 1 found
+no record and left the row on the street.
+
+`api/_lib/parcel-locate.js` (the ONE locator; `PASS = 2`):
+
+- **DuPage County's address register** (`dupage-points`, 392,226 points, one
+  a unit) is asked after its parcel layer, and **Cook County's address
+  points** (`cook-points`, 1,376,187; the county's open-data copy, because
+  its map service does not reliably answer; last edited 2024-03, said in the
+  module) after the Assessor. An address point is the building, never the
+  road, and is called an address point, never a lot.
+- **A unit is its own point** where the register keeps one: `parse()` now
+  returns the listing's `unit`, and the point with that unit is the pin,
+  else the building's own point; the row says "unit H". A unit the county
+  does not record is never guessed at.
+- **Between two neighbours' lots no longer ends the search**: the guess is
+  held and the later sources are asked for the address itself.
+- **Addresses read more ways**: units as listings write them (`Gu-1`,
+  `p512`, `Abc`), a town after a comma, a numbered highway as ONE name
+  (`Us-20` = `US HIGHWAY 20` = `HWY 20`, asked by its number; the number was
+  being dropped as a unit), `St.` = `SAINT`, a cut-short direction (`PKWY
+  WES`) still a direction, so the other end of a parkway is refused.
+- **The street as the Census reads it** (`censusForm`): when the listing's
+  own wording finds no record, the county is asked in the wording of the
+  Census match that placed the row, under the same town, ZIP and distance
+  checks, and the row says so (`geocode.askedAs`). Only another wording of
+  the same street: a shared word, and a number in one name is in the other
+  (the Census put "705 Illinois Route 157" on Illinois Ave; refused, pinned
+  by a test).
+- **A numbered pass.** Each row carries the pass that tried it
+  (`geocode.parcelPass`); a row an earlier pass left on the street, an area
+  centre or between two lots is asked once more, one on its parcel or its
+  address point never. `api/site-catalog.js` stamps `parcelsPass` on a
+  finished manifest, `nextCatalogueToMatch` re-opens a catalogue finished
+  under an earlier pass (the 5-minute worker does it unasked), and `select()`
+  answers `locationsOwed` so the page's **Match remaining locations** is
+  live. The first source's error is the one reported.
+
+On the Illinois snapshot (10,503 listings, 10,255 located), run from a laptop
+against the live county services: **765 pins moved onto a county record**
+(345 by Cook's address points, 49 by DuPage's, 69 by the Census wording, 302
+by the better reading), median move 43 m, 175 by more than 100 m, 50 by more
+than a kilometre (area centres, mostly). On a parcel or an address point:
+5,863 → 6,622 (64.6%); between two lots 292 → 140. Still not on a county
+record: 3,493, of which 1,200 have no house number in the listing and 1,055
+are in a county that publishes no site address; their cards go on saying
+"street position, not the lot". Considered and left out: Chicago's building
+footprints (the city's open copy is from 2015).
+
+The live catalogue moves when the worker's next passes run after deploy, or
+at once from **Match remaining locations**; a moved pin loses its circuit and
+the circuit pass reads it again where it now is.
+
+Held by `tests/parcel-locate.test.js` (the Lombard unit, the held guess, the
+numbered pass, the Census wording and its refusals, highways, Cook's points)
+and `tests/site-catalog.test.js` (`parcelsPass`, the re-opened catalogue,
+`locationsOwed`).
+

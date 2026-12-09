@@ -204,6 +204,10 @@
   .siteMetrics.three div{min-width:0;overflow-wrap:anywhere}
   .siteMetrics.three strong small{font-size:11px;font-weight:600;color:var(--muted)}
   #dPill{margin-top:6px}
+  /* Territory tags (ComEd, PJM): the same chip on the card, in the drawer and nowhere a number. */
+  .tagRow{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0}
+  .tagChip{font-size:10px;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:99px;border:1px solid rgba(16,42,58,.25);color:#102A3A;background:rgba(16,42,58,.05);white-space:nowrap}
+  #dPill .tagRow{display:inline-flex;margin:0 0 0 6px;vertical-align:middle}
   .siteMetrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
   .siteMetrics div{background:var(--panel2);border-radius:7px;padding:9px;font-size:11px;color:var(--muted)}
   .siteMetrics strong{display:block;color:var(--ink);font-size:15px;margin-top:3px}
@@ -705,6 +709,14 @@
       <option value="__vacant">Vacant land only</option>
     </select>
   </div>
+  <div class="f" id="filterTerritory">
+    <label for="fTerr">Territory</label>
+    <select id="fTerr" title="ComEd where ComEd’s hosting map answers for the site; PJM where the serving utility is a PJM member">
+      <option value="">Any territory</option>
+      <option value="ComEd">ComEd territory</option>
+      <option value="PJM">PJM territory</option>
+    </select>
+  </div>
   <div class="f extraFilter" id="filterSize">
     <label for="fSqft">Min. area (sq ft)</label>
     <input id="fSqft" type="number" min="0" step="5000" value="20000">
@@ -982,6 +994,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="/config.js"></script>
 <script src="/omega-usage.js"></script>
+<script src="/omega-iso-market.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="omega-capacity-ledger.js"></script>
 <script src="omega-site-saves.js"></script>
@@ -1076,7 +1089,7 @@
     el.textContent = 'Loading shared listings…';
     user.getIdToken().then(function (token) {
       return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-        body:JSON.stringify(id ? {orgId:org,page:0,id:id} : {orgId:org,page:page,q:document.getElementById('catalogQuery').value}) });
+        body:JSON.stringify(id ? {orgId:org,page:0,id:id} : {orgId:org,page:page,q:document.getElementById('catalogQuery').value,tag:document.getElementById('fTerr').value||undefined}) });
     }).then(function (res) { return res.json().then(function (data) { if (!res.ok) throw new Error(data.error || 'Catalog unavailable'); return data; }); })
     .then(function (data) {
       if (epoch !== catalogEpoch || org !== ORG || firebase.auth().currentUser !== user) return;
@@ -1088,8 +1101,9 @@
       el.textContent = data.manifest ? data.total.toLocaleString() + ' listings · page ' + (page+1) +
         ' · snapshot, not a live Crexi feed. ' + catalogCoverage(data.manifest) + ' Energy filters apply to this page.' : 'No listing snapshot imported for this workspace.';
       var matchBtn = document.getElementById('catalogMatch');
-      /* Still to do: a listing with no location, or one no county has been asked about yet. */
-      if (matchBtn && data.manifest) matchBtn.disabled = !(data.manifest.count - data.manifest.located > 0 ||
+      /* Still to do: a listing with no location, one no county has been asked about yet, or
+         (the server's word, locationsOwed) a location pass newer than the one that finished here. */
+      if (matchBtn && data.manifest) matchBtn.disabled = !(data.locationsOwed || data.manifest.count - data.manifest.located > 0 ||
         (data.manifest.parcelTried != null && data.manifest.parcelTried < data.manifest.located) || data.manifest.parcelTried == null);
       document.getElementById('catalogPrev').disabled = page === 0;
       document.getElementById('catalogNext').disabled = !catalogMore;
@@ -1115,6 +1129,37 @@
       r.capacityGrain = r.circuit.grain || '';
     }
     return r;
+  }
+  /* TERRITORY TAGS: ComEd, and the wholesale market the serving utility is in
+     (PJM). A listing carries the server's own (`tags`, api/site-catalog.js
+     tagsOf). A property record has no server row, so it is read the same way
+     here: the circuit this tool matched to it comes off ComEd's hosting map,
+     and the market is whatever the ONE market table (omega-iso-market.js) says
+     that utility is in. Sample data, a rep's own imported sheet and a site
+     with no circuit read say nothing: a tag is a fact, never a default. */
+  var MARKET_TAG = { pjm: 'PJM', miso: 'MISO', spp: 'SPP', ercot: 'ERCOT', caiso: 'CAISO', nyiso: 'NYISO', isone: 'ISO-NE' };
+  function siteTags(r) {
+    if (!r) return [];
+    if (Object.prototype.toString.call(r.tags) === '[object Array]') return r.tags;
+    var out = [], name = '';
+    if (r.circ && r.circ.known && r.feederId && !isSample() && r.src !== 'import' && r.src !== 'demo') name = 'ComEd';
+    if (!name) return out;
+    out.push('ComEd');
+    var m = window.OmegaIsoMarket ? window.OmegaIsoMarket.resolve({ state: r.state || '', utility: name }) : null;
+    if (m && m.basis === 'utility' && MARKET_TAG[m.iso]) out.push(MARKET_TAG[m.iso]);
+    return out;
+  }
+  function tagChipsHtml(r) {
+    var t = siteTags(r);
+    if (!t.length) return '';
+    return '<div class="tagRow">' + t.map(function (x) {
+      return '<span class="tagChip" title="' + (x === 'ComEd' ? 'In ComEd territory: ComEd\u2019s hosting map answers for this site' : 'The serving utility is in ' + esc(x)) + '">' + esc(x) + '</span>';
+    }).join('') + '</div>';
+  }
+  /* The territory filter, for a listing pin (its tag bits: 1 ComEd, 2 PJM). */
+  function pinInTerritory(p) {
+    var el = document.getElementById("fTerr"), v = el ? el.value : '';
+    return !v || !!((p[9] || 0) & (v === 'ComEd' ? 1 : v === 'PJM' ? 2 : 0));
   }
   /* Where a listing's pin came from, for the card and the drawer. `lot` is true
      when a county's own record of the address placed it. */
@@ -1348,7 +1393,7 @@
       }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Export failed'); return d; }); })
       .then(function (d) {
         if (n === 0) { lines.push(d.columns.map(csvCell).join(',')); note = d.note || ''; }
-        d.rows.forEach(function (r) { lines.push(r.map(csvCell).join(',')); });
+        d.rows.forEach(function (r) { lines.push(r.map(csvText).join(',')); });
         status.textContent = 'Exporting… ' + (lines.length - 1).toLocaleString() + ' of ' + d.total.toLocaleString() + ' listings';
         return n + 1 < d.parts ? part(n + 1) : d;
       });
@@ -1605,6 +1650,7 @@
     listingPins.pins = pins || [];
     listingLayer.clearLayers();
     for (var i = 0; i < listingPins.pins.length; i++) {
+      if (!pinInTerritory(listingPins.pins[i])) continue;
       (function (p) {
         var m = window.L.circleMarker([p[1], p[2]], { pane: "listingPane", bubblingMouseEvents: false,
           radius: 4, weight: 1, color: "#1c2430",
@@ -1624,7 +1670,7 @@
     var b = map.getBounds().pad(0.05), inView = [];
     for (i = 0; i < pins.length && inView.length <= LISTING_TABS_MAX; i++) {
       p = pins[i];
-      if (b.contains([p[1], p[2]])) inView.push(p);
+      if (pinInTerritory(p) && b.contains([p[1], p[2]])) inView.push(p);
     }
     if (!pins.length || inView.length > LISTING_TABS_MAX) {
       map.removeLayer(listingTabs);
@@ -1892,11 +1938,56 @@
     return [b.s, b.n, b.w, b.e].map(function (x) { return x.toFixed(3); }).join(",");
   }
 
+  /* THE LISTINGS IN THE AREA ARE SITES IN THE AREA. A search of the map returns
+     the imported listings inside it beside the property records, as the same
+     cards and the same pins, whether or not "Imported listings" is ticked in
+     the map key: that switch draws the WHOLE snapshot as dots, and a rep who
+     has it off has not asked for the listings in front of them to be left out
+     of a search. One bounded request (the server sorts by what is left on the
+     circuit and hands back the first 250 in the box); each row carries the
+     circuit the server read for it, so it is rated at any zoom. A listing
+     that cannot be read is never a failed search: the property records still
+     come back, and the header says the listings did not. */
+  var areaListings = { key: "", rows: [], total: 0, error: "" };
+  function mergeAreaListings() {
+    ST.rows = ST.rows.filter(function (r) { return !r.areaListing; });
+    if (areaListings.key !== ST.lastKey) return;
+    for (var i = 0; i < areaListings.rows.length; i++) {
+      var r = areaListings.rows[i];
+      ST.rows.push(r); ST.byId[r.id] = r;
+    }
+  }
+  function loadAreaListings(key, box) {
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (!user) return;
+    user.getIdToken().then(function (token) {
+      return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ orgId: org, page: 0, sort: "capacity", bbox: { n: box.n, s: box.s, e: box.e, w: box.w } }) });
+    }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listings unavailable"); return d; }); })
+    .then(function (d) {
+      if (key !== ST.lastKey || org !== ORG) return;
+      areaListings = { key: key, total: d.total || 0, error: "", rows: (d.rows || []).filter(function (r) { return r && r.lat != null && r.lon != null; })
+        .map(function (r) { var rec = enrich(catalogRow(r)); rec.areaListing = true; return rec; }) };
+      /* While the property records are still on their way, the search's own answer merges these when it lands. */
+      if (!ST.busy) { mergeAreaListings(); render(); }
+    })["catch"](function (err) {
+      if (key !== ST.lastKey || org !== ORG) return;
+      areaListings = { key: key, rows: [], total: 0, error: String(err && err.message || "Listings unavailable") };
+      if (!ST.busy) render();
+    });
+  }
+
   function run(force) {
     if (ST.busy) return;
+    /* A hidden or unsized map pane reports a zero-area viewport. Searching it
+       returns nothing and would wipe the results the rep is reading. */
+    var b0 = bounds();
+    if (!(b0.n > b0.s) || !(b0.e > b0.w)) return;
+    var key = boundsKey();
     /* No property source is a normal state, not an error. Say what the tool
        still does rather than showing a failure — the capacity map, the
-       circuit ledger and the address lookup all work without a parcel list. */
+       circuit ledger and the address lookup all work without a parcel list.
+       The imported listings in the area are still searched. */
     if (!hasSource()) {
       head("No property list on this tenant",
            "Parcels have not been harvested for this territory yet, so there is " +
@@ -1904,19 +1995,16 @@
            "for a full circuit read on that site, turn on the capacity layers, " +
            "or open the circuit ledger.");
       ST.rows = []; render();
+      if ((force || key !== ST.lastKey) && map.getZoom() >= 12) { ST.lastKey = key; loadAreaListings(key, b0); }
       return;
     }
-    /* A hidden or unsized map pane reports a zero-area viewport. Searching it
-       returns nothing and would wipe the results the rep is reading. */
-    var b0 = bounds();
-    if (!(b0.n > b0.s) || !(b0.e > b0.w)) return;
-    var key = boundsKey();
     if (!force && key === ST.lastKey) return;
     if (map.getZoom() < 12) {
       head("Zoom in to search", "The area is too large to pull property records for. Zoom to a neighbourhood or a corridor.");
       return;
     }
     ST.busy = true; ST.lastKey = key;
+    loadAreaListings(key, b0);
     document.getElementById("run").disabled = true;
     head("Searching\u2026", "Pulling property records and matching each parcel to its distribution circuit.");
 
@@ -1925,7 +2013,14 @@
       document.getElementById("run").disabled = false;
       document.getElementById("mapNote").hidden = true;
       if (err) {
-        head("Search failed", err.message + " Nothing was returned, so the list below is unchanged.");
+        /* The property records failing (or there being none in this view) is
+           not the listings failing: the ones in this area still join the
+           list, and the header says what the property source said. */
+        mergeAreaListings();
+        if (areaListings.key === ST.lastKey && areaListings.rows.length) {
+          render();
+          document.getElementById("resS").textContent += " Property records: " + err.message;
+        } else head("Search failed", err.message + " Nothing was returned, so the list below is unchanged.");
         return;
       }
       ingest(rows || []);
@@ -1975,6 +2070,7 @@
       ST.rows.push(r);
       ST.byId[r.id] = r;
     }
+    mergeAreaListings();
 
     /* Metered energy arrives after the cards are already on screen. That is
        deliberate: a benchmarking round-trip must never hold up results a rep
@@ -2824,11 +2920,12 @@
     var minSf = +document.getElementById("fSqft").value || 0;
     var type = document.getElementById("fType").value;
     var circ = document.getElementById("fCirc").value;
+    var terr = document.getElementById("fTerr").value;
     var sort = document.getElementById("fSort").value;
 
     /* Why rows were dropped, so "0 of 15" can explain itself instead of
        looking like an empty corridor. */
-    var cut = { kw: 0, sf: 0, type: 0, circ: 0, sfUnknown: 0, energy: 0 };
+    var cut = { kw: 0, sf: 0, type: 0, circ: 0, sfUnknown: 0, energy: 0, terr: 0 };
 
     var out = (ST.view === 'catalog' ? ST.catalog : ST.rows).filter(function (r) {
       /* A DELIBERATE KEEP OUTRANKS A FILTER. A rep who starred this site
@@ -2847,6 +2944,9 @@
           (evidence === "unknown" && r.annualKwh && r.annualKwh.value != null)) {
         cut.energy++; return false;
       }
+      /* A site whose utility nobody has read is not in the territory asked for:
+         a tag is a known fact, and unknown is not a yes. */
+      if (terr && siteTags(r).indexOf(terr) < 0) { cut.terr++; return false; }
       if ((r.sz.kw || 0) < minKw) { cut.kw++; return false; }
       /* UNKNOWN IS NOT ZERO. Parcels carry acreage, never building area —
          estimateSqftFromAcres is off precisely so a modelled figure is not
@@ -3585,6 +3685,7 @@
       if (c.sf > n) { n = c.sf; worst = "the minimum building size"; }
       if (c.type > n) { n = c.type; worst = "the use type"; }
       if (c.circ > n) { n = c.circ; worst = "the circuit filter"; }
+      if (c.terr > n) { n = c.terr; worst = "the territory filter"; }
       if (c.energy > n) { n = c.energy; worst = "the energy filters"; }
       var why = worst
         ? worst.charAt(0).toUpperCase() + worst.slice(1) + " dropped " + n +
@@ -3609,6 +3710,17 @@
         ? claimed + " sit on a circuit somebody has already claimed" +
           (blocked ? ", and " + blocked + " have nothing left to sell." : ".")
         : "No circuit in this set has been claimed yet.");
+    /* What the search brought back from the listing snapshot, said once. */
+    if (ST.view !== 'catalog' && ST.view !== 'saved' && areaListings.key === ST.lastKey) {
+      var nl = 0;
+      for (i = 0; i < rows.length; i++) if (rows[i].areaListing) nl++;
+      var resS = document.getElementById("resS");
+      if (resS && (nl || areaListings.error || areaListings.total > areaListings.rows.length))
+        resS.textContent += areaListings.error ? " The imported listings in this area could not be read (" + areaListings.error + "); search again to retry."
+          : " " + nl.toLocaleString() + (nl === 1 ? " is an imported listing" : " are imported listings") +
+            (areaListings.total > areaListings.rows.length ? "; the " + areaListings.rows.length + " with the most capacity of " +
+              areaListings.total.toLocaleString() + " in this area are shown, so zoom in for the rest." : ".");
+    }
 
     var h = [];
     for (i = 0; i < rows.length; i++) {
@@ -4086,7 +4198,7 @@
         '<div class="mt">' + [r.city ? esc(r.city) : '',
             shows("type") ? esc(r.subtype || r.type || '') + (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '',
             shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : (r.lotAcres ? esc(String(r.lotAcres)) + " ac" : "")) : ''
-          ].filter(Boolean).join(' &middot; ') + '</div></div>' +
+          ].filter(Boolean).join(' &middot; ') + '</div>' + tagChipsHtml(r) + '</div>' +
           kwPillHtml(r, ownLive.length > 0) + '</div>' +
         cardMetricsHtml(r) +
         (r.sz.kw == null ? '' : '<div class="kwsub">' + sub + '</div>') +
@@ -5001,7 +5113,7 @@
     document.getElementById("dAddr").textContent = r.addr;
     document.getElementById("dSub").textContent =
       r.city + ", " + r.state + " " + r.zip + "  \u00b7  " + (r.subtype || r.type);
-    document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
+    document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true) + tagChipsHtml(r);
     document.getElementById("dBody").innerHTML =
       drawerHtml(r) + verifyBlock("busy", r, {});
     document.getElementById("drawer").className = "open";
@@ -7745,12 +7857,12 @@
     };
   }
 
-  var fids = ["fKw", "fScore", "fHost", "fHostMax", "fEnergy", "fType", "fSqft", "fCirc", "fSort"];
+  var fids = ["fKw", "fScore", "fHost", "fHostMax", "fEnergy", "fType", "fTerr", "fSqft", "fCirc", "fSort"];
   /* What each pill looks like when nobody has touched it. A pill only
      lights up when it is actually narrowing the search — the commonest way
      to be confused by a search tool is to forget a filter is on, and the
      second commonest is for it to shout about one that is not. */
-  var F_DEFAULT = { fKw:"0", fScore:"0", fHost:"0", fHostMax:"", fEnergy:"", fType:"", fSqft:"20000", fCirc:"", fSort:"score" };
+  var F_DEFAULT = { fKw:"0", fScore:"0", fHost:"0", fHostMax:"", fEnergy:"", fType:"", fTerr:"", fSqft:"20000", fCirc:"", fSort:"score" };
   function paintFilterPills() {
     for (var i = 0; i < fids.length; i++) {
       var el = document.getElementById(fids[i]);
@@ -7771,10 +7883,19 @@
     }
   }
   paintFilterPills();
+  /* The territory filter also narrows the listing dots on the map, and the
+     listings table asks the server for it so every page of it is full. */
+  function territoryChanged() {
+    drawListingPins(listingPins.pins);
+    if (ST.view === 'catalog') loadCatalog(0);
+  }
+  document.getElementById("fTerr").onchange = function () { paintFilterPills(); render(); territoryChanged(); };
 
   document.getElementById("clearFilters").onclick = function () {
+    var hadTerr = !!document.getElementById("fTerr").value;
     for (var i = 0; i < fids.length; i++) document.getElementById(fids[i]).value = F_DEFAULT[fids[i]];
     paintFilterPills(); render();
+    if (hadTerr) territoryChanged();
   };
 
   /* Type list is built from what actually came back, so a rep is never
@@ -8033,6 +8154,39 @@
   };
 
   /* -------------------------------------------------------------- export */
+  /* A cell of somebody else's text (a broker's name off a listing page, an
+     owner off a county record) must never be read by a spreadsheet as a
+     formula: a leading = + - or @ is written as text. Numbers are left alone,
+     so a longitude stays a number. */
+  function csvText(c) {
+    if (typeof c === "string" && /^[=+\-@\t\r]/.test(c)) c = "'" + c;
+    return csvCell(c);
+  }
+  function fullAddressOf(r) {
+    if (r.fullAddress) return String(r.fullAddress);
+    var tail = [r.state, r.zip].filter(Boolean).join(" ");
+    return [r.addr, r.city, tail].filter(Boolean).join(", ");
+  }
+  /* The reach columns of the export, in the order of its header. */
+  function exportReach(r) {
+    var l = r.listed || {}, d = r.detail || {}, who = [], i, out;
+    try { who = callContacts(r); } catch (e) { who = []; }
+    var crexi = /^https:\/\/www\.crexi\.com\//.test(l.url || "") ? l.url : "";
+    var id = /^crexi:(lease-)?\d+$/.test(String(r.id)) ? String(r.id).replace(/^crexi:(lease-)?/, "") : "";
+    var full = fullAddressOf(r), owner = null;
+    for (i = 0; i < who.length; i++) if (who[i].role === "Owner") { owner = who[i]; break; }
+    var mk = (window.OmegaSiteMarket && OmegaSiteMarket.cached(r.id)) || {};
+    out = [r.state || "", r.zip || "", full,
+      l.forSale && l.forLease ? "sale & lease" : l.forLease ? "for lease" : (l.forSale || crexi) ? "for sale" : "",
+      d.askPrice != null && d.askPrice !== "" ? d.askPrice : l.askPrice != null ? l.askPrice : "", l.askRate || "",
+      crexi, id,
+      full ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(full) : "",
+      String(r.observedAt || "").slice(0, 10),
+      owner ? owner.phone : "", owner ? owner.email : "",
+      (r.owner && r.owner.mailing) || (mk.owner && mk.owner.mailing) || ""];
+    for (i = 0; i < 3; i++) out.push(who[i] ? who[i].role : "", who[i] ? who[i].name : "", who[i] ? who[i].phone : "", who[i] ? who[i].email : "");
+    return out;
+  }
   document.getElementById("expCsv").onclick = function () {
     /* Saved sites export too, and first. They are the ones a rep chose. */
     var rows = ST.view === "ledger" ? null
@@ -8050,13 +8204,27 @@
            is the same value whether somebody stood at the meter or guessed,
            and a spreadsheet is exactly where that distinction gets lost. */
         "service_phase", "phase_confirmed", "phase_confirmed_by",
-        "lat", "lon"];
+        "lat", "lon",
+        /* What to sort or filter the sheet by: ComEd territory, PJM (siteTags). */
+        "tags",
+        /* HOW TO REACH THE SITE AND ITS PEOPLE. The address in one cell (what a
+           search box or a mail merge wants), the Crexi listing itself, a map
+           link, then who to call: the SAME list the Call sheet shows
+           (callContacts: the owner a rep saved or the record names, the
+           business on site, the listing's brokers), three of them, each with
+           its role. A blank is a blank: nothing on file, never a guess. */
+        "state", "zip", "full_address", "on_market", "asking_price", "lease_rate",
+        "crexi_link", "crexi_listing_id", "google_maps_link", "listing_seen",
+        "owner_phone", "owner_email", "owner_mailing_address",
+        "contact_1_role", "contact_1_name", "contact_1_phone", "contact_1_email",
+        "contact_2_role", "contact_2_name", "contact_2_phone", "contact_2_email",
+        "contact_3_role", "contact_3_name", "contact_3_phone", "contact_3_email"];
       var out = [head2];
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i], s = r.circ;
         out.push([isSaved(r.id) ? "yes" : "", r.addr, r.city, r.county || "", r.pin || "",
           r.type, r.clsLabel || "", r.sqft, r.lotAcres,
-          r.owner.name, r.feederId, r.sub,
+          r.owner && r.owner.name || "", r.feederId, r.sub,
           s.nameplate, s.queue, s.firm, s.soft, s.sellable, r.sz.kw, r.sz.kwh, r.sz.binds,
           r.peakKw == null ? "" : Math.round(r.peakKw),
           r.annualKwh ? r.annualKwh.value : "", r.annualKwh ? r.annualKwh.src : "",
@@ -8069,14 +8237,9 @@
           (function () { var ph = phaseOf(r);
             return ph ? (ph.confirmed ? "confirmed" : "UNCONFIRMED") : ""; })(),
           (function () { var ph = phaseOf(r); return ph && ph.confirmed ? (ph.src || "") : ""; })(),
-          r.lat, r.lon]);
+          r.lat, r.lon, siteTags(r).join("; ")].concat(exportReach(r)));
       }
-      text = out.map(function (rr) {
-        return rr.map(function (c) {
-          c = c == null ? "" : String(c);
-          return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
-        }).join(",");
-      }).join("\n");
+      text = out.map(function (rr) { return rr.map(csvText).join(","); }).join("\n");
       name = "clearsky-sites.csv";
     } else {
       text = L.csv(); name = "clearsky-circuit-ledger.csv";

@@ -2,7 +2,7 @@
  * Read-only, authenticated listing snapshots in existing tenant toolData.
  */
 'use strict';
-var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),parcels=require('./_lib/parcel-locate'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution');
+var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),parcels=require('./_lib/parcel-locate'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution'),ISO=require('../omega-iso-market.js');
 /* One staff call finishes as much of the unplaced remainder as fits in the function's
    60 s ceiling (vercel.json) and publishes; the page calls again until `done`. */
 var GEOCODE_BUDGET_MS=38000;
@@ -26,6 +26,22 @@ async function catalog(db,org){
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
 function avail(r){return r.nameplate==null?null:Math.max(0,r.nameplate-(r.queue||0));}
+/* TERRITORY TAGS, for prioritising a list (Tommy, 2026-12-08: "marks or tags anything in PJM
+   territory or ComEd territory … a tag column so we can prioritize sites"). ONE rule, read
+   by the listings table's filter, the export's Tags column, the map pins and the cards:
+   `ComEd` where ComEd's own hosting map answered for the row or the utility pass named it;
+   the wholesale market (`PJM`, `MISO`…) only where the SERVING UTILITY decides it
+   (omega-iso-market.js, basis 'utility'). A state's default is never a tag: Illinois is
+   split between PJM and MISO, and a row whose utility nobody has named says nothing. */
+var MARKET_TAG={pjm:'PJM',miso:'MISO',spp:'SPP',ercot:'ERCOT',caiso:'CAISO',nyiso:'NYISO',isone:'ISO-NE'};
+function tagsOf(r){
+  var name=util.nameOf(r),out=[];if(!name)return out;
+  if(/comed|commonwealth edison/i.test(name))out.push('ComEd');
+  var m=ISO.resolve({state:r.state,utility:name});
+  if(m&&m.basis==='utility'&&MARKET_TAG[m.iso])out.push(MARKET_TAG[m.iso]);
+  return out;
+}
+function hasTag(r,tag){return tagsOf(r).some(function(t){return t.toLowerCase()===tag;});}
 function select(data,b){
   var q=String(b.q||'').trim().toLowerCase().slice(0,200),page=Number(b.page||0),limit=100,minKw=Number(b.minKw||0);
   if(!Number.isInteger(page)||page<0||page>1000)throw A.httpError(400,'Invalid page');
@@ -35,10 +51,15 @@ function select(data,b){
   var one=b.id!=null?String(b.id).slice(0,40):'';
   var rows=data.rows.filter(function(r){return one?r.id===one:(!q||[r.fullAddress,r.type,r.subtype].join(' ').toLowerCase().indexOf(q)>=0);});
   if(minKw>0)rows=rows.filter(function(r){var a=avail(r);return a!=null&&a>=minKw;});
+  var tag=b.tag?String(b.tag).toLowerCase().slice(0,12):'';
+  if(tag&&tag!=='comed'&&!Object.keys(MARKET_TAG).some(function(k){return MARKET_TAG[k].toLowerCase()===tag;}))throw A.httpError(400,'Invalid tag');
+  if(tag)rows=rows.filter(function(r){return hasTag(r,tag);});
   /* Sorted by what is left on the circuit, county-wide, so the first page IS the shortlist; rows with no attributed circuit come last. */
   if(b.sort==='capacity')rows=rows.slice().sort(function(x,y){var a=avail(x),c=avail(y);if((a==null)!==(c==null))return a==null?1:-1;if(a!=null&&a!==c)return c-a;return x.id<y.id?-1:x.id>y.id?1:0;});
   if(b.bbox){var box=b.bbox;if(!['n','s','e','w'].every(function(k){return typeof box[k]==='number'&&isFinite(box[k]);})||box.n<=box.s||box.e<=box.w)throw A.httpError(400,'Invalid bounds');rows=rows.filter(function(r){return r.lat!=null&&r.lon!=null&&r.lat>=box.s&&r.lat<=box.n&&r.lon>=box.w&&r.lon<=box.e;});limit=250;}
-  return {manifest:data.manifest,total:rows.length,page:page,limit:limit,rows:rows.slice(page*limit,(page+1)*limit),hasMore:(page+1)*limit<rows.length};
+  /* A catalogue the location pass has not finished under its CURRENT pass number (parcel-locate.js PASS): the page's Match button follows it. */
+  var owed=!!(data.manifest&&Number(data.manifest.located||0)>0&&data.manifest.parcelsPass!==parcels.PASS);
+  return {manifest:data.manifest,locationsOwed:owed,total:rows.length,page:page,limit:limit,rows:rows.slice(page*limit,(page+1)*limit).map(function(r){return Object.assign({},r,{tags:tagsOf(r)});}),hasMore:(page+1)*limit<rows.length};
 }
 module.exports=A.handler(async function(req,res){
   res.setHeader('Cache-Control','private, no-store');if(req.method!=='POST')throw A.httpError(405,'POST required');
@@ -106,7 +127,7 @@ async function finishMatching(db,org,b){
   var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
   if(b.reset===true)rows.forEach(function(r){if(r.lat==null)r.geocode={status:'unmatched',source:'US Census',accuracy:'unknown'};});
-  if(b.reset==='parcels')rows.forEach(function(r){if(r.geocode&&!parcels.placed(r)){delete r.geocode.parcelTried;delete r.geocode.parcelErrors;}});
+  if(b.reset==='parcels')rows.forEach(function(r){if(r.geocode&&!parcels.placed(r)){delete r.geocode.parcelTried;delete r.geocode.parcelErrors;delete r.geocode.parcelPass;}});
   var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS)),started=Date.now();
   var pass=await geo.geocodeRows(rows,b._fetchJson||geo.fetchJson,{budgetMs:budget,concurrency:6});
   var approximate=0,streetDone=pass.remaining===0&&!pass.transportError;
@@ -122,7 +143,7 @@ async function finishMatching(db,org,b){
   /* Mark the manifest so the scheduled worker stops re-reading a finished catalogue; a fresh import writes a new manifest without the marks. */
   var marks={};
   if(streetDone){marks.matchingDone=true;marks.matchedAt=data.manifest.matchedAt||new Date().toISOString();}
-  if(parcelsDone){marks.parcelsDone=true;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
+  if(parcelsDone){marks.parcelsDone=true;marks.parcelsPass=parcels.PASS;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
   if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
   return {attempted:pass.attempted,matched:pass.matched,approximate:approximate,transportError:pass.transportError,
     parcels:{attempted:lots.attempted,placed:lots.parcel,none:lots.none,skipped:lots.skipped,errors:lots.errors,lastError:lots.lastError,remaining:lots.remaining,onParcel:m.parcel||0,atAddressPoint:m.addressPoint||0,betweenLots:m.betweenLots||0},
@@ -141,6 +162,8 @@ async function nextCatalogueToMatch(db){
     if(!d.matchingDone&&Number(d.count)>Number(d.located||0))return refs[i].id;
     /* Placed on the street, not yet asked for its parcel. */
     if(!d.parcelsDone&&Number(d.located||0)>0)return refs[i].id;
+    /* Finished under an earlier pass (api/_lib/parcel-locate.js PASS): the rows a register added since can place are asked again. */
+    if(d.parcelsDone&&d.parcelsPass!==parcels.PASS&&Number(d.located||0)>0)return refs[i].id;
   }
   return null;
 }
@@ -165,7 +188,7 @@ async function attributeCircuits(db,org,b){
   var m=result?result.manifest:data.manifest,done=pass.remaining===0&&!pass.transportError;
   /* A publish writes a fresh manifest, so the geocoding mark is carried over; the circuits mark stops the worker re-reading a finished catalogue. */
   var marks={};
-  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','parcelsPass'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
   if(done){marks.circuitsDone=true;marks.circuitsAt=new Date().toISOString();marks.circuitsLadder=circ.VERSION;}
   if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
   return {attempted:pass.attempted,attributed:pass.attributed,block:pass.block,none:pass.none,transportError:pass.transportError,
@@ -204,7 +227,7 @@ async function nameUtilities(db,org,b){
   if(changed)delete CACHE[org];
   var done=pass.remaining===0&&!pass.transportError,marks={};
   /* A publish writes a fresh manifest: the earlier passes' marks are carried over. */
-  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','circuitsDone','circuitsAt','circuitsLadder'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','parcelsPass','circuitsDone','circuitsAt','circuitsLadder'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
   if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();}
   if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
   return {attempted:pass.attempted,named:pass.named,none:pass.none,transportError:pass.transportError,
@@ -242,12 +265,32 @@ function pinsOf(data){
     var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:0;
     if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;
     pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
-      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1]);
+      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1,
+      /* [9] territory tags as bits: 1 ComEd, 2 PJM. */
+      (function(t){return (t.indexOf('ComEd')>=0?1:0)+(t.indexOf('PJM')>=0?2:0);})(tagsOf(r))]);
   });
   return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,pins:pins};
 }
-var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen'];
+var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen',
+  /* What to sort or filter a sheet by: ComEd territory, and the wholesale market the serving utility is in (tagsOf). */
+  'Tags',
+  /* How to reach the listing and its people. The address in one cell, the listing's own
+     number on Crexi, a map link; then what the captured listing page names: the firm,
+     up to three brokers, and any other number or address printed on it. These are blank
+     until a listing's page has been captured (the staff bookmarklet): the list import
+     carries no people, and nothing is guessed. */
+  'Full address','Property subtype','Crexi listing ID','Google Maps link','Listing headline','Listed by',
+  'Broker 1','Broker 1 firm','Broker 1 phone','Broker 1 email','Broker 2','Broker 2 firm','Broker 2 phone','Broker 2 email',
+  'Broker 3','Broker 3 firm','Broker 3 phone','Broker 3 email','Other phone on listing','Other email on listing','Listing details captured'];
 var EXPORT_PART=5000;
+function fullAddress(r){return r.fullAddress||[r.addr,r.city,[r.state,r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');}
+function reach(r){
+  var d=r.detail||{},b=Array.isArray(d.brokers)?d.brokers:[],full=fullAddress(r),out;
+  out=[full,r.subtype||'',String(r.id||'').replace(/^crexi:(lease-)?/,''),full?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(full):'',d.headline||'',d.listedBy||''];
+  for(var i=0;i<3;i++)out.push(b[i]&&b[i].name||'',b[i]&&b[i].firm||'',b[i]&&b[i].phone||'',b[i]&&b[i].email||'');
+  out.push(d.phone||'',d.email||'',d.capturedAt?String(d.capturedAt).slice(0,10):'');
+  return out;
+}
 function exportRows(data,b){
   if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var part=Number(b.part||0),parts=Math.max(1,Math.ceil(data.rows.length/EXPORT_PART));
@@ -259,10 +302,10 @@ function exportRows(data,b){
     return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
       l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
       has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',grain,
-      where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||''];
+      where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||'',tagsOf(r).join('; ')].concat(reach(r));
   });
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
-    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only.'};
+    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
 }
-module.exports._helpers={pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
