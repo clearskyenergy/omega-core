@@ -32,6 +32,7 @@ const rows = [
       localStorage.setItem('cs.repName', 'Test Rep');
     });
     const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
+    const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/leaflet/')) {
@@ -57,8 +58,16 @@ const rows = [
         const cb=route.request().postDataJSON()||{};
         const sets=[{key:'voltus-oh',label:'Ohio',network:'Voltus Battery Network',count:2}];
         /* The Ohio set's own pins: positions the listings give, read by no circuit (ComEd is Illinois only). */
-        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
+        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
+        /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        if (cb.action==='circuit') { utilityAsks.push(cb); await route.fulfill({json:{stored:true,reading:{},
+          answer:{coverage:'read',utility:{key:'test',display:'Test Power',eiaId:1},source:{addressResolved:true},territory:{candidates:[{display:'Test Power',eiaId:1}],confident:true},
+            circuits:[{id:'F12',substation:'Sub A',publishedKw:2600,queuedKw:200,queueNetted:false}],best:0,verdict:{circuit:{netKw:2400}},
+            note:'Test Power publishes hosting capacity; this is its figure for the nearest feeder, 12 m from the point.',verify:{viewerUrl:'https://example.com/map',label:'Test Power\'s map'}},
+          fields:{feederId:'test:F12',sub:'Sub A',nameplate:2600,queue:200,utility:{attempted:true,name:'Test Power',confident:true,others:0},
+            published:{FEEDER:'F12',SS_N:'Sub A',BESS_HC:2600,PV_HC_kW:3100,Feeder_Q:200,BUFF_DIST:39},
+            circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
         if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
         /* Search this area asks every listing set the map draws; the Ohio set holds nothing in a Chicago view. */
         if (cb.bbox) areaSets.push(cb.set||'');
@@ -332,6 +341,24 @@ const rows = [
     await ohioDot.dispatchEvent('click');
     await page.waitForFunction(()=>document.getElementById('dAddr').textContent==='9 Ohio Warehouse');
     assert.deepEqual(opened,['crexi:9901'],'the Ohio listing was asked of the Ohio set, and its page opened');
+    /* Ohio is not ComEd's: the card asks the listing's own utility, once, and everything on it follows the answer. */
+    await page.waitForFunction(()=>/confirmed by Test Power/.test(document.getElementById('dBody').innerText));
+    assert.equal(utilityAsks.length,1);assert.equal(utilityAsks[0].id,'crexi:9901');assert.equal(utilityAsks[0].set,'voltus-oh','asked by its id in its own set, so the server keeps the answer with the listing');
+    /* ONE FORM: the Ohio card is drawn by the blocks a ComEd card is drawn by, with the utility's name where ComEd's would be. */
+    assert.match(await page.locator('#dPill').innerText(),/2,400 kW available on F12/,'the pill, as a ComEd card says it');
+    const utilityCard=await page.locator('#dBody').innerText();
+    assert.match(utilityCard,/VERIFIED AGAINST SOURCE/i);assert.match(utilityCard,/Circuit F12 confirmed by Test Power, address-resolved\./);
+    assert.match(utilityCard,/CIRCUIT F12 · SUB A/i,'the circuit block names the circuit as its utility does');
+    assert.match(utilityCard,/Hosting capacity\s*2,600 kW/);assert.match(utilityCard,/Other developers in queue\s*200 kW/);assert.match(utilityCard,/Left to sell\s*2,400 kW/);
+    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Net Load Capacity\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
+    assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Buffer distance\s*39/);
+    assert.match(utilityCard,/Battery · net load capacity\s*2,600 kW/);assert.match(utilityCard,/Solar · net generation\s*3,100 kW/);assert.match(utilityCard,/Large load · load side\s*N\/A/);
+    assert.match(utilityCard,/Test Power queue on this feeder\s*200 kW/);assert.match(utilityCard,/Queue refreshed\s*2026-11-30/);assert.match(utilityCard,/Buffer distance\s*39 ft/);
+    assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
+    assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
+    await page.locator('.mkb[title*="9 Ohio Warehouse · 2,400 kW available on F12"]').first().waitFor({state:'attached'});
+    if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteCircuit').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT}); }
+    assert.equal(await page.locator('#lyListingsName').innerText(),'PJM Listings','the workspace\'s own word for its listings');
     await page.selectOption('#legendSet','*');
     await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
     await page.evaluate(()=>{const d=document.getElementById('catalogDetails');d.hidden=false;d.open=true;});

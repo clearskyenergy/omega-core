@@ -841,7 +841,7 @@ sites beside the property records, with or without *Imported listings* ticked
 in the map key. `api/site-catalog.js tagsOf` is the one territory rule
 (`ComEd`; the market only where the serving utility decides it, through
 `omega-iso-market.js`): rows carry `tags`, `select()` takes `tag`, pins carry
-the bits at `[9]`, the page's **Territory** filter and chips read it, and both
+the bits at `[10]` (`[9]` says the circuit was read from a utility other than ComEd), the page's **Territory** filter and chips read it, and both
 exports have a tags column. The exports also carry the full address, the
 Crexi link and listing number, a Google Maps link and the contacts on file
 (the page export: the Call sheet's list; the listing export: the brokers of a
