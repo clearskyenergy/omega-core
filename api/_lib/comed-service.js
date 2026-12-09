@@ -18,6 +18,16 @@
 'use strict';
 
 var SERVICE = 'https://utility.arcgis.com/usrsvcs/servers/2ee23dc46a374272ac3fe1528a451819/rest/services/ComEd_BESS_Hosting_Capacity_SEP2026/FeatureServer';
+/* CONFIRMED LIVE. ComEd does not publish a new name every month (JUN2026 was
+   followed by SEP2026), so a name behind the calendar is not by itself stale.
+   This is the day the service was last ASKED and answered under this name
+   with no later month's name published. 2026-12-08: SEP2026 answers
+   ("ComEd BESS Hosting Capacity updated September 2026"); OCT2026, NOV2026
+   and DEC2026 are "Invalid URL". The data check (analysis-checks.js
+   freshness.comed-service) accepts a name behind the calendar only while
+   this reading is recent, so it still fails when nobody has looked. Move the
+   date only after asking the service again. */
+var SERVICE_CONFIRMED = '2026-12-08';
 var REFERER = 'https://exelonutilities.maps.arcgis.com/apps/webappviewer/index.html?id=c4068de162b943c9bd81fe4c4fbfe0ea';
 var ORIGIN = 'https://exelonutilities.maps.arcgis.com';
 var UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
@@ -68,5 +78,5 @@ function pointQueryUrl(lat, lon, layer, distance) {
   else if (distance > 0) q.distance = distance;
   return url((layer || ATTRIB_LAYER) + '/query', q);
 }
-module.exports = { SERVICE: SERVICE, REFERER: REFERER, ORIGIN: ORIGIN, ATTRIB_LAYER: ATTRIB_LAYER, NEAREST_M: NEAREST_M,
+module.exports = { SERVICE: SERVICE, SERVICE_CONFIRMED: SERVICE_CONFIRMED, REFERER: REFERER, ORIGIN: ORIGIN, ATTRIB_LAYER: ATTRIB_LAYER, NEAREST_M: NEAREST_M,
   safePath: safePath, url: url, headers: headers, fetchJson: fetchJson, pointQueryUrl: pointQueryUrl };
