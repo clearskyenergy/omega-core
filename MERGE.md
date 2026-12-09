@@ -1,5 +1,29 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: Ohio, Michigan and North Carolina in the background, and an Illinois listing asks on open (2026-12-09)
+
+Tommy, told that Ohio, Michigan and North Carolina were read only when a card
+opened (none of those maps states a rule on automated reads, each is
+`terms: 'review'` in the registry, Duke's website terms forbid robots): "add
+it all, and also match the circuits this is a site in illinois and its not
+showing the circuit read its on a circuit it should be on here" (1015 E State
+Parkway, Schaumburg: "No circuit is attributed to this site yet ... Zoom to
+14+ ... or search the address").
+
+- `api/_lib/listing-circuit.js BULK` now carries Ohio's six utilities,
+  Michigan's three and North Carolina's two. I&M's entry covers Michigan and
+  Indiana, so Indiana's listings are asked too and read "no published
+  circuit" (I&M maps Michigan only). The registry's `terms: 'review'` on each
+  entry is unchanged: the owner's decision is recorded beside the list, the
+  legal review is still owed.
+- `clearsky-sitefinder.html unreadListing(r)`: a listing with a real address
+  and no circuit asks the server's `circuit` action when its card opens,
+  inside ComEd as well. The door reads ComEd through ComEd's own service and
+  keys the circuit as ComEd's pass does; the listing keeps the answer, and
+  the pill, the card and the dot follow it. Checked live at the Schaumburg
+  address: ComEd E5323, substation S0549, 283 kW published, all of it queued.
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
 ## Site Finder: the worker reads capacity first, every minute (2026-12-09)
 
 Tommy: "we need the hosting capacity information from the utilities in the

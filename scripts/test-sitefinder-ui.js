@@ -343,6 +343,13 @@ const rows = [
     assert.equal(await page.locator('#rSave').count(),0,'unplaced listings cannot hold capacity');
     assert.match(await page.locator('#dVerify').innerText(),/Location not verified/i);
     await page.locator('#dClose').click();
+    /* An Illinois listing no circuit has been read for asks on open too (it only said to zoom or search): by its id, so the listing keeps the answer. */
+    const asksBefore=utilityAsks.length;
+    await page.locator('.card[data-id="crexi:123"] .siteMetrics').click();
+    await page.waitForFunction(()=>/2,400 kW available on F12/.test(document.getElementById('dPill').innerText));
+    assert.equal(utilityAsks.length,asksBefore+1);assert.equal(utilityAsks[utilityAsks.length-1].id,'crexi:123','the Illinois listing was asked by its id');
+    assert.doesNotMatch(await page.locator('#dBody').innerText(),/No circuit is attributed to this site yet/);
+    await page.locator('#dClose').click();
     /* The host lease offer, from the sized fixture: priced server-side, opened as a document. */
     await page.locator('[data-view="saved"]').click();
     await page.locator('.card[data-id="fixture-a"] [data-lease-id]').waitFor();

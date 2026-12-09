@@ -60,15 +60,15 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
 });
 
 test('the background pass reads only states whose wired utilities are all on the allowlist, and comes back to what is stale or unanswered',function(){
-  assert.deepEqual(LC.bulkStates(),['DC','DE','MD','NJ']);
+  assert.deepEqual(LC.bulkStates(),['DC','DE','IN','MD','MI','NC','NJ','OH'],'Illinois keeps ComEd\'s own pass (and Ameren forbids bots); Pennsylvania, Virginia and the rest have no wired map');
   ['ameren-il','comed','sce','sdge','pge'].forEach(function(k){assert.equal(LC.BULK.indexOf(k),-1,k+' is never read in bulk');});
   LC.BULK.forEach(function(k){var e=HS.byKey(k);assert.ok(e&&e.status==='verified'&&e.cache!==false,k+' is a wired utility whose figures may be kept');});
   var now=Date.parse('2026-12-09T12:00:00Z');
   function r(id,st,extra){return Object.assign({id:id,lat:39.084,lon:-77.153,state:st,geocode:{status:'matched'}},extra||{});}
-  var rows=[r('a','MD'),r('b','OH'),r('c','IL'),r('d','MD',{geocode:{status:'approximate'}}),r('e','MD',{lat:null}),r('f','NJ',{circuit:{attempted:true,status:'attributed'}}),r('g','DE'),r('h','MD'),r('i','MD'),r('j','MD')];
+  var rows=[r('a','MD'),r('b','PA'),r('c','IL'),r('d','MD',{geocode:{status:'approximate'}}),r('e','MD',{lat:null}),r('f','NJ',{circuit:{attempted:true,status:'attributed'}}),r('g','DE'),r('h','MD'),r('i','MD'),r('j','MD')];
   var fresh=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),old=LC.reading(read(39.084,-77.153),'2026-10-01T00:00:00.000Z');
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
-  assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'Ohio and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
+  assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'Pennsylvania and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
 });
 
 test('readings are kept in their own small documents, per set, and a foreign or forged document is ignored',async function(){
@@ -168,7 +168,7 @@ test('the background pass reads every due listing the same way, moves past a map
   var db=fakeDB();
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'Voltus Battery Network'},
     rows:[row(1,'MD',39.084,-77.153),row(2,'MD',39.2,-77.2),row(5,'MD',39.5,-77.5),row(3,'MD',39.3,-77.3,{geocode:{status:'approximate',area:'20850',accuracy:'ZIP centre'}})]});
-  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[row(7,'OH',39.96,-82.99)]});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'pa',set:'voltus-pa',label:'Pennsylvania',network:'Voltus Battery Network'},rows:[row(7,'PA',40.27,-76.88)]});
   var mode='mixed',h=endpoint(db,function(lat,lng){return mode==='down'||lat===39.5?down(lat,lng):lat===39.2?none(lat,lng):read(lat,lng);});
   /* nothing answers: stopped, nothing written */
   mode='down';var w=db.writes.length,dead=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000,concurrency:1});
@@ -179,8 +179,8 @@ test('the background pass reads every due listing the same way, moves past a map
   var pins=(await h.H.pinsAnswer(db,'example.com','voltus-md')).pins;
   assert.equal(pins[0][4],3130);assert.equal(pins[0][6],2);assert.equal(pins[1][6],1);assert.equal(pins[2][6],0,'the unanswered listing still reads not read yet');
   var again=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000});assert.equal(again.asked,0,'nothing is asked twice inside its window');
-  /* Ohio is not a state this pass reads: walked once, nothing asked */
-  var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000});
+  /* Pennsylvania is not a state this pass reads: walked once, nothing asked */
+  var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-pa',budgetMs:5000});
   assert.equal(oh.asked,0);assert.equal(oh.done,true);assert.equal(h.asked.length,asks);
   /* the worker does not wait for ComEd's pass (circuitsDone was never set here), and returns to a set whose map has still to answer after a day */
   m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');assert.equal(m.circuitsDone,undefined);assert.equal(await h.H.nextCatalogueToRead(db),null,'read today');

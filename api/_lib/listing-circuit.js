@@ -25,10 +25,17 @@
    is on BULK below, the scheduled worker reads that state's listings the
    same way, a few a tick, so the dots carry their kW without anybody opening
    them (api/site-catalog.js readListings). BULK is an allowlist, by registry
-   key, of utilities that publish these layers as open public services with
-   no stated bar on automated reads. A utility whose terms forbid bulk
-   extraction is never on it (Ameren Illinois, SCE, SDG&E), and ComEd keeps
-   its own pass. A reading older than REFRESH_DAYS is taken again.
+   key. Its first seven publish these layers as open public services with no
+   stated bar on automated reads. Ohio, Michigan and North Carolina were added
+   on the owner's word the day they were wired (2026-12-09, Tommy, told that
+   none of those maps states a rule on automated reads, that each is marked
+   for legal review in the registry and that Duke's website terms forbid
+   robots: "add it all"); the registry's `terms: 'review'` on each still
+   stands. I&M's entry covers Michigan and Indiana, so Indiana's listings are
+   asked too: I&M maps Michigan only, so an Indiana listing is named and reads
+   no published circuit. A utility whose terms forbid bulk extraction on their
+   face is never on it (Ameren Illinois, SCE, SDG&E), and ComEd keeps its own
+   pass. A reading older than REFRESH_DAYS is taken again.
 
    Never kept: an answer the utility's map did not give (unreachable), one
    whose territory was a rough guess, one with a side that did not answer,
@@ -40,7 +47,10 @@
 var HS = require('./hosting-sources');
 
 var KIND = 'sitefinder-circuit-reads', SHARDS = 8, MAX_PER_SHARD = 1800, VERSION = 1;
-var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
+var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco',
+  /* Ohio */ 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio',
+  /* Michigan (and I&M's Indiana) */ 'im', 'consumers', 'dte',
+  /* North Carolina */ 'duke-carolinas', 'duke-progress'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
 /* What the background pass writes for a listing whose utility's map did not
    answer: that it was asked, so the pass moves on to the next listing and
    comes back in RETRY_DAYS. It is never laid over the row: the listing
