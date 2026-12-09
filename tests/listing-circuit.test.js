@@ -6,7 +6,7 @@
    search and the export. */
 'use strict';
 var test=require('node:test'),assert=require('node:assert/strict'),vm=require('vm'),fs=require('fs');
-var C=require('../api/_lib/site-catalog'),LC=require('../api/_lib/listing-circuit'),U=require('../api/_lib/utility-attribution'),HS=require('../api/_lib/hosting-sources');
+var C=require('../api/_lib/site-catalog'),LC=require('../api/_lib/listing-circuit'),LX=require('../api/_lib/listing-context'),W=require('../api/_lib/site-water'),G=require('../api/_lib/portfolio/grid-screen'),U=require('../api/_lib/utility-attribution'),HS=require('../api/_lib/hosting-sources');
 
 /* Firestore's merge is deep: a second set's entry joins the sets map, it does not replace it. */
 function deep(a,b){var o=Object.assign({},a);Object.keys(b).forEach(function(k){var x=o[k],y=b[k];o[k]=x&&y&&typeof x==='object'&&typeof y==='object'&&!Array.isArray(x)&&!Array.isArray(y)?deep(x,y):y;});return o;}
@@ -90,7 +90,7 @@ test('readings are kept in their own small documents, per set, and a foreign or 
 });
 
 /* api/site-catalog.js with the door replaced. */
-function endpoint(db,door){
+function endpoint(db,door,ctx){
   var caller={orgId:'example.com',uid:'u1',staff:false},admin=false,gate={ok:true,limited:[]},asked=[];
   var A={httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f,safeOrg:s=>/^[a-z.]+$/.test(s)?s:'',clientAdmin:async()=>admin,authenticate:async()=>caller,canActInOrg:async(c,o)=>c.orgId===o,db:()=>db};
   var box={module:{exports:{}},require:function(n){
@@ -98,6 +98,9 @@ function endpoint(db,door){
     if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};
     if(n==='./_lib/listing-circuit')return LC;
     if(n==='../omega-iso-market.js')return require('../omega-iso-market.js');
+    if(n==='./_lib/listing-context')return LX;
+    if(n==='./_lib/portfolio/grid-screen')return G;
+    if(n==='./_lib/site-water'||n==='./network-proximity')throw Error('the live '+n+' is never used here');
     if(n==='./_lib/utility-attribution')return U;
     if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');
     if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');
@@ -111,7 +114,7 @@ function endpoint(db,door){
   },Date,Number,Object,Array,console};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var api=box.module.exports,res={setHeader:function(){}};
-  return {H:api._helpers,asked:asked,gate:gate,setAdmin:function(v){admin=v;},post:function(body){return api({method:'POST',token:'t',body:Object.assign({orgId:'example.com'},body)},res);}};
+  return {H:api._helpers,asked:asked,gate:gate,caller:caller,setAdmin:function(v){admin=v;},post:function(body){return api({method:'POST',token:'t',body:Object.assign({orgId:'example.com'},body)},res);}};
 }
 function row(n,st,lat,lon,extra){return Object.assign({id:'crexi:'+n,addr:n+' Main St',city:'Town',state:st,zip:'20850',fullAddress:n+' Main St, Town, '+st+' 20850',lat:lat,lon:lon,
   listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:{status:'matched',source:'Crexi listing'}},extra||{});}
@@ -209,4 +212,76 @@ test('a workspace names its listings on the legend: an owner or administrator se
   assert.equal((await h.post({action:'pins',set:'voltus-md'})).sets.length,1,'the sets are still there');
   /* a forged word on the document is not echoed */
   db.docs.get('toolData/example.com/tools/sitefinderCatalogSets').listingsLabel='<script>';assert.equal((await h.post({action:'pins',set:'voltus-md'})).listingsLabel,'');
+});
+
+/* ── fiber and water on the card ─────────────────────────────────────── */
+function feat(a,g){return {attributes:a,geometry:g};}
+test('water at a point: the supplier, the flood zone and the nearest open water, and a service that did not answer is never "none"',async function(){
+  var sys=W.systemOf({features:[feat({PWSID:'MD1',PWS_Name:'MONTGOMERY COUNTY WSSC',Population_Served_Count:1800000,Area_SqKM:2500}),
+    feat({PWSID:'MD0150003',PWS_Name:'CITY OF ROCKVILLE',Population_Served_Count:52000,Service_Connections_Count:17500,Area_SqKM:27.9,Feature_Type:'GIS Shapefile',Detailed_Facility_Report:'https://echo.epa.gov/detailed-facility-report?fid=MD0150003&sys=SDWIS'})]});
+  assert.equal(sys.status,'read');assert.equal(sys.name,'City of Rockville','the smallest mapped area is the supplier; EPA\'s capitals are set down');assert.equal(sys.pwsid,'MD0150003');assert.equal(sys.population,52000);
+  assert.deepEqual(sys.others,['Montgomery County Wssc']);assert.match(sys.reportUrl,/^https:\/\/echo\.epa\.gov\//);
+  assert.equal(W.systemOf({features:[feat({PWS_Name:'X',Detailed_Facility_Report:'javascript:alert(1)'})]}).reportUrl,'','only EPA\'s own address is a link');
+  var none=W.systemOf({features:[]});assert.equal(none.status,'none');assert.match(none.note,/incomplete/,'no mapped system is not "no water"');
+  assert.throws(function(){W.systemOf({error:{message:'Token Required'}});},/Token Required/);
+  var x=W.floodOf({features:[feat({FLD_ZONE:'X',ZONE_SUBTY:'AREA OF MINIMAL FLOOD HAZARD',SFHA_TF:'F'}),feat({FLD_ZONE:'AE',ZONE_SUBTY:'',SFHA_TF:'T',DFIRM_ID:'24031C'})]});
+  assert.equal(x.zone,'AE');assert.equal(x.sfha,true);assert.match(x.words,/1%-a-year floodplain/,'at an edge the floodplain wins');
+  assert.match(W.floodOf({features:[feat({FLD_ZONE:'X',ZONE_SUBTY:'0.2 PCT ANNUAL CHANCE FLOOD HAZARD',SFHA_TF:'F'})]}).words,/500-year/);
+  assert.match(W.floodOf({features:[feat({FLD_ZONE:'X',ZONE_SUBTY:'AREA OF MINIMAL FLOOD HAZARD',SFHA_TF:'F'})]}).words,/outside the mapped floodplain/);
+  var un=W.floodOf({features:[]});assert.equal(un.status,'unmapped');assert.match(un.note,/not a finding of low risk/);
+  /* a creek 0.001° of latitude north (111 m), an unnamed ditch nearer, a pipeline nearest of all (not surface water) */
+  var su=W.surfaceOf({features:[feat({GNIS_NAME:'Mill Creek',FTYPE:460},{paths:[[[-77.01,39.001],[-76.99,39.001]]]}),feat({GNIS_NAME:null,FTYPE:336},{paths:[[[-77.01,39.0004],[-76.99,39.0004]]]}),
+    feat({GNIS_NAME:'Aqueduct',FTYPE:428},{paths:[[[-77.01,39.0001],[-76.99,39.0001]]]})]},39,-77);
+  assert.equal(su.status,'read');assert.equal(su.name,'');assert.equal(su.kind,'canal or ditch');assert.ok(Math.abs(su.distanceM-45)<3,String(su.distanceM));
+  assert.equal(su.named.name,'Mill Creek');assert.ok(Math.abs(su.named.distanceM-111)<3);
+  assert.equal(W.surfaceOf({features:[]},39,-77).status,'none');
+  /* the reader: each service on its own; one that fails is "not read" and the answer is not whole */
+  var asked=[],w=await W.read(39,-77,{fetchJson:async function(u){asked.push(u);if(/Water_System/.test(u))return {features:[feat({PWS_Name:'TOWN WATER',PWSID:'MD2'})]};if(/NFHL/.test(u))throw Error('timeout');return {features:[]};}});
+  assert.equal(asked.length,3);assert.ok(asked.every(function(u){return /geometry=-77%2C39&/.test(u);}),'one point, three services');
+  assert.equal(w.system.name,'Town Water');assert.equal(w.flood.status,'failed');assert.match(w.flood.note,/not read/);assert.equal(w.surface.status,'none');assert.equal(w.whole,false);
+  /* a crowded two kilometres: asked again nearer */
+  var rings=[],crowded=await W.read(39,-77,{fetchJson:async function(u){if(!/nhd/.test(u))return {features:[]};rings.push(/distance=(\d+)/.exec(u)[1]);
+    return rings.length===1?{exceededTransferLimit:true,features:[]}:{features:[feat({GNIS_NAME:'Near Run',FTYPE:460},{paths:[[[-77.01,39.001],[-76.99,39.001]]]})]};}});
+  assert.deepEqual(rings,['2000','600']);assert.equal(crowded.surface.name,'Near Run');
+});
+
+function netAnswer(){return {status:200,body:{fcc:{status:'ok',providers:[{name:'Verizon',down:1000,up:1000},{name:'Comcast',down:1200,up:35},{name:'Verizon',down:940,up:880}]},
+  fiber:{verdict:'likely',lateral:{mi:0.42,to:'published fiber layer (Example Fiber)'}},facilities:{status:'ok',nearestMajor:{name:'Equinix DC2',mi:11.84}},
+  publicFiber:{routes:[{operator:'Example Fiber',mapped_distance_m:676,operational_status:'existing'}],counts_in_radius:{routes:14}}}};}
+test('fiber and water for a listing: read once by the card, a part at a time, kept beside the listing, and never kept when it did not answer',async function(){
+  var db=fakeDB();await seed(db);var h=endpoint(db,function(){return null;});
+  var calls={net:0,water:0},netDown=false,waterWhole=true;
+  var deps={network:async function(b){calls.net++;assert.equal(JSON.stringify(b),'{"lat":39.084,"lng":-77.153}');return netDown?{status:403,body:{error:'Grid Atlas access required.'}}:netAnswer();},
+    water:async function(lat,lng){calls.water++;return {v:1,system:{status:'read',name:'City of Rockville',pwsid:'MD0150003',population:52000,connections:17500,others:[]},flood:waterWhole?{status:'read',zone:'X',words:'outside the mapped floodplain (minimal hazard)',sfha:false}:{status:'failed',note:'not read: timeout'},
+      surface:{status:'read',name:'Cabin John Creek',kind:'stream or river',distanceM:773,withinM:2000},sources:W.SOURCES,whole:waterWhole};}};
+  function ask(b){return h.H.readContext(db,'example.com','voltus-md',Object.assign({action:'context'},b),h.caller,null,deps);}
+  await assert.rejects(ask({id:'crexi:1'}),{status:400},'fiber or water');await assert.rejects(ask({id:'crexi:1',part:'gas'}),{status:400});
+  await assert.rejects(ask({id:'crexi:3',part:'water'}),{status:409},'an area-centre pin would read another property');
+  await assert.rejects(ask({id:'crexi:4',part:'water'}),{status:409});await assert.rejects(ask({id:'crexi:nope',part:'water'}),{status:404});
+  /* a fiber check the plan refuses is said, and nothing is kept */
+  netDown=true;var no=await ask({id:'crexi:1',part:'fiber'});assert.equal(no.value,null);assert.equal(no.stored,false);assert.match(no.error,/Grid Atlas access required/);netDown=false;
+  var f=await ask({id:'crexi:1',part:'fiber'});
+  assert.equal(f.stored,true);assert.equal(f.cached,false);assert.deepEqual(f.value.carriers,['Verizon','Comcast']);assert.equal(f.value.symmetric1g,true);assert.equal(f.value.symmetricCount,1);
+  assert.deepEqual(f.value.route,{operator:'Example Fiber',mi:0.42,status:'existing'});assert.equal(f.value.lateralMi,0.42);assert.equal(f.value.carrierHotel,'Equinix DC2');assert.equal(f.value.carrierHotelMi,11.8);assert.equal(f.value.verdict,'likely');
+  /* water that is not whole is shown and not kept; whole, it is kept beside the fiber */
+  waterWhole=false;var half=await ask({id:'crexi:1',part:'water'});assert.equal(half.stored,false);assert.equal(half.value.flood.status,'failed');assert.equal(half.value.system.name,'City of Rockville');
+  waterWhole=true;var w=await ask({id:'crexi:1',part:'water'});assert.equal(w.stored,true);assert.equal(w.value.flood.zone,'X');
+  var kept=(await LX.load(db,'example.com','voltus-md'))['crexi:1'];assert.ok(kept.fiber&&kept.water,'two parts of one listing, written apart, both stand');
+  /* the next open costs nothing */
+  var n=calls.net,m=calls.water,again=await ask({id:'crexi:1',part:'fiber'}),again2=await ask({id:'crexi:1',part:'water'});
+  assert.equal(again.cached,true);assert.equal(again2.cached,true);assert.equal(calls.net,n);assert.equal(calls.water,m);assert.deepEqual(again.value.carriers,['Verizon','Comcast']);
+  await ask({id:'crexi:1',part:'water',refresh:true});assert.equal(calls.water,m+1,'Read again reads again');
+  /* a bare point is answered and nothing is kept */
+  var writes=db.writes.length,pt=await ask({lat:39.084,lng:-77.153,part:'water'});assert.equal(pt.stored,false);assert.equal(pt.value.system.name,'City of Rockville');assert.equal(db.writes.length,writes);
+  assert.ok(db.writes.filter(function(p){return /sitefinderContext/.test(p);}).every(function(p){return /^toolData\/example\.com\/tools\/sitefinderContext__voltus-md_\d$/.test(p);}));
+  /* the store: stale, moved or forged is nothing */
+  var row={lat:39.084,lon:-77.153},rec=LX.record(39.084,-77.153,'water',{at:'2026-12-09T10:00:00.000Z',system:{}});
+  assert.ok(LX.partFor(row,rec,'water',Date.parse('2026-12-20T00:00:00Z')));assert.equal(LX.partFor(row,rec,'fiber',Date.parse('2026-12-20T00:00:00Z')),null);
+  assert.equal(LX.partFor(row,rec,'water',Date.parse('2027-02-01T00:00:00Z')),null,'thirty days');assert.equal(LX.partFor({lat:39.09,lon:-77.153},rec,'water',Date.parse('2026-12-20T00:00:00Z')),null,'the pin moved');
+  assert.equal(LX.valid({v:1,at:'T',lat:1,lon:2}),false);assert.equal(LX.valid({v:9,at:'T',lat:1,lon:2,water:{at:'T'}}),false);
+  var moved=LX.merge(rec,LX.record(39.5,-77.5,'fiber',{at:'2026-12-10T00:00:00.000Z'}));assert.equal(moved.water,undefined,'a record taken where the pin no longer is gives way whole');
+  /* the deploy carries the fiber service's data files with this endpoint, and names the service in a literal require */
+  var v=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).functions;
+  assert.equal(v['api/site-catalog.js'].includeFiles,v['api/network-proximity.js'].includeFiles);
+  assert.match(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),/require\('\.\/network-proximity'\)/);
 });

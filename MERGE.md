@@ -1,5 +1,43 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: fiber and water on the property card (2026-12-09)
+
+Tommy: "i also want you to build an API integration from the system that
+pulls fiber details from grid atlas, and water details, so we can see that
+detail in the property card".
+
+- `api/site-catalog.js` `action: 'context'`, `part: 'fiber' | 'water'`, for a
+  listing (`{id, set}`) or a point. The card asks for each part when it
+  opens: water answers in a second, fiber in up to forty.
+- **Fiber is Grid Atlas's own service**, `api/network-proximity.js`, run
+  in-process with the caller's token, so ITS plan gate decides (a workspace
+  without Grid Atlas is told so), reduced by the portfolio screen's one
+  reader (`grid-screen.js fromNetwork`): carriers reporting fiber at the
+  address (FCC), 1 Gbps symmetric, the nearest mapped route, the lateral, the
+  nearest carrier hotel, the outlook. `vercel.json` carries that service's
+  data files with `api/site-catalog.js`, and the require is a literal (the
+  2026-11-09 lesson, `tscreenbundle.js`).
+- **Water is `api/_lib/site-water.js`** (new, server only): the supplier from
+  EPA's Community Water System service areas (name, PWSID, people and
+  connections served, EPA's own record linked), FEMA's flood zone at the
+  point, and the nearest open water within 2 km from USGS's hydrography (the
+  two layers Grid Atlas draws). A service that did not answer is "not read",
+  never "none"; "none" says what it does not mean. No capacity figure exists
+  in a public record and none is invented.
+- `api/_lib/listing-context.js` keeps each part thirty days beside the
+  listing (`sitefinderContext…`, the readings' sharded store made reusable as
+  `listing-circuit.js storeOf`, parts merged in the transaction), so the next
+  person sees it at once and the metered FCC lookup is not spent twice. A
+  part that did not answer is never kept; a bare point keeps nothing; an
+  area-centre pin is refused. "Read again" reads again.
+- `clearsky-sitefinder.html`: a "Fiber · water" block under Grid Atlas on
+  every card with an address pin, in the card's own row form, with Open in
+  Grid Atlas at the address. The page judges nothing.
+- Not built: fiber and water in the export, on the dots or as filters; a
+  background pass (the FCC lookup is metered); sewer or wastewater (no
+  national public record); water capacity (the supplier's will-serve).
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
 ## Site Finder: every listing carries its own utility's hosting capacity (2026-12-09)
 
 Tommy, from Solela, over the Voltus sets outside Illinois: "the listings are
@@ -104,6 +142,50 @@ can click on … the crexi listing tab is just a way to filter".
 - Not here: a hosting-capacity layer, circuit reads and parcels outside
   ComEd. Outside Illinois a dot is the listing's own position and reads
   "Circuit not read yet".
+
+## PJM hosting capacity, second pass: PSE&G re-wired, and eight more states (2026-12-09)
+
+`api/_lib/hosting-sources.js` is `hosting-sources-2026-12-09.2` (cached
+rows re-read): `STATES` and `PJM_STATES` gain OH, VA, WV, IN, KY, MI, NC and
+TN, with 63 entries under `PJM_VERIFIED_AT`. `docs/HOSTING-PJM.md` has the
+dated table of every utility checked and the point read that proves it.
+
+- **PSE&G re-wired.** `NM_HCM_ServicePoints` now asks for a token; PSE&G
+  republished on 2026-11-30 as `NM_HCM_GenerationCapacity` and
+  `NM_HCM_LOAD_EVCapacity` (both kW, service points, no circuit or station
+  named). Readers, fields, units, test point (New Brunswick) and fixtures
+  follow; the queue stays netted.
+- **PHI restrictions moved.** ACE and Delmarva join
+  `PHI_Restrictions_10_23_26`, the service PHI's own restrictions map reads;
+  the June service stays with the June stand-in (`ACE_CAP_JUNE`).
+- **Verified, new:** Ohio Edison, The Illuminating Company and Toledo Edison
+  (FirstEnergy's Ohio grid: battery, generation and load, each from its own
+  map), AEP Ohio and Indiana Michigan Power in Michigan (AEP's grid,
+  filtered by state), Duke Energy Ohio, AES Ohio, Consumers Energy, DTE
+  Electric, Duke Energy Carolinas and Duke Energy Progress.
+- **Candidate:** Dominion (bands on state-wide lines, and an EV-only load
+  map). BGE stays a candidate and its terms are corrected: its Terms of Use
+  forbid reuse in another medium.
+- **None:** Appalachian Power, Mon Power, Wheeling Power, Kentucky Power,
+  Kingsport Power, Duke Energy Indiana and Kentucky, AES Indiana, NIPSCO,
+  CenterPoint Indiana, LG&E and KU (a transmission bus map only), TVA's
+  local power companies, and each state's co-op and municipal groups.
+- One EIA id in two states is ONE entry naming both (I&M IN+MI, Dominion
+  VA+NC, Appalachian VA+WV, KU KY+VA); where the map covers one of them,
+  the other finds no cell and the note says so. Potomac Edison stays
+  `states: ['MD']` (the Site Finder's background pass reads a state where
+  every wired utility is on its allowlist, and West Virginia is not mapped);
+  West Virginia's row is `potomac-edison-wv`.
+- New reader shapes, all small: `cellRange` (a cell's lowest and highest
+  figure as a band), `aepDate`, a JSON parse of Consumers' per-feeder column
+  for the feeder's name only, `coopsOf` / `munisOf`.
+- Tests: `thostingsources.js` accepts the PJM date for `pseg` and `ace`,
+  maps "co-ops" per state, expects Felton in `['NJ', 'DE', 'MD', 'VA']` and
+  Chicago in `['IL', 'MI']` (Michigan's rectangle reaches the Upper
+  Peninsula), and holds recorded rows and door runs for every new source.
+- Not here: the verdict engine, the door, the cache rules and
+  `utility-territory.js` are untouched. Dominion and BGE need a band or
+  block reader and their terms cleared first.
 
 ## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
 

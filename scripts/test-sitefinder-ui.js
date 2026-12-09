@@ -33,6 +33,7 @@ const rows = [
     });
     const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
+    const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/leaflet/')) {
@@ -61,6 +62,12 @@ const rows = [
         if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
+          await route.fulfill({json:cb.part==='water'
+            ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
+                flood:{status:'read',zone:'X',words:'outside the mapped floodplain (minimal hazard)',sfha:false},surface:{status:'read',name:'Scioto River',kind:'stream or river',distanceM:1206,withinM:2000}}}
+            : {part:'fiber',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',carriers:['AT&T','Spectrum'],carriersRead:true,carriersStatus:'read',symmetric1g:true,symmetricCount:1,
+                route:{operator:'Example Fiber',mi:0.42,status:'existing'},lateralMi:0.42,lateralTo:'published fiber layer (Example Fiber)',carrierHotel:'Cologix COL1',carrierHotelMi:3.1,verdict:'likely'}}}); return; }
         if (cb.action==='circuit') { utilityAsks.push(cb); await route.fulfill({json:{stored:true,reading:{},
           answer:{coverage:'read',utility:{key:'test',display:'Test Power',eiaId:1},source:{addressResolved:true},territory:{candidates:[{display:'Test Power',eiaId:1}],confident:true},
             circuits:[{id:'F12',substation:'Sub A',publishedKw:2600,queuedKw:200,queueNetted:false}],best:0,verdict:{circuit:{netKw:2400}},
@@ -357,6 +364,20 @@ const rows = [
     assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
     assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
     await page.locator('.mkb[title*="9 Ohio Warehouse · 2,400 kW available on F12"]').first().waitFor({state:'attached'});
+    /* Fiber and water on the same card: asked a part at a time, by the listing's id, drawn as the server said it. */
+    await page.waitForFunction(()=>/Scioto River/.test(document.getElementById('siteContext').innerText)&&/Example Fiber/.test(document.getElementById('siteContext').innerText));
+    assert.ok(contextAsks.includes('water:crexi:9901')&&contextAsks.includes('fiber:crexi:9901'));
+    const ctxCard=await page.locator('#siteContext').innerText();
+    assert.match(ctxCard,/Fiber outlook\s*Likely/);assert.match(ctxCard,/Carriers reporting fiber here\s*AT&T, Spectrum/);assert.match(ctxCard,/1 Gbps symmetric\s*Reported by 1 carrier/);
+    assert.match(ctxCard,/Nearest mapped fiber route\s*Example Fiber · 0\.42 mi \(existing\)/);assert.match(ctxCard,/Nearest carrier hotel\s*Cologix COL1 · 3\.1 mi/);
+    assert.match(ctxCard,/Water supplier\s*Columbus Public Water System\s*OH2504412/);assert.match(ctxCard,/It serves\s*1,305,946 people · 284,610 connections/);
+    assert.match(ctxCard,/Flood zone\s*X · outside the mapped floodplain/);assert.match(ctxCard,/Nearest surface water\s*Scioto River · 0\.7 mi/);assert.match(ctxCard,/Reported and mapped, not confirmed/);
+    assert.equal(await page.locator('#siteContext a[href^="https://echo.epa.gov/"]').count(),1);
+    assert.match(await page.locator('#siteContext a.btnLink').getAttribute('href'),/^\/grid-atlas\.html\?q=9%20Ohio%20Warehouse/);
+    const before=contextAsks.length;await page.locator('#ctxRefresh').click();
+    await page.waitForTimeout(400);
+    assert.equal(contextAsks.length,before+2,'Read again asks both parts again');
+    if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteContext').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT.replace(/\.png$/,'-context.png')}); }
     if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteCircuit').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT}); }
     assert.equal(await page.locator('#lyListingsName').innerText(),'PJM Listings','the workspace\'s own word for its listings');
     await page.selectOption('#legendSet','*');

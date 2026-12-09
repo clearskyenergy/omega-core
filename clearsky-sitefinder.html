@@ -5546,6 +5546,7 @@
         render();
       }
       verifyRecord(r);
+      loadContext(r, "water"); loadContext(r, "fiber");
       lookupMarket(r, SET.enrich === true);
     });
   }
@@ -7038,6 +7039,110 @@
       '<div class="setKeyRow" style="margin-top:8px">' + utilityMapLink(r) + '</div></div>';
   }
 
+  /* FIBER AND WATER ON THE CARD (2026-12-09, Tommy: "build an API integration from the
+     system that pulls fiber details from grid atlas, and water details, so we can see that
+     detail in the property card"). Two parts, asked of /api/site-catalog `context` when the
+     card opens: water answers in a second, fiber (Grid Atlas's own service, under its own
+     plan gate) in up to forty. A listing keeps each part on the server, so the next person
+     sees it at once. Every word below is the server's answer; nothing is judged here.
+     Reported and mapped, never confirmed: a part that did not answer says so. */
+  var _ctx = {};
+  function ctxOf(r) { return _ctx[r.id] || (_ctx[r.id] = {}); }
+  function far(m) { return m == null ? "" : m < 400 ? fmt(m * 3.28084) + " ft" : (Math.round(m / 160.9344) / 10) + " mi"; }
+  function fiberRowsHtml(st) {
+    if (!st || st.busy) return '<p class="note">Reading fiber from Grid Atlas\u2026 this takes up to a minute.</p>';
+    if (st.err) return '<p class="note">Fiber not read: ' + esc(st.err) + '</p>';
+    var f = st.value, out = "";
+    var outlook = { likely: "Likely", plausible: "Plausible \u2014 a lateral, not a build", unlikely: "Unlikely", uncertain: "Uncertain" }[f.verdict] || "";
+    if (outlook) out += g("Fiber outlook", "<b>" + esc(outlook) + "</b>");
+    out += g("Carriers reporting fiber here", f.carriersRead
+      ? (f.carriers.length ? esc(f.carriers.join(", ")) : "None reported at this address")
+      : "Not read" + (f.carriersNote ? " \u2014 " + esc(f.carriersNote) : ""));
+    out += g("1 Gbps symmetric", f.symmetric1g === true ? "Reported by " + fmt(f.symmetricCount || 1) + (f.symmetricCount === 1 ? " carrier" : " carriers")
+      : f.symmetric1g === false ? "Not reported" : "Not read");
+    out += g("Nearest mapped fiber route", f.route ? esc(f.route.operator || "Unnamed route") + (f.route.mi != null ? " \u00b7 " + esc(String(f.route.mi)) + " mi" : "") + (f.route.status ? " (" + esc(f.route.status) + ")" : "") : "None mapped nearby");
+    if (f.lateralMi != null) out += g("Lateral to build", esc(String(Math.round(f.lateralMi * 10) / 10)) + " mi" + (f.lateralTo ? " to " + esc(f.lateralTo) : ""));
+    out += g("Nearest carrier hotel", f.carrierHotel ? esc(f.carrierHotel) + (f.carrierHotelMi != null ? " \u00b7 " + esc(String(f.carrierHotelMi)) + " mi" : "") : "None on record nearby");
+    return '<div class="grid2">' + out + '</div>';
+  }
+  function waterRowsHtml(st) {
+    if (!st || st.busy) return '<p class="note">Reading the water supplier, the flood zone and the nearest waterway\u2026</p>';
+    if (st.err) return '<p class="note">Water not read: ' + esc(st.err) + '</p>';
+    var w = st.value, sy = w.system || {}, fl = w.flood || {}, su = w.surface || {}, out = "";
+    function miss(x) { return esc(x.note ? x.note.charAt(0).toUpperCase() + x.note.slice(1) : "Not read"); }
+    out += g("Water supplier", sy.status === "read"
+      ? "<b>" + esc(sy.name) + "</b>" + (sy.pwsid ? " <small>" + esc(sy.pwsid) + "</small>" : "") +
+        (sy.others && sy.others.length ? "<br><small>also mapped here: " + esc(sy.others.join(", ")) + "</small>" : "")
+      : miss(sy));
+    if (sy.status === "read" && (sy.population != null || sy.connections != null)) {
+      out += g("It serves", (sy.population != null ? fmt(sy.population) + " people" : "") + (sy.population != null && sy.connections != null ? " \u00b7 " : "") +
+        (sy.connections != null ? fmt(sy.connections) + " connections" : ""));
+    }
+    out += g("Flood zone", fl.status === "read" ? "<b>" + esc(fl.zone || "\u2014") + "</b> \u00b7 " + esc(fl.words || "") : miss(fl));
+    out += g("Nearest surface water", su.status === "read"
+      ? esc(su.name || "Unnamed " + (su.kind || "waterway")) + " \u00b7 " + esc(far(su.distanceM)) +
+        (su.named ? "<br><small>nearest named: " + esc(su.named.name) + " \u00b7 " + esc(far(su.named.distanceM)) + "</small>" : "")
+      : miss(su));
+    var link = sy.status === "read" && /^https:\/\/echo\.epa\.gov\/[^\s"'<>]+$/i.test(String(sy.reportUrl || ""))
+      ? ' <a data-noselect="1" href="' + esc(sy.reportUrl) + '" target="_blank" rel="noopener noreferrer">EPA\u2019s record of this supplier \u2197</a>' : "";
+    return '<div class="grid2">' + out + '</div>' + (link ? '<p class="note">' + link + '</p>' : '');
+  }
+  function siteContextHtml(r) {
+    if (r.lat == null || r.lon == null) return "";
+    if (r.approx) {
+      return '<div class="sec" id="siteContext"><h4>Fiber \u00b7 water</h4><p class="note">This pin is the centre of its area, not the address, ' +
+        'so fiber and water are not read here: they would be another property\u2019s.</p></div>';
+    }
+    var c = ctxOf(r), f = c.fiber, w = c.water, when = (f && f.value && f.value.at) || (w && w.value && w.value.at) || "";
+    var atlas = "/grid-atlas.html?q=" + encodeURIComponent(r.fullAddress || [r.addr, r.city, r.state, r.zip].filter(Boolean).join(", "));
+    return '<div class="sec" id="siteContext"><h4>Fiber \u00b7 water</h4>' +
+      '<h4 style="margin-top:4px">Fiber \u00b7 from Grid Atlas</h4>' + fiberRowsHtml(f) +
+      '<h4 style="margin-top:14px">Water \u00b7 public record</h4>' + waterRowsHtml(w) +
+      '<div class="setKeyRow" style="margin-top:8px">' +
+        '<a class="pri btnLink" data-noselect="1" target="_blank" rel="noopener" href="' + esc(atlas) + '">Open in Grid Atlas</a>' +
+        '<button class="ghost" id="ctxRefresh" data-noselect="1">Read again</button></div>' +
+      '<p class="note"><b>Reported and mapped, not confirmed.</b> Carriers are what they report to the FCC; routes are published maps. ' +
+      'A carrier\u2019s written quote confirms fiber, and the water supplier confirms supply and a connection.' +
+      (when ? ' Read ' + esc(String(when).slice(0, 10)) + '.' : '') + '</p></div>';
+  }
+  function drawContext(r) {
+    var el = document.getElementById("siteContext");
+    if (!el || (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) !== r.id) return;
+    el.outerHTML = siteContextHtml(r);
+    wireContext(r);
+  }
+  function wireContext(r) {
+    var b = document.getElementById("ctxRefresh");
+    if (b) b.onclick = function () { loadContext(r, "water", true); loadContext(r, "fiber", true); };
+  }
+  function loadContext(r, part, again) {
+    if (r.lat == null || r.lon == null || r.approx) return;
+    var c = ctxOf(r), have = c[part];
+    if (have && (have.busy || (have.value && !again))) return;
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (!user) { c[part] = { err: "sign in to read it" }; drawContext(r); return; }
+    c[part] = { busy: true }; drawContext(r);
+    var listing = !!(r.listed && !/^site:/.test(String(r.id)));
+    var set = r.listingSet != null ? r.listingSet : listingPins.setOf[r.id] != null ? listingPins.setOf[r.id] : catalogSet;
+    function post(body) {
+      return user.getIdToken().then(function (token) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+      }).then(function (res) { return res.json()["catch"](function () { return {}; }).then(function (d) {
+        if (!res.ok) { var e = new Error(d.error || ("the lookup returned " + res.status)); e.status = res.status; throw e; }
+        return d;
+      }); });
+    }
+    var byPoint = { orgId: org, action: "context", part: part, lat: r.lat, lng: r.lon };
+    (listing ? post({ orgId: org, action: "context", part: part, set: set, id: r.id, refresh: !!again })["catch"](function (e) {
+      if (e && e.status === 404) return post(byPoint);
+      throw e;
+    }) : post(byPoint)).then(function (d) {
+      if (org !== ORG) return;
+      c[part] = d.value ? { value: d.value } : { err: d.error || "no answer" };
+      drawContext(r);
+    })["catch"](function (e) { if (org !== ORG) return; c[part] = { err: (e && e.message) || "no answer" }; drawContext(r); });
+  }
+
   function runGridAtlas(r) {
     if (!root_OmegaGridAtlas()) {
       _ga[r.id] = { err: 'The Grid Atlas client did not load on this page.' };
@@ -7545,6 +7650,7 @@
     h.push(phaseBlockHtml(r));
     h.push(mapsLinksHtml(r));
     h.push(gridAtlasHtml(r));
+    h.push(siteContextHtml(r));
 
     /* -- circuit -------------------------------------------------------- */
     h.push('<div class="sec" id="siteCircuit"><h4>Circuit ' + esc(circuitName(r) || 'not yet identified') + (r.sub ? ' \u00b7 ' + esc(r.sub) : '') + '</h4>' +
@@ -7817,6 +7923,7 @@
   }
 
   function wireDrawer(r) {
+    wireContext(r);
     var cc = document.getElementById("callCopy");
     if (cc) cc.onclick = function () {
       var ta = document.getElementById("callScript");
