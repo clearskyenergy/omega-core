@@ -1256,6 +1256,17 @@
   /* The circuit as its utility names it (r.feederId is the ledger's key, which carries the utility). */
   function circuitName(r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ""); }
   function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
+  /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
+     listing whose card read "No circuit is attributed to this site yet": "its on a circuit
+     it should be on here"). The background pass had not reached it, and the card only told
+     the person to zoom or search. Opening it now asks the same server door every other
+     utility is asked through (which reads ComEd through ComEd's own service and keys the
+     circuit as ComEd's pass does), so the card, the pill and the dot carry the circuit at
+     once and the listing keeps it. */
+  function unreadListing(r) {
+    return !!(r && r.listed && !/^site:/.test(String(r.id)) && r.lat != null && r.lon != null && !r.approx &&
+      !(r.feederId && r.circ && r.circ.known) && !natOf(r));
+  }
   function offComed(r) { return !!(r && r.lat != null && r.lon != null && LAY && LAY.inTerritory && !LAY.inTerritory(r.lat, r.lon)); }
   /* The utility's published record in ComEd's field names, and the two figures the card
      reads beside it. */
@@ -2322,7 +2333,7 @@
           r = list[k];
           if (!r || r.lat == null || r.lon == null) continue;
           if (seen[r.id]) { total--; continue; }
-          seen[r.id] = true; rec = enrich(catalogRow(r)); rec.areaListing = true; rows.push(rec);
+          seen[r.id] = true; r.listingSet = keys[i]; rec = enrich(catalogRow(r)); rec.areaListing = true; rows.push(rec);
         }
       }
       areaListings = { key: key, total: Math.max(total, rows.length), error: missed === got.length ? error : "", missed: missed === got.length ? 0 : missed, rows: rows };
@@ -2339,6 +2350,71 @@
   function reaskAreaListings() {
     if (!areaAsked || !areaAsked.key || areaAsked.key !== ST.lastKey || !areaAsked.box || areaAsked.sets === mapSetKeys().join("|")) return;
     loadAreaListings(areaAsked.key, areaAsked.box);
+  }
+
+  /* THE LIST OUTSIDE COMED (2026-12-09, Tommy: "so this tool works just like it does in
+     comed territoy for the rest of the pjm"). The workspace's listings in the view, from
+     the sets whose dots are in it, the most capacity left first: each row carries what its
+     own utility publishes (the server lays the stored reading on it), so the cards, the
+     energy score and the hosting filter work as they do on a ComEd parcel. At most four
+     sets and a hundred listings a set are asked; the header says when there are more. */
+  var areaEpoch = 0, AREA_SETS = 4;
+  function listingsInView(key) {
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, b = bounds(), epoch = ++areaEpoch;
+    /* The in-territory search's listings belong to the view it searched: outside it they
+       are dropped, so a late answer or a changed set never merges them into this list. */
+    areaListings = { key: "", rows: [], total: 0, error: "" }; areaAsked = { key: "", box: null, sets: "" };
+    var pins = listingPins.pins || [], per = {}, keys = [], inView = 0, i, p, k;
+    for (i = 0; i < pins.length; i++) {
+      p = pins[i];
+      if (p[1] < b.s || p[1] > b.n || p[2] < b.w || p[2] > b.e) continue;
+      k = listingPins.setOf[p[0]];
+      if (k == null) continue;
+      if (per[k] == null) { per[k] = 0; keys.push(k); }
+      per[k]++; inView++;
+    }
+    if (!user || !keys.length) {
+      ST.rows = []; ST.byId = {}; ST.listNote = ""; render();
+      head("No listings in this view", "Outside ComEd the list is your own listings. Pan to where the dots are, or turn the listings layer on; an address searched above is still read from its own utility.");
+      return;
+    }
+    keys.sort(function (x, y) { return per[y] - per[x]; });
+    keys = keys.slice(0, AREA_SETS);
+    ST.busy = true; ST.lastKey = key;
+    document.getElementById("run").disabled = true;
+    head("Listing\u2026", "Reading your listings in this view and what each one's utility publishes.");
+    user.getIdToken().then(function (token) {
+      return Promise.all(keys.map(function (set) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ orgId: org, set: set, page: 0, sort: "capacity", bbox: { n: b.n, s: b.s, e: b.e, w: b.w } }) })
+          .then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listings unavailable"); d.set = set; return d; }); });
+      }));
+    }).then(function (answers) {
+      ST.busy = false; document.getElementById("run").disabled = false;
+      if (epoch !== areaEpoch || org !== ORG) return;
+      var rows = [], byId = {}, total = 0, a, j, r;
+      for (a = 0; a < answers.length; a++) {
+        total += answers[a].total || 0;
+        for (j = 0; j < (answers[a].rows || []).length; j++) {
+          r = answers[a].rows[j];
+          if (byId[r.id]) continue;
+          r.listingSet = answers[a].set;
+          r = enrich(catalogRow(r));
+          byId[r.id] = r; rows.push(r);
+        }
+      }
+      var more = Math.max(total, inView) - rows.length;
+      ST.rows = rows; ST.byId = byId;
+      ST.listNote = "Your listings in this view" +
+        (more > 0 ? ": the " + rows.length.toLocaleString() + " with the most capacity left, of " + Math.max(total, inView).toLocaleString() + ". Zoom in for the rest" : "") +
+        ". Each carries what its own utility publishes; one whose utility publishes nothing says so.";
+      document.getElementById("mapNote").hidden = true;
+      render();
+    })["catch"](function (err) {
+      ST.busy = false; document.getElementById("run").disabled = false;
+      if (epoch !== areaEpoch) return;
+      head("Listings did not load", (err && err.message ? err.message : "No answer") + ". The list below is unchanged.");
+    });
   }
 
   function run(force) {
@@ -2363,6 +2439,10 @@
       return;
     }
     if (!force && key === ST.lastKey) return;
+    /* Outside ComEd there is no harvested parcel list, and the search said "Search failed"
+       over a map full of the workspace's own listings. There the list IS those listings. */
+    var mid = map.getCenter();
+    if (LAY && LAY.inTerritory && mid && !LAY.inTerritory(mid.lat, mid.lng)) { listingsInView(key); return; }
     if (map.getZoom() < 12) {
       head("Zoom in to search", "The area is too large to pull property records for. Zoom to a neighbourhood or a corridor.");
       return;
@@ -2387,6 +2467,7 @@
         } else head("Search failed", err.message + " Nothing was returned, so the list below is unchanged.");
         return;
       }
+      ST.listNote = "";
       ingest(rows || []);
       render();
       /* A provider that partly failed says so on the header. A short list
@@ -4086,6 +4167,8 @@
               areaListings.total.toLocaleString() + " in this area are shown, so zoom in for the rest." : ".") : "") +
             (areaListings.missed ? " " + areaListings.missed + " listing set" + (areaListings.missed > 1 ? "s" : "") + " did not answer; search again to retry." : "");
     }
+    /* the list outside ComEd says what it is on every redraw (scores arriving redraw it) */
+    if (ST.listNote && ST.view !== "saved" && ST.view !== "catalog" && ST.view !== "ledger") document.getElementById("resS").textContent += " " + ST.listNote;
 
     var h = [];
     for (i = 0; i < rows.length; i++) {
@@ -4269,7 +4352,7 @@
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
           'The address, the position and the listing are still real.</p></div>';
       }
-      if (r.offTerritory || offComed(r)) {
+      if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
           '<b>Reading the utility at this address now\u2026</b> Whose wire it is, the ' +
           'circuit, and what that utility publishes as available on it appear here ' +
@@ -5433,7 +5516,7 @@
       if(unplaced)unplaced.innerHTML = '<h4>Location not verified</h4><p>No circuit or parcel lookup was made. Confirm this listing address before sizing or holding grid capacity.</p>';
       return;
     }
-    if (offComed(r)) { verifyNational(r); return; }
+    if (offComed(r) || unreadListing(r)) { verifyNational(r); return; }
     var live = { covering: 0 }, pending = 2;
     function done() {
       if (--pending) return;

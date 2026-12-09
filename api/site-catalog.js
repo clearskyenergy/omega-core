@@ -270,6 +270,8 @@ async function finishMatching(db,org,b){
   var marks={};
   if(streetDone){marks.matchingDone=true;marks.matchedAt=data.manifest.matchedAt||new Date().toISOString();}
   if(parcelsDone){marks.parcelsDone=true;marks.parcelsPass=parcels.PASS;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
+  /* a pin that moved is another point: the capacity read comes back for it (due() asks only the listings whose reading no longer fits) */
+  if(changed&&(pass.matched>0||approximate>0||lots.parcel>0))marks.readsDone=false;
   if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,matched:pass.matched,approximate:approximate,transportError:pass.transportError,
     parcels:{attempted:lots.attempted,placed:lots.parcel,none:lots.none,skipped:lots.skipped,errors:lots.errors,lastError:lots.lastError,remaining:lots.remaining,onParcel:m.parcel||0,atAddressPoint:m.addressPoint||0,betweenLots:m.betweenLots||0},
@@ -359,11 +361,11 @@ async function attributeNextCatalogue(db,budgetMs){
    the utility's map did not give is never kept as an answer: the listing is only marked as
    asked, so the pass moves on and comes back to it in a day, and it still reads "not read
    yet". When the maps answer nothing at all the pass stops and marks nothing. */
-var READ_FAILS=6;
+var READ_FAILS=6,READ_BUDGET_MS=44000;
 async function readListings(db,org,b){
   var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var H=require('./hosting-capacity')._helpers,reads=await LC.load(db,org,set),todo=LC.due(data.rows,reads,Date.now());
-  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(4,Number(b.concurrency)||3));
+  var budget=Math.min(READ_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(8,Number(b.concurrency)||3));
   var deps=b._deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(){},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}};
   var i=0,asked=0,read=0,none=0,failed=0,stop=false,keep={},miss={};
   async function worker(){
@@ -388,7 +390,7 @@ async function readListings(db,org,b){
   if(done){
     var waiting=0;Object.keys(reads).forEach(function(id){if(!keep[id]&&reads[id].coverage==='unreachable')waiting++;});
     Object.keys(keep).forEach(function(id){if(keep[id].coverage==='unreachable')waiting++;});
-    await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting},{merge:true});
+    await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting,readsFor:LC.signature()},{merge:true});
   }
   return {asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count};
 }
@@ -396,19 +398,23 @@ async function readListings(db,org,b){
    Illinois is not a state this pass reads (2026-12-09: the wait put every other state's
    capacity behind 13,000 Illinois listings). */
 function toRead(d){
+  /* marked for other states than the pass reads now (a utility joined the list since): walk it again */
+  if(d.readsFor!==LC.signature())return true;
   return !d.readsDone||!(Date.parse(d.readsAt||'')>Date.now()-(d.readsWaiting>0?LC.RETRY_DAYS:LC.REFRESH_DAYS)*86400000);
 }
 async function nextCatalogueToRead(db){return orgOf(await eachCatalogue(db,toRead));}
 /* A set with nothing due (no listing in a state this pass reads) is marked and passed in the same call. */
 async function readNextCatalogue(db,budgetMs){
-  var skip={},start=Date.now(),budget=budgetMs||25000,r=null;
+  var skip={},start=Date.now(),budget=budgetMs||25000,r=null,stuck=null;
   for(var tries=0;tries<40;tries++){
-    var n=await eachCatalogue(db,toRead,skip);if(!n)return null;
-    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:4});r.orgId=n.org;if(n.set)r.set=n.set;
+    var n=await eachCatalogue(db,toRead,skip);if(!n)return stuck;
+    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:8});r.orgId=n.org;if(n.set)r.set=n.set;
+    /* this set's maps answered nothing at all (a utility's server is down): the other sets are not made to wait behind it */
+    if(r.stopped&&!r.kept&&Date.now()-start<budget-8000){skip[n.org+'|'+n.set]=true;stuck=r;r=null;continue;}
     if(r.asked>0||!r.done||Date.now()-start>budget-8000)return r;
     skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
   }
-  return r;
+  return r||stuck;
 }
 /* WHAT THE WORKER DOES NEXT (2026-12-09, Tommy: "we need the hosting capacity information
    from the utilities in the tool please asap"). The four passes ran as one chain, places
@@ -417,13 +423,21 @@ async function readNextCatalogue(db,budgetMs){
    turns in six (the other utilities' maps, ComEd, and again), the utility's name one and
    places and parcels one; a pass with nothing to do gives its turn to the next in its
    order, so nothing waits on anything and nothing starves. One pass a tick, as before. */
-var PASS_ROTATION=['read','comed','read','comed','name','match'];
-var PASS_ORDER={read:['read','comed','name','match'],comed:['comed','read','name','match'],name:['name','read','comed','match'],match:['match','name','read','comed']};
+/* TWO LANES (later the same day, Tommy: "all of pjm should have that hosting capacity map
+   information so that the energy cards are active and accurate"). Sharing one turn a minute
+   with ComEd, names and parcels, the other utilities' capacity was going to take most of a
+   day. The capacity read now has a lane of its own (`lane:'read'`, its own schedule and
+   lease in api/logic-worker.js) and runs every minute, eight listings at a time; ComEd,
+   the utility's name, and places and parcels keep the rotation, ComEd first on three ticks
+   in six. The lanes never write the same thing: the read lane writes only its readings
+   (sitefinderReads) and its own marks on the manifest (a merge), the rotation the rows. */
+var PASS_ROTATION=['comed','match','comed','name','comed','match'];
+var PASS_ORDER={comed:['comed','name','match'],name:['name','comed','match'],match:['match','comed','name']};
 function passOrder(tick){var n=Math.floor(Number(tick)||0);return PASS_ORDER[PASS_ROTATION[((n%PASS_ROTATION.length)+PASS_ROTATION.length)%PASS_ROTATION.length]].slice();}
-async function runNextPass(db,tick,passes){
-  passes=passes||{read:function(){return readNextCatalogue(db,36000);},comed:function(){return attributeNextCatalogue(db,25000);},
+async function runNextPass(db,tick,passes,lane){
+  passes=passes||{read:function(){return readNextCatalogue(db,44000);},comed:function(){return attributeNextCatalogue(db,25000);},
     name:function(){return nameNextCatalogue(db,25000);},match:function(){return matchNextCatalogue(db,25000);}};
-  var order=passOrder(tick);
+  var order=lane==='read'?['read']:passOrder(tick);
   for(var i=0;i<order.length;i++){var r=await passes[order[i]]();if(r){r.pass=order[i];return r;}}
   return null;
 }

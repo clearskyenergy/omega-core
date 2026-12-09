@@ -25,10 +25,17 @@
    is on BULK below, the scheduled worker reads that state's listings the
    same way, a few a tick, so the dots carry their kW without anybody opening
    them (api/site-catalog.js readListings). BULK is an allowlist, by registry
-   key, of utilities that publish these layers as open public services with
-   no stated bar on automated reads. A utility whose terms forbid bulk
-   extraction is never on it (Ameren Illinois, SCE, SDG&E), and ComEd keeps
-   its own pass. A reading older than REFRESH_DAYS is taken again.
+   key. Its first seven publish these layers as open public services with no
+   stated bar on automated reads. Ohio, Michigan and North Carolina were added
+   on the owner's word the day they were wired (2026-12-09, Tommy, told that
+   none of those maps states a rule on automated reads, that each is marked
+   for legal review in the registry and that Duke's website terms forbid
+   robots: "add it all"); the registry's `terms: 'review'` on each still
+   stands. I&M's entry covers Michigan and Indiana, so Indiana's listings are
+   asked too: I&M maps Michigan only, so an Indiana listing is named and reads
+   no published circuit. A utility whose terms forbid bulk extraction on their
+   face is never on it (Ameren Illinois, SCE, SDG&E), and ComEd keeps its own
+   pass. A reading older than REFRESH_DAYS is taken again.
 
    Never kept: an answer the utility's map did not give (unreachable), one
    whose territory was a rough guess, one with a side that did not answer,
@@ -40,7 +47,10 @@
 var HS = require('./hosting-sources');
 
 var KIND = 'sitefinder-circuit-reads', SHARDS = 8, MAX_PER_SHARD = 1800, VERSION = 1;
-var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
+var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco',
+  /* Ohio */ 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio',
+  /* Michigan (and I&M's Indiana) */ 'im', 'consumers', 'dte',
+  /* North Carolina */ 'duke-carolinas', 'duke-progress'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
 /* What the background pass writes for a listing whose utility's map did not
    answer: that it was asked, so the pass moves on to the next listing and
    comes back in RETRY_DAYS. It is never laid over the row: the listing
@@ -61,16 +71,31 @@ function kw(v) { var x = Number(v); return v == null || v === '' || !isFinite(x)
 function https(u) { return /^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u).slice(0, 300) : ''; }
 function r4(v) { return Math.round(Number(v) * 1e4) / 1e4; }
 
-/* The states the background pass reads: at least one utility's map is wired
-   there, and every wired one is on BULK. */
+/* The states the background pass reads: every state the registry knows where no
+   wired utility is off BULK. That is a state whose wired maps are all on the
+   list, AND a state where no utility's map is wired at all (2026-12-09, Tommy:
+   "all of pjm should have that hosting capacity map information so that the
+   energy cards are active and accurate"). In such a state the door reads no
+   utility's map: it names who serves the point off the public territory layers
+   and says that utility publishes nothing, which is what the card then shows,
+   in place of a dot that reads "not read yet" until somebody opens it. A state
+   with a wired utility that is not on BULK stays out (Illinois: ComEd keeps its
+   own pass and Ameren forbids bots; California, Connecticut, Massachusetts). */
 function bulkStates() {
-  var wired = {}, barred = {};
+  var known = {}, barred = {};
   HS.ENTRIES.forEach(function (e) {
-    if (e.status !== 'verified') return;
-    (e.states || []).forEach(function (st) { wired[st] = true; if (BULK.indexOf(e.key) < 0 || e.cache === false) barred[st] = true; });
+    (e.states || []).forEach(function (st) {
+      known[st] = true;
+      if (e.status === 'verified' && (BULK.indexOf(e.key) < 0 || e.cache === false)) barred[st] = true;
+    });
   });
-  return Object.keys(wired).filter(function (st) { return !barred[st]; }).sort();
+  return Object.keys(known).filter(function (st) { return !barred[st]; }).sort();
 }
+
+/* What a finished set was read FOR: the states the pass read when it marked the set. A set
+   walked before its state was added (Ohio was marked "nothing to read" an hour before its
+   utilities joined BULK) is walked again when this changes. */
+function signature() { return 'v' + VERSION + ':' + bulkStates().join(','); }
 
 /* May this answer be kept? */
 function storable(answer) {
@@ -260,5 +285,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, due: due, saveMany: saveMany, docId: docId, shard: shard,
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, due: due, saveMany: saveMany, docId: docId, shard: shard,
   storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

@@ -838,7 +838,8 @@ park.
 request for each listing set the map draws, the 250 with the most capacity in
 each; a listing held in two sets is listed once) and shows those listings as ordinary
 sites beside the property records, with or without *Imported listings* ticked
-in the map key. `api/site-catalog.js tagsOf` is the one territory rule
+in the map key. Outside ComEd, where there are no property records, the list is the
+workspace's listings in the view on their own. `api/site-catalog.js tagsOf` is the one territory rule
 (`ComEd`; the market only where the serving utility decides it, through
 `omega-iso-market.js`): rows carry `tags`, `select()` takes `tag`, pins carry
 the bits at `[10]` (`[9]` says the circuit was read from a utility other than ComEd), the page's **Territory** filter and chips read it, and both

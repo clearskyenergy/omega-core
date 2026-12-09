@@ -32,6 +32,7 @@ const rows = [
       localStorage.setItem('cs.repName', 'Test Rep');
     });
     const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
+    const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
@@ -75,6 +76,7 @@ const rows = [
           fields:{feederId:'test:F12',sub:'Sub A',nameplate:2600,queue:200,utility:{attempted:true,name:'Test Power',confident:true,others:0},
             published:{FEEDER:'F12',SS_N:'Sub A',BESS_HC:2600,PV_HC_kW:3100,Feeder_Q:200,BUFF_DIST:39},
             circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
+        if (cb.set==='voltus-oh'&&cb.bbox) areaAsks.push(cb);
         if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
         /* Search this area asks every listing set the map draws; the Ohio set holds nothing in a Chicago view. */
         if (cb.bbox) areaSets.push(cb.set||'');
@@ -379,6 +381,17 @@ const rows = [
     assert.equal(contextAsks.length,before+2,'Read again asks both parts again');
     if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteContext').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT.replace(/\.png$/,'-context.png')}); }
     if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteCircuit').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT}); }
+    /* Outside ComEd the list is the workspace's listings in view, most capacity first: never "Search failed" over a map of dots. */
+    await page.locator('#dClose').click();
+    await page.locator('[data-view="split"]').click();
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>/Your listings in this view/.test(document.getElementById('resS').textContent));
+    assert.ok(areaAsks.some(a=>a.sort==='capacity'&&a.page===0&&a.bbox&&a.bbox.n>a.bbox.s&&a.bbox.e>a.bbox.w),'the Ohio set was asked for the listings inside the view');
+    assert.doesNotMatch(await page.locator('#resN').innerText(),/Search failed/);
+    await page.locator('.card[data-id="crexi:9901"]').waitFor();
+    assert.match(await page.locator('.card[data-id="crexi:9901"]').innerText(),/9 Ohio Warehouse/);
+    await page.locator('[data-view="catalog"]').click();
+    await page.locator('.card[data-id="crexi:124"]').waitFor();
     assert.equal(await page.locator('#lyListingsName').innerText(),'PJM Listings','the workspace\'s own word for its listings');
     await page.selectOption('#legendSet','*');
     await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
@@ -399,6 +412,13 @@ const rows = [
     await page.locator('.card[data-id="crexi:124"] .siteMetrics').click();
     assert.equal(await page.locator('#rSave').count(),0,'unplaced listings cannot hold capacity');
     assert.match(await page.locator('#dVerify').innerText(),/Location not verified/i);
+    await page.locator('#dClose').click();
+    /* An Illinois listing no circuit has been read for asks on open too (it only said to zoom or search): by its id, so the listing keeps the answer. */
+    const asksBefore=utilityAsks.length;
+    await page.locator('.card[data-id="crexi:123"] .siteMetrics').click();
+    await page.waitForFunction(()=>/2,400 kW available on F12/.test(document.getElementById('dPill').innerText));
+    assert.equal(utilityAsks.length,asksBefore+1);assert.equal(utilityAsks[utilityAsks.length-1].id,'crexi:123','the Illinois listing was asked by its id');
+    assert.doesNotMatch(await page.locator('#dBody').innerText(),/No circuit is attributed to this site yet/);
     await page.locator('#dClose').click();
     /* The host lease offer, from the sized fixture: priced server-side, opened as a document. */
     await page.locator('[data-view="saved"]').click();
