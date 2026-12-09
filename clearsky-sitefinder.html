@@ -1204,6 +1204,17 @@
   /* The circuit as its utility names it (r.feederId is the ledger's key, which carries the utility). */
   function circuitName(r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ""); }
   function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
+  /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
+     listing whose card read "No circuit is attributed to this site yet": "its on a circuit
+     it should be on here"). The background pass had not reached it, and the card only told
+     the person to zoom or search. Opening it now asks the same server door every other
+     utility is asked through (which reads ComEd through ComEd's own service and keys the
+     circuit as ComEd's pass does), so the card, the pill and the dot carry the circuit at
+     once and the listing keeps it. */
+  function unreadListing(r) {
+    return !!(r && r.listed && !/^site:/.test(String(r.id)) && r.lat != null && r.lon != null && !r.approx &&
+      !(r.feederId && r.circ && r.circ.known) && !natOf(r));
+  }
   function offComed(r) { return !!(r && r.lat != null && r.lon != null && LAY && LAY.inTerritory && !LAY.inTerritory(r.lat, r.lon)); }
   /* The utility's published record in ComEd's field names, and the two figures the card
      reads beside it. */
@@ -4122,7 +4133,7 @@
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
           'The address, the position and the listing are still real.</p></div>';
       }
-      if (r.offTerritory || offComed(r)) {
+      if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
           '<b>Reading the utility at this address now\u2026</b> Whose wire it is, the ' +
           'circuit, and what that utility publishes as available on it appear here ' +
@@ -5286,7 +5297,7 @@
       if(unplaced)unplaced.innerHTML = '<h4>Location not verified</h4><p>No circuit or parcel lookup was made. Confirm this listing address before sizing or holding grid capacity.</p>';
       return;
     }
-    if (offComed(r)) { verifyNational(r); return; }
+    if (offComed(r) || unreadListing(r)) { verifyNational(r); return; }
     var live = { covering: 0 }, pending = 2;
     function done() {
       if (--pending) return;
