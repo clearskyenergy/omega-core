@@ -1647,7 +1647,7 @@
     if (listingPins.timer) return;
     listingPins.timer = setTimeout(function () { listingPins.timer = null; refreshListingPins(); }, 60);
   }
-  map.on("moveend", scheduleListingPins);
+  map.on('moveend', scheduleListingPins);
   function loadListingPins(force) {
     var box = document.getElementById("lyListings"), count = document.getElementById("cListings");
     var user = window.firebase && firebase.auth().currentUser, org = ORG;
@@ -3529,7 +3529,9 @@
       rows = rows.filter(function (r) { return r.id !== current.id; });
       imported = imported.filter(function (r) { return r.id !== current.id; });
     }
-    rows = ST.view === 'catalog' ? (current && current.fromPin ? [current] : []).concat(rows) : (ST.view === "saved")
+    /* A listing opened from its map pin leads the listings table it came from. */
+    if (ST.view === 'catalog' && current && current.fromPin) rows = [current].concat(rows);
+    rows = ST.view === 'catalog' ? rows : (ST.view === "saved")
       ? saved
       : (current ? [current] : []).concat(imported, rows);
     /* Index everything on screen so the star can find a record by id
