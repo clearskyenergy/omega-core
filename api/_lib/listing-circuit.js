@@ -101,6 +101,7 @@ function reading(answer, at) {
       id: str(c.id, 40), ledgerId: str(c.ledgerId || c.id, 40), sub: str(c.substation, 80),
       publishedKw: pub, netKw: net == null ? pub : Math.max(0, Math.min(pub, net)),
       queuedKw: kw(c.queuedKw), queueNetted: !!c.queueNetted, basis: str(c.basis, 20),
+      genKw: kw(c.genKw), loadKw: kw(c.loadKw), storageKw: kw(c.storageKw),
       grain: str((a.body && a.body.grain) || s.grain, 60), addressResolved: !!s.addressResolved,
       distanceM: kw(s.distanceM), refreshed: str(s.refreshed || c.refreshed, 20)
     };
@@ -141,6 +142,24 @@ function due(rows, reads, nowMs, states) {
   });
 }
 
+/* ONE FORM FOR EVERY UTILITY (2026-12-09, Tommy: "i want all the utility
+   details to be uniform to how comed did it so if you have to translate
+   that please do"). A utility's figures under the field names ComEd
+   publishes, which the Site Finder's one set of blocks reads: FEEDER, SS_N,
+   BESS_HC (storage), PV_HC_kW (generation), EV_HC_kW (load), Feeder_Q,
+   BUFF_DIST (feet from the point to the circuit). A side the utility does
+   not publish is left out, never zero. */
+function comedShape(c) {
+  var o = { FEEDER: c.id || '', SS_N: c.sub || '' };
+  var bess = c.storageKw != null ? c.storageKw : (c.basis === 'storage' ? c.publishedKw : null);
+  if (bess != null) o.BESS_HC = bess;
+  if (c.genKw != null) o.PV_HC_kW = c.genKw; else if (c.basis === 'gen') o.PV_HC_kW = c.publishedKw;
+  if (c.loadKw != null) o.EV_HC_kW = c.loadKw; else if (c.basis === 'load') o.EV_HC_kW = c.publishedKw;
+  if (c.queuedKw != null) o.Feeder_Q = c.queuedKw;
+  if (c.distanceM != null) o.BUFF_DIST = Math.round(c.distanceM * 3.28084);
+  return o;
+}
+
 /* The row as a listing reads once its utility has answered: the same fields
    the ComEd pass writes (feederId, sub, nameplate, queue, circuit), so the
    pins, the search, the export and the page need no second shape. `queue` is
@@ -162,7 +181,8 @@ function applyTo(row, rd) {
     base.source = (rd.utility || (e && e.display) || 'The utility') + '\'s published hosting capacity';
     base.service = base.source + (c.refreshed ? ' · refreshed ' + c.refreshed : '');
     base.basis = c.basis || ''; base.queuedKw = c.queuedKw == null ? null : c.queuedKw; base.queueNetted = !!c.queueNetted;
-    base.distanceM = c.distanceM == null ? null : c.distanceM;
+    base.distanceM = c.distanceM == null ? null : c.distanceM; base.refreshed = c.refreshed || '';
+    out.published = comedShape(c);
   } else {
     out.feederId = ''; out.sub = ''; out.nameplate = null; out.queue = 0; base.status = 'none';
   }
@@ -229,4 +249,4 @@ async function saveMany(db, org, set, byId) {
 async function save(db, org, set, id, rd) { var o = {}; o[id] = rd; return (await saveMany(db, org, set, o)) === 1; }
 
 module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, due: due, saveMany: saveMany, docId: docId, shard: shard,
-  storable: storable, reading: reading, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };
+  storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

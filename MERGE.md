@@ -45,10 +45,22 @@ real time data"; and of the legend: "for imported listings i want it to say
 - `api/_lib/utility-attribution.js` v2: a listing outside Illinois is named
   by the territory pass without waiting for ComEd's attempt (it never had
   one), and a set finished under v1 is walked again (`utilitiesLadder`).
-- `clearsky-sitefinder.html`: a card outside ComEd shows "Read from the
-  utility" (utility, coverage in the shared client's words, circuit, published
-  / queued / left, who may serve the point, the utility's own map), the pill
-  and the dot follow the answer, and nothing on such a card speaks of ComEd.
+- **One form for every utility** (Tommy, the same day: "i want all the
+  utility details to be uniform to how comed did it so if you have to
+  translate that please do but this tool must be consistent and easy to
+  use"). The server translates a utility's figures into the field names
+  ComEd publishes (`listing-circuit.js comedShape` → the row's `published`:
+  FEEDER, SS_N, BESS_HC, PV_HC_kW, EV_HC_kW, Feeder_Q, BUFF_DIST; a side the
+  utility does not publish is left out, never zero), and
+  `clearsky-sitefinder.html` draws it with the blocks a ComEd card is drawn
+  by: "Verified against source" ("Circuit F12 confirmed by Pepco,
+  address-resolved"), the Circuit block, "Pepco's published record", the
+  report card's Battery / Solar / Large load rows, "Pepco queue on this
+  feeder", Queue refreshed, Buffer distance, "Open the Pepco map here". One
+  helper names the utility (`utilityName`), one names the circuit as its
+  utility does (`circuitName`; `feederId` stays the ledger's key). Nothing on
+  such a card speaks of ComEd; who may serve the point is listed only where
+  no circuit is published.
   The legend's name for listings is the workspace's (`action: 'label'`, an
   owner or administrator; `listingsLabel` on the sets document), never a
   tenant's word in core.

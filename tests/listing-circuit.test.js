@@ -37,6 +37,10 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
   assert.equal(laid.circuit.status,'attributed');assert.equal(laid.circuit.national,true);assert.equal(laid.circuit.utility,'Pepco');assert.equal(laid.circuit.queuedKw,230);
   assert.equal(laid.circuit.verifyUrl,HS.byKey('pepco').viewerUrl);assert.match(laid.circuit.service,/Pepco's published hosting capacity · refreshed 2026-09-29/);
   assert.equal(laid.utility.name,'Pepco');assert.equal(U.nameOf(laid),'Pepco','a list names the utility whose map answered, not ComEd');
+  /* ONE FORM: the utility's figures under the field names ComEd publishes, a side it does not publish left out */
+  assert.deepEqual(laid.published,{FEEDER:'14859',SS_N:'Rockville',BESS_HC:3130,Feeder_Q:230,BUFF_DIST:26});assert.equal(laid.circuit.refreshed,'2026-09-29');
+  assert.deepEqual(LC.comedShape({id:'A1',sub:'',publishedKw:900,basis:'gen',genKw:900,loadKw:4000,storageKw:null,queuedKw:null,distanceM:null}),{FEEDER:'A1',SS_N:'',PV_HC_kW:900,EV_HC_kW:4000});
+  assert.deepEqual(LC.comedShape({id:'B2',sub:'S',publishedKw:8000,basis:'load',queuedKw:0,distanceM:23}),{FEEDER:'B2',SS_N:'S',EV_HC_kW:8000,Feeder_Q:0,BUFF_DIST:75});
   assert.equal(U.nameOf({circuit:{status:'attributed'}}),'ComEd');
   /* no figure: the utility is named, the circuit says none, never 0 kW */
   var n=LC.applyTo({id:'crexi:2',lat:39.3,lon:-75.6,state:'DE'},LC.reading(none(39.3,-75.6),'T'));
@@ -123,10 +127,10 @@ test('opening a listing asks its own utility once, under the door\'s gate, and t
   var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
   assert.deepEqual(h.asked,[[39.084,-77.153,'storage']],'one lookup, at the listing\'s own point');
   assert.deepEqual(h.gate.limited,[['hosting:u1',30]],'the person\'s own thirty a minute at the door');
-  assert.equal(d.stored,true);assert.equal(d.answer.coverage,'read');assert.equal(d.fields.feederId,'pepco:14859');assert.equal(d.fields.nameplate,3130);assert.equal(d.fields.queue,230);assert.equal(d.fields.circuit.utility,'Pepco');
+  assert.equal(d.stored,true);assert.equal(d.answer.coverage,'read');assert.equal(d.fields.feederId,'pepco:14859');assert.equal(d.fields.nameplate,3130);assert.equal(d.fields.queue,230);assert.equal(d.fields.circuit.utility,'Pepco');assert.equal(d.fields.published.FEEDER,'14859');assert.equal(d.fields.published.BESS_HC,3130);
   var pins=await h.post({action:'pins',set:'voltus-md'});
   assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1]),'the dot carries what is left, and that its own utility said so');
-  var one=(await h.post({set:'voltus-md',id:'crexi:1'})).rows[0];assert.equal(one.feederId,'pepco:14859');assert.equal(one.circuit.national,true);assert.equal(one.utility.name,'Pepco');
+  var one=(await h.post({set:'voltus-md',id:'crexi:1'})).rows[0];assert.equal(one.feederId,'pepco:14859');assert.equal(one.published.FEEDER,'14859');assert.equal(one.circuit.national,true);assert.equal(one.utility.name,'Pepco');
   assert.equal((await h.post({set:'voltus-md',minKw:2000})).total,1,'the minimum-kW filter finds it');
   var sheet=await h.post({action:'export',set:'voltus-md'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
   assert.equal(col('Utility'),'Pepco');assert.equal(col('Circuit'),'pepco:14859');assert.equal(col('Published hosting capacity kW'),3130);assert.equal(col('Available kW'),2900);

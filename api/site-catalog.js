@@ -86,7 +86,7 @@ async function readCircuit(db,org,set,b,caller,deps){
   var rd=LC.reading(answer,new Date().toISOString()),stored=false;
   if(row&&LC.storable(answer)&&LC.fits(row,rd)){stored=await LC.save(db,org,set,id,rd);delete READS[keyOf(org,set)];}
   /* what the page lays onto its card: the same fields the overlay gives a stored reading */
-  var laid=LC.applyTo(row||{id:'',lat:lat,lon:lng},rd),f=laid.circuit&&laid.circuit.national?{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility}:null;
+  var laid=LC.applyTo(row||{id:'',lat:lat,lon:lng},rd),f=laid.circuit&&laid.circuit.national?{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility,published:laid.published||null}:null;
   return {answer:answer,reading:rd,stored:stored,fields:f};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
