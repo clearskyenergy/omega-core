@@ -7,21 +7,33 @@ var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,im
    60 s ceiling (vercel.json) and publishes; the page calls again until `done`. */
 var GEOCODE_BUDGET_MS=38000;
 var CACHE=Object.create(null);
-async function catalog(db,org){
-  var root=db.collection('toolData').doc(org).collection('tools'),snap=await root.doc('sitefinderCatalog').get();
+/* `set` names one of the workspace's listing sets (api/_lib/site-catalog.js); none is its first catalogue. */
+function keyOf(org,set){return org+'|'+(set||'');}
+function drop(org,set){delete CACHE[keyOf(org,set)];}
+function manifestRef(db,org,set){return db.collection('toolData').doc(org).collection('tools').doc(importer.docId(set||''));}
+/* The workspace's listing sets, for the picker: [{key,label,network,count}], by network then label. */
+async function setsOf(db,org){
+  var s=await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalogSets').get();
+  var d=s.exists?s.data():null,m=d&&d.kind==='sitefinder-catalog-sets'&&d.sets&&typeof d.sets==='object'?d.sets:{};
+  return Object.keys(m).filter(function(k){try{return importer.setOf(k)===k;}catch(e){return false;}}).map(function(k){var v=m[k]||{};return {key:k,label:String(v.label||k).slice(0,60),network:String(v.network||'').slice(0,60),count:Number(v.count)||0};})
+    .sort(function(a,b){return a.network<b.network?-1:a.network>b.network?1:a.label<b.label?-1:a.label>b.label?1:0;});
+}
+async function catalog(db,org,set){
+  set=set||'';
+  var base=importer.docId(set),root=db.collection('toolData').doc(org).collection('tools'),snap=await root.doc(base).get();
   if(!snap.exists)return {manifest:null,rows:[]};var m=snap.data();
-  if(m.kind!=='sitefinder-catalog'||m.orgId!==org||! /^[a-f0-9]{20}$/.test(m.version)||!Number.isInteger(m.pages)||m.pages<1||m.pages>Math.ceil(importer.MAX_ROWS/importer.PAGE_ROWS))throw A.httpError(503,'Invalid listing catalog');
-  var c=CACHE[org];if(c&&c.manifest.version===m.version&&Date.now()-c.at<60000)return c;
+  if(m.kind!=='sitefinder-catalog'||m.orgId!==org||(m.set||'')!==set||! /^[a-f0-9]{20}$/.test(m.version)||!Number.isInteger(m.pages)||m.pages<1||m.pages>Math.ceil(importer.MAX_ROWS/importer.PAGE_ROWS))throw A.httpError(503,'Invalid listing catalog');
+  var c=CACHE[keyOf(org,set)];if(c&&c.manifest.version===m.version&&Date.now()-c.at<60000)return c;
   /* A group of pages at a time, in order: 200+ documents read one by one is most of a minute. */
   var rows=[];
   for(var g=0;g<m.pages;g+=importer.GROUP){
-    var refs=[];for(var i=g;i<Math.min(m.pages,g+importer.GROUP);i++)refs.push(root.doc('sitefinderCatalog_'+m.version+'_'+i));
+    var refs=[];for(var i=g;i<Math.min(m.pages,g+importer.GROUP);i++)refs.push(root.doc(base+'_'+m.version+'_'+i));
     var docs=await Promise.all(refs.map(function(r){return r.get();}));
     docs.forEach(function(d){if(!d.exists||!Array.isArray(d.data().rows))throw A.httpError(503,'Listing catalog incomplete');rows=rows.concat(d.data().rows);});
   }
   if(rows.length!==m.count)throw A.httpError(503,'Listing catalog count mismatch');
   if(Object.keys(CACHE).length>20)CACHE=Object.create(null);
-  return CACHE[org]={manifest:m,rows:rows,at:Date.now()};
+  return CACHE[keyOf(org,set)]={manifest:m,rows:rows,at:Date.now()};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
@@ -51,30 +63,34 @@ module.exports=A.handler(async function(req,res){
      The file is still validated row by row and can name no circuit, owner or score, and it
      lands in the caller's own workspace only. A plain member reads and exports, never loads. */
   var manages=caller.staff||(caller.orgId===org&&await A.clientAdmin(caller,org));
+  var set;try{set=importer.setOf(b.set);}catch(e){throw A.httpError(400,e.message);}
+  b=Object.assign({},b,{set:set});
   if(b.action==='import'){
     if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may import listings');
     var incoming;try{incoming=importer.validate(b.catalog,org);}catch(e){throw A.httpError(400,e.message);}
+    /* The file says which listing set it is; a request may repeat it, never contradict it. */
+    var into=incoming.manifest.set||'';if(set&&set!==into)throw A.httpError(400,'The file belongs to a different listing set');
     /* `append:true` adds a file to the catalogue already published (a state's lease
        listings after its sale listings; one request carries about 4 MB). Rows already
        held keep their location and circuit; the scheduled worker picks up the new ones. */
     if(b.append===true){
-      var held=await catalog(A.db(),org);if(!held.manifest)throw A.httpError(404,'No listing snapshot to add to; import the first file without append');
+      var held=await catalog(A.db(),org,into);if(!held.manifest)throw A.httpError(404,'No listing snapshot to add to; import the first file without append');
       var merged=importer.merge(held.rows.map(function(r){return JSON.parse(JSON.stringify(r));}),incoming.rows);
       if(merged.rows.length>importer.MAX_ROWS)throw A.httpError(400,'The catalogue would hold '+merged.rows.length+' listings; the most is '+importer.MAX_ROWS);
       var src=String(held.manifest.source||''),add=String(incoming.manifest.source||'');
-      var appended=merged.added?await importer.publish(A.db(),org,{manifest:{orgId:org,source:(src&&add&&src.indexOf(add)<0?src+' + '+add:src||add).slice(0,200)},rows:merged.rows},{keepCircuits:true}):null;
-      if(appended)delete CACHE[org];
+      var appended=merged.added?await importer.publish(A.db(),org,{manifest:importer.carry(held.manifest,(src&&add&&src.indexOf(add)<0?src+' + '+add:src||add).slice(0,200)),rows:merged.rows},{keepCircuits:true}):null;
+      if(appended)drop(org,into);
       return {imported:merged.added,kept:merged.kept,count:merged.rows.length,appended:true,manifest:appended?appended.manifest:held.manifest,starredSitesModified:false};
     }
-    var result=await importer.publish(A.db(),org,b.catalog);delete CACHE[org];return result;
+    var result=await importer.publish(A.db(),org,b.catalog);drop(org,into);return result;
   }
   if(b.action==='details'){
     if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
-    var data=await catalog(A.db(),org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+    var data=await catalog(A.db(),org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
     var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));}),tally;
     try{tally=importer.applyCaptures(rows,b.captures);}catch(e){throw A.httpError(400,e.message);}
-    var published=tally.applied?await importer.publish(A.db(),org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
-    if(tally.applied)delete CACHE[org];
+    var published=tally.applied?await importer.publish(A.db(),org,{manifest:importer.carry(data.manifest),rows:rows},{keepCircuits:true}):null;
+    if(tally.applied)drop(org,set);
     return {applied:tally.applied,unknown:tally.unknown,fields:tally.fields,detailed:published?published.manifest.detailed:(data.manifest.detailed||0),count:data.manifest.count,version:published?published.manifest.version:data.manifest.version};
   }
   if(b.action==='geocode'){
@@ -89,10 +105,10 @@ module.exports=A.handler(async function(req,res){
     if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
     return nameUtilities(A.db(),org,b);
   }
-  if(b.action==='export')return exportRows(await catalog(A.db(),org),b);
-  if(b.action==='pins')return pinsOf(await catalog(A.db(),org));
+  if(b.action==='export')return exportRows(await catalog(A.db(),org,set),b);
+  if(b.action==='pins')return pinsOf(await catalog(A.db(),org,set));
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
-  var found=select(await catalog(A.db(),org),b);found.canManage=!!manages;return found;
+  var found=select(await catalog(A.db(),org,set),b);found.canManage=!!manages;found.set=set;found.sets=await setsOf(A.db(),org);return found;
 });
 /* Match the listings to the map. Pass 1 runs the Census geocoder over rows it has not
    tried yet (a time budget, not a row count, bounds one call); once every row has been
@@ -103,7 +119,7 @@ module.exports=A.handler(async function(req,res){
    new catalogue version so nothing is lost if the browser closes. `reset:true` clears the
    "attempted" marks and starts over; `reset:'parcels'` asks the counties again. */
 async function finishMatching(db,org,b){
-  var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
   if(b.reset===true)rows.forEach(function(r){if(r.lat==null)r.geocode={status:'unmatched',source:'US Census',accuracy:'unknown'};});
   if(b.reset==='parcels')rows.forEach(function(r){if(r.geocode&&!parcels.placed(r)){delete r.geocode.parcelTried;delete r.geocode.parcelErrors;}});
@@ -111,19 +127,20 @@ async function finishMatching(db,org,b){
   var pass=await geo.geocodeRows(rows,b._fetchJson||geo.fetchJson,{budgetMs:budget,concurrency:6});
   var approximate=0,streetDone=pass.remaining===0&&!pass.transportError;
   if(streetDone)approximate=geo.areaFallback(rows);
-  /* The parcel pass takes what is left of the call's time. */
+  /* The parcel pass takes what is left of the call's time. A listing set in
+     another state has no county source under its rows, so its rows are skipped. */
   var lots={attempted:0,parcel:0,none:0,skipped:0,errors:0,lastError:null,remaining:parcels.candidates(rows).length},left=budget-(Date.now()-started);
   if(streetDone&&lots.remaining&&left>4000)lots=await parcels.locateRows(rows,b._fetchParcel||parcels.fetchJson,{budgetMs:left-2000,concurrency:6});
   var changed=pass.matched+approximate+lots.attempted+lots.errors>0||!!b.reset;
-  var result=changed?await importer.publish(db,org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
-  if(changed)delete CACHE[org];
+  var result=changed?await importer.publish(db,org,{manifest:importer.carry(data.manifest),rows:rows},{keepCircuits:true}):null;
+  if(changed)drop(org,set);
   var m=result?result.manifest:data.manifest,unmatched=rows.filter(function(r){return r.lat==null;}).length;
   var parcelsDone=streetDone&&lots.remaining===0,done=parcelsDone;
   /* Mark the manifest so the scheduled worker stops re-reading a finished catalogue; a fresh import writes a new manifest without the marks. */
   var marks={};
   if(streetDone){marks.matchingDone=true;marks.matchedAt=data.manifest.matchedAt||new Date().toISOString();}
   if(parcelsDone){marks.parcelsDone=true;marks.parcelsAt=data.manifest.parcelsDone&&!changed&&data.manifest.parcelsAt||new Date().toISOString();}
-  if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
+  if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,matched:pass.matched,approximate:approximate,transportError:pass.transportError,
     parcels:{attempted:lots.attempted,placed:lots.parcel,none:lots.none,skipped:lots.skipped,errors:lots.errors,lastError:lots.lastError,remaining:lots.remaining,onParcel:m.parcel||0,atAddressPoint:m.addressPoint||0,betweenLots:m.betweenLots||0},
     count:m.count,located:m.located,unmatched:unmatched,remainingToTry:pass.remaining,done:done,version:m.version||null};
@@ -132,21 +149,29 @@ async function finishMatching(db,org,b){
    catalogue is not marked finished and still has rows without a location. One pass per
    worker tick, so a 3,677-row catalogue completes on its own within the hour of an
    import without anyone pressing anything. */
-async function nextCatalogueToMatch(db){
+/* Every catalogue there is: each workspace's first, then its listing sets. */
+async function eachCatalogue(db,want){
   var refs=await db.collection('toolData').listDocuments();
   for(var i=0;i<refs.length;i++){
-    var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
-    if(!m.exists)continue;var d=m.data();
-    if(d.kind!=='sitefinder-catalog')continue;
-    if(!d.matchingDone&&Number(d.count)>Number(d.located||0))return refs[i].id;
-    /* Placed on the street, not yet asked for its parcel. */
-    if(!d.parcelsDone&&Number(d.located||0)>0)return refs[i].id;
+    var sets=[''].concat((await setsOf(db,refs[i].id)).map(function(s){return s.key;}));
+    for(var k=0;k<sets.length;k++){
+      var m=await refs[i].collection('tools').doc(importer.docId(sets[k])).get();
+      if(!m.exists)continue;var d=m.data();
+      if(d.kind==='sitefinder-catalog'&&want(d))return {org:refs[i].id,set:sets[k]};
+    }
   }
   return null;
 }
+function orgOf(n){return n?n.org:null;}
+function toMatch(d){
+  if(!d.matchingDone&&Number(d.count)>Number(d.located||0))return true;
+  /* Placed on the street, not yet asked for its parcel. */
+  return !d.parcelsDone&&Number(d.located||0)>0;
+}
+async function nextCatalogueToMatch(db){return orgOf(await eachCatalogue(db,toMatch));}
 async function matchNextCatalogue(db,budgetMs){
-  var org=await nextCatalogueToMatch(db);if(!org)return null;
-  var r=await finishMatching(db,org,{budgetMs:budgetMs||25000});r.orgId=org;return r;
+  var n=await eachCatalogue(db,toMatch);if(!n)return null;
+  var r=await finishMatching(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
 }
 /* Read each matched listing's serving circuit off ComEd's hosting-capacity service
    (api/_lib/circuit-attribution.js) and publish it onto the row, so a client can sort
@@ -154,74 +179,61 @@ async function matchNextCatalogue(db,budgetMs){
    call; the scheduled worker calls it until every matched row has been tried. A
    transport error stops the pass without marking anything, and is reported. */
 async function attributeCircuits(db,org,b){
-  var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
   if(b.reset)rows.forEach(function(r){delete r.circuit;});
   var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS));
   var pass=await circ.attributeRows(rows,b._fetchJson||comed.fetchJson,{budgetMs:budget,concurrency:4});
   var changed=pass.attempted>0||!!b.reset;
-  var result=changed?await importer.publish(db,org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
-  if(changed)delete CACHE[org];
+  var result=changed?await importer.publish(db,org,{manifest:importer.carry(data.manifest),rows:rows},{keepCircuits:true}):null;
+  if(changed)drop(org,set);
   var m=result?result.manifest:data.manifest,done=pass.remaining===0&&!pass.transportError;
   /* A publish writes a fresh manifest, so the geocoding mark is carried over; the circuits mark stops the worker re-reading a finished catalogue. */
   var marks={};
   if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
   if(done){marks.circuitsDone=true;marks.circuitsAt=new Date().toISOString();marks.circuitsLadder=circ.VERSION;}
-  if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
+  if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,attributed:pass.attributed,block:pass.block,none:pass.none,transportError:pass.transportError,
     count:m.count,circuits:m.circuits||0,circuitsBlock:m.circuitsBlock||0,circuitsTried:m.circuitsTried||0,remainingToTry:pass.remaining,done:done,version:m.version||null};
 }
 /* The catalogue whose matched rows have not all been asked for a circuit yet. Geocoding
    comes first (matchNextCatalogue); a row placed later is picked up on the next pass
    because every publish resets the manifest's marks. */
-async function nextCatalogueToAttribute(db){
-  var refs=await db.collection('toolData').listDocuments();
-  for(var i=0;i<refs.length;i++){
-    var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
-    if(!m.exists)continue;var d=m.data();
-    if(d.kind!=='sitefinder-catalog')continue;
-    if(!d.circuitsDone&&Number(d.located||0)-Number(d.approximate||0)>Number(d.circuitsTried||0))return refs[i].id;
-    /* Finished under an earlier ladder (layer 75 alone): its empty rows are asked again, down the block grains. */
-    if(d.circuitsDone&&d.circuitsLadder!==circ.VERSION&&Number(d.located||0)>Number(d.approximate||0))return refs[i].id;
-  }
-  return null;
+function toAttribute(d){
+  if(!d.circuitsDone&&Number(d.located||0)-Number(d.approximate||0)>Number(d.circuitsTried||0))return true;
+  /* Finished under an earlier ladder (layer 75 alone): its empty rows are asked again, down the block grains. */
+  return !!(d.circuitsDone&&d.circuitsLadder!==circ.VERSION&&Number(d.located||0)>Number(d.approximate||0));
 }
+async function nextCatalogueToAttribute(db){return orgOf(await eachCatalogue(db,toAttribute));}
 async function attributeNextCatalogue(db,budgetMs){
-  var org=await nextCatalogueToAttribute(db);if(!org)return null;
-  var r=await attributeCircuits(db,org,{budgetMs:budgetMs||25000});r.orgId=org;return r;
+  var n=await eachCatalogue(db,toAttribute);if(!n)return null;
+  var r=await attributeCircuits(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
 }
 /* Name the serving utility for matched rows ComEd's map had nothing for
    (api/_lib/utility-attribution.js). One bounded pass per call, published onto the rows;
    the scheduled worker calls it after the circuits are done. */
 async function nameUtilities(db,org,b){
-  var data=await catalog(db,org);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var rows=data.rows.map(function(r){return JSON.parse(JSON.stringify(r));});
   if(b.reset)rows.forEach(function(r){delete r.utility;});
   var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||GEOCODE_BUDGET_MS));
   var pass=await util.attributeRows(rows,b._fetchJson||util.fetchJson,{budgetMs:budget,concurrency:3});
   var changed=pass.attempted>0||!!b.reset;
-  var result=changed?await importer.publish(db,org,{manifest:{orgId:org,source:data.manifest.source},rows:rows},{keepCircuits:true}):null;
-  if(changed)delete CACHE[org];
+  var result=changed?await importer.publish(db,org,{manifest:importer.carry(data.manifest),rows:rows},{keepCircuits:true}):null;
+  if(changed)drop(org,set);
   var done=pass.remaining===0&&!pass.transportError,marks={};
   /* A publish writes a fresh manifest: the earlier passes' marks are carried over. */
   if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','circuitsDone','circuitsAt','circuitsLadder'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
   if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();}
-  if(Object.keys(marks).length)await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalog').set(marks,{merge:true});
+  if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,named:pass.named,none:pass.none,transportError:pass.transportError,
     count:(result?result.manifest:data.manifest).count,remainingToTry:pass.remaining,done:done,version:(result?result.manifest:data.manifest).version||null};
 }
-async function nextCatalogueToName(db){
-  var refs=await db.collection('toolData').listDocuments();
-  for(var i=0;i<refs.length;i++){
-    var m=await refs[i].collection('tools').doc('sitefinderCatalog').get();
-    if(!m.exists)continue;var d=m.data();
-    if(d.kind==='sitefinder-catalog'&&d.circuitsDone&&!d.utilitiesDone)return refs[i].id;
-  }
-  return null;
-}
+function toName(d){return !!d.circuitsDone&&!d.utilitiesDone;}
+async function nextCatalogueToName(db){return orgOf(await eachCatalogue(db,toName));}
 async function nameNextCatalogue(db,budgetMs){
-  var org=await nextCatalogueToName(db);if(!org)return null;
-  var r=await nameUtilities(db,org,{budgetMs:budgetMs||25000});r.orgId=org;return r;
+  var n=await eachCatalogue(db,toName);if(!n)return null;
+  var r=await nameUtilities(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
 }
 /* The whole catalogue as a list, for a spreadsheet: every listing with its utility, its
    circuit and what is left on it, and the listing's own link. Read-only, any member of
@@ -236,15 +248,15 @@ async function nameNextCatalogue(db,budgetMs){
    through the ordinary search by id. Any member of the workspace. */
 function pinsOf(data){
   if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
-  var pins=[],onParcel=0,atAddressPoint=0,betweenLots=0;
+  var pins=[],onParcel=0,atAddressPoint=0,betweenLots=0,listingPosition=0;
   data.rows.forEach(function(r){
     if(r.lat==null||r.lon==null)return;
-    var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:0;
-    if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;
+    var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:(r.geocode&&r.geocode.status==='matched'&&r.geocode.source===importer.LISTING_PIN?4:0);
+    if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;else if(lot===4)listingPosition++;
     pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
       r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1]);
   });
-  return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,pins:pins};
+  return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,listingPosition:listingPosition,pins:pins};
 }
 var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen'];
 var EXPORT_PART=5000;
@@ -254,7 +266,7 @@ function exportRows(data,b){
   if(!Number.isInteger(part)||part<0||part>=parts)throw A.httpError(400,'Invalid part');
   var rows=data.rows.slice(part*EXPORT_PART,(part+1)*EXPORT_PART).map(function(r){
     var l=r.listed||{},a=avail(r),has=!!(r.circuit&&r.circuit.status==='attributed');
-    var where=r.lat==null?'not placed':(r.geocode&&r.geocode.precision==='parcel'?'on the parcel ('+(r.geocode.county||'county')+' record'+(r.geocode.pin?' '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='address'?'county address point ('+(r.geocode.county||'county')+(r.geocode.pin?', parcel '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='between'?'between the neighbouring lots ('+(r.geocode.county||'county')+' records '+(r.geocode.pin||'')+')':r.geocode&&r.geocode.status==='matched'?'street match, not the parcel':'area centre, not the parcel');
+    var where=r.lat==null?'not placed':(r.geocode&&r.geocode.precision==='parcel'?'on the parcel ('+(r.geocode.county||'county')+' record'+(r.geocode.pin?' '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='address'?'county address point ('+(r.geocode.county||'county')+(r.geocode.pin?', parcel '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='between'?'between the neighbouring lots ('+(r.geocode.county||'county')+' records '+(r.geocode.pin||'')+')':r.geocode&&r.geocode.status==='matched'?(r.geocode.source===importer.LISTING_PIN?'listing position':'street match, not the parcel'):'area centre, not the parcel');
     var grain=has?(r.circuit.addressResolved===false?r.circuit.grain||'block':'at the address'):'';
     return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
       l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
@@ -264,5 +276,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only.'};
 }
-module.exports._helpers={pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={setsOf:setsOf,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
