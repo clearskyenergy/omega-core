@@ -26,7 +26,11 @@
    injected fetchJson. Server only: the browser gets the answer. */
 'use strict';
 
-var VERSION = 1, TIMEOUT_MS = 9000, SURFACE_MS = 15000, SURFACE_M = 2000, NEAR_M = 600;
+var VERSION = 1, SURFACE_M = 2000, NEAR_M = 600;
+/* Each service is asked again when it is slow or drops the request: USGS answers the same
+   question in 0.3 s or in 22 (measured 2026-12-09), and a second ask is nearly always the
+   fast one. Short waits first; three asks at most. */
+var WAITS = [5000, 6000, 8000];
 var EPA = 'https://services.arcgis.com/cJ9YHowT8TU7DUyn/arcgis/rest/services/Water_System_Boundaries/FeatureServer/0';
 var FEMA = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28';
 var NHD = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6';
@@ -112,11 +116,21 @@ function failed(e) { return { status: 'failed', note: 'not read: ' + str(e && e.
 
 /* One point, three services at once; each stands or fails on its own. */
 function read(lat, lng, deps) {
-  var get = deps.fetchJson, opt = { timeoutMs: TIMEOUT_MS };
-  var sys = Promise.resolve().then(function () { return get(pointQuery(EPA, lat, lng, '&returnGeometry=false&resultRecordCount=8&outFields=' + encodeURIComponent('PWSID,PWS_Name,Population_Served_Count,Service_Connections_Count,Service_Area_Type,Modification_Method,Feature_Type,Detailed_Facility_Report,Area_SqKM')), opt); }).then(systemOf, failed);
-  var fl = Promise.resolve().then(function () { return get(pointQuery(FEMA, lat, lng, '&returnGeometry=false&outFields=FLD_ZONE,ZONE_SUBTY,SFHA_TF,DFIRM_ID'), opt); }).then(floodOf, failed);
+  var waits = deps.waits || WAITS;
+  /* ask, and ask again on a timeout, a dropped request or an error body */
+  function get(url) {
+    function go(i) {
+      return Promise.resolve().then(function () { return deps.fetchJson(url, { timeoutMs: waits[i] }); }).then(function (j) {
+        if (j && j.error) throw new Error(str(j.error.message || 'the service returned an error', 80));
+        return j;
+      }).then(null, function (e) { if (i + 1 < waits.length) return go(i + 1); throw e; });
+    }
+    return go(0);
+  }
+  var sys = Promise.resolve().then(function () { return get(pointQuery(EPA, lat, lng, '&returnGeometry=false&resultRecordCount=8&outFields=' + encodeURIComponent('PWSID,PWS_Name,Population_Served_Count,Service_Connections_Count,Service_Area_Type,Modification_Method,Feature_Type,Detailed_Facility_Report,Area_SqKM'))); }).then(systemOf).then(null, failed);
+  var fl = Promise.resolve().then(function () { return get(pointQuery(FEMA, lat, lng, '&returnGeometry=false&outFields=FLD_ZONE,ZONE_SUBTY,SFHA_TF,DFIRM_ID')); }).then(floodOf).then(null, failed);
   /* a crowded 2 km can hold more flowlines than one answer carries, and they are not sorted by distance: ask again nearer */
-  function waterways(m) { return get(pointQuery(NHD, lat, lng, '&distance=' + m + '&units=esriSRUnit_Meter&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0002&resultRecordCount=200&where=' + encodeURIComponent('FTYPE IN (460,558,336,566)') + '&outFields=GNIS_NAME,FTYPE'), { timeoutMs: SURFACE_MS }); }
+  function waterways(m) { return get(pointQuery(NHD, lat, lng, '&distance=' + m + '&units=esriSRUnit_Meter&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0002&resultRecordCount=200&where=' + encodeURIComponent('FTYPE IN (460,558,336,566)') + '&outFields=GNIS_NAME,FTYPE')); }
   var su = Promise.resolve().then(function () { return waterways(SURFACE_M); }).then(function (j) {
     if (!(j && j.exceededTransferLimit)) return surfaceOf(j, lat, lng);
     return waterways(NEAR_M).then(function (k) {
