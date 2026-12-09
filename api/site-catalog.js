@@ -259,11 +259,12 @@ async function finishMatching(db,org,b){
    worker tick, so a 3,677-row catalogue completes on its own within the hour of an
    import without anyone pressing anything. */
 /* Every catalogue there is: each workspace's first, then its listing sets. */
-async function eachCatalogue(db,want){
+async function eachCatalogue(db,want,skip){
   var refs=await db.collection('toolData').listDocuments();
   for(var i=0;i<refs.length;i++){
     var sets=[''].concat((await setsOf(db,refs[i].id)).map(function(s){return s.key;}));
     for(var k=0;k<sets.length;k++){
+      if(skip&&skip[refs[i].id+'|'+sets[k]])continue;
       var m=await refs[i].collection('tools').doc(importer.docId(sets[k])).get();
       if(!m.exists)continue;var d=m.data();
       if(d.kind==='sitefinder-catalog'&&want(d))return {org:refs[i].id,set:sets[k]};
@@ -314,9 +315,17 @@ function toAttribute(d){
   return !!(d.circuitsDone&&d.circuitsLadder!==circ.VERSION&&Number(d.located||0)>Number(d.approximate||0));
 }
 async function nextCatalogueToAttribute(db){return orgOf(await eachCatalogue(db,toAttribute));}
+/* A set with nothing for ComEd (every listing in another state) is marked and passed in the
+   same call, so fourteen state sets do not cost fourteen ticks before Illinois is reached. */
 async function attributeNextCatalogue(db,budgetMs){
-  var n=await eachCatalogue(db,toAttribute);if(!n)return null;
-  var r=await attributeCircuits(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
+  var skip={},start=Date.now(),budget=budgetMs||25000,r=null;
+  for(var tries=0;tries<40;tries++){
+    var n=await eachCatalogue(db,toAttribute,skip);if(!n)return null;
+    r=await attributeCircuits(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;
+    if(r.attempted>0||!r.done||Date.now()-start>budget-8000)return r;
+    skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
+  }
+  return r;
 }
 /* THE SAME READ, FOR EVERY LISTING, IN THE BACKGROUND (2026-12-09, Tommy: "the blue dots
    have no circuit read yet, that needs to be fixed ... to reflect the real time data"). One
@@ -360,14 +369,40 @@ async function readListings(db,org,b){
   }
   return {asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count};
 }
+/* It does not wait for ComEd's pass: due() already leaves out a listing ComEd answered, and
+   Illinois is not a state this pass reads (2026-12-09: the wait put every other state's
+   capacity behind 13,000 Illinois listings). */
 function toRead(d){
-  if(!d.circuitsDone)return false;
   return !d.readsDone||!(Date.parse(d.readsAt||'')>Date.now()-(d.readsWaiting>0?LC.RETRY_DAYS:LC.REFRESH_DAYS)*86400000);
 }
 async function nextCatalogueToRead(db){return orgOf(await eachCatalogue(db,toRead));}
+/* A set with nothing due (no listing in a state this pass reads) is marked and passed in the same call. */
 async function readNextCatalogue(db,budgetMs){
-  var n=await eachCatalogue(db,toRead);if(!n)return null;
-  var r=await readListings(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
+  var skip={},start=Date.now(),budget=budgetMs||25000,r=null;
+  for(var tries=0;tries<40;tries++){
+    var n=await eachCatalogue(db,toRead,skip);if(!n)return null;
+    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:4});r.orgId=n.org;if(n.set)r.set=n.set;
+    if(r.asked>0||!r.done||Date.now()-start>budget-8000)return r;
+    skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
+  }
+  return r;
+}
+/* WHAT THE WORKER DOES NEXT (2026-12-09, Tommy: "we need the hosting capacity information
+   from the utilities in the tool please asap"). The four passes ran as one chain, places
+   and parcels first, so no capacity was read until 86,000 listings had been asked for their
+   parcel: weeks. Now each tick has a first choice, in a rotation where capacity holds four
+   turns in six (the other utilities' maps, ComEd, and again), the utility's name one and
+   places and parcels one; a pass with nothing to do gives its turn to the next in its
+   order, so nothing waits on anything and nothing starves. One pass a tick, as before. */
+var PASS_ROTATION=['read','comed','read','comed','name','match'];
+var PASS_ORDER={read:['read','comed','name','match'],comed:['comed','read','name','match'],name:['name','read','comed','match'],match:['match','name','read','comed']};
+function passOrder(tick){var n=Math.floor(Number(tick)||0);return PASS_ORDER[PASS_ROTATION[((n%PASS_ROTATION.length)+PASS_ROTATION.length)%PASS_ROTATION.length]].slice();}
+async function runNextPass(db,tick,passes){
+  passes=passes||{read:function(){return readNextCatalogue(db,36000);},comed:function(){return attributeNextCatalogue(db,25000);},
+    name:function(){return nameNextCatalogue(db,25000);},match:function(){return matchNextCatalogue(db,25000);}};
+  var order=passOrder(tick);
+  for(var i=0;i<order.length;i++){var r=await passes[order[i]]();if(r){r.pass=order[i];return r;}}
+  return null;
 }
 /* Name the serving utility for matched rows ComEd's map had nothing for
    (api/_lib/utility-attribution.js). One bounded pass per call, published onto the rows;
@@ -446,5 +481,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only.'};
 }
-module.exports._helpers={readCircuit:readCircuit,readContext:readContext,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,readContext:readContext,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};

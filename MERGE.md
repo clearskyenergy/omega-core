@@ -1,5 +1,45 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: the worker reads capacity first, every minute (2026-12-09)
+
+Tommy: "we need the hosting capacity information from the utilities in the
+tool please asap". Thirty minutes after #450 went live nothing had been read
+in the background: not one listing outside Illinois, and none of the 13,363
+Voltus Illinois listings.
+
+- **Why.** `api/logic-worker.js` ran the four catalogue passes as ONE chain,
+  places and parcels first. A parcel is asked for every placed listing, so
+  with fourteen state sets loaded (86,000 listings) every tick went to
+  parcels and no capacity would be read for weeks. The capacity read also
+  waited for ComEd's pass to mark each set (`circuitsDone`), which put every
+  other state behind Illinois.
+- **Now** (`api/site-catalog.js runNextPass`, `passOrder`): each tick has a
+  first choice, in a rotation of six: the other utilities' maps, ComEd, the
+  other utilities' maps, ComEd, the utility's name, places and parcels. A
+  pass with nothing to do gives its turn to the next in its order, so nothing
+  waits on anything and nothing starves. Still one pass a tick.
+- `toRead` no longer waits for `circuitsDone` (`due()` already leaves out a
+  listing ComEd answered, and Illinois is not a state this pass reads). The
+  read and ComEd passes mark a set with nothing for them and move on in the
+  SAME call; a call that only marked empty sets gives up its turn.
+- **Every minute.** A second cron, `/api/logic-worker?catalogue=1`, runs the
+  catalogue's pass alone (no order, no billing: their five-minute cadence is
+  unchanged) and stands down on the minutes the five-minute tick runs. A
+  lease (`worker_leases/catalogue`, Admin SDK only: no rule opens it, so it
+  is closed) keeps two passes from working at once; it is given back when a
+  pass ends and lapses by itself after 58 s. The read pass asks four listings
+  at a time for 36 s.
+- **Water** (`api/_lib/site-water.js`): on the live site USGS answered the
+  same waterway question in 0.3 s or in 22 s, and FEMA dropped a request
+  once. Each service is now asked again on a timeout, a dropped request or
+  an error body: 5 s, 6 s, 8 s, three asks at most.
+- The card's waiting text for a listing outside ComEd says the utility is
+  being read now (it read as if nothing was happening).
+- Not changed: which utilities the background pass may read
+  (`listing-circuit.js BULK`). Ohio, Michigan and North Carolina are read
+  when a card opens.
+- Held by `tests/listing-circuit.test.js`.
+
 ## Site Finder: fiber and water on the property card (2026-12-09)
 
 Tommy: "i also want you to build an API integration from the system that
