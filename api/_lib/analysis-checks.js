@@ -229,16 +229,28 @@ function run(opts) {
     detail: { staleDays: staleDays, errorDays: errorDays, reads: dated }
   });
 
+  /* The name carries a month, but ComEd does not publish one every month. A
+     name behind the calendar passes only while somebody has recently ASKED
+     the service and recorded it (comed-service.js SERVICE_CONFIRMED): 45 days
+     a pass, 90 a warning, after that an error, as it is with no reading. */
   var token = comedToken(Comed.SERVICE);
   var comedAge = token ? ((now.getUTCFullYear() - token.year) * 12 + (now.getUTCMonth() - token.month)) : null;
+  var confirmed = /^\d{4}-\d{2}-\d{2}$/.test(String(Comed.SERVICE_CONFIRMED || '')) ? ageDays(Comed.SERVICE_CONFIRMED, now) : null;
+  if (confirmed != null && confirmed < 0) confirmed = null;
+  var comedCurrent = comedAge != null && comedAge <= 1;
+  var comedLive = comedAge != null && confirmed != null && confirmed <= 45;
+  var comedWarn = comedAge != null && (comedAge === 2 || (confirmed != null && confirmed <= 90));
   add({
     id: 'freshness.comed-service',
-    severity: comedAge == null || comedAge >= 3 ? 'error' : (comedAge >= 2 ? 'warn' : 'info'),
-    ok: comedAge != null && comedAge <= 1,
+    severity: comedCurrent || comedLive ? 'info' : (comedWarn ? 'warn' : 'error'),
+    ok: comedCurrent || comedLive,
     message: token
-      ? 'ComEd hosting service token is ' + token.token + ' (' + comedAge + ' month' + (comedAge === 1 ? '' : 's') + ' behind this month). The name rotates; one month of lag is expected.'
+      ? 'ComEd hosting service token is ' + token.token + ' (' + comedAge + ' month' + (comedAge === 1 ? '' : 's') + ' behind this month). ' +
+        (comedCurrent ? 'The name rotates; one month of lag is expected.'
+          : confirmed == null ? 'No dated reading says it is still the live name; ask the service and record the day.'
+          : 'Confirmed as the live name on ' + Comed.SERVICE_CONFIRMED + ' (' + confirmed + ' days ago)' + (comedLive ? '; ComEd has published no later one.' : '; ask the service again and record the day.'))
       : 'ComEd hosting service URL has no MONYYYY token',
-    detail: { service: Comed.SERVICE, ageMonths: comedAge }
+    detail: { service: Comed.SERVICE, ageMonths: comedAge, confirmedOn: Comed.SERVICE_CONFIRMED || null, confirmedDaysAgo: confirmed }
   });
 
   var undated = (Sim.PROGRAMS || []).filter(function (p) { return readDates(p.ref).length === 0; }).map(function (p) { return p.id; });

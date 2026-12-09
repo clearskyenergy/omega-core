@@ -43,6 +43,18 @@ assert.equal(read.severity, 'warn');
 var comedFar = stale.checks.filter(function (c) { return c.id === 'freshness.comed-service'; })[0];
 assert.equal(comedFar.severity, 'error', 'a hosting-service name several months behind is an error');
 count += 3;
+/* A name behind the calendar passes only on a recent dated reading that it is still the live one. */
+var ComedSvc = require('../../api/_lib/comed-service');
+var keptOn = ComedSvc.SERVICE_CONFIRMED, tok = /_([A-Z]{3})(20\d{2})/.exec(ComedSvc.SERVICE);
+var later = new Date(Date.UTC(+tok[2], ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'].indexOf(tok[1]) + 4, 15));
+function comedAt(on) { ComedSvc.SERVICE_CONFIRMED = on; var r = C.run({ now: later }).checks.filter(function (c) { return c.id === 'freshness.comed-service'; })[0]; ComedSvc.SERVICE_CONFIRMED = keptOn; return r; }
+function daysBefore(n) { return new Date(later.getTime() - n * 86400000).toISOString().slice(0, 10); }
+assert.equal(comedAt(daysBefore(10)).ok, true, 'four months behind, asked ten days ago: the live name');
+assert.equal(comedAt(daysBefore(60)).severity, 'warn', 'a reading two months old is a warning');
+assert.equal(comedAt(daysBefore(120)).severity, 'error', 'an old reading is no reading');
+assert.equal(comedAt('').severity, 'error', 'no reading, months behind: an error');
+assert.equal(comedAt(daysBefore(-5)).severity, 'error', 'a reading dated in the future is not one');
+count += 5;
 var expired = C.run({ now: new Date('2027-06-01T00:00:00Z'), staleDays: 45, errorDays: 180 });
 var dead = expired.checks.filter(function (c) { return c.id === 'freshness.incentive-reads'; })[0];
 assert.equal(dead.severity, 'error');

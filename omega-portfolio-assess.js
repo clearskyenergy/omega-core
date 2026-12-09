@@ -31,6 +31,60 @@
   function money(n) { if (n == null || !isFinite(n)) return null; var a = Math.abs(n), s = a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'k' : String(Math.round(a)); return (n < 0 ? '−$' : '$') + s; }
   function kwWord(kw) { return kw >= 1000 ? (Math.round(kw / 10) / 100) + ' MW' : n0(kw) + ' kW'; }
   function kwhWord(kwh) { return kwh >= 1000 ? (Math.round(kwh / 10) / 100) + ' MWh' : n0(kwh) + ' kWh'; }
+  /* the chosen unit as words: by chip where the workspace sizes the maker's pod by the chip racked in it */
+  function unitShort(ch) { return (ch.units > 1 ? ch.units + ' × ' : '') + ch.label + (ch.chip ? ' ' + ch.chip : ''); }
+  function unitText(ch) { return (ch.units > 1 ? ch.units + ' × ' : '') + ch.label + ' of IT' + (ch.chip ? ', ' + ch.chip : ''); }
+  /* the shelf: the units by IT load, or (by chip) what the maker's pod carries with each chip, every figure the server's */
+  function shelfTable(c, cls) {
+    var rows = c.shelf || [], fit = function (u) { return u.fits ? (u.units > 1 ? u.units + ' ×' : 'Yes') : 'No'; };
+    if (!c.byChip) return '<table' + (cls ? ' class="' + cls + '"' : '') + '><tr><th>Unit (IT)</th><th>Class</th><th>At the meter</th><th>Fits</th></tr>' + rows.map(function (u) { return '<tr><td>' + esc(u.label) + '</td><td>' + esc(u.klassLabel || '') + '</td><td>' + n0(u.meterKw) + ' kW</td><td>' + fit(u) + '</td></tr>'; }).join('') + '</table>';
+    return '<table' + (cls ? ' class="' + cls + '"' : '') + '><tr><th>Chip in the pod</th><th>GPUs a pod</th><th>IT a pod</th><th>At the meter</th><th>Pods</th><th>Return</th></tr>' + rows.map(function (u) {
+      return '<tr><td>' + esc(u.chip || '') + '</td><td>' + (u.gpus != null ? n0(u.gpus) : '') + '</td><td>' + esc(u.label) + '</td><td>' + n0(u.meterKw) + ' kW</td><td>' + (u.fits ? esc(u.units) : 'No fit') + '</td><td>' + (u.irrPct != null ? esc(pct(u.irrPct)) : u.fits ? 'No price' : '') + '</td></tr>'; }).join('') + '</table>';
+  }
+  /* SPACE ON THE LOT: the server's words and verdict, drawn; nothing is measured here */
+  function spaceMark(sp) { var u = sp && sp.uses && sp.uses.compute; return !u || u.fits == null ? '' : u.fits ? '<span class="pa-k" title="' + esc(u.words || '') + '" style="color:#1f7a4d;border-color:#b9dcc9">' + (u.upperBound ? 'room?' : 'room') + '</span>' : '<span class="pa-k" title="' + esc(u.words || '') + '" style="color:#b3261e;border-color:#f0c4c0">no room</span>'; }
+  /* the lot in a few words for a table cell: its acres and, where the buildings were read, their share of it */
+  function spaceLot(sp) {
+    if (!sp || !sp.ok || sp.acres == null) return '';
+    var b = sp.buildings;
+    return sp.acres + ' ac' + (sp.measured && b && b.read ? ' · ' + (b.count ? (b.coveragePct != null ? b.coveragePct + '% built' : b.count + ' bldg') : 'no bldg') : '');
+  }
+  function spaceHtml(sp, o) {
+    if (!sp) return '';
+    var u = sp.uses || {}, c = u.compute, h = '<div class="pa-box' + (c && c.fits === false ? ' on' : '') + '" id="pa-space"><b>Space on the lot</b><div>' + esc(sp.words || '') + '.</div>';
+    if (sp.score) h += '<div style="margin-top:4px"><b>' + esc(sp.score.points) + ' of 100 · ' + esc(sp.score.grade) + '</b> <span style="color:var(--ows-ink2)">' + esc(sp.score.words) + '</span></div>';
+    if (c && c.words) h += '<div style="margin-top:4px"><b>Compute:</b> ' + esc(c.words) + '</div>';
+    if (u.bess && u.bess.words) h += '<div style="color:var(--ows-ink2);margin-top:2px">Battery: ' + esc(u.bess.words) + '</div>';
+    if (u.supercharger && u.supercharger.words) h += '<div style="color:var(--ows-ink2);margin-top:2px">Fast charging: ' + esc(u.supercharger.words) + '</div>';
+    if (sp.notes && sp.notes.length) h += '<ul class="pa-list" style="margin-top:6px">' + sp.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>';
+    if (o && o.canEdit && !sp.measured) h += '<div class="a" style="margin-top:6px"><button type="button" class="pa-btn" data-pa="space">' + (sp.ok ? 'Read the lot' : 'Look for the parcel again') + '</button></div>';
+    return h + '</div>';
+  }
+  /* THE SOLUTIONS on this site, side by side, and the one in use: the server's rows, drawn. A pick is the door's. */
+  function solutionsHtml(sol, o, cls) {
+    if (!sol || !sol.list) return '';
+    var edit = !!(o && o.canEdit && o.pick !== false);
+    var h = '<div class="pa-box" id="pa-solutions"><b>Compute solutions</b><div>' + esc(sol.words || '') + '</div><div style="overflow:auto"><table' + (cls ? ' class="' + cls + '"' : '') + ' style="margin-top:6px"><tr><th style="text-align:left">Solution</th><th style="text-align:left">On this site</th><th>Return</th><th>Space</th>' + (edit ? '<th></th>' : '') + '</tr>' +
+      sol.list.map(function (s) {
+        var chips = s.key === 'runware' && s.chips ? s.chips.filter(function (c) { return c.fits; }) : [];
+        return '<tr' + (s.picked ? ' style="font-weight:600"' : '') + '><td style="text-align:left" title="' + esc(s.about || '') + '">' + esc(s.name) + (s.picked ? ' <span class="pa-k">in use</span>' : '') + '</td>' +
+          '<td style="text-align:left" title="' + esc(s.words || '') + '">' + (s.fits ? esc(s.size || '') + (s.gpus ? ' · ' + esc(n0(s.gpus)) + ' GPUs' : '') : '<span class="pa-no">Needs ' + (s.needKw ? esc(n0(s.needKw)) + ' kW' : 'more power') + '</span>') + '</td>' +
+          '<td>' + (s.irrPct != null ? esc(pct(s.irrPct)) + '<div class="pa-sub">' + esc(s.priceBasis === 'partner ref' ? 'partner’s figures' : s.priceBasis || '') + '</div>' : s.fits ? '<span class="pa-no">No price</span>' : '') + '</td>' +
+          '<td>' + (s.space && s.space.score != null ? esc(s.space.score) : s.space && s.space.fits === false ? '<span class="pa-no">no room</span>' : '') + '</td>' +
+          (edit ? '<td style="white-space:nowrap">' + (chips.length > 1 ? '<select data-pa-sol-chip aria-label="Chip for the pod" style="max-width:120px">' + chips.map(function (c) { return '<option value="' + esc(c.key) + '"' + (c.picked ? ' selected' : '') + '>' + esc(c.chip) + '</option>'; }).join('') + '</select> ' : '') +
+            (s.fits ? '<button type="button" class="pa-btn" data-pa-sol="' + esc(s.key) + '">' + (s.picked ? (chips.length > 1 ? 'Set chip' : 'In use') : 'Use') + '</button>' : '') + '</td>' : '') + '</tr>';
+      }).join('') + '</table></div>';
+    if (edit && !sol.isDefault) h += '<div class="a" style="margin-top:6px"><button type="button" class="pa-btn" data-pa-sol="default">Back to the workspace’s own</button></div>';
+    return h + '</div>';
+  }
+  /* what the pod's maker asks a site to confirm, against the record: the server's list, drawn */
+  function asksHtml(k, cls) {
+    if (!k || !k.list) return '';
+    var word = { 'on-file': 'On file', screened: 'Screened', missing: 'Missing' };
+    return '<div style="font-weight:600;margin:8px 0 4px">What the pod’s maker asks to quote: ' + esc(k.words) + '</div><table' + (cls ? ' class="' + cls + '"' : '') + '><tr><th style="text-align:left">Asked</th><th style="text-align:left">Standing</th><th style="text-align:left">On this site</th></tr>' +
+      k.list.map(function (q) { return '<tr><td style="text-align:left">' + esc(q.label) + '</td><td style="text-align:left;white-space:nowrap' + (q.state === 'missing' ? ';color:#b3261e' : q.state === 'on-file' ? ';color:#1f7a4d' : '') + '">' + esc(word[q.state] || q.state) + '</td><td style="text-align:left">' + esc(q.words) + '</td></tr>'; }).join('') + '</table>';
+  }
+  function podWords(c) { return c.byChip && c.pod ? (c.pod.baseline ? c.pod.baseline + '. ' : 'The ' + c.pod.label + ' (' + c.pod.sheet + '). ') + c.pod.standing + '.' : ''; }
   function pct(p) { return p == null ? null : (Math.round(p * 10) / 10) + '%'; }
   var BASIS = { measured: ['free', 'pa-ok', 'Measured'], entered: ['entered', 'pa-blue', 'Entered'], ceiling: ['ceiling', 'pa-warn', 'Ceiling'] };
 
@@ -71,7 +125,7 @@
   function cells(a, o) {
     style(); o = o || {};
     var none = '<span class="pa-no">–</span>', f = o.funding || null;
-    if (!a || a.notRun) return { power: null, compute: none, bess: none, charge: none, fund: f ? '<span class="pa-no" title="Run and screen the site first">Not run</span>' : null, ready: a && a.decision ? '<span class="pill pill-teal" title="Approved for pre-development">' + esc(a.decision.label) + '</span>' : '<span class="pa-no">Not run</span>' };
+    if (!a || a.notRun) return { power: null, compute: none, bess: none, charge: none, fund: f ? '<span class="pa-no" title="Run and screen the site first">Not run</span>' : null, space: none, ready: a && a.decision ? '<span class="pill pill-teal" title="Approved for pre-development">' + esc(a.decision.label) + '</span>' : '<span class="pa-no">Not run</span>' };
     var p = a.power || {}, b = BASIS[p.basis] || null, stale = a.stale ? ' <span class="pa-warn" title="A fact changed since this ran: run it again">↻</span>' : '';
     var power = p.availableKw == null ? '<span class="pa-warn" title="' + esc((p.words || '') + '. Record the transformer’s kVA or the service size to size this site.') + '">Not on file</span>'
       : '<b title="' + esc(p.words || '') + '">' + esc(kwWord(p.availableKw)) + '</b>' + stale + '<div class="pa-sub"><span class="' + (b ? b[1] : '') + '">' + esc(b ? b[0] : '') + '</span> · ' + (p.transformerKva ? esc(n0(p.transformerKva)) + ' kVA' : 'kVA not on file') + '</div>';
@@ -84,19 +138,30 @@
     var near = adv && adv.next && adv.next.shortKw <= adv.next.needKw * 0.1 ? adv.next : null;
     if (adv) power += '<div class="pa-sub pa-warn" title="' + esc(adv.words || '') + '">' + (near ? '↑ ' + esc(kwWord(near.shortKw)) + ' short of a ' + esc(near.label.replace(/ (Nano|Micro) pod$/, '')) + ' pod' : '↑ ask +' + esc(kwWord(adv.shortKw)) + ' for 1 MW') + '</div>';
     var c = a.compute || {}, ce = c.economics || {}, pf = ce.proforma || null, compute = c.fits && c.chosen
-      ? '<b title="' + esc(c.words || '') + '">' + esc((c.chosen.units > 1 ? c.chosen.units + ' × ' : '') + c.chosen.label) + '</b>' + (c.chosen.klassLabel ? '<span class="pa-k" title="' + esc(c.chosen.klassLabel) + ': ' + (c.chosen.klass === 'micro' ? '1 MW of IT and up' : 'under 1 MW of IT') + '">' + esc(c.chosen.klass === 'micro' ? 'Micro' : 'Nano') + '</span>' : '') +
+      ? '<b title="' + esc(c.words || '') + '">' + esc(unitShort(c.chosen)) + '</b>' + (c.chosen.klassLabel ? '<span class="pa-k" title="' + esc(c.chosen.klassLabel) + ': ' + (c.byChip ? 'the 1 MW pod, sized by the chip racked in it' : c.chosen.klass === 'micro' ? '1 MW of IT and up' : 'under 1 MW of IT') + '">' + esc(c.chosen.klass === 'micro' ? 'Micro' : 'Nano') + '</span>' : '') + spaceMark(a.space) +
         '<div class="pa-sub" title="' + esc((ce.irrBasis || '') + (pf && pf.asStated ? '. On ' + pf.partner + '’s own utility figure: ' + pct(pf.asStated.irrPct) : '')) + '">' + (ce.irrPct != null ? esc(pct(ce.irrPct)) + (ce.basis === 'partner' ? ' · partner ref' : ' at ' + esc(ce.priceBasis || 'reference')) : 'no reference price') + '</div>'
       : unsized ? needs : '<span class="pa-no" title="' + esc(c.words || '') + '">No fit</span>';
     var bs = a.bess || {}, br = bs.returns || {}, bess = bs.ok
       ? '<b title="' + esc(bs.market ? bs.market.words : '') + '">' + esc(kwhWord(bs.sizing.kwh)) + '</b><div class="pa-sub">' + (br.noNetInvestment ? 'no net capital' : br.irrPct != null ? esc(pct(br.irrPct)) : 'IRR n/a') + (bs.market && bs.market.fit !== 'zone' ? ' <span class="pa-warn" title="' + esc(bs.market.words) + '">ref</span>' : '') + '</div>'
       : unsized ? needs : '<span class="pa-no" title="' + esc(bs.reason || '') + '">No fit</span>';
     var su = a.supercharger || {}, sr = su.returns || {}, charge = su.ok
-      ? '<b>' + esc(su.sizing.posts) + ' posts</b><div class="pa-sub" title="' + esc(sr.irrBasis || '') + '">' + (sr.irrPct != null ? esc(pct(sr.irrPct)) : 'IRR n/a') + '</div>'
+      ? '<b>' + esc(su.sizing.posts) + ' dispensers</b><div class="pa-sub" title="' + esc(sr.irrBasis || '') + '">' + (sr.irrPct != null ? esc(pct(sr.irrPct)) : 'IRR n/a') + '</div>'
       : unsized ? needs : '<span class="pa-no" title="' + esc(su.reason || '') + '">No fit</span>';
     var r = a.readiness || {}, ready = '<span title="' + esc((r.done || 0) + ' of ' + (r.applicable || 0) + ' items with evidence on file; ' + (r.screened || 0) + ' screened from public data') + '"><b>' + esc(r.pct || 0) + '%</b>' +
       '<div class="pa-bar"><i class="s" style="width:' + (r.screenedPct || 0) + '%"></i><i class="d" style="width:' + (r.pct || 0) + '%"></i></div></span>' +
       (a.decision ? '<div class="pa-sub"><span class="pa-ok" title="Approved for pre-development' + (a.decision.by ? ' by ' + esc(a.decision.by) : '') + '">✓ ' + esc(a.decision.label) + '</span></div>' : '<div class="pa-sub">' + esc(r.label || '') + '</div>');
-    return { power: power, compute: compute, bess: bess, charge: charge, ready: ready, fund: f ? fundCell(a, f) : null };
+    /* SPACE: the score when a pad is judged, and under it what the lot IS (acres, how much of it is building).
+       No figure is never a bare dash: it says whether the lot has no parcel record, or is only not read yet. */
+    /* SPACE (2026-11-23, Tommy: "should it just say how much space like acres"): the lot's ACRES lead, then how much
+       of it is building, then whether the compute pad fits with its score. No figure is never a bare dash: it says
+       whether the lot has no parcel record or is only not read yet. */
+    var sp = a.space || null, sc = sp && sp.score, why = esc(sp && sp.words ? sp.words : 'The lot is not read yet: run the screen'), bl = sp && sp.measured && sp.buildings && sp.buildings.read ? sp.buildings : null;
+    var built = bl ? (bl.count ? (bl.coveragePct != null ? bl.coveragePct + '% built' : bl.count + ' bldg') : 'no buildings') : '';
+    var fit = sc ? '<div class="pa-sub" title="' + esc(sc.words || '') + '"' + (sc.points < 40 ? ' style="color:#b3261e"' : '') + '>' + esc(sc.grade + (sc.upperBound && sc.points >= 60 ? '?' : '')) + ' · ' + esc(sc.points) + '</div>' : '';
+    var space = sp && sp.ok && sp.acres != null
+      ? '<b title="' + why + '">' + esc(sp.acres) + ' ac</b>' + (built ? '<div class="pa-sub" title="' + why + '">' + esc(built) + '</div>' : '') + (sp.measured ? fit || '<div class="pa-sub">no pad judged</div>' : '<div class="pa-sub pa-no">not measured</div>')
+      : '<span class="pa-no" title="' + why + '">' + (sp && /^No parcel record/.test(sp.words || '') ? 'No parcel' : 'Not read') + '</span>';
+    return { power: power, compute: compute, bess: bess, charge: charge, space: space, ready: ready, fund: f ? fundCell(a, f) : null };
   }
 
   /* ── closing a site: purchased, the host agreement assigned, the lease in place ── */
@@ -144,11 +209,15 @@
     h += '<div class="pa-pow"><b>' + (p.availableKw != null ? esc(kwWord(p.availableKw)) + ' ' + esc(b ? b[0] : '') : 'Power not on file') + (b ? ' <span class="pa-pill ' + b[1] + '">' + esc(b[2]) + '</span>' : '') + '</b>' + esc(p.words || '') +
       '<div>Transformer: <b style="display:inline;font-size:13px">' + (p.transformerKva ? esc(n0(p.transformerKva)) + ' kVA' : 'kVA not on file') + '</b>' +
       (p.substation && p.substation.name ? ' · Substation: ' + esc(p.substation.name) + (p.substation.kv ? ', ' + esc(p.substation.kv) + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + esc(p.substation.distanceMi) + ' mi' : '') : '') + (p.utility ? ' · ' + esc(p.utility) : '') + '</div>' +
+      /* the wholesale market the site is in: the server's resolution
+         (assess.js on omega-iso-market.js); a split is said, never guessed
+         over, and no market resolved is said too */
+      (a.market ? '<div>Market: <b style="display:inline;font-size:13px">' + esc(a.market.label) + '</b>' + (a.market.basis === 'state' ? ' <span class="pa-pill">by state' + (a.market.split ? ' · split' : '') + '</span>' : '') + '</div>' : '<div class="pa-sub">Market: not resolved — no state on the record</div>') +
       (p.flags || []).map(function (f) { return '<div class="pa-flag">⚠ ' + esc(f) + '</div>'; }).join('') +
       (a.stale ? '<div class="pa-flag">↻ A fact on the site changed since this ran. Run it again.</div>' : '') + '</div>';
     var best = a.recommend ? a.recommend.best : null, c = a.compute || {}, ce = c.economics || {}, bs = a.bess || {}, br = bs.returns || {}, su = a.supercharger || {}, sr = su.returns || {};
     h += '<div class="pa-uses">' +
-      useCard('compute', 'Compute' + (c.chosen && c.chosen.klassLabel ? ' \u00b7 ' + c.chosen.klassLabel : ''), best, c.fits && c.chosen ? { html: '<div class="sz">' + esc((c.chosen.units > 1 ? c.chosen.units + ' × ' : '') + c.chosen.label) + ' of IT</div><div class="irr' + (ce.irrPct == null ? ' na' : '') + '">' + (ce.irrPct != null ? esc(pct(ce.irrPct)) : 'No reference price') + '</div>' +
+      useCard('compute', 'Compute' + (c.chosen && c.chosen.klassLabel ? ' \u00b7 ' + c.chosen.klassLabel : ''), best, c.fits && c.chosen ? { html: '<div class="sz">' + esc(unitText(c.chosen)) + '</div><div class="irr' + (ce.irrPct == null ? ' na' : '') + '">' + (ce.irrPct != null ? esc(pct(ce.irrPct)) : 'No reference price') + '</div>' +
         '<div class="n">' + esc(ce.irrBasis || '') + (ce.capexUsd ? ' · capital ' + esc(money(ce.capexUsd)) : '') + (ce.gpus ? ' · ' + esc(n0(ce.gpus)) + ' GPUs (' + esc(ce.chipset ? ce.chipset.name : '') + ')' : '') + (ce.paybackMonths != null ? ' · payback ' + esc(ce.paybackMonths) + ' months' : '') + '</div><div class="n">' + esc(n0(c.chosen.meterKw)) + ' kW at the meter' + (c.chosen.leftKw > 0 ? ', ' + esc(n0(c.chosen.leftKw)) + ' kW left' : '') +
         (ce.electricity && ce.electricity.perKwh != null ? ' · power at $' + esc(ce.electricity.perKwh) + '/kWh' + (ce.electricity.utility ? ' (' + esc(ce.electricity.utility) + ')' : '') : '') + '</div>' + proformaHtml(ce.proforma) }
         : { off: true, html: '<div class="irr na">' + (p.availableKw == null ? 'Not sized' : 'Does not fit') + '</div><div class="n">' + esc(c.words || '') + '</div>' }) +
@@ -156,10 +225,12 @@
         '<div class="n">' + esc(br.irrBasis || '') + ' · NPV ' + esc(money(br.npv)) + ' at ' + esc(br.discountRatePct) + '%' + (br.paybackYears ? ' · payback ' + esc(br.paybackYears) + ' yr' : '') + '</div><div class="n">Capital ' + esc(money(bs.capex.total)) + ', ' + esc(money(bs.capex.net)) + ' after the credit' + (bs.capex.rebateApplies ? ' and rebate' : '') + ' · year 1 ' + esc(money(bs.year1.netCashFlow)) + '</div>' +
         (bs.market && bs.market.fit !== 'zone' ? '<div class="pa-flag">' + esc(bs.market.words) + '</div>' : '') }
         : { off: true, html: '<div class="irr na">' + (p.availableKw == null ? 'Not sized' : 'Does not fit') + '</div><div class="n">' + esc(bs.reason || '') + '</div>' }) +
-      useCard('supercharger', 'Fast charging \u00b7 Supercharger host', best, su.ok ? { html: '<div class="sz">' + esc(su.sizing.posts) + ' posts</div><div class="irr' + (sr.irrPct == null ? ' na' : '') + '">' + (sr.irrPct != null ? esc(pct(sr.irrPct)) : 'IRR not defined') + '</div>' +
+      useCard('supercharger', 'Fast charging \u00b7 Supercharger host', best, su.ok ? { html: '<div class="sz">' + esc(su.sizing.posts) + ' dispensers</div><div class="irr' + (sr.irrPct == null ? ' na' : '') + '">' + (sr.irrPct != null ? esc(pct(sr.irrPct)) : 'IRR not defined') + '</div>' +
         '<div class="n">' + esc(sr.irrBasis || '') + ' (' + esc(pct(sr.preTaxIrrPct)) + ' before tax) · NPV ' + esc(money(sr.npv)) + ' at ' + esc(sr.discountRatePct) + '%' + (sr.paybackYears != null ? ' · payback ' + esc(sr.paybackYears) + ' yr' : '') + '</div><div class="n">Capital ' + esc(money(su.capex.total)) + ' · year 1 revenue ' + esc(money(su.year1.revenue)) + ' · $' + esc(su.inputs.pricePerKwh) + '/kWh sold, $' + esc(su.inputs.electricityPerKwh) + ' paid</div>' }
         : { off: true, html: '<div class="irr na">' + (p.availableKw == null ? 'Not sized' : 'Does not fit') + '</div><div class="n">' + esc(su.reason || '') + '</div>' }) + '</div>';
     h += '<div class="ows-note" style="margin:0">' + esc(a.note || '') + (a.recommend && a.recommend.words ? ' ' + esc(a.recommend.words) + '.' : '') + ' Screening figures, not a return promise.</div>';
+    h += solutionsHtml(a.solutions, o, 'pa-tbl');
+    h += spaceHtml(a.space, o);
     if (a.pairing) h += '<div class="pa-box" id="pa-pairing"><b>Beside the pod</b><div>' + esc(a.pairing.words) + '</div><div style="color:var(--ows-ink2);margin-top:4px">Battery capital ' + esc(money(a.pairing.bess.capexUsd)) + ' (' + esc(money(a.pairing.bess.netCapexUsd)) + ' after the credit) · NPV ' + esc(money(a.pairing.bess.npv)) + '</div></div>';
     h += upgradeHtml(a, o);
     /* approve for pre-development */
@@ -186,10 +257,13 @@
     if (!pf) return '';
     function row(k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + k + '</td><td>' + v + '</td></tr>'; }
     var st = pf.asStated;
-    return '<table class="pa-pf">' + row('Investment', esc(money(pf.capexUsd))) + row('Revenue a year <span class="pa-warn" title="A stated figure, not a contract: the offtake is not confirmed">as stated</span>', esc(money(pf.revenuePerYear))) +
+    var w = pf.written === true;
+    return '<table class="pa-pf">' + row('Investment', esc(money(pf.capexUsd))) + row((w ? 'Revenue, year one ' : 'Revenue a year ') + '<span class="pa-warn" title="' + (w ? 'The partner’s modeled price, not a contract: the offtake is not confirmed' : 'A stated figure, not a contract: the offtake is not confirmed') + '">' + (w ? 'as written' : 'as stated') + '</span>', esc(money(pf.revenuePerYear))) +
+      (w && pf.revenueLastYear != null && pf.revenueLastYear !== pf.revenuePerYear ? row('Revenue, year ' + esc(pf.years) + (pf.priceChangePctYear ? ' (the price ' + (pf.priceChangePctYear < 0 ? 'falls ' : 'rises ') + esc(Math.abs(pf.priceChangePctYear)) + '% a year)' : ''), esc(money(pf.revenueLastYear))) : '') +
       row('Utility a year, ' + (pf.utilityBasis === 'site' ? 'this site' : 'as stated'), '−' + esc(money(pf.utilityPerYear).replace('$', '$'))) +
-      (pf.partnerFeePerYear ? row(esc(pf.partner) + '’s fee (' + esc(pf.reference.feePct) + '%)', '−' + esc(money(pf.partnerFeePerYear))) : '') + row('Other operating', '−' + esc(money(pf.otherOperatingPerYear))) + row('Earnings a year', esc(money(pf.ebitdaPerYear)), 't') + '</table>' +
-      '<div class="n">On ' + esc(pf.partner) + '’s figures, stated and unverified' + (st && pf.utilityBasis === 'site' ? '. With their own utility figure (' + esc(money(st.utilityPerYear)) + ' a year): ' + esc(pct(st.irrPct)) + ', payback ' + esc(st.paybackMonths) + ' months' : '') + '.</div>';
+      (pf.partnerFeePerYear ? row(esc(pf.partner) + '’s fee (' + esc(pf.reference.feePct) + '%)', '−' + esc(money(pf.partnerFeePerYear))) : '') + row('Other operating', '−' + esc(money(pf.otherOperatingPerYear))) + row(w ? 'Earnings, year one' : 'Earnings a year', esc(money(pf.ebitdaPerYear)), 't') +
+      (w && pf.irrYearEndPct != null ? row('Return on year-end cash, as a brief states it', esc(pct(pf.irrYearEndPct)) + (pf.stated && pf.stated.irrPct != null ? ' <span style="color:var(--ows-ink3)">(their brief: ' + esc(pct(pf.stated.irrPct)) + ')</span>' : '')) : '') + '</table>' +
+      '<div class="n">On ' + esc(pf.partner) + '’s figures, ' + (w ? 'as written, modeled' : 'stated') + ' and unverified' + (st && pf.utilityBasis === 'site' ? '. With their own utility figure (' + esc(money(st.utilityPerYear)) + ' a year): ' + esc(pct(st.irrPct)) + ', payback ' + esc(st.paybackMonths) + ' months' : '') + '.</div>';
   }
   /* a utility-side upgrade request: where it stands, what it would carry, and the mark */
   function upgradeHtml(a, o) { /* the mark where there is one; else the upgrade to ask for (derived), and the way to mark it */
@@ -207,7 +281,7 @@
       h += (adv ? '<div>' + esc(adv.words) + '</div>' + (adv.compute && adv.compute.irrPct != null ? '<div style="margin-top:4px">With the ' + esc(adv.label) + ': ' + esc(pct(adv.compute.irrPct)) + (adv.compute.priceBasis ? ' ' + (adv.compute.priceBasis === 'partner ref' ? 'on the partner’s figures' : 'at ' + esc(adv.compute.priceBasis)) : '') + (adv.compute.capexUsd ? ' · capital ' + esc(money(adv.compute.capexUsd)) : '') + '</div>' : '')
         : '<div>Ask the utility for more power than the site has, to carry a larger compute unit.</div>') + (o.canEdit ? '<div style="color:var(--ows-ink2);margin-top:4px">Marking it records that the partner is asking; it changes no size until the utility grants it.</div>' : '');
       if (o.canEdit && more.length) h +=
-        '<div class="a"><select data-pa-up-unit aria-label="The unit the upgrade is for">' + more.map(function (u) { return '<option value="' + esc(u.key) + '">' + esc(u.label + ' ' + (u.klassLabel || '') + ' · ' + n0(u.meterKw) + ' kW at the meter') + '</option>'; }).join('') + '<option value="">Another figure…</option></select>' +
+        '<div class="a"><select data-pa-up-unit aria-label="The unit the upgrade is for">' + more.map(function (u) { return '<option value="' + esc(u.key) + '">' + esc(u.label + ' ' + (u.chip ? u.chip + ' pod' : u.klassLabel || '') + ' · ' + n0(u.meterKw) + ' kW at the meter') + '</option>'; }).join('') + '<option value="">Another figure…</option></select>' +
         '<input type="number" min="1" step="1" data-pa-up-kw placeholder="kW at the meter" aria-label="Power asked for at the meter, kW" style="width:130px;display:none">' +
         '<input type="text" maxlength="80" data-pa-up-by placeholder="Who is asking (the partner)" aria-label="Who is asking the utility" value="' + esc(o.partner || '') + '" style="flex:1;min-width:120px">' +
         '<button type="button" class="pa-btn primary" data-pa-up="requested">Mark upgrade requested</button></div>';
@@ -259,12 +333,13 @@
     if (b && b.ok) h += '<details class="pa-sec"><summary>Battery: ten years<span>' + esc(kwWord(b.sizing.kw)) + ' / ' + esc(kwhWord(b.sizing.kwh)) + '</span></summary><div style="overflow:auto;padding:0 8px 8px"><table class="pa-tbl"><tr><th>Year</th><th>MWh</th><th>Net revenue</th><th>Operating</th><th>Net cash</th><th>Tax</th><th>To equity</th></tr>' +
       b.projections.map(function (y) { return '<tr><td>' + y.year + '</td><td>' + y.energyMwh + '</td><td>' + usd(y.netRevenue) + '</td><td>' + usd(y.opex) + '</td><td>' + usd(y.netCashFlow) + '</td><td>' + usd(y.incomeTax) + '</td><td>' + usd(y.equityCashFlow) + '</td></tr>'; }).join('') + '</table>' +
       '<ul class="pa-list">' + (b.notes || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></details>';
-    if (s && s.ok) h += '<details class="pa-sec"><summary>Fast charging: fifteen years<span>' + esc(s.sizing.posts) + ' posts</span></summary><div style="overflow:auto;padding:0 8px 8px"><table class="pa-tbl"><tr><th>Year</th><th>kWh</th><th>Revenue</th><th>Electricity</th><th>Service fee</th><th>After tax</th><th>Cumulative</th></tr>' +
+    if (s && s.ok) h += '<details class="pa-sec"><summary>Fast charging: fifteen years<span>' + esc(s.sizing.posts) + ' dispensers</span></summary><div style="overflow:auto;padding:0 8px 8px"><table class="pa-tbl"><tr><th>Year</th><th>kWh</th><th>Revenue</th><th>Electricity</th><th>Service fee</th><th>After tax</th><th>Cumulative</th></tr>' +
       s.projections.map(function (y) { return '<tr><td>' + y.year + '</td><td>' + n0(y.kwh) + '</td><td>' + usd(y.revenue) + '</td><td>' + usd(y.electricity) + '</td><td>' + usd(y.serviceFee) + '</td><td>' + usd(y.cashFlow) + '</td><td>' + usd(y.cumulative) + '</td></tr>'; }).join('') + '</table>' +
       '<ul class="pa-list">' + (s.notes || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></details>';
     var c = res.compute;
-    if (c) h += '<details class="pa-sec"><summary>Compute: the shelf<span>' + esc(c.fits && c.chosen ? c.chosen.label : 'no fit') + '</span></summary><div style="padding:0 8px 8px"><table class="pa-tbl"><tr><th>Unit (IT)</th><th>At the meter</th><th>Fits</th></tr>' +
-      (c.shelf || []).map(function (u) { return '<tr><td>' + esc(u.label) + '</td><td>' + n0(u.meterKw) + ' kW</td><td>' + (u.fits ? (u.units > 1 ? u.units + ' ×' : 'Yes') : 'No') + '</td></tr>'; }).join('') + '</table>' +
+    if (c) h += '<details class="pa-sec"><summary>' + (c.byChip ? 'Compute: the pod by chip' : 'Compute: the shelf') + '<span>' + esc(c.fits && c.chosen ? unitShort(c.chosen) : 'no fit') + '</span></summary><div style="padding:0 8px 8px">' +
+      (c.byChip ? '<div style="font-size:12px;color:var(--ows-ink2);margin:0 0 6px">' + esc(podWords(c)) + (c.chosen && c.chosen.why ? ' Chosen: ' + esc(c.chosen.why) + '.' : '') + '</div>' + shelfTable(c, 'pa-tbl') + '<ul class="pa-list">' + (c.thermal ? '<li>Heat: ' + esc(c.thermal.words) + '</li>' : '') + (c.transformer ? '<li>' + esc(c.transformer.words) + '</li>' : '') + (c.more ? '<li>' + esc(c.more) + '</li>' : '') + (c.requirements || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' + asksHtml(c.asks, 'pa-tbl')
+        : '<table class="pa-tbl"><tr><th>Unit (IT)</th><th>At the meter</th><th>Fits</th></tr>' + (c.shelf || []).map(function (u) { return '<tr><td>' + esc(u.label) + '</td><td>' + n0(u.meterKw) + ' kW</td><td>' + (u.fits ? (u.units > 1 ? u.units + ' ×' : 'Yes') : 'No') + '</td></tr>'; }).join('') + '</table>') +
       '<ul class="pa-list">' + ((c.economics && c.economics.notes) || []).map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div></details>';
     return h;
   }
@@ -280,6 +355,12 @@
     });
     on('[data-pa="withdraw"]', function () { if (hooks.approve) hooks.approve(site.id, []); });
     on('[data-pa="report"]', function () { if (hooks.report) hooks.report(site.id); });
+    on('[data-pa-sol]', function (b) {
+      if (!hooks.solution) return;
+      var key = b.getAttribute('data-pa-sol'), sel = key === 'runware' ? el.querySelector('[data-pa-sol-chip]') : null;
+      b.disabled = true; hooks.solution(site.id, key, sel ? sel.value : null);
+    });
+    on('[data-pa="space"]', function (b) { if (hooks.space) { b.disabled = true; b.textContent = 'Reading the lot…'; hooks.space(site.id); } });
     on('[data-pa-close]', function (b) {
       if (!hooks.closing) return;
       var step = b.getAttribute('data-pa-close'), body = { step: step, done: true };
@@ -357,28 +438,55 @@
     /* the three uses */
     function box(key, title, ok, size, irr, lines, off) { return '<div class="bx' + (best === key ? ' best' : '') + '"><div class="ey">' + esc(title) + (best === key ? ' · highest' : '') + '</div>' + (ok ? '<div><b>' + esc(size) + '</b></div><div class="big' + (irr == null ? ' na' : '') + '">' + esc(irr == null ? 'No return shown' : irr) + '</div>' + lines.filter(Boolean).map(function (l) { return '<div class="mut">' + esc(l) + '</div>'; }).join('') : '<div class="big na">' + (p.availableKw == null ? 'Not sized: no power figure on file' : 'Does not fit') + '</div><div class="mut">' + esc(off || '') + '</div>') + '</div>'; }
     h += '<h2>What this site carries</h2><div class="sub">' + esc(res.note || '') + '</div><div class="three">' +
-      box('compute', 'Compute' + (c.chosen && c.chosen.klassLabel ? ' · ' + c.chosen.klassLabel : ''), c.fits && c.chosen, c.chosen ? (c.chosen.units > 1 ? c.chosen.units + ' × ' : '') + c.chosen.label + ' of IT' : '', ce.irrPct != null ? pct(ce.irrPct) : null, [ce.irrBasis, ce.capexUsd ? 'Capital ' + money(ce.capexUsd) : '', ce.paybackMonths != null ? 'Payback ' + ce.paybackMonths + ' months' : ''], c.words) +
+      box('compute', 'Compute' + (c.chosen && c.chosen.klassLabel ? ' · ' + c.chosen.klassLabel : ''), c.fits && c.chosen, c.chosen ? unitText(c.chosen) : '', ce.irrPct != null ? pct(ce.irrPct) : null, [ce.irrBasis, ce.capexUsd ? 'Capital ' + money(ce.capexUsd) : '', ce.paybackMonths != null ? 'Payback ' + ce.paybackMonths + ' months' : ''], c.words) +
       box('bess', 'Battery storage', bs.ok, bs.ok ? kwWord(bs.sizing.kw) + ' / ' + kwhWord(bs.sizing.kwh) : '', bs.ok ? (br.noNetInvestment ? 'No net capital' : br.irrPct != null ? pct(br.irrPct) : null) : null, bs.ok ? [br.irrBasis, 'Capital ' + money(bs.capex.total) + ', ' + money(bs.capex.net) + ' net', 'NPV ' + money(br.npv) + ' at ' + br.discountRatePct + '%'] : [], bs.reason) +
-      box('supercharger', 'Fast charging · Tesla Supercharger host', su.ok, su.ok ? su.sizing.posts + ' posts' : '', su.ok && sr.irrPct != null ? pct(sr.irrPct) : null, su.ok ? [sr.irrBasis + ' (' + pct(sr.preTaxIrrPct) + ' before tax)', 'Capital ' + money(su.capex.total), sr.paybackYears != null ? 'Payback ' + sr.paybackYears + ' years' : ''] : [], su.reason) + '</div>' +
+      box('supercharger', 'Fast charging · Tesla Supercharger host', su.ok, su.ok ? su.sizing.posts + ' dispensers' : '', su.ok && sr.irrPct != null ? pct(sr.irrPct) : null, su.ok ? [sr.irrBasis + ' (' + pct(sr.preTaxIrrPct) + ' before tax)', 'Capital ' + money(su.capex.total), sr.paybackYears != null ? 'Payback ' + sr.paybackYears + ' years' : ''] : [], su.reason) + '</div>' +
       '<div class="mut" style="margin-top:6px">' + esc(res.recommend && res.recommend.words ? res.recommend.words + '. ' : '') + 'The three returns are on different bases, each named in its section. Screening figures, not a return promise.</div>';
     /* power */
     h += '<h2>Power and grid</h2>' + kv([['Free power', p.availableKw != null ? '<b>' + esc(kwWord(p.availableKw)) + '</b> (' + esc(p.basis || '') + ')' : 'Not on file'], ['How it is read', esc(p.words || '')], ['Transformer', p.transformerKva ? esc(n0(p.transformerKva)) + ' kVA' : 'kVA not on file'], ['Service', p.serviceCapacityKw ? esc(n0(p.serviceCapacityKw)) + ' kW' : null],
       ['Site peak', p.peakKw != null ? esc(n0(p.peakKw)) + ' kW (' + esc(p.peakBasis || '') + ')' : 'Not on file'], ['Utility', p.utility ? esc(p.utility) : null], ['Nearest substation', p.substation && p.substation.name ? esc(p.substation.name) + (p.substation.kv ? ', ' + esc(p.substation.kv) + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + esc(p.substation.distanceMi) + ' mi' : '') : null],
       ['Published load hosting', p.hosting ? esc(n0(p.hosting.loadKw)) + ' kW' + (p.hosting.circuit ? ' on ' + esc(p.hosting.circuit) : '') : null], ['Utility-side upgrade', up ? esc(up.words) + (up.compute ? ' With it: ' + esc(up.compute.label) + ' of IT' + (up.compute.irrPct != null ? ', ' + esc(pct(up.compute.irrPct)) : '') + '.' : '') : res.upgradeAdvice ? esc(res.upgradeAdvice.words) + (res.upgradeAdvice.compute && res.upgradeAdvice.compute.irrPct != null ? ' With the ' + esc(res.upgradeAdvice.label) + ': ' + esc(pct(res.upgradeAdvice.compute.irrPct)) + '.' : '') : null]]) +
       (p.flags && p.flags.length ? '<ul class="flag">' + p.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '');
+    /* the wholesale market and its rules: the stored RESOLUTION (res.market)
+       plus the market's structure read LIVE from omega-iso-market.js, so the
+       facts in a printed report are the module's current, dated record and
+       never age inside a stored assessment */
+    var mk = res.market || null, mr = mk && window.OmegaIsoMarket ? window.OmegaIsoMarket.rules(mk.iso) : null;
+    h += '<h2>Wholesale market</h2>';
+    if (mk) {
+      h += kv([['Market', '<b>' + esc(mk.label) + '</b>'], ['How it was resolved', esc(mk.words || '')],
+        mr ? ['Capacity', esc(mr.capacity.exists ? mr.capacity.name + ' — ' + mr.capacity.words : mr.capacity.words)] : null,
+        mr ? ['Ancillary services', esc(mr.ancillary)] : null,
+        mr ? ['Storage participation', esc(mr.storage)] : null,
+        mr ? ['Aggregation', esc(mr.aggregation)] : null,
+        mr ? ['What a battery earns here', esc(mr.bess)] : null,
+        mr && !mr.ferc ? ['Jurisdiction', 'Not FERC-jurisdictional: federal wholesale orders (841/2222) do not apply.'] : null]);
+      if (mr) h += '<div class="mut">' + esc(mr.note) + ' Sources: ' + mr.sources.map(function (s) { return esc(s.label) + ' — ' + esc(s.url); }).join('; ') + ' (reviewed ' + esc(mr.reviewedAt) + ').</div>';
+    } else h += '<div class="sub">Not resolved: no state on the record. Put the site’s state on file and run the assessment again.</div>';
     /* compute */
     h += '<h2>Compute' + (c.chosen && c.chosen.klassLabel ? ' · ' + esc(c.chosen.klassLabel) : '') + '</h2>';
     if (c.fits && c.chosen) {
       var pf = ce.proforma || null;
-      h += kv([['Unit', esc((c.chosen.units > 1 ? c.chosen.units + ' × ' : '') + c.chosen.label + ' of IT')], ['At the meter', esc(n0(c.chosen.meterKw)) + ' kW at PUE ' + esc(c.pue) + (c.chosen.leftKw > 0 ? ', ' + esc(n0(c.chosen.leftKw)) + ' kW left' : '')], ['GPUs', ce.gpus ? esc(n0(ce.gpus)) + ' ' + esc(ce.chipset ? ce.chipset.name : '') : null], ['Capital', ce.capexUsd ? esc(usd(ce.capexUsd)) : null],
+      h += kv([['Unit', esc(unitText(c.chosen))], ['At the meter', esc(n0(c.chosen.meterKw)) + ' kW at ' + (c.byChip ? 'the pod’s design pPUE ' : 'PUE ') + esc(c.pue) + (c.chosen.leftKw > 0 ? ', ' + esc(n0(c.chosen.leftKw)) + ' kW left' : '')], ['GPUs', ce.gpus ? esc(n0(ce.gpus)) + ' ' + esc(ce.chipset ? ce.chipset.name : '') : null], ['Capital', ce.capexUsd ? esc(usd(ce.capexUsd)) : null],
         ['Return', ce.irrPct != null ? '<b>' + esc(pct(ce.irrPct)) + '</b>' : 'Not shown'], ['Basis', esc(ce.irrBasis || '')], ['Payback', ce.paybackMonths != null ? esc(ce.paybackMonths) + ' months' : null], ['Electricity', ce.electricity && ce.electricity.perKwh != null ? '$' + esc(ce.electricity.perKwh) + ' a kWh' + (ce.electricity.utility ? ' (' + esc(ce.electricity.utility) + ')' : '') : 'the engine’s default']]);
       if (pf) h += '<h3>One year on ' + esc(pf.partner) + '’s figures (stated, unverified)</h3><table><tr><th></th><th>This site</th>' + (pf.asStated ? '<th>As ' + esc(pf.partner) + ' stated</th>' : '') + '</tr>' +
         [['Investment', pf.capexUsd, pf.capexUsd], ['Revenue', pf.revenuePerYear, pf.revenuePerYear], ['Utility', -pf.utilityPerYear, pf.asStated ? -pf.asStated.utilityPerYear : null], [pf.partner + '’s fee', -pf.partnerFeePerYear, -pf.partnerFeePerYear], ['Other operating', -pf.otherOperatingPerYear, -pf.otherOperatingPerYear], ['Earnings', pf.ebitdaPerYear, pf.asStated ? pf.asStated.ebitdaPerYear : null]].map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + usd(x[1]) + '</td>' + (pf.asStated ? '<td>' + usd(x[2]) + '</td>' : '') + '</tr>'; }).join('') +
         '<tr><td><b>Project IRR</b></td><td><b>' + esc(pct(ce.irrPct)) + '</b></td>' + (pf.asStated ? '<td><b>' + esc(pct(pf.asStated.irrPct)) + '</b></td>' : '') + '</tr><tr><td>Payback</td><td>' + esc(ce.paybackMonths) + ' months</td>' + (pf.asStated ? '<td>' + esc(pf.asStated.paybackMonths) + ' months</td>' : '') + '</tr></table>';
       if (res.pairing) h += '<h3>Beside the pod</h3><div class="sub">' + esc(res.pairing.words) + ' Battery capital ' + esc(usd(res.pairing.bess.capexUsd)) + ', ' + esc(usd(res.pairing.bess.netCapexUsd)) + ' after the credit.</div>';
-      h += '<h3>The shelf on this power</h3><table><tr><th>Unit (IT)</th><th>Class</th><th>At the meter</th><th>Fits</th></tr>' + (c.shelf || []).map(function (u) { return '<tr><td>' + esc(u.label) + '</td><td>' + esc(u.klassLabel || '') + '</td><td>' + n0(u.meterKw) + ' kW</td><td>' + (u.fits ? (u.units > 1 ? u.units + ' ×' : 'Yes') : 'No') + '</td></tr>'; }).join('') + '</table>' + notes(ce.notes);
+      if (c.byChip) h += '<h3>The pod by chip on this power</h3><div class="sub">' + esc(podWords(c)) + (c.chosen.why ? ' Chosen: ' + esc(c.chosen.why) + '.' : '') + '</div>' + shelfTable(c) + (c.thermal ? '<h3>Heat</h3><div class="sub">' + esc(c.thermal.words) + '</div>' : '') + '<h3>What the site has to provide</h3>' + notes((c.requirements || []).concat(c.transformer ? [c.transformer.words] : []).concat(c.more ? [c.more] : [])) + asksHtml(c.asks) + '<h3>How it is priced</h3>' + notes(ce.notes);
+      else h += '<h3>The shelf on this power</h3>' + shelfTable(c) + notes(ce.notes);
     } else h += '<div class="sub">' + esc(c.words || 'Not sized') + '</div>';
     /* battery */
+    if (res.solutions && res.solutions.list) h += '<h2>Compute solutions</h2>' + solutionsHtml(res.solutions, { pick: false }).replace(' class="pa-box" id="pa-solutions"', '');
+    var spc = res.space;
+    if (spc && spc.words) {
+      var su = spc.uses || {};
+      h += '<h2>Space on the lot</h2><div class="sub">' + esc(spc.words) + '.</div>' + kv([['Lot', spc.lotSqFt != null ? esc(n0(spc.lotSqFt)) + ' sq ft (' + esc(spc.acres) + ' acres)' : null],
+        ['Buildings', spc.buildings ? (spc.buildings.read ? esc(spc.buildings.count) + ' on ' + esc(n0(spc.buildings.sqFt)) + ' sq ft (' + esc(spc.buildings.source) + ')' : 'Not read') : null],
+        ['Clear ground', spc.clearSqFt != null ? esc(n0(spc.clearSqFt)) + ' sq ft' : null], ['Largest clear rectangle', spc.clearRect ? 'about ' + esc(spc.clearRect.wFt) + ' × ' + esc(spc.clearRect.dFt) + ' ft' : null],
+        ['Space score', spc.score ? '<b>' + esc(spc.score.points) + ' of 100 · ' + esc(spc.score.grade) + '</b>. ' + esc(spc.score.words) : 'Not scored: ' + esc(spc.measured ? 'no unit is sized' : 'the lot is not measured')],
+        ['Compute pad', su.compute ? esc(su.compute.words) : null], ['Battery', su.bess ? esc(su.bess.words) : null], ['Fast charging', su.supercharger ? esc(su.supercharger.words) : null]]) + notes(spc.notes);
+    }
     h += '<h2>Battery storage</h2>';
     if (bs.ok) {
       h += kv([['Size', esc(kwWord(bs.sizing.kw)) + ' / ' + esc(kwhWord(bs.sizing.kwh)) + ' (' + esc(bs.sizing.hours) + ' hours)'], ['Capital', esc(usd(bs.capex.total)) + ' (hardware ' + esc(usd(bs.capex.hardware)) + ', soft costs ' + esc(usd(bs.capex.softCosts)) + ', construction ' + esc(usd(bs.capex.construction)) + ', interconnection ' + esc(usd(bs.capex.interconnection)) + ')'],
@@ -391,11 +499,12 @@
     h += '<h2>Fast charging · Tesla Supercharger host</h2>';
     if (su.ok) {
       h += kv([['Posts', esc(su.sizing.posts) + ' (' + esc(n0(su.sizing.drawKw)) + ' kW at ' + esc(su.sizing.kwPerPost) + ' kW a post)'], ['Capital', esc(usd(su.capex.total)) + ' (equipment ' + esc(usd(su.capex.equipment)) + ', installation ' + esc(usd(su.capex.installation)) + ')'], ['Price sold', '$' + esc(su.inputs.pricePerKwh) + ' a kWh'], ['Electricity paid', '$' + esc(su.inputs.electricityPerKwh) + ' a kWh'],
-        ['Utilisation', esc(su.inputs.kwhPerPostDay) + ' kWh a post a day'], ['Return', sr.irrPct != null ? '<b>' + esc(pct(sr.irrPct)) + '</b> after tax · ' + esc(pct(sr.preTaxIrrPct)) + ' before tax' : 'Not defined'], ['Basis', esc(sr.irrBasis || '')], ['NPV', esc(usd(sr.npv)) + ' at ' + esc(sr.discountRatePct) + '%'], ['Payback', sr.paybackYears != null ? esc(sr.paybackYears) + ' years' : 'Not inside the term']]) +
+        ['Utilisation', esc(su.inputs.kwhPerPostDay) + ' kWh a dispenser a day'], ['Return', sr.irrPct != null ? '<b>' + esc(pct(sr.irrPct)) + '</b> after tax · ' + esc(pct(sr.preTaxIrrPct)) + ' before tax' : 'Not defined'], ['Basis', esc(sr.irrBasis || '')], ['NPV', esc(usd(sr.npv)) + ' at ' + esc(sr.discountRatePct) + '%'], ['Payback', sr.paybackYears != null ? esc(sr.paybackYears) + ' years' : 'Not inside the term']]) +
         '<h3>Fifteen years</h3><table><tr><th>Year</th><th>kWh</th><th>Revenue</th><th>Electricity</th><th>Service fee</th><th>After tax</th><th>Cumulative</th></tr>' + (su.projections || []).map(function (y) { return '<tr><td>' + y.year + '</td><td>' + n0(y.kwh) + '</td><td>' + usd(y.revenue) + '</td><td>' + usd(y.electricity) + '</td><td>' + usd(y.serviceFee) + '</td><td>' + usd(y.cashFlow) + '</td><td>' + usd(y.cumulative) + '</td></tr>'; }).join('') + '</table>' + notes(su.notes);
     } else h += '<div class="sub">' + esc(su.reason || 'Not sized') + '</div>';
     /* what the screens read */
     h += '<h2>Fiber, parcel and zoning</h2>' + kv([['Carriers at the address', fb && fb.carriersRead ? (fb.carriers && fb.carriers.length ? esc(fb.carriers.slice(0, 6).join(', ')) : 'None read') : 'Not read'], ['1 Gbps symmetric', fb ? (fb.symmetric1g === true ? 'Offered' : fb.symmetric1g === false ? 'Not read at the address' : 'Not read') : 'Not read'],
+      ['Nearest published route', fb && fb.route ? esc((fb.route.operator || 'operator not published') + ', ' + fb.route.mi + ' mi') + (fb.route.status ? ' (' + esc(fb.route.status) + ')' : '') + (fb.routesIn25km ? ' · ' + esc(fb.routesIn25km) + ' routes within 25 km' : '') + ' — proximity, not serviceability' : 'Not read'],
       ['Nearest carrier hotel', fb && fb.carrierHotel ? esc(fb.carrierHotel) + (fb.carrierHotelMi != null ? ', ' + esc(fb.carrierHotelMi) + ' mi' : '') : null], ['Parcel', pa.ok ? [pa.apn ? 'APN ' + esc(pa.apn) : '', pa.acres != null ? esc(pa.acres) + ' acres' : '', pa.county ? esc(pa.county) : ''].filter(Boolean).join(' · ') : 'Not read' + (pa.reason ? ' (' + esc(pa.reason) + ')' : '')],
       ['Zoning on the parcel record', pa.ok && pa.zoning ? esc(pa.zoning) + ' (permitted uses not confirmed)' : 'Not read'], ['Owner on the public record', pa.ok && pa.owner ? esc(pa.owner) : null]]);
     /* readiness */

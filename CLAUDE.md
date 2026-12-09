@@ -1438,7 +1438,13 @@ skid untouched without one. With the switch on the pipeline IS the one
 register list (`body.dg-one`: the classic stats, filters, bulk bar and
 table stand down; search, archived and load-more fold into the pipeline). `grid-screen.js` screens sites through grid-atlas,
 network-proximity and hosting-capacity (gates move to screened, never
-confirmed; carrier names need `FCC_BB_KEY`). `loi-package.js` sends ONE
+confirmed; carrier names come from `FCC_BB_KEY`'s business-service road,
+else the keyless FCC BDC fallback — `fccViaBdc` in
+`api/network-proximity.js` on the confirm ladder's own `lookup`, the ONE
+reader — which names carriers as mass-market availability, reads no
+advertised speeds, and so leaves 1 Gbps symmetric UNREAD, never a false
+"no"; 2026-11-11, Williams Food read "Not read" while the pin named the
+carriers). `loi-package.js` sends ONE
 package to the offtake partner (Lightsmith in `partners.js`,
 `LIGHTSMITH_ENERGY_EMAIL`; 409 without it), never IRR, capex or price. Off,
 the answers carry no `diligence` and the pages draw nothing new; on, the
@@ -1475,7 +1481,10 @@ marked), a **battery** (`assess-bess.js`: the grid value stack, ten years,
 taxes and the incentive-swept loan; its set is a PJM ComEd reference and
 `market.fit` says zone | market | reference, the rebate Illinois only; no
 net investment is a null IRR with the reason, never a number), **fast
-charging** (`assess-supercharger.js`: whole posts at 150 kW, never under
+charging** (`assess-supercharger.js`: the largest set of 4, 8 or 12 dispensers the
+free capacity carries at 150 kW each, `SIZING.sets`, since 2026-11-10 —
+Tommy: "tesla only sells things in 4,8, and 12 stalls", "they are called
+dispensers not posts"; the keys stay `posts` — never under
 four, the state's indicative price and electricity cost, XIRR at year
 ends), the **readiness checklist** (49 items, eight sections: Open,
 Screened from public data or an imported fact, Evidence on file by a
@@ -1489,7 +1498,10 @@ figures are `billing/current.portfolioAssessment`, never constants in core.
 the numbers from what is on file), `assess-screen-start` / `-step` (a job on
 `site_jobs`: the Grid Atlas screen's two phases by `grid-screen.js`, then
 `api/parcel.js` under the point, every handler in-process with the caller's
-headers so each keeps its own plan gate; the assessment again on what was
+headers so each keeps its own plan gate (each named in a LITERAL `require`
+and its data files on `api/site-crm.js` in `vercel.json`, or the deploy
+leaves it out: `scripts/tests/tscreenbundle.js`; a screen that located
+nothing is never kept as fresh); the assessment again on what was
 found; where the diligence is on, the same screen lands on
 `diligence.screen` by its own rule), `assess-check` (a readiness mark),
 `assess-approve` (APPROVE FOR PRE-DEVELOPMENT, one use or a hybrid: the
@@ -1542,6 +1554,107 @@ the same day, each in Tommy's words in the doc:
   `compute-contract.js PARTNER.reference`, unverified, run through the one
   contract engine twice (this site's electricity, and their utility figure)
   and both shown. The revenue is a figure, never a contract.
+- **Compute by chip, on the pod maker's own sheet** (2026-11-11, Tommy:
+  "Let's base it off the chips this is the first real spec sheet we have
+  received"): `api/_lib/pod-spec.js` is the ONE record of the maker's 1 MW
+  pod (1 MW of COOLING, design pPUE 1.091, one to four stand-alone pods a
+  site) and what it carries by chip: 432 RTX PRO 6000 (430 kW of IT), 288
+  GB300 (600 kW, 680 at peak), 288 Vera Rubin (748 or 908 kW). Read only
+  where the workspace asks (`portfolioAssessment.compute.basis: 'chips'`;
+  the sheet is the maker's confidential document, never a default): every
+  configuration that fits is priced by the one contract engine on its own
+  GPUs, at the chip's public reference or the workspace's own price
+  (`compute.pod.prices`); a chip with neither shows no return, a chip the
+  library does not carry is sized only; capital is the engine's estimate
+  until the maker quotes (`compute.pod.costUsd`). The heat is the sheet's
+  table, never interpolated; the checklist reads no water, two routes, the
+  pad and the feed off it. **The maker's site and power requirements**
+  (2026-11-21, Tommy: "Here are site screening requirements for compute";
+  `POD.siting`, `QUESTIONS`): a pod is SCREENED on a connection carrying
+  1,000 kW continuous whatever chip is racked (the chip's own draw prices
+  the electricity, never the fit), the transformer on file is judged
+  against 1.25 MVA a pod (`compute.transformer`), the supply is 415Y/240 V
+  at the pod (the overview's 480Y/277 V kept and the difference said), and
+  the maker's twelve questions are answered off the record as On file,
+  Screened or Missing (`compute.asks`), never invented. **It is the BASELINE** (Tommy: "We need to note
+  that our baseline data comes from here"): `POD.baseline` names what it
+  covers (the physical figures) and what it does not (the pod's price, the
+  GPU-hour price, the offtake), and is the first note under every answer
+  sized on it. `tassess.js` C01 to C06.
+- **The solutions, and the one picked for a site** (2026-11-21, Tommy: "show
+  a runware system set up and a lightsmith energy and an armada … select
+  that based on the site"): `assess.js SOLUTIONS` (runware: the pod by chip;
+  lightsmith: the partner's container on the partner's figures; armada: the
+  ONE published unit on file, the 1.77 MW Leviathan on 119 × 45 ft, its
+  chips and price NOT on file so it is priced as generic compute of that
+  size; omega: the skid and pods by size). Every answer carries
+  `solutions` (each sized by its own rule, with its return and space score,
+  said not to be like for like), and `assess-solution { site | ids[],
+  solution, chip? }` stores `assessment.solution`, which makes that system
+  the site's compute answer (`solutionCfg`: the workspace's settings with
+  that basis; `default` withdraws). The workspace's basis stays the default.
+  `tassess.js` V01 to V03.
+- **Space on the lot** (2026-11-21, Tommy: "We need to have a space analysis
+  on the sites as well based on the parcel"): `assess-space.js` is the ONE
+  rule. `measure` runs while the parcel's outline is in hand (the screen's
+  parcel step, and `assess-space` for a site already screened: the parcel
+  and FEMA's USA Structures through `structures.js`, never the grid screen)
+  and keeps only a summary on `assessment.parcel.space` (the lot, the
+  buildings, what is clear of the lot line and of them by a stated 10 ft
+  each, the largest clear rectangle, the clear runs by width); the outline
+  is never stored. `spaceOf` (pure) judges each use's pad at every
+  assessment: the pod maker's 21 × 9 ft, the partner brief's 50 × 60 ft for
+  a container and its coolers, the skid; a unit with no footprint is judged
+  against the container's as an upper bound, a battery and the dispensers
+  are NOT judged and say so. Clear ground is the public record's: parking,
+  paving, easements and the zoning setback are not read, so a fit is never
+  "the pad goes there" and the checklist item is Screened, never Done.
+  `tassess.js` S01 to S05.
+- **The lot is the editor's parcel API, and a miss says why** (2026-11-23, Tommy, of a Space column reading
+  "–" on every site: "on the site map editor we have that parcel feature and api … this needs to be
+  accurate"): the lot is `api/parcel.js`, Site Map's and Maximus's own door, the buildings FEMA's, never a
+  second reader. Oklahoma and most of Arizona publish no parcel layer, so a lot there needs the licensed
+  source (`REGRID_TOKEN` and a plan that carries it); a miss carries `licensed` (asked | not-on-plan |
+  not-configured, never the key) and `assess-door.js missWords` keeps the sentence. The Space cell is never a
+  bare dash (score and "1.2 ac · 18% built", **No parcel**, **Not read**); a run reads the lots of sites it
+  kept as fresh (`assess-space`, five a call), never a site with no parcel record. The parcel cache stores
+  the ring FLAT (`ringFlat`): Firestore refuses nested arrays, so it had never held a hit. `tassess.js` S06,
+  `tparcel.js`.
+  **The lot is read off the parcel TILES when the point lookup gives nothing** (same day, Tommy: "in our
+  editor tool we have it pulling all the parcel data … so this should do the same"): the editor's lines are
+  the licensed source's map tiles, a different subscription from its point lookup, so `api/parcel.js` reads
+  the vector tile the point is in (`api/_lib/mvt.js`; zoom 16, 15, 14 while the lot is cut by the tile's
+  edge; `source: 'regrid-tiles'`, `partial` when still cut), a refused key is said as refused, a run re-asks
+  a miss recorded before the sources were named, and **Read lots** re-reads every unmeasured lot shown.
+  **The lot comes from public data wherever a state publishes it** (same evening, Tommy: "we have it in the
+  site map editor … this needs to work perfectly all over the country"): the 24 state and county layers that
+  drew LINES in the editor and were never asked for a point now carry a `lookup` (each verified live), and
+  Oklahoma, which publishes no ArcGIS layer, is read through OKMaps' own WMS GetFeatureInfo
+  (`WMS_LOOKUPS`, one lot a call, never cached: the service is view-only). `skip` / `requireId` drop a
+  layer's road and water polygons. `near: true` (the portfolio screen only, never the editor) takes the
+  nearest lot within 100 ft when the point is on a road and says so (`nearest`, `nearestFt`). Texas,
+  California statewide and Oregon publish pictures only: there the licensed key is the only outline.
+  `node scripts/check-parcel-lookups.js` is the live check.
+- **The space score** (Tommy: "something we can look at and score in the
+  portfolio"): `assess-space.js scoreOf`, 0 to 100 for the compute pad on
+  the clear ground (60 and up fits, 85 ample, under 40 no room, an upper
+  bound held at 70, not judged is no score), its own sortable *Space*
+  column on the register, printed with its rule on the card and report. The register cell LEADS WITH THE
+  ACRES (2026-11-23, Tommy: "should it just say how much space like acres"), then the share that is building,
+  then the fit and its score; the column sorts by acres.
+- **The offtake partner's figures AS WRITTEN** (2026-11-21, Tommy: "use
+  these numbers to update the logic and engine for IRR calculation on
+  compute"): the brief is the partner's confidential document, so its
+  figures are the workspace's settings (`compute.reference.unit` and
+  `.pricePerGpuHour`, staged with `set-portfolio-assessment.js
+  --reference-json`), NEVER the repository's (`PARTNER.brief` keeps the
+  footprint alone; tests use stand-ins). With them on file the partner basis
+  runs `writtenCase`: the unit as sold on the site power it asks for, a
+  price moving each contract year (the engine's escalator reaches −30%),
+  the fee off gross, insurance as a share of capital and a fixed sum a year
+  (`leanOperating`: nothing else), and BOTH conventions on the same cash
+  (`irrPct` monthly, `irrYearEndPct` the brief's). Incomplete settings are
+  no settings: the megawatt reference stands. `tassess.js` W01 to W03.
 - **A utility-side upgrade request is a mark** (`assess-upgrade`): it sizes
   nothing today; what it would carry rides beside the answer. Every sized
   site under 1 MW carries the upgrade TO ASK FOR (`upgradeAdvice`, derived:
@@ -2204,6 +2317,49 @@ verification brief that wear no platform or tenant name.
 `scripts/fiber-confirm-portfolio.js` runs a portfolio sheet (deal data:
 output to `work/`, never committed; a town-centre geocode is marked
 APPROXIMATE). `docs/FIBER-CONFIRMATION.md`.
+
+**The market a site is in is ONE record** (2026-11-11, Tommy: "we need to
+be very accurate and the grid atlas should know what iso market we are in
+and what the rules are in those markets and this should all be given in
+the due diligence reports"): `omega-iso-market.js` (root, ES5, dual-env
+like omega-fiber-confirm.js) resolves state + serving utility → ISO/RTO —
+membership first (ComEd is PJM wherever the parcel sits), state default
+second, a split state SAID, never guessed over — and carries each
+market's REPORTED structure (capacity market or none, ancillary products,
+storage participation, 841/2222 standing, ERCOT's non-FERC jurisdiction),
+sourced and dated, never a revenue rate. The screen (`grid-screen.js
+finish`) and the assessment (`assess.js`, `ISO.VERSION` in the input
+hash) store the RESOLUTION; the rules are derived at read time so they
+never age in a record. The battery case names the site's ACTUAL market
+in its reference words (`assess-bess.js marketFit` takes `input.market`
+— the engine stays dependency-free because Solela's repo carries a
+byte-copy); the DD report prints a Wholesale-market section; the Grid
+Atlas pin reads the drawn ISO polygon first, the membership second, and
+an ISO row or market score whose LAYER did not answer says "not read",
+never "outside ISO" (the NASA polygon host down once scored Chicago
+bilateral). `scripts/tests/tisomarket.js` (in `test:portfolio`) holds it.
+
+**Carrier hotels are a committed snapshot, and licensed telecom has one
+ingest** (2026-11-11). `data/peeringdb-facilities.geojson`
+(`scripts/build-peeringdb-facilities.js`, PeeringDB US facilities with
+`networks` on-net — the number that separates a carrier hotel from a
+closet) fills the `carrierhotels` layer that pointed at a file never
+built; the pin analysis names the nearest facility (licensed →
+snapshot → registry → live OSM, display only, scores nothing, a miss
+is "not evidence none exists"). A licensed Rextag delivery is ONE
+converter run: `scripts/ingest-rextag.js` on
+`scripts/_lib/rextag-map.js` (Type→class table; unknown never
+promoted; Operator and Owner kept apart) writes to gitignored
+`private-fiber/rextag/` — licensed geometry never in git, never under
+world-readable `/data/`, never through `import-published-fiber.js`
+(licensed is the opposite of published) — and is served only through
+the authenticated proxy slot (`fiber_licensed`, `dc_licensed`,
+`CLEARSKY_CONFIG.fiberProxyUrl`; the proxy function itself is not
+built). `fiberKeys` already ranks licensed first, so it becomes the
+source of record with no code change. Runbook and the discovered-
+conventions record: `docs/REXTAG-INGEST.md`; held by
+`scripts/tests/trextagmap.js` and `tcarrierhotels.js` (in
+`test:fiber`).
 
 **The route inventory grows through a vetted registry**
 (`scripts/import-state-fiber.js`, then ALWAYS

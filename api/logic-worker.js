@@ -18,7 +18,7 @@ module.exports = A.handler(async function (req, res) {
   var results = await Promise.all(rows.docs.map(async function (s) { return { orderId: s.id, result: await W.processOrder(s.id) }; }));
   var packaging = await require('./_lib/package-billing-runner').tick(A.db(), Date.now());
   var catalogue = null;
-  try { if (packaging.disabled || packaging.busy || !packaging.results || !packaging.results.length) catalogue = await SC.matchNextCatalogue(A.db(), 25000) || await SC.attributeNextCatalogue(A.db(), 25000); }
+  try { if (packaging.disabled || packaging.busy || !packaging.results || !packaging.results.length) catalogue = await SC.matchNextCatalogue(A.db(), 25000) || await SC.attributeNextCatalogue(A.db(), 25000) || await SC.nameNextCatalogue(A.db(), 25000); }
   catch (e) { catalogue = { error: String(e && e.message || e) }; }
   return { ok: true, results: results, catalogue: catalogue, packaging: packaging };
 });

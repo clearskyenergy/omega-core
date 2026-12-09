@@ -5,16 +5,27 @@ var crypto=require('crypto'),same=require('util').isDeepStrictEqual,detail=requi
    (detailText, up to 3,000 chars) is several times the size of a search-card
    row, and a page document has to stay well inside Firestore's 1 MB. */
 var PAGE_ROWS=50;
+/* The most rows one workspace's catalogue holds. Was 10,000 (one county, for sale);
+   a state's sale and lease listings together are past that. 20,000 rows is 400 page
+   documents, inside one Firestore batch (500 writes). */
+var MAX_ROWS=20000;
+/* Page documents read or written together (see publish). */
+var GROUP=40;
+/* A listing's page on Crexi: for sale /properties/<n>/…, for lease /lease/properties/<n>/….
+   The two number their listings apart, so a lease row's id says so (crexi:lease-<n>). */
+var LISTING_URL=/^https:\/\/www\.crexi\.com\/(lease\/)?properties\/(\d+)\//;
+function listingOf(url){var m=LISTING_URL.exec(String(url||''));return m?{lease:!!m[1],n:m[2],id:'crexi:'+(m[1]?'lease-':'')+m[2]}:null;}
 /* `opts.keepCircuits`: a server pass (circuit attribution, a re-publish after
    geocoding or a captured page) carries each row's attributed circuit through;
    a staff import never does, so an uploaded file cannot name a circuit. */
 function validate(data,org,opts){
-  if(!data||!data.manifest||data.manifest.orgId!==org||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>10000)throw Error('Invalid catalog or destination');
+  if(!data||!data.manifest||data.manifest.orgId!==org||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>MAX_ROWS)throw Error('Invalid catalog or destination');
   var ids=new Set();
   var rows=data.rows.map(function(r){
-    if(!r||!/^crexi:\d+$/.test(r.id)||ids.has(r.id)||!r.addr||!r.listed||!/^https:\/\/www\.crexi\.com\/properties\/\d+\//.test(r.listed.url))throw Error('Invalid or duplicate listing');
+    var L=r&&r.listed?listingOf(r.listed.url):null;
+    if(!r||!/^crexi:(lease-)?\d+$/.test(r.id)||ids.has(r.id)||!r.addr||!L)throw Error('Invalid or duplicate listing');
     ids.add(r.id);var placed=r.lat!==null&&r.lon!==null;
-    if(r.id!=='crexi:'+r.listed.url.split('/')[4])throw Error('Listing identity does not match URL');
+    if(r.id!==L.id)throw Error('Listing identity does not match URL');
     if(placed&&(!(typeof r.lat==='number')||!(typeof r.lon==='number')||!isFinite(r.lat)||!isFinite(r.lon)||Math.abs(r.lat)>90||Math.abs(r.lon)>180))throw Error('Invalid coordinates');
     /* A placed row carries its evidence: a Census match, or an area centre derived from
        matched neighbours (api/_lib/geocode-listings.js). Either way the card can say
@@ -26,18 +37,35 @@ function validate(data,org,opts){
     out.lat=placed?r.lat:null;out.lon=placed?r.lon:null;out.photos=[];out.owner={name:''};out.feederId='';out.annualKwh=null;out.src='crexi-import';
     if(opts&&opts.keepCircuits&&placed&&r.circuit&&typeof r.circuit==='object'&&r.circuit.attempted===true){
       var c=r.circuit,st=c.status==='attributed'?'attributed':'none';
-      out.circuit={attempted:true,status:st,at:String(c.at||'').slice(0,40),source:String(c.source||'').slice(0,120),service:String(c.service||'').slice(0,80)};
+      out.circuit={attempted:true,status:st,at:String(c.at||'').slice(0,40),source:String(c.source||'').slice(0,160),service:String(c.service||'').slice(0,80)};
+      /* Which ladder read it, and at which of ComEd's grains (api/_lib/circuit-attribution.js):
+         layer 75 is the circuit at the address; 71-74 are the best circuit in a block. */
+      if(Number.isInteger(c.ladder)&&c.ladder>0&&c.ladder<100)out.circuit.ladder=c.ladder;
+      if(st==='attributed'&&Number.isInteger(c.layer)&&c.layer>=0&&c.layer<1000){out.circuit.layer=c.layer;out.circuit.addressResolved=c.addressResolved===true;out.circuit.grain=String(c.grain||'').slice(0,80);}
       if(st==='attributed'){
         if(typeof r.feederId!=='string'||!r.feederId.trim()||r.feederId.length>24||typeof r.nameplate!=='number'||!isFinite(r.nameplate)||r.nameplate<0)throw Error('Invalid circuit attribution');
         out.feederId=r.feederId.trim();out.sub=String(r.sub||'').slice(0,40);out.nameplate=r.nameplate;out.queue=typeof r.queue==='number'&&isFinite(r.queue)&&r.queue>0?r.queue:0;
       }
     }
-    out.listed={forSale:true,url:r.listed.url,askPrice:typeof r.listed.askPrice==='number'&&isFinite(r.listed.askPrice)?r.listed.askPrice:null,asOf:r.observedAt||''};
+    /* The serving utility named for a row with no ComEd circuit (api/_lib/utility-attribution.js):
+       a server pass's answer, carried like a circuit and never taken from an upload. */
+    if(opts&&opts.keepCircuits&&placed&&r.utility&&typeof r.utility==='object'&&r.utility.attempted===true){
+      var u=r.utility;out.utility={attempted:true,name:String(u.name||'').slice(0,80),eiaId:String(u.eiaId||'').slice(0,12),confident:u.confident===true,others:Math.max(0,Math.min(12,Number(u.others)||0)),at:String(u.at||'').slice(0,40)};
+    }
+    /* Sale or lease is read off the listing's own address, never off a flag in the file. */
+    out.listed={forSale:!L.lease,url:r.listed.url,askPrice:typeof r.listed.askPrice==='number'&&isFinite(r.listed.askPrice)?r.listed.askPrice:null,asOf:r.observedAt||''};
+    if(L.lease){out.listed.forLease=true;if(typeof r.listed.askRate==='string'&&r.listed.askRate.trim())out.listed.askRate=r.listed.askRate.trim().slice(0,40);}
     if(Buffer.byteLength(JSON.stringify(out))>20000)throw Error('Listing too large');return out;
   });
   return {rows:rows,version:crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
     manifest:{orgId:org,count:rows.length,located:rows.filter(function(r){return r.lat!==null;}).length,
       approximate:rows.filter(function(r){return r.lat!==null&&r.geocode.status==='approximate';}).length,
+      /* On its own parcel by the county's record (api/_lib/parcel-locate.js), and how many that pass has asked about. */
+      parcel:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='parcel';}).length,
+      addressPoint:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='address';}).length,
+      betweenLots:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='between';}).length,
+      parcelTried:rows.filter(function(r){return r.lat!==null&&(r.geocode.precision==='parcel'||r.geocode.precision==='address'||r.geocode.precision==='between'||r.geocode.parcelTried===true);}).length,
+      circuitsBlock:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed'&&r.circuit.layer!=null&&r.circuit.addressResolved!==true);}).length,
       unmatched:rows.filter(function(r){return r.lat===null;}).length,
       circuits:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed');}).length,
       circuitsTried:rows.filter(function(r){return !!(r.circuit&&r.circuit.attempted);}).length,
@@ -46,14 +74,24 @@ function validate(data,org,opts){
 async function publish(db,org,input,opts){
   var data=validate(input,org,opts),root=db.collection('toolData').doc(org).collection('tools'),ref=root.doc('sitefinderCatalog'),old=await ref.get();
   if(old.exists&&old.data().kind!=='sitefinder-catalog')throw Error('Existing unrelated document');
-  var pages=Math.ceil(data.rows.length/PAGE_ROWS),batch=db.batch();
-  for(var i=0;i<pages;i++){
-    var pageRef=root.doc('sitefinderCatalog_'+data.version+'_'+i),existing=await pageRef.get();
-    if(!existing.exists)batch.create(pageRef,{kind:'sitefinder-catalog-page',orgId:org,version:data.version,page:i,rows:data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS)});
-    else if(!same(existing.data().rows,data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS)))throw Error('Existing version differs');
+  /* Pages are read and written a group at a time, never one by one: a state's catalogue
+     is 200+ page documents, and reading each in turn (once to check, once to read back)
+     took the import past the function's 60 seconds. Each group's writes are their own
+     batch, well inside Firestore's 10 MB a commit. */
+  var pages=Math.ceil(data.rows.length/PAGE_ROWS),verified=0;
+  function pageRefOf(i){return root.doc('sitefinderCatalog_'+data.version+'_'+i);}
+  function rowsOf(i){return data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS);}
+  for(var g=0;g<pages;g+=GROUP){
+    var idx=[];for(var i=g;i<Math.min(pages,g+GROUP);i++)idx.push(i);
+    var had=await Promise.all(idx.map(function(i){return pageRefOf(i).get();})),batch=db.batch(),writes=0;
+    idx.forEach(function(i,k){
+      if(!had[k].exists){batch.create(pageRefOf(i),{kind:'sitefinder-catalog-page',orgId:org,version:data.version,page:i,rows:rowsOf(i)});writes++;}
+      else if(!same(had[k].data().rows,rowsOf(i)))throw Error('Existing version differs');
+    });
+    if(writes)await batch.commit();
+    var back=await Promise.all(idx.map(function(i){return pageRefOf(i).get();}));
+    back.forEach(function(s){verified+=s.exists&&Array.isArray(s.data().rows)?s.data().rows.length:0;});
   }
-  await batch.commit();
-  var verified=0;for(var p=0;p<pages;p++){var s=await root.doc('sitefinderCatalog_'+data.version+'_'+p).get();verified+=s.data().rows.length;}
   if(verified!==data.rows.length)throw Error('Catalog read-back failed');
   var m=Object.assign({},data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
   await db.runTransaction(async function(t){var now=await t.get(ref);if(now.exists!==old.exists||(now.exists&&now.updateTime.toMillis()!==old.updateTime.toMillis()))throw Error('Catalog changed; retry');t.set(ref,m);});
@@ -86,4 +124,12 @@ function applyCaptures(rows,captures){
   });
   return {rows:rows,applied:applied,unknown:unknown,fields:fields};
 }
-module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,PAGE_ROWS:PAGE_ROWS};
+/* A second file added to the catalogue already published (a state's lease listings
+   after its sale listings: one request cannot carry both). A listing already held keeps
+   its row, with its location and its circuit; only listings not held are added. */
+function merge(existing,incoming){
+  var have={},out=(existing||[]).slice(),added=0;out.forEach(function(r){have[r.id]=1;});
+  (incoming||[]).forEach(function(r){if(r&&!have[r.id]){have[r.id]=1;out.push(r);added++;}});
+  return {rows:out,added:added,kept:out.length-added};
+}
+module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS,GROUP:GROUP};
