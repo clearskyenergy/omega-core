@@ -1,0 +1,207 @@
+/* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
+   A listing outside ComEd carries its own utility's answer: read when a person
+   opens it (api/site-catalog.js `circuit`), read in the background where the
+   utility's terms allow (readListings), kept beside the catalogue
+   (api/_lib/listing-circuit.js) and laid over the rows for the pins, the
+   search and the export. */
+'use strict';
+var test=require('node:test'),assert=require('node:assert/strict'),vm=require('vm'),fs=require('fs');
+var C=require('../api/_lib/site-catalog'),LC=require('../api/_lib/listing-circuit'),U=require('../api/_lib/utility-attribution'),HS=require('../api/_lib/hosting-sources');
+
+/* Firestore's merge is deep: a second set's entry joins the sets map, it does not replace it. */
+function deep(a,b){var o=Object.assign({},a);Object.keys(b).forEach(function(k){var x=o[k],y=b[k];o[k]=x&&y&&typeof x==='object'&&typeof y==='object'&&!Array.isArray(x)&&!Array.isArray(y)?deep(x,y):y;});return o;}
+function fakeDB(){var docs=new Map(),writes=[];function ref(p){return {path:p,id:p.split('/').pop(),collection:k=>ref(p+'/'+k),doc:k=>ref(p+'/'+k),get:async()=>({exists:docs.has(p),data:()=>docs.get(p),updateTime:{toMillis:()=>1}}),set:async(d,o)=>{docs.set(p,o&&o.merge?deep(docs.get(p)||{},d):d);writes.push(p);}};}
+  var db={docs,writes,collection:ref,batch:()=>{var ops=[];return {create:(r,d)=>ops.push([r.path,d]),commit:async()=>ops.forEach(([p,d])=>{assert(!docs.has(p));docs.set(p,d);writes.push(p);})};},runTransaction:async f=>f({get:r=>r.get(),set:(r,d)=>{docs.set(r.path,d);writes.push(r.path);}})};
+  var orig=db.collection;db.collection=function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};
+  return db;}
+
+/* The door's answer, as api/hosting-capacity.js run() gives it. */
+function read(lat,lng,o){o=o||{};return {version:'t',point:{lat:lat,lng:lng},territory:{candidates:[{display:'Pepco',name:'POTOMAC ELECTRIC POWER CO',eiaId:15270,registryKey:'pepco'}],confident:true},
+  utility:{key:o.key||'pepco',display:o.display||'Pepco',eiaId:15270},coverage:'read',mode:'storage',
+  source:{key:o.key||'pepco',label:'Pepco\'s published hosting capacity',grain:'line-section',addressResolved:true,distanceM:8,refreshed:'2026-09-29',layer:'L'},
+  circuits:[{id:'14859',ledgerId:'pepco:14859',substation:'Rockville',publishedKw:o.kw==null?3130:o.kw,queuedKw:o.queued===undefined?0:o.queued,queueNetted:false,basis:'storage',distanceM:8}],best:0,
+  body:{grain:'the nearest line section'},verdict:{verdict:{key:'unsized'},circuit:{netKw:o.net==null?(o.kw==null?3130:o.kw):o.net}},
+  note:'Pepco publishes hosting capacity; this is its figure for the nearest line section.',verify:{viewerUrl:'https://www.pepco.com/map',label:'Pepco\'s hosting capacity map'}};}
+function none(lat,lng){return {version:'t',point:{lat:lat,lng:lng},territory:{candidates:[{display:'Town of Smyrna',eiaId:1},{display:'Delmarva Power',eiaId:2}],confident:false},
+  utility:{key:'de-munis',display:'Town of Smyrna',eiaId:1},coverage:'no-public-map',source:null,circuits:[],best:null,body:null,verdict:{verdict:{key:'study'},circuit:{}},note:'No Delaware municipal utility publishes hosting capacity.',verify:{viewerUrl:'https://www.demecinc.net/contact/',label:'x'}};}
+function down(lat,lng){return {version:'t',point:{lat:lat,lng:lng},territory:{candidates:[{display:'Pepco',eiaId:15270}],confident:true},utility:{key:'pepco',display:'Pepco'},coverage:'unreachable',source:null,circuits:[],best:null,body:null,verdict:{verdict:{},circuit:{}},note:'Pepco\'s map did not answer.'};}
+
+test('a reading: what is kept, what it lays on a row, and what is never kept or applied',function(){
+  var rd=LC.reading(read(39.084,-77.153,{kw:3130,net:2900,queued:230}),'2026-12-09T10:00:00.000Z');
+  assert.equal(LC.valid(rd),true);assert.equal(rd.utility,'Pepco');assert.equal(rd.circuit.publishedKw,3130);assert.equal(rd.circuit.netKw,2900);assert.equal(rd.circuit.queuedKw,230);
+  assert.ok(JSON.stringify(rd).length<520,'small enough that a shard of '+LC.MAX_PER_SHARD+' stays under a Firestore document');
+  assert.equal(rd.verifyUrl,undefined,'the utility\'s page is the registry\'s, never stored');
+  var row={id:'crexi:1',lat:39.08401,lon:-77.15299,state:'MD',addr:'1 A St'},laid=LC.applyTo(row,rd);
+  assert.notEqual(laid,row,'a copy');assert.equal(row.feederId,undefined,'the catalogue row is left');
+  assert.equal(laid.feederId,'pepco:14859');assert.equal(laid.sub,'Rockville');assert.equal(laid.nameplate,3130);assert.equal(laid.queue,230,'nameplate less queue is the door\'s own net figure');
+  assert.equal(laid.circuit.status,'attributed');assert.equal(laid.circuit.national,true);assert.equal(laid.circuit.utility,'Pepco');assert.equal(laid.circuit.queuedKw,230);
+  assert.equal(laid.circuit.verifyUrl,HS.byKey('pepco').viewerUrl);assert.match(laid.circuit.service,/Pepco's published hosting capacity · refreshed 2026-09-29/);
+  assert.equal(laid.utility.name,'Pepco');assert.equal(U.nameOf(laid),'Pepco','a list names the utility whose map answered, not ComEd');
+  assert.equal(U.nameOf({circuit:{status:'attributed'}}),'ComEd');
+  /* no figure: the utility is named, the circuit says none, never 0 kW */
+  var n=LC.applyTo({id:'crexi:2',lat:39.3,lon:-75.6,state:'DE'},LC.reading(none(39.3,-75.6),'T'));
+  assert.equal(n.circuit.status,'none');assert.equal(n.circuit.coverage,'no-public-map');assert.equal(n.nameplate,null);assert.equal(n.feederId,'');assert.equal(n.utility.name,'Town of Smyrna');assert.equal(n.utility.confident,false);assert.equal(n.utility.others,1);
+  /* ComEd's own answer stands; a reading taken where the pin no longer is does not apply */
+  var comed={id:'crexi:3',lat:39.084,lon:-77.153,feederId:'W1',nameplate:500,circuit:{attempted:true,status:'attributed'}};
+  assert.equal(LC.applyTo(comed,rd),comed);
+  var moved={id:'crexi:1',lat:39.09,lon:-77.153};assert.equal(LC.applyTo(moved,rd),moved);
+  /* a map that did not answer is never an answer */
+  assert.equal(LC.storable(down(1,2)),false);assert.equal(LC.storable(read(1,2)),true);
+  var rough=read(1,2);rough.territory.approximate=true;assert.equal(LC.storable(rough),false,'a guessed utility is not kept');
+  var side=read(1,2);side.body.sideUnanswered=true;assert.equal(LC.storable(side),false);
+  assert.equal(LC.storable(read(32.7,-117.1,{key:'sdge'})),false,'SDG&E forbids storing its figures');
+  var m=LC.missed(39.084,-77.153,'T');assert.equal(LC.valid(m),true);assert.equal(LC.applyTo(row,m),row,'asked-and-unanswered is never laid over a row');
+  [null,{},{v:1,at:'T',coverage:'read',lat:'x',lon:1},{v:1,at:'T',coverage:'read',lat:1,lon:1,circuit:{publishedKw:100,netKw:900,id:'a'}},{v:2,at:'T',coverage:'read',lat:1,lon:1}].forEach(function(x){assert.equal(LC.valid(x),false);});
+  var rows=[row];assert.equal(LC.overlay(rows,{}),rows,'no readings: the same rows');assert.equal(LC.overlay(rows,{'crexi:1':rd})[0].nameplate,3130);
+});
+
+test('the background pass reads only states whose wired utilities are all on the allowlist, and comes back to what is stale or unanswered',function(){
+  assert.deepEqual(LC.bulkStates(),['DC','DE','MD','NJ']);
+  ['ameren-il','comed','sce','sdge','pge'].forEach(function(k){assert.equal(LC.BULK.indexOf(k),-1,k+' is never read in bulk');});
+  LC.BULK.forEach(function(k){var e=HS.byKey(k);assert.ok(e&&e.status==='verified'&&e.cache!==false,k+' is a wired utility whose figures may be kept');});
+  var now=Date.parse('2026-12-09T12:00:00Z');
+  function r(id,st,extra){return Object.assign({id:id,lat:39.084,lon:-77.153,state:st,geocode:{status:'matched'}},extra||{});}
+  var rows=[r('a','MD'),r('b','OH'),r('c','IL'),r('d','MD',{geocode:{status:'approximate'}}),r('e','MD',{lat:null}),r('f','NJ',{circuit:{attempted:true,status:'attributed'}}),r('g','DE'),r('h','MD'),r('i','MD'),r('j','MD')];
+  var fresh=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),old=LC.reading(read(39.084,-77.153),'2026-10-01T00:00:00.000Z');
+  var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
+  assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'Ohio and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
+});
+
+test('readings are kept in their own small documents, per set, and a foreign or forged document is ignored',async function(){
+  var db=fakeDB(),a=LC.reading(read(39.084,-77.153),'2026-12-09T10:00:00.000Z'),b=LC.reading(none(39.3,-75.6),'2026-12-09T10:01:00.000Z');
+  assert.equal(await LC.save(db,'example.com','voltus-md','crexi:1',a),true);
+  assert.equal(await LC.saveMany(db,'example.com','voltus-md',{'crexi:2':b,'crexi:bad':{v:1}}),1,'only a valid reading is kept');
+  var got=await LC.load(db,'example.com','voltus-md');assert.deepEqual(Object.keys(got).sort(),['crexi:1','crexi:2']);
+  assert.deepEqual(Object.keys(await LC.load(db,'example.com','')),[],'another set holds none of them');
+  assert.ok(db.writes.every(function(p){return /^toolData\/example\.com\/tools\/sitefinderReads__voltus-md_\d$/.test(p);}),'only the readings documents are written');
+  db.docs.set('toolData/example.com/tools/'+LC.docId('',0),{kind:LC.KIND,orgId:'other.com',set:'',reads:{'crexi:9':a}});
+  db.docs.set('toolData/example.com/tools/'+LC.docId('',1),{kind:'something-else',orgId:'example.com',set:'',reads:{'crexi:9':a}});
+  assert.deepEqual(Object.keys(await LC.load(db,'example.com','')),[]);
+  /* past the cap the oldest go */
+  var many={},n=LC.MAX_PER_SHARD+5,first=null;
+  for(var i=0,k=0;k<n;i++){var id='x'+i;if(LC.shard(id)!==0)continue;if(!first)first=id;many[id]=LC.reading(read(39.084,-77.153),new Date(Date.UTC(2026,0,1)+k*60000).toISOString());k++;}
+  await LC.saveMany(db,'example.com','big',many);
+  var held=db.docs.get('toolData/example.com/tools/'+LC.docId('big',0)).reads;
+  assert.equal(Object.keys(held).length,LC.MAX_PER_SHARD);assert.equal(held[first],undefined,'the oldest reading went');
+});
+
+/* api/site-catalog.js with the door replaced. */
+function endpoint(db,door){
+  var caller={orgId:'example.com',uid:'u1',staff:false},admin=false,gate={ok:true,limited:[]},asked=[];
+  var A={httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f,safeOrg:s=>/^[a-z.]+$/.test(s)?s:'',clientAdmin:async()=>admin,authenticate:async()=>caller,canActInOrg:async(c,o)=>c.orgId===o,db:()=>db};
+  var box={module:{exports:{}},require:function(n){
+    if(n==='./_lib/admin')return A;
+    if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};
+    if(n==='./_lib/listing-circuit')return LC;
+    if(n==='./_lib/utility-attribution')return U;
+    if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');
+    if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');
+    if(n==='./_lib/parcel-locate')return require('../api/_lib/parcel-locate');
+    if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');
+    if(n==='./hosting-capacity')return {_helpers:{MODULES:['sitefinder'],PER_MINUTE:30,liveFetchJson:function(){throw Error('the live transport is never used here');},
+      run:async function(input){asked.push([input.lat,input.lng,input.mode]);var a=door(input.lat,input.lng);if(a instanceof Error)throw a;return a;}}};
+    if(n==='./_lib/package-access')return {withCaller:async function(c,mods){assert.deepEqual(Array.from(mods),['sitefinder']);if(!gate.ok)throw Object.assign(Error('Not on your plan'),{status:403});}};
+    if(n==='./_lib/embed')return {rateLimit:function(key,per){gate.limited.push([key,per]);}};
+    return C;
+  },Date,Number,Object,Array,console};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
+  var api=box.module.exports,res={setHeader:function(){}};
+  return {H:api._helpers,asked:asked,gate:gate,setAdmin:function(v){admin=v;},post:function(body){return api({method:'POST',token:'t',body:Object.assign({orgId:'example.com'},body)},res);}};
+}
+function row(n,st,lat,lon,extra){return Object.assign({id:'crexi:'+n,addr:n+' Main St',city:'Town',state:st,zip:'20850',fullAddress:n+' Main St, Town, '+st+' 20850',lat:lat,lon:lon,
+  listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:{status:'matched',source:'Crexi listing'}},extra||{});}
+async function seed(db){
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'Voltus Battery Network'},
+    rows:[row(1,'MD',39.084,-77.153),row(2,'MD',39.2,-77.2),row(3,'MD',39.3,-77.3,{geocode:{status:'approximate',area:'20850',accuracy:'ZIP centre'}}),row(4,'MD',null,null,{geocode:{status:'unmatched'}})]});
+}
+
+test('opening a listing asks its own utility once, under the door\'s gate, and the listing keeps the answer for the pins, the search and the export',async function(){
+  var db=fakeDB();await seed(db);
+  var h=endpoint(db,function(lat,lng){return lat===39.2?none(lat,lng):read(lat,lng,{kw:3130,net:2900,queued:230});});
+  /* before: a dot with no circuit, a row with none */
+  var before=await h.post({action:'pins',set:'voltus-md'});assert.equal(JSON.stringify(before.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,null,0,0,4,1,0]));
+  var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
+  assert.deepEqual(h.asked,[[39.084,-77.153,'storage']],'one lookup, at the listing\'s own point');
+  assert.deepEqual(h.gate.limited,[['hosting:u1',30]],'the person\'s own thirty a minute at the door');
+  assert.equal(d.stored,true);assert.equal(d.answer.coverage,'read');assert.equal(d.fields.feederId,'pepco:14859');assert.equal(d.fields.nameplate,3130);assert.equal(d.fields.queue,230);assert.equal(d.fields.circuit.utility,'Pepco');
+  var pins=await h.post({action:'pins',set:'voltus-md'});
+  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1]),'the dot carries what is left, and that its own utility said so');
+  var one=(await h.post({set:'voltus-md',id:'crexi:1'})).rows[0];assert.equal(one.feederId,'pepco:14859');assert.equal(one.circuit.national,true);assert.equal(one.utility.name,'Pepco');
+  assert.equal((await h.post({set:'voltus-md',minKw:2000})).total,1,'the minimum-kW filter finds it');
+  var sheet=await h.post({action:'export',set:'voltus-md'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
+  assert.equal(col('Utility'),'Pepco');assert.equal(col('Circuit'),'pepco:14859');assert.equal(col('Published hosting capacity kW'),3130);assert.equal(col('Available kW'),2900);
+  /* the catalogue itself was never rewritten */
+  assert.equal((await h.H.catalog(db,'example.com','voltus-md')).rows[0].feederId,'','a reading is laid over the rows, never published into them');
+  /* a utility that publishes nothing: named, kept, no figure */
+  var n=await h.post({action:'circuit',set:'voltus-md',id:'crexi:2'});assert.equal(n.stored,true);assert.equal(n.fields.circuit.status,'none');assert.equal(n.fields.utility.name,'Town of Smyrna');
+  assert.equal(JSON.stringify((await h.post({action:'pins',set:'voltus-md'})).pins[1]),JSON.stringify(['crexi:2',39.2,-77.2,0,null,0,1,4,1,1]),'asked, none published: no figure, never 0');
+  /* refusals */
+  await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:3'}),{status:409},'an area-centre pin is somebody else\'s circuit');
+  await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:4'}),{status:409},'no location, no point to ask about');
+  await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:nope'}),{status:404});
+  await assert.rejects(h.post({action:'circuit'}),{status:400},'an id or a point');
+  await assert.rejects(h.post({action:'circuit',lat:95,lng:0}),{status:400});
+  var asks=h.asked.length;h.gate.ok=false;
+  await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:1'}),{status:403},'the door\'s plan gate is this action\'s gate');
+  assert.equal(h.asked.length,asks,'refused before the utility is asked');h.gate.ok=true;
+  /* a bare point (a searched address) is answered and nothing is kept */
+  var writes=db.writes.length,pt=await h.post({action:'circuit',lat:38.9,lng:-77.03});
+  assert.equal(pt.stored,false);assert.equal(pt.fields.feederId,'pepco:14859');assert.equal(db.writes.length,writes);
+});
+
+test('a map that did not answer is never kept: the listing still reads "not read yet"',async function(){
+  var db=fakeDB();await seed(db);
+  var h=endpoint(db,function(lat,lng){return down(lat,lng);});
+  var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
+  assert.equal(d.stored,false);assert.equal(d.fields,null);assert.equal(d.answer.coverage,'unreachable');
+  assert.equal((await h.post({action:'pins',set:'voltus-md'})).pins[0][6],0);
+});
+
+test('the background pass reads every due listing the same way, moves past a map that did not answer, and marks nothing when nothing answers',async function(){
+  var db=fakeDB();
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'Voltus Battery Network'},
+    rows:[row(1,'MD',39.084,-77.153),row(2,'MD',39.2,-77.2),row(5,'MD',39.5,-77.5),row(3,'MD',39.3,-77.3,{geocode:{status:'approximate',area:'20850',accuracy:'ZIP centre'}})]});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[row(7,'OH',39.96,-82.99)]});
+  var mode='mixed',h=endpoint(db,function(lat,lng){return mode==='down'||lat===39.5?down(lat,lng):lat===39.2?none(lat,lng):read(lat,lng);});
+  /* nothing answers: stopped, nothing written */
+  mode='down';var w=db.writes.length,dead=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000,concurrency:1});
+  assert.equal(dead.kept,0);assert.equal(dead.done,false);assert.equal(dead.failed,3);assert.equal(db.writes.length,w,'a dead afternoon at the map server writes nothing');
+  mode='mixed';var pass=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000,concurrency:2});
+  assert.equal(pass.asked,3,'the area-centre listing is never asked');assert.equal(pass.read,1);assert.equal(pass.none,1);assert.equal(pass.failed,1);assert.equal(pass.done,true);
+  var m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');assert.equal(m.readsDone,true);assert.equal(m.readsWaiting,1,'one listing\'s map has still to answer');
+  var pins=(await h.H.pinsAnswer(db,'example.com','voltus-md')).pins;
+  assert.equal(pins[0][4],3130);assert.equal(pins[0][6],2);assert.equal(pins[1][6],1);assert.equal(pins[2][6],0,'the unanswered listing still reads not read yet');
+  var again=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000});assert.equal(again.asked,0,'nothing is asked twice inside its window');
+  /* Ohio has no wired utility: walked once, nothing asked */
+  var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000});
+  assert.equal(oh.asked,0);assert.equal(oh.done,true);assert.equal(h.asked.length,asks);
+  /* the worker reaches a set only after ComEd's pass has marked it, and returns to one whose map has still to answer after a day */
+  assert.equal(await h.H.nextCatalogueToRead(db),null,'circuitsDone comes first');
+  m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');m.circuitsDone=true;assert.equal(await h.H.nextCatalogueToRead(db),null,'read today');
+  m.readsAt=new Date(Date.now()-2*86400000).toISOString();assert.equal(await h.H.nextCatalogueToRead(db),'example.com','a listing is waiting on its map: back in a day');
+  m.readsWaiting=0;assert.equal(await h.H.nextCatalogueToRead(db),null,'nothing waiting: back in '+LC.REFRESH_DAYS+' days');
+});
+
+test('every listing outside Illinois is named by the utility pass, and a set finished under the earlier version is walked again',async function(){
+  function r(id,st,extra){return Object.assign({id:id,lat:39.9,lon:-82.9,state:st,geocode:{status:'matched'}},extra||{});}
+  var rows=[r('oh','OH'),r('il','IL'),r('il2','IL',{circuit:{attempted:true,status:'none'}}),r('blank',''),r('pa','PA',{utility:{attempted:true,name:'PPL'}}),r('zip','OH',{geocode:{status:'approximate'}})];
+  assert.deepEqual(U.candidates(rows).map(function(x){return x.id;}),['oh','il2'],'another state needs no ComEd attempt first; Illinois still waits for ComEd\'s pass; a row with no state is not guessed');
+  var db=fakeDB();await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[row(7,'OH',39.96,-82.99)]});
+  var h=endpoint(db,function(){return null;}),m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh');
+  m.circuitsDone=true;m.utilitiesDone=true;
+  assert.equal(await h.H.nextCatalogueToName(db),'example.com','finished when only Illinois rows were named');
+  m.utilitiesLadder=U.VERSION;assert.equal(await h.H.nextCatalogueToName(db),null);
+});
+
+test('a workspace names its listings on the legend: an owner or administrator sets it, the pins and the search carry it',async function(){
+  var db=fakeDB();await seed(db);var h=endpoint(db,function(){return null;});
+  assert.equal((await h.post({action:'pins',set:'voltus-md'})).listingsLabel,'');
+  await assert.rejects(h.post({action:'label',label:'PJM Listings'}),{status:403},'a member may not');
+  h.setAdmin(true);
+  await assert.rejects(h.post({action:'label',label:'<b>x</b>'}),{status:400});await assert.rejects(h.post({action:'label'}),{status:400});
+  assert.equal((await h.post({action:'label',label:' PJM Listings '})).listingsLabel,'PJM Listings');
+  assert.equal((await h.post({action:'pins',set:'voltus-md'})).listingsLabel,'PJM Listings');assert.equal((await h.post({set:'voltus-md'})).listingsLabel,'PJM Listings');
+  assert.equal((await h.post({action:'pins',set:'voltus-md'})).sets.length,1,'the sets are still there');
+  /* a forged word on the document is not echoed */
+  db.docs.get('toolData/example.com/tools/sitefinderCatalogSets').listingsLabel='<script>';assert.equal((await h.post({action:'pins',set:'voltus-md'})).listingsLabel,'');
+});

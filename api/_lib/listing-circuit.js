@@ -1,0 +1,232 @@
+/* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
+   THE UTILITY'S ANSWER FOR ONE LISTING, KEPT WITH THE LISTING.
+
+   Illinois listings get their circuit from a background pass over ComEd's
+   map (circuit-attribution.js). No other utility's terms allow that: the
+   registry (hosting-sources.js, each entry's termsNote) holds them to single
+   lookups a person asks for. So outside ComEd a listing is read when a person
+   OPENS it: api/site-catalog.js `circuit` asks the national door
+   (api/hosting-capacity.js run(), in-process, under the door's own gate) for
+   that one point, and what came back is kept here, beside the catalogue, so
+   the listing's pin, card, search and export carry the utility, the circuit
+   and what is left on it for everybody in the workspace afterwards.
+
+   A reading is NOT written into the catalogue: a publish rewrites every page
+   of a set, and two people opening two listings would race. It lives in a few
+   small documents next to it (toolData/{org}/tools/sitefinderReads[__set]_N,
+   by a hash of the listing id) and is laid over the rows as they are read.
+   A row the ComEd pass attributed keeps ComEd's answer; a reading taken at
+   another position than the row now has (a re-import moved the pin) is not
+   applied.
+
+   THE BACKGROUND PASS (2026-12-09, Tommy: "the blue dots have no circuit
+   read yet, that needs to be fixed ... to reflect the real time data ... for
+   how much load capacity is there"). Where every wired utility of a state
+   is on BULK below, the scheduled worker reads that state's listings the
+   same way, a few a tick, so the dots carry their kW without anybody opening
+   them (api/site-catalog.js readListings). BULK is an allowlist, by registry
+   key, of utilities that publish these layers as open public services with
+   no stated bar on automated reads. A utility whose terms forbid bulk
+   extraction is never on it (Ameren Illinois, SCE, SDG&E), and ComEd keeps
+   its own pass. A reading older than REFRESH_DAYS is taken again.
+
+   Never kept: an answer the utility's map did not give (unreachable), one
+   whose territory was a rough guess, one with a side that did not answer,
+   and any utility whose terms forbid storing its figures (the registry's
+   `cache: false`, SDG&E).
+
+   Pure apart from load() and save(), which take the Firestore handle. */
+'use strict';
+var HS = require('./hosting-sources');
+
+var KIND = 'sitefinder-circuit-reads', SHARDS = 8, MAX_PER_SHARD = 1800, VERSION = 1;
+var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
+/* What the background pass writes for a listing whose utility's map did not
+   answer: that it was asked, so the pass moves on to the next listing and
+   comes back in RETRY_DAYS. It is never laid over the row: the listing
+   still reads "not read yet", which is the truth. */
+var MISSED = 'unreachable';
+function missed(lat, lon, at) {
+  return { v: VERSION, at: at || new Date().toISOString(), lat: r4(lat), lon: r4(lon), coverage: MISSED, utility: '', utilityKey: '', eiaId: '', confident: false, others: 0, circuit: null };
+}
+
+function docId(set, n) { return (set ? 'sitefinderReads__' + set : 'sitefinderReads') + '_' + n; }
+function shard(id) {
+  var h = 2166136261, s = String(id), i;
+  for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+  return h % SHARDS;
+}
+function str(v, n) { return v == null ? '' : String(v).slice(0, n); }
+function kw(v) { var x = Number(v); return v == null || v === '' || !isFinite(x) ? null : Math.round(x); }
+function https(u) { return /^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u).slice(0, 300) : ''; }
+function r4(v) { return Math.round(Number(v) * 1e4) / 1e4; }
+
+/* The states the background pass reads: at least one utility's map is wired
+   there, and every wired one is on BULK. */
+function bulkStates() {
+  var wired = {}, barred = {};
+  HS.ENTRIES.forEach(function (e) {
+    if (e.status !== 'verified') return;
+    (e.states || []).forEach(function (st) { wired[st] = true; if (BULK.indexOf(e.key) < 0 || e.cache === false) barred[st] = true; });
+  });
+  return Object.keys(wired).filter(function (st) { return !barred[st]; }).sort();
+}
+
+/* May this answer be kept? */
+function storable(answer) {
+  var a = answer || {}, t = a.territory || {};
+  if (!a.coverage || a.coverage === 'unreachable') return false;
+  if (t.approximate) return false;
+  if (a.body && a.body.sideUnanswered) return false;
+  var key = (a.source && a.source.key) || (a.utility && a.utility.key);
+  var entry = key ? HS.byKey(key) : null;
+  return !(entry && entry.cache === false);
+}
+
+/* The door's answer → the compact record a listing keeps. */
+function reading(answer, at) {
+  var a = answer || {}, t = a.territory || {}, u = a.utility || null, s = a.source || {}, p = a.point || {};
+  var c = a.best != null && a.circuits ? a.circuits[a.best] : null, vc = (a.verdict && a.verdict.circuit) || {};
+  var named = (t.candidates || []).filter(function (x) { return x && !x.unassigned && (x.display || x.name); });
+  var strong = named.filter(function (x) { return !x.weak; });
+  var out = {
+    v: VERSION, at: at || new Date().toISOString(), lat: r4(p.lat), lon: r4(p.lng),
+    coverage: str(a.coverage, 24), utility: u ? str(u.display || u.name, 80) : '', utilityKey: u ? str(u.key, 40) : '', eiaId: u && u.eiaId ? str(u.eiaId, 12) : '',
+    confident: t.confident === true, others: Math.max(0, (strong.length || named.length) - 1), circuit: null
+  };
+  var pub = c ? kw(c.publishedKw) : null;
+  if (a.coverage === 'read' && c && pub != null) {
+    var net = kw(vc.netKw);
+    out.circuit = {
+      id: str(c.id, 40), ledgerId: str(c.ledgerId || c.id, 40), sub: str(c.substation, 80),
+      publishedKw: pub, netKw: net == null ? pub : Math.max(0, Math.min(pub, net)),
+      queuedKw: kw(c.queuedKw), queueNetted: !!c.queueNetted, basis: str(c.basis, 20),
+      grain: str((a.body && a.body.grain) || s.grain, 60), addressResolved: !!s.addressResolved,
+      distanceM: kw(s.distanceM), refreshed: str(s.refreshed || c.refreshed, 20)
+    };
+  }
+  return out;
+}
+
+/* A stored record, read back: anything that is not one is nothing. */
+function valid(x) {
+  if (!x || typeof x !== 'object' || x.v !== VERSION || typeof x.at !== 'string' || typeof x.coverage !== 'string') return false;
+  if (typeof x.lat !== 'number' || typeof x.lon !== 'number' || !isFinite(x.lat) || !isFinite(x.lon)) return false;
+  var c = x.circuit;
+  if (c == null) return true;
+  return typeof c === 'object' && typeof c.publishedKw === 'number' && isFinite(c.publishedKw) && c.publishedKw >= 0 &&
+    typeof c.netKw === 'number' && isFinite(c.netKw) && c.netKw >= 0 && c.netKw <= c.publishedKw && !!(c.ledgerId || c.id);
+}
+
+/* Is the reading this row's? Not one the ComEd pass already answered, and
+   only at the position it was taken (about 11 m). */
+function fits(row, rd) {
+  if (!row || row.lat == null || row.lon == null || !valid(rd)) return false;
+  if (row.circuit && row.circuit.status === 'attributed' && !row.circuit.national) return false;
+  return r4(row.lat) === rd.lat && r4(row.lon) === rd.lon;
+}
+
+/* Listings the background pass still has to read: placed at their address,
+   in one of those states, not answered by ComEd's pass, and with no reading
+   at this position newer than REFRESH_DAYS. */
+function due(rows, reads, nowMs, states) {
+  states = states || bulkStates(); reads = reads || {};
+  var t = nowMs || Date.now(), cutoff = new Date(t - REFRESH_DAYS * 86400000).toISOString(), retry = new Date(t - RETRY_DAYS * 86400000).toISOString();
+  return rows.filter(function (r) {
+    if (!r || r.lat == null || r.lon == null || !(r.geocode && r.geocode.status === 'matched')) return false;
+    if (states.indexOf(String(r.state || '').trim().toUpperCase()) < 0) return false;
+    if (r.circuit && r.circuit.status === 'attributed' && !r.circuit.national) return false;
+    var rd = reads[r.id];
+    return !(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff));
+  });
+}
+
+/* The row as a listing reads once its utility has answered: the same fields
+   the ComEd pass writes (feederId, sub, nameplate, queue, circuit), so the
+   pins, the search, the export and the page need no second shape. `queue` is
+   what the door's engine took off the published figure, so nameplate less
+   queue is the door's own net figure; the queue as the utility published it
+   rides on circuit.queuedKw (null: not published). A copy; the row is left. */
+function applyTo(row, rd) {
+  if (!fits(row, rd) || rd.coverage === MISSED) return row;
+  var out = {}, k, c = rd.circuit;
+  for (k in row) if (Object.prototype.hasOwnProperty.call(row, k)) out[k] = row[k];
+  out.utility = { attempted: true, name: rd.utility || '', eiaId: rd.eiaId || '', confident: !!rd.confident, others: rd.others || 0, at: rd.at };
+  /* the utility's own map to check it on, and its source's name: the registry's, never stored */
+  var e = rd.utilityKey ? HS.byKey(rd.utilityKey) : null, view = e ? https(e.viewerUrl) : '';
+  var base = { attempted: true, national: true, at: rd.at, coverage: rd.coverage, utility: rd.utility || '', utilityKey: rd.utilityKey || '',
+    verifyUrl: view, verifyLabel: view ? str(e.viewerLabel || (e.display + '\'s map'), 120) : '' };
+  if (c) {
+    out.feederId = c.ledgerId || c.id; out.sub = c.sub || ''; out.nameplate = c.publishedKw; out.queue = Math.max(0, c.publishedKw - c.netKw);
+    base.status = 'attributed'; base.id = c.id; base.addressResolved = !!c.addressResolved; base.grain = c.grain || '';
+    base.source = (rd.utility || (e && e.display) || 'The utility') + '\'s published hosting capacity';
+    base.service = base.source + (c.refreshed ? ' · refreshed ' + c.refreshed : '');
+    base.basis = c.basis || ''; base.queuedKw = c.queuedKw == null ? null : c.queuedKw; base.queueNetted = !!c.queueNetted;
+    base.distanceM = c.distanceM == null ? null : c.distanceM;
+  } else {
+    out.feederId = ''; out.sub = ''; out.nameplate = null; out.queue = 0; base.status = 'none';
+  }
+  out.circuit = base;
+  return out;
+}
+
+/* Rows with the readings laid over them. Rows without one are the same objects. */
+function overlay(rows, reads) {
+  if (!reads) return rows;
+  var any = false, k; for (k in reads) { any = true; break; }
+  if (!any) return rows;
+  return rows.map(function (r) { var rd = r && reads[r.id]; return rd ? applyTo(r, rd) : r; });
+}
+
+function root(db, org) { return db.collection('toolData').doc(org).collection('tools'); }
+
+/* Every reading a set holds: { listingId: reading }. A document that is not
+   this workspace's, this set's or this kind is skipped, never an error: the
+   listings still open without it. */
+async function load(db, org, set) {
+  set = set || '';
+  var refs = [], i; for (i = 0; i < SHARDS; i++) refs.push(root(db, org).doc(docId(set, i)));
+  var docs = await Promise.all(refs.map(function (r) { return r.get(); })), out = {};
+  docs.forEach(function (d) {
+    var m = d.exists ? d.data() : null;
+    if (!m || m.kind !== KIND || m.orgId !== org || (m.set || '') !== set || !m.reads || typeof m.reads !== 'object') return;
+    Object.keys(m.reads).forEach(function (id) { if (valid(m.reads[id])) out[id] = m.reads[id]; });
+  });
+  return out;
+}
+
+/* Keep readings: { listingId: reading }. One transaction per small document,
+   so two people opening two listings, or a person and the background pass,
+   never lose one another's; past the cap the oldest go. Returns how many
+   were kept. */
+async function saveMany(db, org, set, byId) {
+  set = set || '';
+  var groups = {}, kept = 0;
+  Object.keys(byId || {}).forEach(function (raw) {
+    var id = String(raw).slice(0, 40), rd = byId[raw];
+    if (!id || !valid(rd)) return;
+    var n = shard(id); (groups[n] = groups[n] || {})[id] = rd; kept++;
+  });
+  var ns = Object.keys(groups), i;
+  for (i = 0; i < ns.length; i++) {
+    await (function (n, add) {
+      var ref = root(db, org).doc(docId(set, n));
+      return db.runTransaction(async function (tx) {
+        var snap = await tx.get(ref), m = snap.exists ? snap.data() : null, latest = '';
+        var reads = m && m.kind === KIND && m.orgId === org && (m.set || '') === set && m.reads && typeof m.reads === 'object' ? m.reads : {};
+        Object.keys(add).forEach(function (id) { reads[id] = add[id]; if (add[id].at > latest) latest = add[id].at; });
+        var ids = Object.keys(reads);
+        if (ids.length > MAX_PER_SHARD) {
+          ids.sort(function (x, y) { var p = String((reads[x] || {}).at || ''), q = String((reads[y] || {}).at || ''); return p < q ? -1 : p > q ? 1 : 0; });
+          ids.slice(0, ids.length - MAX_PER_SHARD).forEach(function (k) { delete reads[k]; });
+        }
+        tx.set(ref, { kind: KIND, orgId: org, set: set, reads: reads, updatedAt: latest });
+      });
+    })(ns[i], groups[ns[i]]);
+  }
+  return kept;
+}
+async function save(db, org, set, id, rd) { var o = {}; o[id] = rd; return (await saveMany(db, org, set, o)) === 1; }
+
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, due: due, saveMany: saveMany, docId: docId, shard: shard,
+  storable: storable, reading: reading, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

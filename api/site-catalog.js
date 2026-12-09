@@ -2,19 +2,26 @@
  * Read-only, authenticated listing snapshots in existing tenant toolData.
  */
 'use strict';
-var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),parcels=require('./_lib/parcel-locate'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution');
+var A=require('./_lib/admin'),access=require('./site-score')._helpers.entitle,importer=require('./_lib/site-catalog'),geo=require('./_lib/geocode-listings'),parcels=require('./_lib/parcel-locate'),circ=require('./_lib/circuit-attribution'),comed=require('./_lib/comed-service'),util=require('./_lib/utility-attribution'),LC=require('./_lib/listing-circuit');
 /* One staff call finishes as much of the unplaced remainder as fits in the function's
    60 s ceiling (vercel.json) and publishes; the page calls again until `done`. */
 var GEOCODE_BUDGET_MS=38000;
 var CACHE=Object.create(null);
+/* What each set's listings were read as by their own utility (api/_lib/listing-circuit.js), held half a minute. */
+var READS=Object.create(null),READS_MS=30000;
 /* `set` names one of the workspace's listing sets (api/_lib/site-catalog.js); none is its first catalogue. */
 function keyOf(org,set){return org+'|'+(set||'');}
 function drop(org,set){delete CACHE[keyOf(org,set)];}
 function manifestRef(db,org,set){return db.collection('toolData').doc(org).collection('tools').doc(importer.docId(set||''));}
 /* The workspace's listing sets, for the picker: [{key,label,network,count}], by network then label. */
-async function setsOf(db,org){
+/* What the workspace calls its listings on the map's legend ("PJM Listings"): its own word,
+   kept on the sets document, set by an owner or administrator (`label`). None is the page's own. */
+var LABEL=/^[A-Za-z0-9 &.,'()\/\-]{0,40}$/;
+function labelOf(d){var v=d&&d.kind==='sitefinder-catalog-sets'&&typeof d.listingsLabel==='string'?d.listingsLabel.trim():'';return LABEL.test(v)?v:'';}
+async function setsOf(db,org,into){
   var s=await db.collection('toolData').doc(org).collection('tools').doc('sitefinderCatalogSets').get();
   var d=s.exists?s.data():null,m=d&&d.kind==='sitefinder-catalog-sets'&&d.sets&&typeof d.sets==='object'?d.sets:{};
+  if(into)into.listingsLabel=labelOf(d);
   return Object.keys(m).filter(function(k){try{return importer.setOf(k)===k;}catch(e){return false;}}).map(function(k){var v=m[k]||{};return {key:k,label:String(v.label||k).slice(0,60),network:String(v.network||'').slice(0,60),count:Number(v.count)||0};})
     .sort(function(a,b){return a.network<b.network?-1:a.network>b.network?1:a.label<b.label?-1:a.label>b.label?1:0;});
 }
@@ -34,6 +41,53 @@ async function catalog(db,org,set){
   if(rows.length!==m.count)throw A.httpError(503,'Listing catalog count mismatch');
   if(Object.keys(CACHE).length>20)CACHE=Object.create(null);
   return CACHE[keyOf(org,set)]={manifest:m,rows:rows,at:Date.now()};
+}
+/* The catalogue as a person reads it: its rows with each listing's own utility reading laid
+   over it (a listing outside ComEd is read when it is opened; listing-circuit.js). The
+   passes that write the catalogue (import, matching, the ComEd circuits, the utility
+   names) read catalog() itself, so a reading is never published into a page. */
+async function readsOf(db,org,set){
+  var k=keyOf(org,set),c=READS[k];if(c&&Date.now()-c.at<READS_MS)return c.reads;
+  var reads;try{reads=await LC.load(db,org,set);}catch(e){return {};}
+  if(Object.keys(READS).length>40)READS=Object.create(null);
+  READS[k]={reads:reads,at:Date.now()};return reads;
+}
+async function shown(db,org,set){
+  var data=await catalog(db,org,set);if(!data.manifest)return data;
+  var rows=LC.overlay(data.rows,await readsOf(db,org,set));
+  return rows===data.rows?data:{manifest:data.manifest,rows:rows,at:data.at};
+}
+/* ONE LISTING, OR ONE POINT, ASKED OF ITS OWN UTILITY (2026-12-09, Tommy: "the listings are
+   great but not without the energy data to create value on that property"). The national
+   hosting-capacity door answers (api/hosting-capacity.js run(), in-process: whose wire, what
+   that utility publishes there, what is left), under the door's own gate and the person's
+   own thirty a minute, so this is never a way round either. It is one lookup for the one
+   listing a person opened, which is what every registry entry's terms allow; a background
+   pass over a catalogue is the thing they do not. A listing keeps the answer
+   (listing-circuit.js) so its pin, card and export carry it afterwards; a bare point (an
+   address somebody searched) is answered and nothing is kept. A listing pinned to the
+   centre of its ZIP is refused: the circuit there is somebody else's. */
+async function readCircuit(db,org,set,b,caller,deps){
+  var H=require('./hosting-capacity')._helpers;
+  await require('./_lib/package-access').withCaller(caller,H.MODULES,{produce:false});
+  require('./_lib/embed').rateLimit('hosting:'+(caller.uid||caller.email||caller.orgId),H.PER_MINUTE);
+  var id=b.id!=null?String(b.id).slice(0,40):'',row=null,lat,lng;
+  if(id){
+    var data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+    row=data.rows.filter(function(r){return r.id===id;})[0];if(!row)throw A.httpError(404,'No such listing');
+    if(row.lat==null||row.lon==null)throw A.httpError(409,'This listing has no location yet, so there is no point to ask its utility about');
+    if(!(row.geocode&&row.geocode.status==='matched'))throw A.httpError(409,'This listing is pinned to the centre of its area, not to its address; a circuit read there would be another property\'s');
+    lat=row.lat;lng=row.lon;
+  }else{
+    lat=b.lat===null||b.lat===undefined||b.lat===''?NaN:Number(b.lat);lng=b.lng===null||b.lng===undefined||b.lng===''?NaN:Number(b.lng);
+    if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw A.httpError(400,'A listing id, or lat and lng, is required');
+  }
+  var answer=await H.run({lat:lat,lng:lng,mode:'storage'},deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(m){console.log('[hosting]',org,m);},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}});
+  var rd=LC.reading(answer,new Date().toISOString()),stored=false;
+  if(row&&LC.storable(answer)&&LC.fits(row,rd)){stored=await LC.save(db,org,set,id,rd);delete READS[keyOf(org,set)];}
+  /* what the page lays onto its card: the same fields the overlay gives a stored reading */
+  var laid=LC.applyTo(row||{id:'',lat:lat,lon:lng},rd),f=laid.circuit&&laid.circuit.national?{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility}:null;
+  return {answer:answer,reading:rd,stored:stored,fields:f};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
@@ -105,10 +159,18 @@ module.exports=A.handler(async function(req,res){
     if(!caller.staff)throw A.httpError(403,'ClearSky staff required');
     return nameUtilities(A.db(),org,b);
   }
-  if(b.action==='export')return exportRows(await catalog(A.db(),org,set),b);
+  if(b.action==='circuit')return readCircuit(A.db(),org,set,b,caller);
+  if(b.action==='label'){
+    if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may name the listings');
+    var word=typeof b.label==='string'?b.label.trim():null;
+    if(word===null||!LABEL.test(word))throw A.httpError(400,'A name of up to 40 letters, numbers and plain punctuation');
+    await A.db().collection('toolData').doc(org).collection('tools').doc('sitefinderCatalogSets').set({kind:'sitefinder-catalog-sets',orgId:org,listingsLabel:word},{merge:true});
+    return {listingsLabel:word};
+  }
+  if(b.action==='export')return exportRows(await shown(A.db(),org,set),b);
   if(b.action==='pins')return pinsAnswer(A.db(),org,set);
   if(b.action&&b.action!=='search')throw A.httpError(400,'Invalid action');
-  var found=select(await catalog(A.db(),org,set),b);found.canManage=!!manages;found.set=set;found.sets=await setsOf(A.db(),org);return found;
+  var found=select(await shown(A.db(),org,set),b);found.canManage=!!manages;found.set=set;found.sets=await setsOf(A.db(),org,found);return found;
 });
 /* Match the listings to the map. Pass 1 runs the Census geocoder over rows it has not
    tried yet (a time budget, not a row count, bounds one call); once every row has been
@@ -209,6 +271,57 @@ async function attributeNextCatalogue(db,budgetMs){
   var n=await eachCatalogue(db,toAttribute);if(!n)return null;
   var r=await attributeCircuits(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
 }
+/* THE SAME READ, FOR EVERY LISTING, IN THE BACKGROUND (2026-12-09, Tommy: "the blue dots
+   have no circuit read yet, that needs to be fixed ... to reflect the real time data"). One
+   bounded pass per call over the listings listing-circuit.js says are due (a state whose
+   wired utilities are all on its BULK allowlist; nothing read at this position in thirty
+   days): each is asked of the national door exactly as a person's click asks it, a few at a
+   time, and the answers are kept beside the catalogue, never published into it. An answer
+   the utility's map did not give is never kept as an answer: the listing is only marked as
+   asked, so the pass moves on and comes back to it in a day, and it still reads "not read
+   yet". When the maps answer nothing at all the pass stops and marks nothing. */
+var READ_FAILS=6;
+async function readListings(db,org,b){
+  var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
+  var H=require('./hosting-capacity')._helpers,reads=await LC.load(db,org,set),todo=LC.due(data.rows,reads,Date.now());
+  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(4,Number(b.concurrency)||3));
+  var deps=b._deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(){},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}};
+  var i=0,asked=0,read=0,none=0,failed=0,stop=false,keep={},miss={};
+  async function worker(){
+    while(!stop&&i<todo.length&&Date.now()-start<budget){
+      var r=todo[i++],answer=null;
+      try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage'},deps);}catch(e){answer=null;}
+      asked++;
+      var rd=answer&&LC.storable(answer)?LC.reading(answer,new Date().toISOString()):null;
+      if(!rd||!LC.fits(r,rd)){failed++;miss[r.id]=LC.missed(r.lat,r.lon,new Date().toISOString());if(failed>=READ_FAILS&&!read&&!none)stop=true;continue;}
+      keep[r.id]=rd;if(rd.circuit)read++;else none++;
+    }
+  }
+  var ws=[];for(var k=0;k<conc;k++)ws.push(worker());
+  await Promise.all(ws);
+  /* nothing answered at all: the maps are down, not these listings; mark none of them */
+  if(read+none>0)Object.keys(miss).forEach(function(id){keep[id]=miss[id];});
+  var kept=Object.keys(keep).length?await LC.saveMany(db,org,set,keep):0;
+  if(kept)delete READS[keyOf(org,set)];
+  var remaining=todo.length-kept,done=remaining===0;
+  /* The mark stops the worker walking a finished set every tick. It lapses with the readings
+     (REFRESH_DAYS), or in RETRY_DAYS while a listing's map has still to answer. */
+  if(done){
+    var waiting=0;Object.keys(reads).forEach(function(id){if(!keep[id]&&reads[id].coverage==='unreachable')waiting++;});
+    Object.keys(keep).forEach(function(id){if(keep[id].coverage==='unreachable')waiting++;});
+    await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting},{merge:true});
+  }
+  return {asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count};
+}
+function toRead(d){
+  if(!d.circuitsDone)return false;
+  return !d.readsDone||!(Date.parse(d.readsAt||'')>Date.now()-(d.readsWaiting>0?LC.RETRY_DAYS:LC.REFRESH_DAYS)*86400000);
+}
+async function nextCatalogueToRead(db){return orgOf(await eachCatalogue(db,toRead));}
+async function readNextCatalogue(db,budgetMs){
+  var n=await eachCatalogue(db,toRead);if(!n)return null;
+  var r=await readListings(db,n.org,{budgetMs:budgetMs||25000,set:n.set});r.orgId=n.org;if(n.set)r.set=n.set;return r;
+}
 /* Name the serving utility for matched rows ComEd's map had nothing for
    (api/_lib/utility-attribution.js). One bounded pass per call, published onto the rows;
    the scheduled worker calls it after the circuits are done. */
@@ -223,13 +336,14 @@ async function nameUtilities(db,org,b){
   if(changed)drop(org,set);
   var done=pass.remaining===0&&!pass.transportError,marks={};
   /* A publish writes a fresh manifest: the earlier passes' marks are carried over. */
-  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','circuitsDone','circuitsAt','circuitsLadder'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
-  if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();}
+  if(result)['matchingDone','matchedAt','parcelsDone','parcelsAt','circuitsDone','circuitsAt','circuitsLadder','readsDone','readsAt','readsWaiting'].forEach(function(k){if(data.manifest[k]!==undefined)marks[k]=data.manifest[k];});
+  if(done){marks.utilitiesDone=true;marks.utilitiesAt=new Date().toISOString();marks.utilitiesLadder=util.VERSION;}
   if(Object.keys(marks).length)await manifestRef(db,org,set).set(marks,{merge:true});
   return {attempted:pass.attempted,named:pass.named,none:pass.none,transportError:pass.transportError,
     count:(result?result.manifest:data.manifest).count,remainingToTry:pass.remaining,done:done,version:(result?result.manifest:data.manifest).version||null};
 }
-function toName(d){return !!d.circuitsDone&&!d.utilitiesDone;}
+/* Finished under an earlier version (Illinois rows only): walked again, for the listings in other states. */
+function toName(d){return !!d.circuitsDone&&(!d.utilitiesDone||d.utilitiesLadder!==util.VERSION);}
 async function nextCatalogueToName(db){return orgOf(await eachCatalogue(db,toName));}
 async function nameNextCatalogue(db,budgetMs){
   var n=await eachCatalogue(db,toName);if(!n)return null;
@@ -242,7 +356,7 @@ async function nameNextCatalogue(db,budgetMs){
    row with no circuit says nothing, never 0. */
 /* Every placed listing as a pin, for the map: [id, lat, lon, lease 0|1, available kW or
    null, approximate 0|1, circuit 0 not asked yet | 1 asked, none published | 2 on a circuit,
-   on its parcel 0|1, circuit read at the address 1 | in a block 0].
+   on its parcel 0|1, circuit read at the address 1 | in a block 0, read from its own utility's map 1 | ComEd's pass 0].
    One compact answer for the whole catalogue (a state is under a megabyte), so the map can
    show all of it at once; a pin carries no address, price or owner, and the card is read
    through the ordinary search by id. Any member of the workspace. */
@@ -254,7 +368,7 @@ function pinsOf(data){
     var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:(r.geocode&&r.geocode.status==='matched'&&r.geocode.source===importer.LISTING_PIN?4:0);
     if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;else if(lot===4)listingPosition++;
     pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
-      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1]);
+      r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1,r.circuit&&r.circuit.national?1:0]);
   });
   return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,listingPosition:listingPosition,pins:pins};
 }
@@ -263,9 +377,9 @@ function pinsOf(data){
    workspace whose listings are all in sets has no first catalogue; that is still an
    answer (no dots, the sets named), never a 404 that would leave the map empty. */
 async function pinsAnswer(db,org,set){
-  var held=await catalog(db,org,set),named=await setsOf(db,org);
+  var mark={},held=await shown(db,org,set),named=await setsOf(db,org,mark);
   var pinned=!held.manifest&&!set&&named.length?{version:'',total:0,placed:0,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:0,pins:[]}:pinsOf(held);
-  pinned.set=set||'';pinned.sets=named;return pinned;
+  pinned.set=set||'';pinned.sets=named;pinned.listingsLabel=mark.listingsLabel||'';return pinned;
 }
 var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','Asking price','Lease rate','Building SF','Acres','Utility','Circuit','Substation','Published hosting capacity kW','Queued kW','Available kW','Capacity read','Location','Latitude','Longitude','Crexi link','Listing seen'];
 var EXPORT_PART=5000;
@@ -283,7 +397,7 @@ function exportRows(data,b){
       where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||''];
   });
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
-    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is ComEd\'s published figure less its queue: for the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Other utilities are named only.'};
+    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only.'};
 }
-module.exports._helpers={setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
