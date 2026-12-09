@@ -88,7 +88,8 @@ var CS = require('./comed-service');
    2026-10-28: Texas utility by utility (docs/HOSTING-TEXAS.md): every entry
    is `none`, each with the route its utility offers instead and the PUCT's
    own public boundary viewer as the person's check. */
-var VERSION = 'hosting-sources-2026-12-09.3';   /* .3: PJM third pass — the four published maps that are not wired, read again: SMECO's section map proven by point (reader and layer in place, switched off pending the owner's word on the background allowlist); the terms of BGE, PECO and Dominion quoted, each a bar on reproduction, so none is wired; PECO's terms corrected from 'public' to 'review'; no new map from PPL, Duquesne, FirstEnergy Pennsylvania or West Virginia, Appalachian Power or the Virginia and Kentucky co-ops (docs/HOSTING-PJM.md). No wired reading changed. */
+var VERSION = 'hosting-sources-2026-12-09.4';   /* .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
+/* was 'hosting-sources-2026-12-09.3': PJM third pass — the four published maps that are not wired, read again: SMECO's section map proven by point (reader and layer in place, switched off pending the owner's word on the background allowlist); the terms of BGE, PECO and Dominion quoted, each a bar on reproduction, so none is wired; PECO's terms corrected from 'public' to 'review'; no new map from PPL, Duquesne, FirstEnergy Pennsylvania or West Virginia, Appalachian Power or the Virginia and Kentucky co-ops (docs/HOSTING-PJM.md). No wired reading changed. */
 /* was 'hosting-sources-2026-12-09.2': PJM second pass — Ohio, Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina, Tennessee; the three FirstEnergy Ohio companies, AEP Ohio, I&M (Michigan), Duke Energy Ohio, AES Ohio, Duke Energy Carolinas and Progress, Consumers Energy and DTE verified; PSE&G re-wired to the services it republished on 2026-11-30; PHI's restrictions moved to the October 2026 service (docs/HOSTING-PJM.md) */
 /* was 'hosting-sources-2026-12-09.1': PJM first pass — Delaware, DC, Maryland, Pennsylvania (Pepco, Delmarva, Potomac Edison MD verified) */
 /* was 'hosting-sources-2026-10-28.1': adversarial verification — TX box west of Las Cruces, Fannin County EC and the City of Bartlett named */
@@ -934,13 +935,13 @@ var ENTRIES = [
      10-8-26", a feeder-level kW figure) that SMECO's own page does not link
      yet; a map a utility has not linked is not published. */
   { key: 'smeco', display: 'SMECO', legal: 'Southern Maryland Electric Cooperative', eiaIds: ['17637'], states: ['MD'], type: 'coop',
-    status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'review',
+    status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'review',
     termsNote: 'SMECO\'s map carries a Disclaimer (read 2026-12-09) that states no bar on reproduction or on automated reads; it is "provided for general informational purposes only", and "the user agrees to indemnify and hold SMECO, its directors, officers, employees, and members harmless from any damage, liability or costs, including attorney\'s fees and costs of defense, arising from use of the SMECO information". The waiver and the indemnity need legal review. Single lookups, attributed and linked.',
     test: [38.2912, -76.6355], bbox: [38.0, -77.35, 38.85, -76.3], kind: 'arcgis', grain: 'line-section', geometry: 'line', radii: [60, 150, 400], resolvedWithinM: 60,
     publishes: { gen: true, load: false, storage: false }, units: 'MW', queue: 'context',
     layers: [L(SMECO_HC, [1], ['SubId', 'FeederId', 'SectId', 'MaxCapacity'], readSmeco, { for: GEN })],
     viewerUrl: 'https://www.smeco.coop/services/solar-net-metering/', viewerLabel: "SMECO's solar hosting capacity map",
-    note: 'SMECO publishes solar hosting capacity by line section in MW, with the section\'s substation and feeder: the map it published in October 2024, on its system as of June 2024 (10 MW is the highest value the map carries). Generation (solar) only, on the 15 kV system, with the solar already connected counted in; no queue, load or storage figure is published, and SMECO says the value is not the exact amount that can be injected at a point. The reading is proven and not switched on here yet; read the co-op\'s map and ask SMECO.' },
+    note: 'SMECO publishes solar hosting capacity by line section in MW, with the section\'s substation and feeder: the map it published in October 2024, on its system as of June 2024 (10 MW is the highest value the map carries). Generation (solar) only, on the 15 kV system, with the solar already connected counted in; no queue, load or storage figure is published, and SMECO says the value is not the exact amount that can be injected at a point.' },
   { key: 'choptank', display: 'Choptank Electric Cooperative', eiaIds: ['3503'], states: ['MD'], type: 'coop', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'unknown',
     publishes: { gen: false, load: false, storage: false },
     viewerUrl: 'https://choptankelectric.coop/solar', viewerLabel: "Choptank Electric's solar page",

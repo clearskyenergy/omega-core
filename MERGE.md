@@ -1,5 +1,34 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: SMECO switched on; Dominion, PECO and BGE held by their terms (2026-12-09)
+
+Tommy, told that SMECO was proven by point and left off pending his word:
+"Yes, switch SMECO on".
+
+- **Registry `hosting-sources-2026-12-09.4`.** The hosting scout's third pass
+  (`.3`) read the four published PJM maps that were not wired. Dominion's
+  disclaimer (authorized users only; no copying, publishing or distributing
+  its results), PECO's and BGE's terms (not to be reproduced or used in any
+  other medium) each bar a reading, so none is wired and each carries
+  `cache: false`. SMECO's states no bar; `.4` marks it `verified` and puts it
+  on `BULK` in `api/_lib/listing-circuit.js` in the same change, because a
+  wired Maryland utility off that list takes Maryland out of the background
+  pass. Its figure is solar (generation) only, from its October 2024 map,
+  and every reading says so. `terms: 'review'` stays.
+- **An answer with no figure is asked again when the registry changes.**
+  1,071 Maryland listings had been told an hour earlier that their utility
+  published nothing here, kept for thirty days. A reading now carries the
+  registry it was taken under (`hs`); in a state where maps are wired, a
+  no-figure answer from an older registry is due, and `signature()` carries
+  the registry so a finished set is walked again.
+- **The readings store holds 28,800 a set** (16 documents, was 8 for
+  14,400): Ohio is 15,160 listings and would have dropped its oldest
+  readings and asked for them again for ever. A reading kept under the old
+  count stays where it is; `load` reads every document and the newer copy
+  wins (the fiber and water store joins the two parts).
+- `docs/HOSTING-PJM.md` (third pass) has the terms verbatim and the live
+  readings.
+
 ## Site Finder: the rest of PJM works as ComEd territory does (2026-12-09)
 
 Tommy, over an Angola, Indiana listing reading "Circuit not read yet" beside a

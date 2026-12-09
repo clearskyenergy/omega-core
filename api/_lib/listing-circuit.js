@@ -46,8 +46,16 @@
 'use strict';
 var HS = require('./hosting-sources');
 
-var KIND = 'sitefinder-circuit-reads', SHARDS = 8, MAX_PER_SHARD = 1800, VERSION = 1;
+/* SHARDS was 8 until 2026-12-09: 8 x 1,800 is 14,400 readings a set, and Ohio is 15,160
+   listings, so its read would have dropped its oldest readings and asked for them again
+   for ever. 16 holds 28,800. A reading kept under the old count stays where it is and is
+   still read (load reads every document and the newer copy wins). */
+var KIND = 'sitefinder-circuit-reads', SHARDS = 16, MAX_PER_SHARD = 1800, VERSION = 1;
+/* The registry a reading was taken under, kept on it (`hs`): a "no published capacity"
+   answer is only as good as the registry that gave it. */
+var REG = String(HS.VERSION || '').replace(/^hosting-sources-/, '').slice(0, 16);
 var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco',
+  /* SMECO, switched on and put here on the owner's word the same day ("Yes, switch SMECO on"): solar only, its October 2024 map */ 'smeco',
   /* Ohio */ 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio',
   /* Michigan (and I&M's Indiana) */ 'im', 'consumers', 'dte',
   /* North Carolina */ 'duke-carolinas', 'duke-progress'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
@@ -95,7 +103,15 @@ function bulkStates() {
 /* What a finished set was read FOR: the states the pass read when it marked the set. A set
    walked before its state was added (Ohio was marked "nothing to read" an hour before its
    utilities joined BULK) is walked again when this changes. */
-function signature() { return 'v' + VERSION + ':' + bulkStates().join(','); }
+function signature() { return 'v' + VERSION + ':' + REG + ':' + bulkStates().join(','); }
+/* The states where some utility's map is wired: there, an answer with no figure kept
+   under an older registry is asked again (SMECO was switched on an hour after 1,071
+   Maryland listings had been told their utility published nothing here). */
+function wiredStates() {
+  var o = {};
+  HS.ENTRIES.forEach(function (e) { if (e.status === 'verified') (e.states || []).forEach(function (st) { o[st] = true; }); });
+  return o;
+}
 
 /* May this answer be kept? */
 function storable(answer) {
@@ -115,7 +131,7 @@ function reading(answer, at) {
   var named = (t.candidates || []).filter(function (x) { return x && !x.unassigned && (x.display || x.name); });
   var strong = named.filter(function (x) { return !x.weak; });
   var out = {
-    v: VERSION, at: at || new Date().toISOString(), lat: r4(p.lat), lon: r4(p.lng),
+    v: VERSION, hs: REG, at: at || new Date().toISOString(), lat: r4(p.lat), lon: r4(p.lng),
     coverage: str(a.coverage, 24), utility: u ? str(u.display || u.name, 80) : '', utilityKey: u ? str(u.key, 40) : '', eiaId: u && u.eiaId ? str(u.eiaId, 12) : '',
     confident: t.confident === true, others: Math.max(0, (strong.length || named.length) - 1), circuit: null
   };
@@ -157,13 +173,16 @@ function fits(row, rd) {
    at this position newer than REFRESH_DAYS. */
 function due(rows, reads, nowMs, states) {
   states = states || bulkStates(); reads = reads || {};
-  var t = nowMs || Date.now(), cutoff = new Date(t - REFRESH_DAYS * 86400000).toISOString(), retry = new Date(t - RETRY_DAYS * 86400000).toISOString();
+  var t = nowMs || Date.now(), cutoff = new Date(t - REFRESH_DAYS * 86400000).toISOString(), retry = new Date(t - RETRY_DAYS * 86400000).toISOString(), wired = wiredStates();
   return rows.filter(function (r) {
     if (!r || r.lat == null || r.lon == null || !(r.geocode && r.geocode.status === 'matched')) return false;
-    if (states.indexOf(String(r.state || '').trim().toUpperCase()) < 0) return false;
+    var st = String(r.state || '').trim().toUpperCase();
+    if (states.indexOf(st) < 0) return false;
     if (r.circuit && r.circuit.status === 'attributed' && !r.circuit.national) return false;
     var rd = reads[r.id];
-    return !(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff));
+    if (!(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff))) return true;
+    /* no figure, from an older registry, where maps are wired: a utility may have been wired since */
+    return rd.coverage !== 'read' && rd.coverage !== MISSED && rd.hs !== REG && !!wired[st];
   });
 }
 
@@ -244,7 +263,14 @@ function storeOf(spec) {
     docs.forEach(function (d) {
       var m = d.exists ? d.data() : null;
       if (!mine(m, org, set)) return;
-      Object.keys(m.reads).forEach(function (id) { if (spec.valid(m.reads[id])) out[id] = m.reads[id]; });
+      Object.keys(m.reads).forEach(function (id) {
+        var x = m.reads[id], had = out[id];
+        if (!spec.valid(x)) return;
+        /* two copies (one kept before the store had more documents): the newer, or the two parts joined */
+        if (!had) out[id] = x;
+        else if (spec.merge) out[id] = String(x.at || '') >= String(had.at || '') ? spec.merge(had, x) : spec.merge(x, had);
+        else if (String(x.at || '') > String(had.at || '')) out[id] = x;
+      });
     });
     return out;
   }
@@ -285,5 +311,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, due: due, saveMany: saveMany, docId: docId, shard: shard,
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
   storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

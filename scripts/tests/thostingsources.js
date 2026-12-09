@@ -119,7 +119,7 @@ eq(HS.byKey('georgia-power').status, 'account'); eq(HS.byKey('unitil-ma').status
   eq(e.status, 'verified', k + ' verified'); eq(e.verifiedAt, HS.PJM_VERIFIED_AT); eq(e.geometry, 'polygon', k + ' is a grid or an area, asked as one');
   eq(e.terms, 'review', k + ': the terms are not cleared, and say so'); ok(e.termsNote && e.termsNote.length > 60, k + ' says what the utility\'s terms say');
 });
-['dominion', 'bge', 'peco', 'smeco', 'choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); });
+['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); });
 ['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
 /* PJM third pass, 2026-12-09: the four published maps that are not wired, read again.
    BGE, PECO and Dominion are held back by their own terms, each quoted; none is 'public', and if one is ever allowed nothing of it is kept. */
@@ -134,15 +134,16 @@ eq(HS.byKey('georgia-power').status, 'account'); eq(HS.byKey('unitil-ma').status
 ok(/AUTHORIZED USERS ONLY/.test(HS.byKey('dominion').termsNote), 'Dominion\'s tool is for authorized users');
 ok(/ceiling, not room/.test(HS.byKey('dominion').note) && !/cannot be asked about one point/.test(HS.byKey('dominion').note), 'Dominion: a band\'s top is never room, and the point can be asked (the terms are what bar it)');
 ok(/for LOAD only/.test(HS.byKey('peco').note) && /No generation or storage figure/.test(HS.byKey('peco').note), 'PECO\'s figure is load, and is said to be');
-/* SMECO: proven by point and switched off (a wired Maryland utility off the Site Finder's background allowlist would take Maryland out of
-   the background pass; that allowlist is the owner's). Everything a verified entry must carry is already here, so switching on is one word. */
+/* SMECO: proven by point in the third pass and switched on the same day on the owner's word ("Yes, switch SMECO on"), in one change with
+   its place on the Site Finder's background allowlist (a wired Maryland utility off that list would take Maryland out of the background pass). */
 var sm = HS.byKey('smeco');
-eq(sm.status, 'candidate'); eq(sm.verifiedAt, HS.PJM_VERIFIED_AT); eq(sm.terms, 'review'); ok(/indemnify and hold SMECO/.test(sm.termsNote), 'SMECO\'s indemnity is quoted for review');
+eq(sm.status, 'verified'); ok(require('../../api/_lib/listing-circuit').BULK.indexOf('smeco') >= 0, 'and it is on the background allowlist, so Maryland is still read');
+ok(require('../../api/_lib/listing-circuit').bulkStates().indexOf('MD') >= 0, 'Maryland is still a state the background pass reads'); eq(sm.verifiedAt, HS.PJM_VERIFIED_AT); eq(sm.terms, 'review'); ok(/indemnify and hold SMECO/.test(sm.termsNote), 'SMECO\'s indemnity is quoted for review');
 eq(sm.kind, 'arcgis'); eq(sm.grain, 'line-section'); eq(sm.geometry, 'line'); deq(sm.radii, [60, 150, 400]); eq(sm.units, 'MW'); eq(sm.queue, 'context');
 deq(sm.publishes, { gen: true, load: false, storage: false }, 'SMECO publishes solar (generation) only'); deq(sm.test, [38.2912, -76.6355]); ok(Array.isArray(sm.bbox) && /^https:\/\//.test(sm.viewerUrl));
 eq(sm.layers.length, 1); ok(/SMECO_2024_CIRCUITS_101024\/FeatureServer$/.test(sm.layers[0].url)); deq(sm.layers[0].ids, [1]);
 deq(sm.layers[0].outFields, ['SubId', 'FeederId', 'SectId', 'MaxCapacity']); deq(sm.layers[0].for, ['storage', 'export'], 'never asked for a load figure');
-ok(/Generation \(solar\) only/.test(sm.note) && /not switched on here yet/.test(sm.note) && /10 MW is the highest value/.test(sm.note), 'SMECO\'s note says what the figure is, and that it is off');
+ok(/Generation \(solar\) only/.test(sm.note) && !/not switched on/.test(sm.note) && /10 MW is the highest value/.test(sm.note) && /October 2024/.test(sm.note), 'SMECO\'s note says what the figure is and how old its map is');
 ['appalachian', 'mon-power', 'wheeling-power', 'kentucky-power', 'kingsport-power', 'duke-indiana', 'duke-kentucky', 'aes-indiana', 'nipsco', 'centerpoint-in', 'lge', 'ku', 'tn-lpcs',
   'ppl', 'duquesne', 'met-ed', 'penelec', 'penn-power', 'west-penn', 'ugi-pa'].forEach(function (k) { eq(HS.byKey(k).status, 'none', k + ' publishes nothing for a site\'s circuit'); });
 ok(/Terms of Use/.test(HS.byKey('bge').termsNote) && HS.byKey('bge').terms === 'review', 'BGE\'s Terms of Use forbid reuse in another medium: said, and not wired');
@@ -1443,7 +1444,7 @@ tests.push(function () {
   });
 });
 /* ── PJM third pass at the door (2026-12-09) ── */
-/* SMECO as committed: proven, switched off. The door names it, says so, links its map and asks nothing */
+/* A candidate's layer is never asked: SMECO switched off in memory (as it was committed in the third pass) names it and asks nothing */
 var LEO = [38.2912, -76.6355];
 function smecoNet() {
   return net([[/Electricity_Rates_H3_Res5/, Esri([['17637', 'SOUTHERN MARYLAND ELEC COOP INC', 'COOPERATIVE', 'MD', 175000, 6e9]])], [/tigerweb/, Places(['Leonardtown'])],
@@ -1452,28 +1453,27 @@ function smecoNet() {
       F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5123', SectId: '124.1721910.1C19', MaxCapacity: 1.1 }, line(LEO[0], LEO[1], 55))] }]]);
 }
 tests.push(function () {
+  var e = HS.byKey('smeco'), n = smecoNet();
+  function on() { e.status = 'verified'; }
+  e.status = 'candidate';
+  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
+    on();
+    eq(r.utility.key, 'smeco'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0);
+    ok(!n.calls.some(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); }), 'a candidate\'s layer is never asked');
+  }, function (x) { on(); throw x; });
+});
+/* SMECO as it stands, switched on: a generation figure, said to be one; never a storage figure, never a load figure, no queue
+   subtracted, the utility's own map linked */
+tests.push(function () {
   var n = smecoNet();
   return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.key, 'smeco'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0); ok(/not switched on here yet/.test(r.note), r.note);
-    ok(!n.calls.some(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); }), 'a candidate\'s layer is never asked');
-  });
-});
-/* SMECO switched on, in memory only: what the door reads the day the owner allows it. A generation figure, said to be one;
-   never a storage figure, never a load figure, no queue subtracted, the utility's own map linked */
-tests.push(function () {
-  var e = HS.byKey('smeco'), n = smecoNet();
-  function off() { e.status = 'candidate'; }
-  e.status = 'verified';
-  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
-    off();
     eq(r.utility.key, 'smeco'); eq(r.coverage, 'read'); eq(r.circuits[0].id, 'LEONARDTOWN 5122'); eq(r.circuits[0].publishedKw, 3500, 'Leonardtown 5122, the section 10 m away: 3.5 MW');
     eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].band, null); eq(r.circuits[0].queuedKw, null); eq(r.circuits[0].storageKw, null); eq(r.circuits[0].loadKw, null);
     eq(r.circuits[0].refreshed, '2024-10-29'); eq(r.circuits[1].id, 'LEONARDTOWN 5123'); eq(r.circuits[1].publishedKw, 1100);
     ok(/generation \(export\) only/.test(r.note), r.note);
     var asked = n.calls.filter(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); });
     eq(asked.length, 1, 'one point lookup, at the first radius'); ok(/FeatureServer\/1\/query/.test(asked[0].url) && /outFields=SubId%2CFeederId%2CSectId%2CMaxCapacity/.test(asked[0].url), asked[0].url);
-    eq(HS.byKey('smeco').status, 'candidate', 'and it is off again');
-  }, function (x) { off(); throw x; });
+  });
 });
 tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13216', 'NASHVILLE ELECTRIC SERVICE', 'MUNICIPAL', 'TN', 430000, 2e9]])], [/tigerweb/, Places(['Nashville-Davidson'])]]);

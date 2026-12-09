@@ -72,6 +72,13 @@ test('the background pass reads only states whose wired utilities are all on the
   var fresh=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),old=LC.reading(read(39.084,-77.153),'2026-10-01T00:00:00.000Z');
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
   assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'California and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
+  /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */
+  var blank=LC.reading(none(39.084,-77.153),'2026-12-09T08:00:00.000Z'),stale=Object.assign({},blank,{hs:'2026-12-09.2'}),untagged=Object.assign({},blank);delete untagged.hs;
+  assert.equal(blank.hs,LC.REG);assert.ok(LC.REG&&HS.VERSION.indexOf(LC.REG)>=0,'a reading carries the registry it was taken under');
+  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','PA'),r('o','MD')];
+  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:Object.assign({},fresh,{hs:'2026-12-09.2'})},now).map(function(x){return x.id;}),['l','m'],
+    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in Pennsylvania, where none is; a figure is kept its thirty days');
+  assert.ok(LC.signature().indexOf(LC.REG)>=0,'and a finished set is walked again when the registry changes');
 });
 
 test('readings are kept in their own small documents, per set, and a foreign or forged document is ignored',async function(){
@@ -84,6 +91,14 @@ test('readings are kept in their own small documents, per set, and a foreign or 
   db.docs.set('toolData/example.com/tools/'+LC.docId('',0),{kind:LC.KIND,orgId:'other.com',set:'',reads:{'crexi:9':a}});
   db.docs.set('toolData/example.com/tools/'+LC.docId('',1),{kind:'something-else',orgId:'example.com',set:'',reads:{'crexi:9':a}});
   assert.deepEqual(Object.keys(await LC.load(db,'example.com','')),[]);
+  /* the store has more documents than it had: a reading kept under the old count is still read, and the newer copy wins */
+  assert.equal(LC.SHARDS,16);assert.ok(LC.SHARDS*LC.MAX_PER_SHARD>15160,'Ohio\'s 15,160 listings fit a set');
+  var mover=null;for(var q=0;q<400&&!mover;q++){if(LC.shard('m'+q)>=8)mover='m'+q;}
+  var oldDoc='toolData/example.com/tools/'+LC.docId('grown',LC.shard(mover)-8),was=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),o1={};o1[mover]=was;
+  db.docs.set(oldDoc,{kind:LC.KIND,orgId:'example.com',set:'grown',reads:o1});
+  assert.equal((await LC.load(db,'example.com','grown'))[mover].at,'2026-12-01T00:00:00.000Z','kept where the old count put it, and still read');
+  await LC.save(db,'example.com','grown',mover,LC.reading(read(39.084,-77.153),'2026-12-09T00:00:00.000Z'));
+  assert.equal((await LC.load(db,'example.com','grown'))[mover].at,'2026-12-09T00:00:00.000Z','the newer copy wins');
   /* past the cap the oldest go */
   var many={},n=LC.MAX_PER_SHARD+5,first=null;
   for(var i=0,k=0;k<n;i++){var id='x'+i;if(LC.shard(id)!==0)continue;if(!first)first=id;many[id]=LC.reading(read(39.084,-77.153),new Date(Date.UTC(2026,0,1)+k*60000).toISOString());k++;}

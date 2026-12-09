@@ -33,7 +33,7 @@ are the second pass (below).
 | PECO | 14940 | PA | candidate | a load map, an MVA figure per quad, not wired: its terms (third pass) |
 | Potomac Edison | 15263 | MD | **verified** | FirstEnergy's Maryland feeder grid: generation MW, queue, limiting factor |
 | Delaware Electric Cooperative | 5070 | DE | none | a feeder tier map (no new connections / non-export / available), no figure |
-| SMECO | 17637 | MD | candidate (proven, switched off) | solar hosting capacity by line section, a MW figure, its October 2024 map (third pass) |
+| SMECO | 17637 | MD | **verified** (switched on 2026-12-09, on the background allowlist) | solar hosting capacity by line section, a MW figure, its October 2024 map (third pass) |
 | Choptank Electric | 3503 | MD | candidate | substations closed to solar or Level 1 only (November 2026), no figure |
 | PPL Electric | 14715 | PA | none | says it publishes no hosting capacity maps |
 | Duquesne Light | 5487 | PA | none | application levels and fees only |
@@ -375,9 +375,12 @@ The owner's ask that day: every PJM listing's energy card should carry its
 utility's published capacity. Four utilities publish a map that the door does
 not read. Each was read again, live, and each one's terms were read where
 the map itself shows them. The registry is `hosting-sources-2026-12-09.3`.
-**No wired reading changed, and none of the four is switched on by this
-pass**: three are barred by their own terms, and the fourth (SMECO) is proven
-and waits on one decision that is the owner's.
+**No wired reading changed, and none of the four was switched on by the
+pass itself**: three are barred by their own terms, and the fourth (SMECO) was
+proven and waited on one decision that is the owner's. That decision was made
+the same day ("Yes, switch SMECO on"): SMECO is `verified` and on the Site
+Finder's background allowlist, registry `hosting-sources-2026-12-09.4`
+([below](#smeco-switched-on-2026-12-09)).
 
 ### The answer
 
@@ -392,7 +395,7 @@ Each of the three terms-barred entries now carries `cache: false`, so if a
 utility or counsel ever allows a reading, nothing of it is stored and the
 state is never read in the background (the Site Finder's own rule).
 
-### SMECO: proven, and one word from on
+### SMECO: switched on (2026-12-09)
 
 SMECO's own page (`smeco.coop/services/solar-net-metering/`) links its
 "Interactive Solar Hosting Capacity Map", a short link to the web map
@@ -440,19 +443,35 @@ Honesty notes:
   the model was built counted in; SMECO says the value is not the exact
   amount that can be injected at a point.
 
-**Why it is not switched on.** `api/_lib/listing-circuit.js bulkStates()`
-reads a state in the background only where every wired utility of that state
-is on its allowlist (`BULK`), and that allowlist is the owner's decision per
-utility. Maryland is read in the background today (Pepco, Delmarva, Potomac
-Edison). Marking SMECO `verified` without adding it there takes Maryland out
-of the background pass (checked in memory: `DC,DE,IN,MD,MI,NC,NJ,OH` becomes
-`DC,DE,IN,MI,NC,NJ,OH`) and fails `tests/listing-circuit.test.js`. So the
-entry stays `candidate` with everything a verified entry must carry, and
-`thostingsources.js` runs the door on it switched on in memory. **To switch
-it on, in one change:** `status: 'verified'` on the `smeco` entry, `'smeco'`
-on `BULK`, drop the note's last sentence. The decision owed is whether
-SMECO's two-year-old open map is read in the background with Maryland's
-other three.
+**Switched on, the same day, on the owner's word** (Tommy: "Yes, switch SMECO
+on"). In one change: `status: 'verified'` on the `smeco` entry, `'smeco'` on
+`BULK` in `api/_lib/listing-circuit.js` (a wired Maryland utility off that
+list would have taken Maryland out of the background pass), and the note's
+"not switched on" sentence dropped. Read live after the change, through the
+door the Site Finder uses (`mode: 'storage'`), each a one-point lookup:
+
+| Point | Answer |
+|---|---|
+| Leonardtown (38.2912, −76.6355) | LEONARDTOWN 5122, 10 m: 3,500 kW, generation |
+| Waldorf (38.6246, −76.9391) | WALDORF 2214, 14 m: 700 kW, generation (the territory maps also name Dominion here; SMECO's own map answered) |
+| California, MD (38.3004, −76.5074) | ST. ANDREWS 6013, 6 m: 8,100 kW, generation |
+
+`npm run check:hosting -- smeco` answers at the test point with every field.
+The terms stay `review`: no bar on reuse or automated reads is stated, the
+waiver and indemnity are quoted in `termsNote`, and the legal reading is
+still owed, as for every other entry marked so.
+
+Two things the switch needed in the Site Finder, in the same change:
+
+- **Answers already kept.** 1,071 Maryland listings had been told an hour
+  earlier that their utility published nothing here, and such an answer was
+  kept thirty days. A reading now carries the registry it was taken under
+  (`hs`); where maps are wired, an answer with no figure from an older
+  registry is asked again, and a finished set is walked again when the
+  registry changes (`listing-circuit.js due`, `signature`).
+- **Room.** The readings store held 14,400 a set and Ohio is 15,160
+  listings. It holds 28,800 now (16 documents a set); a reading kept under
+  the old count is still read.
 
 ### Dominion: a point can be asked; the disclaimer bars it
 
