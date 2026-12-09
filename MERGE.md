@@ -105,6 +105,50 @@ can click on … the crexi listing tab is just a way to filter".
   ComEd. Outside Illinois a dot is the listing's own position and reads
   "Circuit not read yet".
 
+## PJM hosting capacity, second pass: PSE&G re-wired, and eight more states (2026-12-09)
+
+`api/_lib/hosting-sources.js` is `hosting-sources-2026-12-09.2` (cached
+rows re-read): `STATES` and `PJM_STATES` gain OH, VA, WV, IN, KY, MI, NC and
+TN, with 63 entries under `PJM_VERIFIED_AT`. `docs/HOSTING-PJM.md` has the
+dated table of every utility checked and the point read that proves it.
+
+- **PSE&G re-wired.** `NM_HCM_ServicePoints` now asks for a token; PSE&G
+  republished on 2026-11-30 as `NM_HCM_GenerationCapacity` and
+  `NM_HCM_LOAD_EVCapacity` (both kW, service points, no circuit or station
+  named). Readers, fields, units, test point (New Brunswick) and fixtures
+  follow; the queue stays netted.
+- **PHI restrictions moved.** ACE and Delmarva join
+  `PHI_Restrictions_10_23_26`, the service PHI's own restrictions map reads;
+  the June service stays with the June stand-in (`ACE_CAP_JUNE`).
+- **Verified, new:** Ohio Edison, The Illuminating Company and Toledo Edison
+  (FirstEnergy's Ohio grid: battery, generation and load, each from its own
+  map), AEP Ohio and Indiana Michigan Power in Michigan (AEP's grid,
+  filtered by state), Duke Energy Ohio, AES Ohio, Consumers Energy, DTE
+  Electric, Duke Energy Carolinas and Duke Energy Progress.
+- **Candidate:** Dominion (bands on state-wide lines, and an EV-only load
+  map). BGE stays a candidate and its terms are corrected: its Terms of Use
+  forbid reuse in another medium.
+- **None:** Appalachian Power, Mon Power, Wheeling Power, Kentucky Power,
+  Kingsport Power, Duke Energy Indiana and Kentucky, AES Indiana, NIPSCO,
+  CenterPoint Indiana, LG&E and KU (a transmission bus map only), TVA's
+  local power companies, and each state's co-op and municipal groups.
+- One EIA id in two states is ONE entry naming both (I&M IN+MI, Dominion
+  VA+NC, Appalachian VA+WV, KU KY+VA); where the map covers one of them,
+  the other finds no cell and the note says so. Potomac Edison stays
+  `states: ['MD']` (the Site Finder's background pass reads a state where
+  every wired utility is on its allowlist, and West Virginia is not mapped);
+  West Virginia's row is `potomac-edison-wv`.
+- New reader shapes, all small: `cellRange` (a cell's lowest and highest
+  figure as a band), `aepDate`, a JSON parse of Consumers' per-feeder column
+  for the feeder's name only, `coopsOf` / `munisOf`.
+- Tests: `thostingsources.js` accepts the PJM date for `pseg` and `ace`,
+  maps "co-ops" per state, expects Felton in `['NJ', 'DE', 'MD', 'VA']` and
+  Chicago in `['IL', 'MI']` (Michigan's rectangle reaches the Upper
+  Peninsula), and holds recorded rows and door runs for every new source.
+- Not here: the verdict engine, the door, the cache rules and
+  `utility-territory.js` are untouched. Dominion and BGE need a band or
+  block reader and their terms cleared first.
+
 ## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
 
 `api/_lib/hosting-sources.js` gains DE, DC, MD and PA: a `STATE_BOX` each,
