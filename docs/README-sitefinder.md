@@ -436,6 +436,37 @@ remains for an immediate run. A row with no ZIP or
 city that any matched listing shares stays unplaced and searchable. The
 manifest now carries `located`, `approximate` and `unmatched`.
 
+### The pin goes on the lot, by the county's own record
+
+A Census match is measured along the street centreline: a few metres out for
+a storefront, the wrong lot for land (62 Rich Road, DeKalb, sat on the road).
+`api/_lib/parcel-locate.js` is the fourth pass, run by the same button and
+the same worker once the Census pass is done:
+
+1. **On the parcel.** The county's parcel record whose SITE ADDRESS is the
+   listing's (number, street, direction and type where both state one; the
+   county's town or ZIP agreeing, or the record within 2.5 km of the street
+   match where the county fills in neither). The pin goes inside the polygon.
+   Cook County is read from the Assessor's open data: address → PIN → the
+   parcel's coordinates.
+2. **At the county's address point**, where the county publishes its address
+   register and not its parcels' addresses. The point is on the building.
+3. **Between its two neighbours' lots**, when no record carries the number:
+   the nearest recorded number below and above on the same street and the
+   same side, no more than 24 numbers and 300 m apart.
+
+`geocode.precision` is `parcel`, `address` or `between`, with `county`, `pin`
+and the street match it replaced; a row no county could place keeps its
+street position, is marked `parcelTried`, and says "street position, not the
+lot". Nothing is guessed: a listing with no house number is never asked, two
+same-address records with nothing to tell them apart place nothing. A moved
+pin loses the circuit read at the old point, and the circuit pass reads it
+again. The parcel layers are `omega-parcel-sources.js`'s; `ADDRESS` and
+`REGISTERS` in the module say which fields hold the address, county by
+county, and a county that moves or renames one is fixed there. The manifest
+carries `parcel`, `addressPoint`, `betweenLots`, `parcelTried` and
+`parcelsDone`; `{action:'geocode', reset:'parcels'}` asks the counties again.
+
 ### The circuits are read once, on the server
 
 A listing's serving circuit and its published hosting capacity used to be
@@ -444,9 +475,16 @@ That is fine for a screen of pins and useless for a county: the phone app
 lists a hundred listings across Cook County, the polygon layer refuses an
 extent that wide (`ATTRIB_MAX_DEG`), and every card said "Circuit unknown".
 
-`api/_lib/circuit-attribution.js` asks ComEd once per matched listing (the
-same point query on layer 75 within 46 m the desktop rule uses; the
-service constants live in `api/_lib/comed-service.js`) and writes the
+`api/_lib/circuit-attribution.js` asks ComEd once per matched listing, down
+the same ladder the desktop probe walks: layer 75 within 46 m (the circuit
+at the address), then the block the point is IN on layers 74, 73, 72 and 71
+(sixteenth-section to township: the best circuit in the block; the finer
+layers have holes inside the territory, so only an empty TOWNSHIP, asked
+right after layer 74, means the point is outside ComEd). The service
+constants live in `api/_lib/comed-service.js`. The row records which grain
+answered (`circuit.layer`, `addressResolved`, `grain`) and the card, the
+drawer, the map pin and the export say "best circuit in the block" for
+anything but layer 75. It writes the
 answer onto the row: `feederId`, `sub`, `nameplate`, `queue` and a
 `circuit{attempted, status:'attributed'|'none', at, service}` record. An
 area-centre pin is never asked. `api/logic-worker.js` runs one pass per

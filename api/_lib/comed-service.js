@@ -55,14 +55,18 @@ async function fetchJson(target, ms) {
 }
 
 /* The circuits within NEAREST_M of a point on the attribution layer, as
-   ArcGIS returns them. */
-function pointQueryUrl(lat, lon, layer) {
-  return url((layer || ATTRIB_LAYER) + '/query', {
+   ArcGIS returns them. `distance: 0` asks for the feature the point is IN,
+   which is how the block layers (71-74) are read: they tile the territory, so
+   a buffer would only pull in the neighbouring block. */
+function pointQueryUrl(lat, lon, layer, distance) {
+  var q = {
     f: 'json', geometry: lon + ',' + lat, geometryType: 'esriGeometryPoint', inSR: 4326,
     spatialRel: 'esriSpatialRelIntersects', distance: NEAREST_M, units: 'esriSRUnit_Meter',
     outFields: 'Feeder,Feeder_N,SS_N,BESS_HC,PV_HC_kW,EV_HC_kW,Feeder_Q', returnGeometry: false
-  });
+  };
+  if (distance === 0) { delete q.distance; delete q.units; }
+  else if (distance > 0) q.distance = distance;
+  return url((layer || ATTRIB_LAYER) + '/query', q);
 }
-
 module.exports = { SERVICE: SERVICE, REFERER: REFERER, ORIGIN: ORIGIN, ATTRIB_LAYER: ATTRIB_LAYER, NEAREST_M: NEAREST_M,
   safePath: safePath, url: url, headers: headers, fetchJson: fetchJson, pointQueryUrl: pointQueryUrl };

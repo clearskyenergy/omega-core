@@ -189,6 +189,21 @@
   .energyLead .energyNumber small{font-size:12px;color:var(--muted)}
   .energyLead .energyLabel{font-size:12px;font-weight:700}
   .energyLead .energyBasis{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4}
+  /* THE CARD READS AS THE PHONE APP'S DOES: the address, what is left on the
+     circuit as a pill beside it, then three tiles (energy score, battery,
+     asking). The same site is the same card on both tools. */
+  .siteHead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .siteHead>div{min-width:0}
+  .card .siteHead .ad{margin-top:0;font-size:15px;font-weight:700}
+  .kwPill{display:inline-block;flex:none;font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;white-space:nowrap}
+  .kwPill.open{background:rgba(44,122,75,.12);color:#2C7A4B}
+  .kwPill.partial{background:rgba(184,116,26,.12);color:#B8741A}
+  .kwPill.blocked{background:rgba(179,64,46,.10);color:#B3402E}
+  .kwPill.unknown{background:#EEF2F5;color:#6E7C86}
+  .siteMetrics.three{grid-template-columns:repeat(3,1fr)}
+  .siteMetrics.three div{min-width:0;overflow-wrap:anywhere}
+  .siteMetrics.three strong small{font-size:11px;font-weight:600;color:var(--muted)}
+  #dPill{margin-top:6px}
   .siteMetrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
   .siteMetrics div{background:var(--panel2);border-radius:7px;padding:9px;font-size:11px;color:var(--muted)}
   .siteMetrics strong{display:block;color:var(--ink);font-size:15px;margin-top:3px}
@@ -277,7 +292,7 @@
   .d-h{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:10px;flex:none}
   .d-h .ti{flex:1;min-width:0}
   .d-h .ti b{display:block;font-size:15px;line-height:1.3}
-  .d-h .ti span{font-size:12px;color:var(--muted)}
+  .d-h .ti>span{font-size:12px;color:var(--muted)}
   .d-x{border:0;background:var(--panel2);color:var(--muted);width:28px;height:28px;border-radius:7px;
     font-size:16px;cursor:pointer;flex:none;line-height:1}
   .d-x:hover{color:var(--ink)}
@@ -380,38 +395,49 @@
      The tail matters more than it looks: it anchors the bubble to a point.
      Without it a rounded rectangle floats and the eye cannot tell which
      parcel it belongs to. */
+  /* THE SAME PIN AS THE PHONE APP (portals/sitefinder-app): a teal pill that
+     reads the kW left on the site's circuit, navy when it is the site being
+     looked at. One figure, one colour, on both tools, so a person who has
+     used either reads the other. The tail is the desktop's own: it lands the
+     pill on the lot it speaks for. */
   .mkb{position:relative;display:inline-flex;align-items:center;justify-content:center;
-    height:24px;padding:0 9px;border-radius:13px;background:#fff;color:var(--ink);
-    border:1.5px solid var(--line);box-shadow:0 2px 7px rgba(26,39,51,.22);
-    font-size:11.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
-    cursor:pointer;transition:transform .09s ease, box-shadow .09s ease;
+    height:22px;padding:0 8px;border-radius:99px;background:#007F7A;color:#fff;border:0;
+    box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:11px;font-weight:700;line-height:1;
+    letter-spacing:0;white-space:nowrap;cursor:pointer;
+    transition:transform .09s ease, box-shadow .09s ease;
     /* Leaflet puts its own transform on the OUTER icon element, so the
        bubble is offset here on the inner one: centred over the point, sitting
        above it, tail landing on it. Every state below has to restate this
        translate — a transform replaces, it does not accumulate. */
-    transform:translate(-50%,-100%)}
-  .mkb:after{content:"";position:absolute;left:50%;top:100%;margin-left:-4px;
-    width:0;height:0;border:4px solid transparent;border-top-color:#fff;
-    filter:drop-shadow(0 1.5px 0 var(--line))}
-  .mkb i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;
-    flex:none;font-style:normal}
-  .mkb small{font-weight:600;opacity:.6;margin-left:2px;font-size:9.5px}
+    transform:translate(-50%,-100%) translateY(-4px)}
+  .mkb:after{content:"";position:absolute;left:50%;top:100%;margin-left:-4px;margin-top:-1px;
+    width:0;height:0;border:4px solid transparent;border-top-color:#007F7A}
   /* Hovering a card raises its pin, and hovering a pin raises its card. The
      two lists are the same list; making that obvious is most of what a map
      beside a feed is for. */
-  .mkb.hov{transform:translate(-50%,-100%) translateY(-2px) scale(1.06);
-    box-shadow:0 5px 14px rgba(26,39,51,.3);border-color:#9fb0c0}
-  .mkb.sel{background:var(--ink);color:#fff;border-color:var(--ink);
-    box-shadow:0 5px 16px rgba(26,39,51,.38);
-    transform:translate(-50%,-100%) scale(1.06)}
-  .mkb.sel:after{border-top-color:var(--ink);filter:none}
-  .mkb.sel small{opacity:.65}
+  .mkb.hov{transform:translate(-50%,-100%) translateY(-6px) scale(1.06);
+    box-shadow:0 5px 14px rgba(16,42,58,.4)}
+  .mkb.sel{background:#102A3A;box-shadow:0 5px 16px rgba(16,42,58,.45);
+    transform:translate(-50%,-100%) translateY(-4px) scale(1.08)}
+  .mkb.sel:after{border-top-color:#102A3A}
   /* Seen-and-moved-on. Zillow greys a listing you have opened; the same
      cue here stops a rep re-opening the same six cards on every pan. */
-  .mkb.seen{color:#7b8794;border-color:#dfe5ea}
-  .mkb.seen i{opacity:.45}
-  .mkb.blocked{text-decoration:line-through;text-decoration-thickness:1.5px;
-    text-decoration-color:rgba(200,60,40,.6)}
+  .mkb.seen{background:#6FA9A6}
+  .mkb.seen:after{border-top-color:#6FA9A6}
+  .mkb.blocked{background:#8a94a0;text-decoration:line-through;text-decoration-thickness:1.5px}
+  .mkb.blocked:after{border-top-color:#8a94a0}
+  /* NO FIGURE, NO PILL. A site whose circuit is not read yet, or that has none
+     published, is a quiet dot on the point. A pill that says "—" three hundred
+     times is a white map and reads as a broken one; the dot says a site is
+     here, and its card says why there is no figure. */
+  .mkd{width:12px;height:12px;border-radius:50%;background:#8a94a0;border:2px solid #fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:pointer;transform:translate(-50%,-50%);
+    transition:transform .09s ease}
+  .mkd.hov{transform:translate(-50%,-50%) scale(1.35)}
+  .mkd.sel{background:#102A3A;transform:translate(-50%,-50%) scale(1.5)}
+  .mkd.seen{background:#b4bcc5}
+  /* A listing placed at the centre of its ZIP is a ring: it is not the lot. */
+  .mkd.area{background:rgba(255,255,255,.75);border:2px dashed #6E7C86}
   /* The icon element itself carries no box, so it must not intercept
      clicks meant for the map around the bubble. */
   .csPin{width:0;height:0;overflow:visible;background:none;border:0}
@@ -786,6 +812,7 @@
     <span><i style="background:#F2B705"></i>501–1000 kW</span>
     <span><i style="background:#C9CDD2"></i>0–500 kW</span>
     <span><i style="background:#3B6FB6"></i>no circuit read yet, or none published</span>
+    <span>Zoom in and each listing shows its kW. Click one for its card.</span>
   </div>
   <label><input type="checkbox" id="lyILS"><span>Illinois Shines solar <b id="cILS">–</b></span></label>
   <div class="lgKey" id="ilsKey" hidden>
@@ -939,7 +966,7 @@
 
 <div id="drawer" role="dialog" aria-label="Property detail">
   <div class="d-h">
-    <div class="ti"><b id="dAddr">—</b><span id="dSub">—</span></div>
+    <div class="ti"><b id="dAddr">—</b><span id="dSub">—</span><div id="dPill"></div></div>
     <button class="d-x" id="dClose" type="button" aria-label="Close">&#215;</button>
   </div>
   <div class="d-b" id="dBody"></div>
@@ -1061,12 +1088,13 @@
       el.textContent = data.manifest ? data.total.toLocaleString() + ' listings · page ' + (page+1) +
         ' · snapshot, not a live Crexi feed. ' + catalogCoverage(data.manifest) + ' Energy filters apply to this page.' : 'No listing snapshot imported for this workspace.';
       var matchBtn = document.getElementById('catalogMatch');
-      if (matchBtn && data.manifest) matchBtn.disabled = !(data.manifest.count - data.manifest.located > 0);
+      /* Still to do: a listing with no location, or one no county has been asked about yet. */
+      if (matchBtn && data.manifest) matchBtn.disabled = !(data.manifest.count - data.manifest.located > 0 ||
+        (data.manifest.parcelTried != null && data.manifest.parcelTried < data.manifest.located) || data.manifest.parcelTried == null);
       document.getElementById('catalogPrev').disabled = page === 0;
       document.getElementById('catalogNext').disabled = !catalogMore;
       render();
-      /* Opened from a pin: the one listing asked for, selected. */
-      if (id && ST.catalog.length) { el.textContent = 'Showing the listing you picked on the map. Search listings brings the list back.'; select(ST.catalog[0].id, true); }
+      if (id && ST.catalog.length) select(ST.catalog[0].id, true);
       loadListingPins(false);
     })['catch'](function (err) { if(epoch===catalogEpoch) el.textContent = err.message; });
   }
@@ -1080,15 +1108,38 @@
     if (r && r.lat != null && r.geocode && r.geocode.status === 'approximate') {
       r.approx = true; r.approxKind = 'area centre';
     }
+    /* How the server read the circuit (api/_lib/circuit-attribution.js): at the
+       address, or the best circuit of the block the address is in. */
+    if (r && r.circuit && r.circuit.status === 'attributed') {
+      r.addressResolved = r.circuit.addressResolved !== false;
+      r.capacityGrain = r.circuit.grain || '';
+    }
     return r;
+  }
+  /* Where a listing's pin came from, for the card and the drawer. `lot` is true
+     when a county's own record of the address placed it. */
+  function listingPosition(r) {
+    var g = r && r.geocode, pin = g && g.pin ? ' ' + g.pin : '';
+    if (!g || r.lat == null) return null;
+    if (g.precision === 'parcel') return { lot: true, short: 'On its parcel', text: 'Pin is on the parcel \u00b7 ' + (g.county || 'county') + ' record' + pin +
+      (g.movedMetres > 10 ? ' \u00b7 ' + Math.round(g.movedMetres).toLocaleString() + ' m from the street match' : '') };
+    if (g.precision === 'between') return { lot: true, short: 'Between neighbouring lots', text: 'Pin is ' + String(g.accuracy || 'between the neighbouring lots on the county record') };
+    if (g.precision === 'address') return { lot: true, short: 'County address point', text: 'Pin is the ' + (g.county || 'county') + ' address point for this address' + (pin ? ' \u00b7 parcel' + pin : '') };
+    if (g.status === 'matched') return { lot: false, short: 'Street position', text: 'Pin is a street position (US Census), a point along the road at this address, not the lot' +
+      (g.parcelTried ? ' \u00b7 no county record matched this address' : ' \u00b7 the county has not been asked yet') };
+    return { lot: false, short: 'ZIP centre', text: 'Pin is the centre of ' + (g.area || 'its ZIP') + ', not the lot' };
   }
   function catalogCoverage(m) {
     var approx = m.approximate || 0, matched = m.located - approx, left = m.count - m.located;
-    return matched.toLocaleString() + ' of ' + m.count.toLocaleString() + ' have Census street positions' +
+    var lot = (m.parcel || 0) + (m.addressPoint || 0) + (m.betweenLots || 0);
+    return (lot ? lot.toLocaleString() + ' of ' + m.count.toLocaleString() + ' are placed by the county\u2019s own record of the address (' + (m.parcel || 0).toLocaleString() + ' on the parcel, ' +
+        (m.addressPoint || 0).toLocaleString() + ' at the county address point, ' + (m.betweenLots || 0).toLocaleString() + ' between their neighbours\u2019 lots), ' + (matched - lot).toLocaleString() + ' are street positions'
+      : matched.toLocaleString() + ' of ' + m.count.toLocaleString() + ' have Census street positions') +
       (approx ? ', ' + approx.toLocaleString() + ' sit at the centre of their ZIP' : '') +
       (left ? ', ' + left.toLocaleString() + ' still need a location.' : '. Every listing is on the map.') +
       (m.detailed ? ' ' + m.detailed.toLocaleString() + ' carry listing page details.' : '') +
-      (m.circuitsTried ? ' ' + (m.circuits || 0).toLocaleString() + ' of ' + m.circuitsTried.toLocaleString() + ' asked sit on a published ComEd circuit.' : '') +
+      (m.circuitsTried ? ' ' + (m.circuits || 0).toLocaleString() + ' of ' + m.circuitsTried.toLocaleString() + ' asked carry a ComEd hosting capacity' +
+        (m.circuitsBlock ? ' (' + m.circuitsBlock.toLocaleString() + ' of them read from the block, not a feeder at the address).' : '.') : '') +
       (m.count > m.located || !m.circuitsTried ? ' Locations and circuits fill in on their own after an import.' : '');
   }
   /* Staff: finish placing the catalogue. One call does as much as fits in
@@ -1100,20 +1151,25 @@
     if (!user) { status.textContent = 'Sign in first.'; return; }
     if (matchRunning) return;
     matchRunning = true; btn.disabled = true;
-    var rounds = 0, placed = 0;
+    var rounds = 0, placed = 0, onLot = 0;
     function round(reset) {
       rounds++;
-      status.textContent = 'Matching listings to the map… round ' + rounds + (placed ? ', ' + placed.toLocaleString() + ' placed so far' : '');
+      status.textContent = 'Matching listings to the map… round ' + rounds + (placed ? ', ' + placed.toLocaleString() + ' placed so far' : '') +
+        (onLot ? ', ' + onLot.toLocaleString() + ' moved onto their own lot' : '');
       return user.getIdToken().then(function (token) {
         return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
           body:JSON.stringify({action:'geocode',orgId:org,reset:!!reset}) });
       }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Matching failed'); return d; }); })
       .then(function (d) {
         placed += (d.matched || 0) + (d.approximate || 0);
+        var lots = d.parcels || {};
+        onLot += lots.placed || 0;
         if (d.transportError) throw Error('The Census geocoder did not answer (' + d.transportError + '). ' + placed + ' placed; run again to continue.');
-        if (!d.done && rounds < 60) return round(false);
+        if (!d.done && rounds < 200) return round(false);
         matchRunning = false;
-        status.textContent = 'Matching finished: ' + placed.toLocaleString() + ' placed this run. ' + catalogCoverage({count:d.count, located:d.located, approximate:d.approximate}) +
+        status.textContent = 'Matching finished: ' + placed.toLocaleString() + ' placed this run, ' + onLot.toLocaleString() + ' moved onto their own lot by the county\u2019s record. ' +
+          catalogCoverage({count:d.count, located:d.located, approximate:d.approximate, parcel:lots.onParcel, addressPoint:lots.atAddressPoint, betweenLots:lots.betweenLots}) +
+          ' Circuits are read again for every pin that moved; that runs on its own over the next few minutes.' +
           (d.unmatched ? ' The remaining ' + d.unmatched + ' have no ZIP or city that any matched listing shares; they stay searchable by address.' : '');
         if (ORG === org) loadCatalog(0);
       })['catch'](function (e) { matchRunning = false; btn.disabled = false; status.textContent = 'Matching stopped: ' + e.message; });
@@ -1502,31 +1558,101 @@
   /* ── EVERY IMPORTED LISTING, ON THE MAP AT ONCE ───────────────────────
      The list shows a page of the snapshot; a state is ten thousand rows. The
      server hands the whole snapshot as bare pins (/api/site-catalog
-     {action:'pins'}: where, sale or lease, what is left on the circuit) and
-     they are drawn as canvas dots under the page's own pins. The colour is
-     the hosting-capacity key's; nothing is worked out here. A dot opens its
-     listing through the ordinary search, by id. */
-  var listingLayer = window.L.layerGroup(), listingPins = { version: "", loading: false, org: "" };
+     {action:'pins'}: where, sale or lease, what is left on the circuit, and
+     whether the pin is on the lot or only on the street). Nothing is worked
+     out here.
+
+     Zoomed out they are dots: ten thousand bubbles is a white map. Once few
+     enough are in view each one is the SAME bubble every other site wears,
+     reading the kW left on its circuit from ComEd's hosting map, and a click
+     opens its property card where the rep is working, like any other site.
+
+     The dots have a pane of their own above the capacity, parcel and solar
+     layers. Each of those panes is a canvas the size of the map, and the
+     topmost canvas is the only one a click reaches: under them a dot could
+     be seen and not clicked. A dot's click is its own, too: it used to
+     bubble to the map and drop an analysis pin beside the listing. */
+  var LISTING_TABS_MAX = 250;
+  if (!map.getPane("listingPane")) { map.createPane("listingPane"); map.getPane("listingPane").style.zIndex = 470; }
+  var listingLayer = window.L.layerGroup(), listingTabs = window.L.layerGroup(),
+      listingPins = { version: "", loading: false, org: "", pins: [], timer: null };
+  function listingHasKw(p) { return p[6] === 2 && p[4] != null; }
   function listingColor(p) {
-    if (p[6] !== 2 || p[4] == null) return "#3B6FB6";
+    if (!listingHasKw(p)) return "#3B6FB6";
     return p[4] > 1000 ? "#E8590C" : p[4] > 500 ? "#F2B705" : "#C9CDD2";
   }
+  /* What the pin is, in a sentence: the rating and how it was read, then how
+     the position was found. */
+  function listingTitle(p) {
+    var kw = listingHasKw(p)
+      ? Math.round(p[4]).toLocaleString() + " kW left on the circuit, from ComEd's hosting capacity map" +
+        (p[8] === 0 ? " (the best circuit in this block; no feeder is mapped within reach of the address)" : "")
+      : p[6] === 1 ? "No ComEd circuit is published here" : "Circuit not read yet";
+    var where = p[7] === 1 ? "Pin is on the parcel, by the county's record of this address"
+      : p[7] === 2 ? "Pin is the county's address point for this address"
+      : p[7] === 3 ? "Pin is between the two neighbouring lots on the county's record; no record carries this number"
+      : p[5] ? "Pin is the centre of the ZIP, not the lot"
+      : "Pin is a street position, not the lot";
+    return kw + ". " + where + ". " + (p[3] ? "For lease." : "For sale.");
+  }
+  function listingTabIcon(p) {
+    return window.L.divIcon({ className: "csPin", iconSize: null, iconAnchor: [0, 0],
+      html: listingHasKw(p)
+        ? '<div class="mkb' + (SEEN[p[0]] ? " seen" : "") + (p[4] <= 0 ? " blocked" : "") + '" title="' + esc(listingTitle(p)) + '">' + esc(pinLabel(p[4])) + '</div>'
+        : '<div class="mkd' + (p[5] ? " area" : "") + (SEEN[p[0]] ? " seen" : "") + '" title="' + esc(listingTitle(p)) + '"></div>' });
+  }
   function drawListingPins(pins) {
+    listingPins.pins = pins || [];
     listingLayer.clearLayers();
-    for (var i = 0; i < pins.length; i++) {
+    for (var i = 0; i < listingPins.pins.length; i++) {
       (function (p) {
-        var m = window.L.circleMarker([p[1], p[2]], { radius: 4, weight: 1, color: "#1c2430",
+        var m = window.L.circleMarker([p[1], p[2]], { pane: "listingPane", bubblingMouseEvents: false,
+          radius: 4, weight: 1, color: "#1c2430",
           fillColor: listingColor(p), fillOpacity: p[5] ? 0.3 : 0.9, dashArray: p[5] ? "2 2" : null });
         m.on("click", function () { openListing(p[0]); });
         m.addTo(listingLayer);
-      })(pins[i]);
+      })(listingPins.pins[i]);
     }
+    refreshListingPins();
   }
+  /* Dots or bubbles, for the view the map is showing now. A listing whose card
+     is already on the page has that card's own pin and is not drawn twice. */
+  function refreshListingPins() {
+    var box = document.getElementById("lyListings"), pins = listingPins.pins, i, p;
+    listingTabs.clearLayers();
+    if (!box || !box.checked) { map.removeLayer(listingLayer); map.removeLayer(listingTabs); return; }
+    var b = map.getBounds().pad(0.05), inView = [];
+    for (i = 0; i < pins.length && inView.length <= LISTING_TABS_MAX; i++) {
+      p = pins[i];
+      if (b.contains([p[1], p[2]])) inView.push(p);
+    }
+    if (!pins.length || inView.length > LISTING_TABS_MAX) {
+      map.removeLayer(listingTabs);
+      if (!map.hasLayer(listingLayer)) listingLayer.addTo(map);
+      return;
+    }
+    map.removeLayer(listingLayer);
+    for (i = 0; i < inView.length; i++) {
+      if (MARKERS[inView[i][0]]) continue;
+      (function (q) {
+        var m = window.L.marker([q[1], q[2]], { icon: listingTabIcon(q), riseOnHover: true, zIndexOffset: -1000 });
+        m.on("click", function () { openListing(q[0]); });
+        m.addTo(listingTabs);
+      })(inView[i]);
+    }
+    if (!map.hasLayer(listingTabs)) listingTabs.addTo(map);
+  }
+  /* The page redraws its own pins several times a second while scores arrive. */
+  function scheduleListingPins() {
+    if (listingPins.timer) return;
+    listingPins.timer = setTimeout(function () { listingPins.timer = null; refreshListingPins(); }, 60);
+  }
+  map.on("moveend", scheduleListingPins);
   function loadListingPins(force) {
     var box = document.getElementById("lyListings"), count = document.getElementById("cListings");
     var user = window.firebase && firebase.auth().currentUser, org = ORG;
-    if (!box || !box.checked) { map.removeLayer(listingLayer); return; }
-    if (!map.hasLayer(listingLayer)) listingLayer.addTo(map);
+    refreshListingPins();
+    if (!box || !box.checked) return;
     if (!user || listingPins.loading) return;
     listingPins.loading = true;
     user.getIdToken().then(function (token) {
@@ -1536,17 +1662,48 @@
     .then(function (d) {
       listingPins.loading = false;
       if (org !== ORG) return;
+      var lot = (d.onParcel || 0) + (d.atAddressPoint || 0) + (d.betweenLots || 0);
       count.textContent = d.placed.toLocaleString();
-      count.title = d.placed.toLocaleString() + " of " + d.total.toLocaleString() + " listings are on the map; " + d.unplaced.toLocaleString() + " have no location yet. A faint dot sits at the centre of its ZIP, not on the parcel.";
+      count.title = d.placed.toLocaleString() + " of " + d.total.toLocaleString() + " listings are on the map; " + d.unplaced.toLocaleString() + " have no location yet. " +
+        lot.toLocaleString() + " are placed by the county's own record of the address (" + (d.onParcel || 0).toLocaleString() + " on the parcel, " +
+        (d.atAddressPoint || 0).toLocaleString() + " at the county's address point, " + (d.betweenLots || 0).toLocaleString() + " between their two neighbours' lots); the rest are street positions, and a faint or dashed pin sits at the centre of its ZIP, not on the lot.";
       if (!force && d.version === listingPins.version && org === listingPins.org) return;
       listingPins.version = d.version; listingPins.org = org;
       drawListingPins(d.pins);
     })["catch"](function () { listingPins.loading = false; count.textContent = "!"; });
   }
+  /* A pin opens its listing's card where the rep is: at the head of the list
+     they are working, selected, with the drawer open. It does not replace the
+     list with one row, and it does not change the tab. */
+  var listingOpening = "";
   function openListing(id) {
-    var btn = document.querySelector('[data-view="catalog"]');
-    if (ST.view !== "catalog" && btn) btn.click();
-    loadCatalog(0, id);
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (MARKERS[id] && ST.byId[id]) { select(id, true); return; }
+    if (!user || listingOpening === id) return;
+    listingOpening = id;
+    layNote("Opening the listing…");
+    user.getIdToken().then(function (token) {
+      return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body: JSON.stringify({ orgId: org, page: 0, id: id }) });
+    }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listing unavailable"); return d; }); })
+    .then(function (d) {
+      listingOpening = "";
+      var row = d.rows && d.rows[0];
+      if (org !== ORG) return;
+      if (!row) throw new Error("it is no longer in the snapshot");
+      layNote("");
+      showListing(row);
+    })["catch"](function (err) { listingOpening = ""; layNote("That listing could not be opened: " + (err && err.message ? err.message : "no answer") + "."); });
+  }
+  function showListing(row) {
+    var rec = catalogRow(row), first = document.querySelector(".views button");
+    /* The map is hidden on the list-only tabs; a pin cannot be clicked there,
+       but a card that calls this from one of them still needs a list to land in. */
+    if ((ST.view === "saved" || ST.view === "ledger") && first) first.click();
+    rec.fromPin = true;
+    ST.current = rec;
+    render();
+    select(rec.id, true);
   }
   document.getElementById("lyListings").onchange = function () { loadListingPins(false); };
 
@@ -3372,7 +3529,7 @@
       rows = rows.filter(function (r) { return r.id !== current.id; });
       imported = imported.filter(function (r) { return r.id !== current.id; });
     }
-    rows = ST.view === 'catalog' ? rows : (ST.view === "saved")
+    rows = ST.view === 'catalog' ? (current && current.fromPin ? [current] : []).concat(rows) : (ST.view === "saved")
       ? saved
       : (current ? [current] : []).concat(imported, rows);
     /* Index everything on screen so the star can find a record by id
@@ -3643,7 +3800,11 @@
     var st = r.circ;
     var maxByWire = Math.max(0, Math.round(st.sellable));
     var maxByLoad = r.sz && r.sz.loadCeiling != null ? r.sz.loadCeiling : null;
-    var maxBess = r.sz && r.sz.kw != null ? r.sz.kw : null;
+    /* With no building load on file the size is the circuit's ceiling, as the
+       note under this block says and as the card's Battery tile shows: this
+       read a dash beside "limited by the circuit" and "Ceiling from the wire
+       700 kW". */
+    var maxBess = r.sz && r.sz.kw != null ? r.sz.kw : (maxByLoad == null && maxByWire > 0 ? maxByWire : null);
 
     var h = lead +
       '<div class="hero"><div class="big">' + (maxBess == null ? '&mdash;' : fmt(maxBess)) +
@@ -3812,6 +3973,31 @@
       '</div>';
   }
 
+  /* What is left on the site's circuit, as the phone app's pill says it. */
+  function kwPillHtml(r, held, long) {
+    var known = !!(r.circ && r.circ.known) && !r.offTerritory, left = known ? (r.circ.sellable || 0) : 0;
+    var cls = held ? "partial" : !known ? "unknown" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
+    var txt = held ? "You hold this"
+      : r.offTerritory ? "No utility mapped"
+      : known ? (left > 0 ? fmt(left) + (long ? " kW available on " + (r.feederId || "the circuit") : " kW free")
+                          : (long ? "No capacity left on " + (r.feederId || "the circuit") : "No capacity"))
+      : r.approx ? "Area pin"
+      : r.circuit && r.circuit.attempted ? "No published circuit" : "Circuit not read yet";
+    return '<span class="kwPill ' + cls + '">' + esc(txt) + '</span>';
+  }
+  /* Energy score · Battery · Asking: the phone app's three tiles. */
+  function cardMetricsHtml(r) {
+    var d = r.detail || {}, l = r.listed || {}, pick = sizePick(r);
+    var ask = d.askPrice != null && d.askPrice !== '' ? money(d.askPrice) : l.askPrice != null ? money(l.askPrice)
+      : l.forLease && l.askRate ? esc(l.askRate) : d.unpriced ? 'Unpriced' : (l.forSale || l.forLease) ? '&mdash;' : 'Not listed';
+    var basis = r.scoreState === 'error' ? (r.scoreError || 'Energy assessment unavailable')
+      : r.score == null ? 'Awaiting energy assessment' : 'Screening score' + (r.annualKwh ? '' : ' · load not yet known');
+    return '<div class="siteMetrics three">' +
+      '<div title="' + esc(basis) + '">Energy score<strong>' + (r.score == null ? '&mdash;' : esc(String(r.score))) + '<small> /100</small></strong></div>' +
+      '<div>Battery<strong>' + (pick.kw == null ? '&mdash;' : fmt(pick.kw) + ' kW') + '</strong></div>' +
+      '<div>Asking<strong>' + ask + '</strong></div></div>';
+  }
+
   function cardHtml(r) {
     var blockedBy = liveClaims(r);
     var warn = "";
@@ -3853,7 +4039,6 @@
           (blockedBy.length > 2 ? 's' : '') : '') + '.</div>';
     }
 
-    var kwTxt = r.sz.kw == null ? "&mdash;" : fmt(r.sz.kw);
     var sub = r.sz.kw == null ? "No load or circuit data"
             : r.sz.circuitLimited
               ? "Circuit-capped \u00b7 load supports " + fmt(r.sz.loadCeiling) + " kW"
@@ -3884,28 +4069,10 @@
               : r.offTerritory ? "No utility mapped" : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
-        energyLeadHtml(r) +
-        (r.listed && /^https:\/\/www\.crexi\.com\/(?:lease\/)?properties\/\d+\//.test(r.listed.url || '')
-          ? '<p><a data-noselect="1" href="' + esc(r.listed.url) + '" target="_blank" rel="noopener noreferrer"><b>Open Crexi listing &amp; photos ↗</b></a>' +
-            (r.listed.forLease ? ' · for lease' + (r.listed.askRate ? ' ' + esc(r.listed.askRate) : '') : '') +
-            (r.listed.askPrice != null ? ' · ' + money(r.listed.askPrice) : '') +
-            (r.utility && r.utility.name ? '<br><small>Utility: ' + esc(r.utility.name) + (r.utility.confident ? '' : ' (not certain; check the address with the utility)') + ' · no ComEd circuit at this address</small>' : '') +
-            '<br><small>Listing snapshot ' + esc((r.observedAt || '').slice(0,10)) + ' · availability not reverified</small>' +
-            (r.geocode ? '<br><small>' + (r.lat == null ? 'Location unresolved — no map pin'
-              : r.approx && r.approxKind === 'area centre' ? 'Pin is the centre of ' + esc(r.geocode.area || 'its ZIP') + ', not the parcel — open the card to place it'
-              : esc(r.geocode.accuracy)) + '</small>' : '') + '</p>' : '') +
-        propertyFactsHtml(r) +
-        '<div class="kw">' + kwTxt + ' <small>kW deliverable</small></div>' +
-        '<div class="kwsub">' + sub + '</div>' +
-        '<div class="siteMetrics"><div>Available hosting<strong>' +
-          (r.circ.known ? fmt(r.circ.sellable) + ' kW' : 'Unknown') + '</strong></div>' +
-          '<div>Selected battery<strong>' + (sizePick(r).kw == null ? 'Not sized' :
-            fmt(sizePick(r).kw) + ' kW / ' + fmt(sizePick(r).kwh) + ' kWh') + '</strong></div></div>' +
-        decisionHtml(r) +
         /* The address is the link. A rep reads the address first and wants
            to see the roof; making them open the card and find a button is a
            step that does not need to exist. */
-        '<div class="ad">' + (function () {
+        '<div class="siteHead"><div><div class="ad">' + (function () {
           var u = mapsUrls(r);
           return u
             ? '<a href="' + u.sat + '" target="_blank" rel="noopener" ' +
@@ -3914,13 +4081,25 @@
         })() + '</div>' +
         /* Every line below is switchable in Settings. Display only — nothing
            here changes a filter, a score or what was loaded. */
-        (shows("size") || shows("type")
-          ? '<div class="mt">' +
-            (shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : "Building size unknown · " + (r.lotAcres || "?") + " ac") : "") +
-            (shows("size") && shows("type") ? ' &middot; ' : '') +
-            (shows("type") ? esc(r.subtype || r.type) +
-              (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '') + '</div>'
-          : '') +
+        '<div class="mt">' + [r.city ? esc(r.city) : '',
+            shows("type") ? esc(r.subtype || r.type || '') + (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '',
+            shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : (r.lotAcres ? esc(String(r.lotAcres)) + " ac" : "")) : ''
+          ].filter(Boolean).join(' &middot; ') + '</div></div>' +
+          kwPillHtml(r, ownLive.length > 0) + '</div>' +
+        cardMetricsHtml(r) +
+        (r.sz.kw == null ? '' : '<div class="kwsub">' + sub + '</div>') +
+        (r.listed && /^https:\/\/www\.crexi\.com\/(?:lease\/)?properties\/\d+\//.test(r.listed.url || '')
+          ? '<p><a data-noselect="1" href="' + esc(r.listed.url) + '" target="_blank" rel="noopener noreferrer"><b>Open Crexi listing &amp; photos ↗</b></a>' +
+            (r.listed.forLease ? ' · for lease' + (r.listed.askRate ? ' ' + esc(r.listed.askRate) : '') : '') +
+            (!r.feederId && r.utility && r.utility.name ? '<br><small>Utility: ' + esc(r.utility.name) + (r.utility.confident ? '' : ' (not certain; check the address with the utility)') + ' · no ComEd circuit at this address</small>' : '') +
+            (r.feederId && r.addressResolved === false ? '<br><small>Capacity is the best circuit in this ' + esc(String(r.capacityGrain || 'block').split(',')[0]) + ' on ComEd\u2019s hosting map; no feeder is mapped within reach of the address</small>' : '') +
+            '<br><small>Listing snapshot ' + esc((r.observedAt || '').slice(0,10)) + ' · availability not reverified</small>' +
+            (r.geocode ? '<br><small>' + (r.lat == null ? 'Location unresolved — no map pin'
+              : r.approx && r.approxKind === 'area centre' ? 'Pin is the centre of ' + esc(r.geocode.area || 'its ZIP') + ', not the parcel — open the card to place it'
+              : listingPosition(r) ? esc(listingPosition(r).text)
+              : esc(r.geocode.accuracy)) + '</small>' : '') + '</p>' : '') +
+        propertyFactsHtml(r) +
+        decisionHtml(r) +
         /* Owner, or the listing contact clearly labelled as one. Never the
            contact silently occupying the owner line. */
         (shows("owner")
@@ -4513,33 +4692,26 @@
     }, true);
   }
 
-  /* The number in the bubble. Rounded the way a person would say it out
-     loud — "1.2 MW", "880 kW" — because a pin reading "1,184" is a figure to
-     be checked and "1.2 MW" is a site to go and look at. The card carries
-     the exact number for anybody who wants it. */
-  function pinLabel(kw) {
-    if (kw == null) return "\u2014";
-    if (kw >= 1000) {
-      var mw = kw / 1000;
-      /* toFixed, not a rounded number: 1020 kW is 1.0 MW and printing it as
-         "1 MW" throws away the only digit that distinguishes it from 1,049. */
-      return (mw >= 10 ? String(Math.round(mw)) : mw.toFixed(1)) + " MW";
-    }
-    return Math.round(kw) + " kW";
-  }
+  /* The number in the pill: the kW left on the circuit, written as the phone
+     app writes it ("4,330 kW"), so the two tools show one figure one way. */
+  function pinLabel(kw) { return Math.round(kw).toLocaleString() + " kW"; }
 
   /* Sites already opened this session. Held in memory only: this is a
      reading aid for one sweep of a corridor, not a fact about the site, and
      persisting it would grey out a rep's whole territory by Thursday. */
   var SEEN = {};
 
+  /* What the map says about a site is what is left on its circuit: the figure
+     the phone app's pins and both tools' cards lead with. (It used to be the
+     battery size, which needs a load nobody has for most sites, so the map
+     was a field of dashes over circuits with megawatts free.) */
   function markerHtml(r, state) {
-    var kw = r.sz.kw;
-    var cls = "mkb" + (state || "") +
-              (SEEN[r.id] ? " seen" : "") +
-              (r.circ.known && (r.circ.sellable || 0) <= 0 ? " blocked" : "");
-    return '<div class="' + cls + '">' +
-             '<i style="background:' + (r.offTerritory ? "#8a94a0" : r.cst.color) + '"></i>' +
+    var known = !!(r.circ && r.circ.known) && !r.offTerritory, kw = known ? (r.circ.sellable || 0) : null;
+    var st = (state || "") + (SEEN[r.id] ? " seen" : "");
+    if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
+      (r.offTerritory ? " · no utility mapped here" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
+    return '<div class="mkb' + st + (kw <= 0 ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
+             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(r.feederId || "the circuit") : "no capacity left on " + esc(r.feederId || "the circuit")) + '">' +
              esc(pinLabel(kw)) +
            '</div>';
   }
@@ -4580,6 +4752,8 @@
       m.addTo(markerLayer);
       MARKERS[r.id] = m;
     }
+    /* A listing whose card is now on the page gives up its snapshot pin for this one. */
+    scheduleListingPins();
   }
 
   /* ── ONE HOVER, BOTH PANES ────────────────────────────────────────────
@@ -4825,6 +4999,7 @@
     document.getElementById("dAddr").textContent = r.addr;
     document.getElementById("dSub").textContent =
       r.city + ", " + r.state + " " + r.zip + "  \u00b7  " + (r.subtype || r.type);
+    document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
     document.getElementById("dBody").innerHTML =
       drawerHtml(r) + verifyBlock("busy", r, {});
     document.getElementById("drawer").className = "open";
@@ -7032,6 +7207,9 @@
               ? '<b>Interpolated along the street</b> \u00b7 ' +
                 (r.geoSrc === "census" ? "US Census" : "OpenStreetMap") +
                 ' \u2014 the block is right, the rooftop may not be'
+          : r.listed && listingPosition(r)
+              ? (listingPosition(r).lot ? '<b style="color:var(--green)">' + esc(listingPosition(r).short) + '</b>' : '<b>' + esc(listingPosition(r).short) + '</b>') +
+                ' \u00b7 ' + esc(listingPosition(r).text)
           : r.geoSrc === "census" ? "Geocoded \u00b7 US Census \u00b7 rooftop"
           : r.geoSrc === "nominatim" ? "Geocoded \u00b7 OpenStreetMap"
           : r.src === "comed" ? "Parcel centroid \u00b7 county assessor"
@@ -7046,6 +7224,9 @@
       g("Estimated peak", r.peakKw ? fmt(r.peakKw) + " kW" : "N/A") +
       g("Circuit", r.feederId ? esc(r.feederId) : "N/A") +
       g("Substation", r.sub ? esc(r.sub) : "N/A") +
+      (r.circuit && r.circuit.status === 'attributed' ? g("Capacity read", r.addressResolved === false
+        ? '<b>Block, not the address</b> \u00b7 ' + esc(r.capacityGrain || 'the best circuit in the block') + ' \u00b7 ' + esc(r.circuit.service || '')
+        : 'At the address \u00b7 ComEd layer 75, within 46 m \u00b7 ' + esc(r.circuit.service || '')) : '') +
       /* ComEd's own wording. "Estimated Net Load Capacity" is the figure this
          tool calls BESS hosting capacity — same number, the utility's name
          for it, and the name that appears on the interconnection form. */
