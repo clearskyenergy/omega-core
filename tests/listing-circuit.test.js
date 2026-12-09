@@ -60,15 +60,18 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
 });
 
 test('the background pass reads only states whose wired utilities are all on the allowlist, and comes back to what is stale or unanswered',function(){
-  assert.deepEqual(LC.bulkStates(),['DC','DE','IN','MD','MI','NC','NJ','OH'],'Illinois keeps ComEd\'s own pass (and Ameren forbids bots); Pennsylvania, Virginia and the rest have no wired map');
+  var states=LC.bulkStates();['DC','DE','IN','MD','MI','NC','NJ','OH'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': every wired map there is on the allowlist');});
+  ['PA','VA','WV','KY','TN'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': no map is wired there, so the door only names the utility and says it publishes none');});
+  ['IL','CA','CT','MA'].forEach(function(st){assert.equal(states.indexOf(st),-1,st+' has a wired utility that is not read in bulk');});
+  assert.equal(states.indexOf('NY'),-1,'a state the registry does not know is not read');
   ['ameren-il','comed','sce','sdge','pge'].forEach(function(k){assert.equal(LC.BULK.indexOf(k),-1,k+' is never read in bulk');});
   LC.BULK.forEach(function(k){var e=HS.byKey(k);assert.ok(e&&e.status==='verified'&&e.cache!==false,k+' is a wired utility whose figures may be kept');});
   var now=Date.parse('2026-12-09T12:00:00Z');
   function r(id,st,extra){return Object.assign({id:id,lat:39.084,lon:-77.153,state:st,geocode:{status:'matched'}},extra||{});}
-  var rows=[r('a','MD'),r('b','PA'),r('c','IL'),r('d','MD',{geocode:{status:'approximate'}}),r('e','MD',{lat:null}),r('f','NJ',{circuit:{attempted:true,status:'attributed'}}),r('g','DE'),r('h','MD'),r('i','MD'),r('j','MD')];
+  var rows=[r('a','MD'),r('b','CA'),r('c','IL'),r('d','MD',{geocode:{status:'approximate'}}),r('e','MD',{lat:null}),r('f','NJ',{circuit:{attempted:true,status:'attributed'}}),r('g','DE'),r('h','MD'),r('i','MD'),r('j','MD')];
   var fresh=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),old=LC.reading(read(39.084,-77.153),'2026-10-01T00:00:00.000Z');
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
-  assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'Pennsylvania and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
+  assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'California and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
 });
 
 test('readings are kept in their own small documents, per set, and a foreign or forged document is ignored',async function(){
@@ -168,7 +171,7 @@ test('the background pass reads every due listing the same way, moves past a map
   var db=fakeDB();
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'Voltus Battery Network'},
     rows:[row(1,'MD',39.084,-77.153),row(2,'MD',39.2,-77.2),row(5,'MD',39.5,-77.5),row(3,'MD',39.3,-77.3,{geocode:{status:'approximate',area:'20850',accuracy:'ZIP centre'}})]});
-  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'pa',set:'voltus-pa',label:'Pennsylvania',network:'Voltus Battery Network'},rows:[row(7,'PA',40.27,-76.88)]});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'ca',set:'voltus-ca',label:'California',network:'Voltus Battery Network'},rows:[row(7,'CA',34.05,-118.24)]});
   var mode='mixed',h=endpoint(db,function(lat,lng){return mode==='down'||lat===39.5?down(lat,lng):lat===39.2?none(lat,lng):read(lat,lng);});
   /* nothing answers: stopped, nothing written */
   mode='down';var w=db.writes.length,dead=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000,concurrency:1});
@@ -179,8 +182,8 @@ test('the background pass reads every due listing the same way, moves past a map
   var pins=(await h.H.pinsAnswer(db,'example.com','voltus-md')).pins;
   assert.equal(pins[0][4],3130);assert.equal(pins[0][6],2);assert.equal(pins[1][6],1);assert.equal(pins[2][6],0,'the unanswered listing still reads not read yet');
   var again=await h.H.readListings(db,'example.com',{set:'voltus-md',budgetMs:5000});assert.equal(again.asked,0,'nothing is asked twice inside its window');
-  /* Pennsylvania is not a state this pass reads: walked once, nothing asked */
-  var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-pa',budgetMs:5000});
+  /* California is not a state this pass reads: walked once, nothing asked */
+  var asks=h.asked.length,oh=await h.H.readListings(db,'example.com',{set:'voltus-ca',budgetMs:5000});
   assert.equal(oh.asked,0);assert.equal(oh.done,true);assert.equal(h.asked.length,asks);
   /* the worker does not wait for ComEd's pass (circuitsDone was never set here), and returns to a set whose map has still to answer after a day */
   m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-md');assert.equal(m.circuitsDone,undefined);assert.equal(await h.H.nextCatalogueToRead(db),null,'read today');
@@ -292,23 +295,25 @@ test('fiber and water for a listing: read once by the card, a part at a time, ke
 /* ── what the worker does next ───────────────────────────────────────── */
 test('the worker reads capacity first: a rotation with a first choice a tick, a pass with nothing to do gives up its turn, and two passes never run at once',async function(){
   var db=fakeDB(),h=endpoint(db,function(){return null;}),H=h.H;
-  /* capacity holds four turns in six; every pass is reachable from every turn */
-  var firsts=[0,1,2,3,4,5].map(function(i){return H.passOrder(i)[0];});assert.deepEqual(firsts,['read','comed','read','comed','name','match']);
+  /* the rotation: ComEd first on three ticks in six; every pass is reachable from every turn; the read is not in it */
+  var firsts=[0,1,2,3,4,5].map(function(i){return H.passOrder(i)[0];});assert.deepEqual(firsts,['comed','match','comed','name','comed','match']);
   assert.equal(H.passOrder(6).join(),H.passOrder(0).join());assert.equal(H.passOrder(-1).join(),H.passOrder(5).join());
-  [0,1,2,3,4,5].forEach(function(i){assert.equal(H.passOrder(i).slice().sort().join(),'comed,match,name,read');});
-  assert.equal(H.passOrder(5)[0],'match');assert.equal(H.passOrder(0).indexOf('match'),3,'places and parcels never stand in front of capacity on a capacity turn');
+  [0,1,2,3,4,5].forEach(function(i){assert.equal(H.passOrder(i).slice().sort().join(),'comed,match,name');});
   /* the first pass with work does it; the rest are not called */
-  var called=[],work={read:null,comed:{attempted:4},name:{attempted:1},match:{attempted:9}};
+  var called=[],work={read:{asked:7},comed:null,name:{attempted:1},match:{attempted:9}};
   function passes(){var o={};['read','comed','name','match'].forEach(function(k){o[k]=async function(){called.push(k);return work[k];};});return o;}
-  var r=await H.runNextPass(db,0,passes());assert.deepEqual(called,['read','comed']);assert.equal(r.pass,'comed');assert.equal(r.attempted,4);
+  var r=await H.runNextPass(db,0,passes());assert.deepEqual(called,['comed','name']);assert.equal(r.pass,'name');assert.equal(r.attempted,1);
   called=[];r=await H.runNextPass(db,5,passes());assert.deepEqual(called,['match']);assert.equal(r.pass,'match');
-  called=[];work={read:null,comed:null,name:null,match:null};assert.equal(await H.runNextPass(db,2,passes()),null);assert.deepEqual(called,['read','comed','name','match']);
+  /* the read has a lane of its own: it runs alone, every minute, whatever the tick */
+  called=[];r=await H.runNextPass(db,5,passes(),'read');assert.deepEqual(called,['read']);assert.equal(r.pass,'read');assert.equal(r.asked,7);
+  called=[];work={read:null,comed:null,name:null,match:null};assert.equal(await H.runNextPass(db,2,passes()),null);assert.deepEqual(called,['comed','name','match']);
+  called=[];assert.equal(await H.runNextPass(db,2,passes(),'read'),null);assert.deepEqual(called,['read']);
   /* sets with nothing due are marked and passed in ONE call, so the pass reaches the set with work */
-  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-ky',label:'Kentucky',network:'N'},rows:[row(11,'KY',38.25,-85.76)]});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'il',set:'voltus-il',label:'Illinois',network:'N'},rows:[row(11,'IL',41.88,-87.63)]});
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'md',set:'voltus-md',label:'Maryland',network:'N'},rows:[row(12,'MD',39.084,-77.153)]});
   var h2=endpoint(db,function(lat,lng){return read(lat,lng);}),got=await h2.H.readNextCatalogue(db,20000);
-  assert.equal(got.set,'voltus-md','Kentucky (nothing this pass reads) did not cost the tick');assert.equal(got.asked,1);assert.equal(got.read,1);
-  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-ky').readsDone,true);
+  assert.equal(got.set,'voltus-md','Illinois (nothing this pass reads) did not cost the tick');assert.equal(got.asked,1);assert.equal(got.read,1);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-il').readsDone,true);
   assert.equal(await h2.H.readNextCatalogue(db,20000),null,'everything read: the turn passes on');
   /* the lease: a second pass stands down while one is working, and works again once it is given back or has lapsed */
   var Module=require('module'),path=require.resolve('../api/logic-worker');delete require.cache[path];
@@ -323,8 +328,15 @@ test('the worker reads capacity first: a rotation with a first choice a tick, a 
   assert.deepEqual(await WK.cataloguePass(1,{db:db,now:function(){return now+WK.LEASE_MS+1;},run:async function(){return {pass:'name'};}}),{pass:'name'},'a pass that was stopped mid-way does not hold the lease for ever');
   var boom=await WK.cataloguePass(1,{db:db,now:function(){return now+2*WK.LEASE_MS+2;},run:async function(){throw Error('ComEd is down');}});assert.match(boom.error,/ComEd is down/);
   assert.equal(db.docs.get('worker_leases/catalogue').until,0,'an error gives the lease back too');
+  /* the read lane has its own lease: it works while the rotation is working, and is told which lane it is */
+  db.docs.set('worker_leases/catalogue',{until:now+10*WK.LEASE_MS});var laneSeen=null;
+  var rl=await WK.cataloguePass(3,{db:db,now:function(){return now+3*WK.LEASE_MS;},run:async function(d,minute,passes,lane){laneSeen=lane;return {pass:'read',asked:5};}},'read');
+  assert.equal(rl.pass,'read');assert.equal(laneSeen,'read');assert.equal(db.docs.get('worker_leases/catalogue-read').until,0);
+  db.docs.set('worker_leases/catalogue-read',{until:now+10*WK.LEASE_MS});
+  assert.deepEqual(await WK.cataloguePass(3,{db:db,now:function(){return now+3*WK.LEASE_MS;},run:async function(){return {};}},'read'),{busy:true},'two reads never run at once');
   /* the schedule: every minute for the catalogue alone, beside the five-minute tick */
   var crons=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).crons.filter(function(c){return /^\/api\/logic-worker/.test(c.path);});
-  assert.deepEqual(crons,[{path:'/api/logic-worker',schedule:'*/5 * * * *'},{path:'/api/logic-worker?catalogue=1',schedule:'* * * * *'}]);
+  assert.deepEqual(crons,[{path:'/api/logic-worker',schedule:'*/5 * * * *'},{path:'/api/logic-worker?catalogue=1',schedule:'* * * * *'},{path:'/api/logic-worker?catalogue=read',schedule:'* * * * *'}]);
   var src=fs.readFileSync(require.resolve('../api/logic-worker'),'utf8');assert.match(src,/minute % 5 === 0\) return \{ ok: true, catalogue: null, standDown: true \}/,'the minute tick stands down when the five-minute tick runs');
+  assert.match(src,/if \(which === 'read'\) return \{ ok: true, catalogue: await cataloguePass\(minute, null, 'read'\) \};/,'the read lane never stands down');
 });

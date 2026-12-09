@@ -13,11 +13,17 @@ var A = require('./_lib/admin'), W = require('./_lib/logic-workflow'), crypto = 
    which does the catalogue's pass and nothing else (no order, no billing: their cadence is
    unchanged), and stands down on the minutes the five-minute tick runs. A lease
    (`worker_leases/catalogue`, Admin SDK only: no rule opens it) keeps two passes from ever
-   working at once; it lapses by itself, because the function is stopped at 60 s. */
+   working at once; it lapses by itself, because the function is stopped at 60 s.
+
+   TWO LANES (later the same day): `?catalogue=read` runs the other utilities' capacity
+   read alone, every minute, under its own lease (`worker_leases/catalogue-read`), beside
+   the rotation of ComEd, names and parcels above. It never stands down: the five-minute
+   tick does not run the read. */
 var SC = require('./site-catalog')._helpers;
 var LEASE_MS = 58000;
-async function lease(db, now) {
-  var ref = db.collection('worker_leases').doc('catalogue');
+function leaseDoc(lane) { return lane === 'read' ? 'catalogue-read' : 'catalogue'; }
+async function lease(db, now, lane) {
+  var ref = db.collection('worker_leases').doc(leaseDoc(lane));
   return db.runTransaction(async function (tx) {
     var s = await tx.get(ref), d = s.exists ? s.data() : null;
     if (d && Number(d.until) > now) return false;
@@ -25,15 +31,15 @@ async function lease(db, now) {
     return true;
   });
 }
-async function cataloguePass(minute, deps) {
+async function cataloguePass(minute, deps, lane) {
   deps = deps || {};
   var db = deps.db || A.db(), now = deps.now ? deps.now() : Date.now(), held = false;
   try {
-    held = await lease(db, now);
+    held = await lease(db, now, lane);
     if (!held) return { busy: true };
-    return await (deps.run || SC.runNextPass)(db, minute);
+    return await (deps.run || SC.runNextPass)(db, minute, undefined, lane);
   } catch (e) { return { error: String(e && e.message || e) }; }
-  finally { if (held) { try { await db.collection('worker_leases').doc('catalogue').set({ until: 0, at: new Date().toISOString() }); } catch (e) {} } }
+  finally { if (held) { try { await db.collection('worker_leases').doc(leaseDoc(lane)).set({ until: 0, at: new Date().toISOString() }); } catch (e) {} } }
 }
 module.exports = A.handler(async function (req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -42,7 +48,9 @@ module.exports = A.handler(async function (req, res) {
   var wanted = Buffer.from('Bearer ' + (secret || '')), got = Buffer.from(req.headers.authorization || '');
   if (!secret || got.length !== wanted.length || !crypto.timingSafeEqual(got, wanted)) throw A.httpError(401, 'Worker authorization required');
   var minute = Math.floor(Date.now() / 60000);
-  if ((req.query && req.query.catalogue) || /[?&]catalogue=1(&|$)/.test(String(req.url || ''))) {
+  var which = String((req.query && req.query.catalogue) || (/[?&]catalogue=([a-z0-9]+)/.exec(String(req.url || '')) || [])[1] || '');
+  if (which === 'read') return { ok: true, catalogue: await cataloguePass(minute, null, 'read') };
+  if (which) {
     if (minute % 5 === 0) return { ok: true, catalogue: null, standDown: true };
     return { ok: true, catalogue: await cataloguePass(minute) };
   }

@@ -1,5 +1,44 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: the rest of PJM works as ComEd territory does (2026-12-09)
+
+Tommy, over an Angola, Indiana listing reading "Circuit not read yet" beside a
+list that said "Search failed": "please get the utility capacity information
+into the map or the hosting so this tool works just like it does in comed
+territoy for the rest of the pjm", and "all of pjm should have that hosting
+capacity map information so that the energy cards are active and accurate".
+
+- **The capacity read has its own lane** (`api/logic-worker.js`
+  `?catalogue=read`, a third schedule, every minute, its own lease
+  `worker_leases/catalogue-read`; `api/site-catalog.js runNextPass(…, 'read')`).
+  Sharing one turn a minute with ComEd, names and parcels it read about 66
+  listings a minute. It now runs every minute, eight listings at a time for
+  44 s. ComEd, the utility's name, and places and parcels keep the rotation
+  (`?catalogue=1`), ComEd first on three ticks in six. The lanes never write
+  the same thing: the read lane writes its readings and its own marks on the
+  manifest (a merge), the rotation writes the rows.
+- **Every PJM state is read** (`listing-circuit.js bulkStates`): a state where
+  no utility's map is wired (Pennsylvania, Virginia, West Virginia, Kentucky,
+  Tennessee) is now walked too. The door reads no utility's map there; it
+  names who serves the point off the public territory layers and says that
+  utility publishes nothing, so the dot and the card say that instead of "not
+  read yet" until somebody opens it. A state with a wired utility that is not
+  on `BULK` stays out, so wiring a new utility takes its state out of the
+  background pass until the owner puts that utility on the list.
+- **The list outside ComEd is the workspace's listings in view**
+  (`clearsky-sitefinder.html listingsInView`): the parcel search is ComEd's
+  and Cook County's, and anywhere else it answered "Search failed … No
+  industrial parcels or listings in this view" over a map of dots. The list
+  now asks the sets whose dots are in the view for their listings inside the
+  bounds, most capacity left first (the server's existing `bbox` and
+  `sort: 'capacity'`; four sets and a hundred listings a set at most), each
+  with its stored reading laid on, so the cards, the score and the hosting
+  filter work as on a ComEd parcel. The header says what the list is and when
+  there are more than it shows.
+- Not here: wiring Dominion, PECO and SMECO (bands, not figures) is the hosting
+  scout's draft PR; BGE's terms still bar it.
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
 ## Site Finder: Ohio, Michigan and North Carolina in the background, and an Illinois listing asks on open (2026-12-09)
 
 Tommy, told that Ohio, Michigan and North Carolina were read only when a card

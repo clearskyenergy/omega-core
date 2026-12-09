@@ -336,11 +336,11 @@ async function attributeNextCatalogue(db,budgetMs){
    the utility's map did not give is never kept as an answer: the listing is only marked as
    asked, so the pass moves on and comes back to it in a day, and it still reads "not read
    yet". When the maps answer nothing at all the pass stops and marks nothing. */
-var READ_FAILS=6;
+var READ_FAILS=6,READ_BUDGET_MS=44000;
 async function readListings(db,org,b){
   var set=b.set||'',data=await catalog(db,org,set);if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
   var H=require('./hosting-capacity')._helpers,reads=await LC.load(db,org,set),todo=LC.due(data.rows,reads,Date.now());
-  var budget=Math.min(GEOCODE_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(4,Number(b.concurrency)||3));
+  var budget=Math.min(READ_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(8,Number(b.concurrency)||3));
   var deps=b._deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(){},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}};
   var i=0,asked=0,read=0,none=0,failed=0,stop=false,keep={},miss={};
   async function worker(){
@@ -381,7 +381,7 @@ async function readNextCatalogue(db,budgetMs){
   var skip={},start=Date.now(),budget=budgetMs||25000,r=null;
   for(var tries=0;tries<40;tries++){
     var n=await eachCatalogue(db,toRead,skip);if(!n)return null;
-    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:4});r.orgId=n.org;if(n.set)r.set=n.set;
+    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:8});r.orgId=n.org;if(n.set)r.set=n.set;
     if(r.asked>0||!r.done||Date.now()-start>budget-8000)return r;
     skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
   }
@@ -394,13 +394,21 @@ async function readNextCatalogue(db,budgetMs){
    turns in six (the other utilities' maps, ComEd, and again), the utility's name one and
    places and parcels one; a pass with nothing to do gives its turn to the next in its
    order, so nothing waits on anything and nothing starves. One pass a tick, as before. */
-var PASS_ROTATION=['read','comed','read','comed','name','match'];
-var PASS_ORDER={read:['read','comed','name','match'],comed:['comed','read','name','match'],name:['name','read','comed','match'],match:['match','name','read','comed']};
+/* TWO LANES (later the same day, Tommy: "all of pjm should have that hosting capacity map
+   information so that the energy cards are active and accurate"). Sharing one turn a minute
+   with ComEd, names and parcels, the other utilities' capacity was going to take most of a
+   day. The capacity read now has a lane of its own (`lane:'read'`, its own schedule and
+   lease in api/logic-worker.js) and runs every minute, eight listings at a time; ComEd,
+   the utility's name, and places and parcels keep the rotation, ComEd first on three ticks
+   in six. The lanes never write the same thing: the read lane writes only its readings
+   (sitefinderReads) and its own marks on the manifest (a merge), the rotation the rows. */
+var PASS_ROTATION=['comed','match','comed','name','comed','match'];
+var PASS_ORDER={comed:['comed','name','match'],name:['name','comed','match'],match:['match','comed','name']};
 function passOrder(tick){var n=Math.floor(Number(tick)||0);return PASS_ORDER[PASS_ROTATION[((n%PASS_ROTATION.length)+PASS_ROTATION.length)%PASS_ROTATION.length]].slice();}
-async function runNextPass(db,tick,passes){
-  passes=passes||{read:function(){return readNextCatalogue(db,36000);},comed:function(){return attributeNextCatalogue(db,25000);},
+async function runNextPass(db,tick,passes,lane){
+  passes=passes||{read:function(){return readNextCatalogue(db,44000);},comed:function(){return attributeNextCatalogue(db,25000);},
     name:function(){return nameNextCatalogue(db,25000);},match:function(){return matchNextCatalogue(db,25000);}};
-  var order=passOrder(tick);
+  var order=lane==='read'?['read']:passOrder(tick);
   for(var i=0;i<order.length;i++){var r=await passes[order[i]]();if(r){r.pass=order[i];return r;}}
   return null;
 }
