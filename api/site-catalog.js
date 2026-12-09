@@ -62,8 +62,8 @@ async function shown(db,org,set){
    hosting-capacity door answers (api/hosting-capacity.js run(), in-process: whose wire, what
    that utility publishes there, what is left), under the door's own gate and the person's
    own thirty a minute, so this is never a way round either. It is one lookup for the one
-   listing a person opened, which is what every registry entry's terms allow; a background
-   pass over a catalogue is the thing they do not. A listing keeps the answer
+   listing a person opened; the background pass below asks the same one-point question only
+   of the utilities on listing-circuit.js BULK. A listing keeps the answer
    (listing-circuit.js) so its pin, card and export carry it afterwards; a bare point (an
    address somebody searched) is answered and nothing is kept. A listing pinned to the
    centre of its ZIP is refused: the circuit there is somebody else's. */
