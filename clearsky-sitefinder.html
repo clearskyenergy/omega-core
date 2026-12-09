@@ -729,6 +729,8 @@
       </div>
     </div>
     <div id="catalogBar" hidden style="padding:12px;border-bottom:1px solid #dce2eb">
+      <div id="catalogSetBox" hidden><label for="catalogSet">Listing set</label>
+        <select id="catalogSet" style="width:100%;margin:6px 0" title="A workspace's listings can be held as more than one set: a state of a battery network, say. Search, the map's listing dots, the export and an import all follow the set chosen here."><option value="">Workspace listings</option></select></div>
       <label for="catalogQuery">Search imported listings</label>
       <input id="catalogQuery" type="search" placeholder="Address, city, or property type" style="width:100%;margin:6px 0">
       <button id="catalogSearch" type="button">Search listings</button>
@@ -737,7 +739,7 @@
       <button id="catalogExport" type="button" title="Every imported listing with its utility, circuit, available kW and listing link, as a spreadsheet">Export all listings</button>
       <p id="catalogStatus" role="status">Sign in to browse your workspace's imported listings.</p>
       <details id="catalogImport" hidden><summary>Import a listing snapshot (workspace owner, administrator or ClearSky staff)</summary>
-        <label for="catalogFile">Prepared catalog JSON</label><input id="catalogFile" type="file" accept="application/json,.json">
+        <label for="catalogFile">Prepared catalog JSON</label><input id="catalogFile" type="file" accept="application/json,.json" multiple>
         <label style="display:block;margin:6px 0"><input id="catalogAppend" type="checkbox"> Add to the snapshot already imported (a second file, such as lease listings; listings already held are kept as they are)</label>
         <button id="catalogUpload" type="button">Import into this workspace</button>
         <p style="margin:10px 0 4px"><button id="catalogMatch" type="button">Match remaining locations</button>
@@ -1041,25 +1043,49 @@
   };
 
   var catalogPage = 0, catalogEpoch = 0, catalogMore = false;
+  /* Which of the workspace's listing sets the panel is on ('' is its first catalogue).
+     The server lists them (`sets`) with every search; the picker only draws that. */
+  var catalogSet = '', catalogSets = [];
+  function setName(key) {
+    for (var i = 0; i < catalogSets.length; i++) if (catalogSets[i].key === key) return (catalogSets[i].network ? catalogSets[i].network + ' · ' : '') + catalogSets[i].label;
+    return key ? key : 'Workspace listings';
+  }
+  function drawCatalogSets(sets) {
+    catalogSets = Array.isArray(sets) ? sets : [];
+    var box = document.getElementById('catalogSetBox'), sel = document.getElementById('catalogSet');
+    box.hidden = !catalogSets.length;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    var first = document.createElement('option'); first.value = ''; first.textContent = 'Workspace listings'; sel.appendChild(first);
+    var groups = {}, known = !catalogSet;
+    catalogSets.forEach(function (x) {
+      var name = x.network || 'Other listing sets', g = groups[name];
+      if (!g) { g = groups[name] = document.createElement('optgroup'); g.label = name; sel.appendChild(g); }
+      var o = document.createElement('option'); o.value = x.key; o.textContent = x.label + ' (' + Number(x.count || 0).toLocaleString() + ')'; g.appendChild(o);
+      if (x.key === catalogSet) known = true;
+    });
+    if (!known) { var o2 = document.createElement('option'); o2.value = catalogSet; o2.textContent = catalogSet; sel.appendChild(o2); }
+    sel.value = catalogSet;
+  }
   function loadCatalog(page, id) {
     var el = document.getElementById('catalogStatus');
     var user = window.firebase && firebase.auth().currentUser;
-    var epoch = ++catalogEpoch, org = ORG;
+    var epoch = ++catalogEpoch, org = ORG, set = catalogSet;
     if (!user) { el.textContent = 'Sign in to browse the shared listing catalog.'; return; }
     el.textContent = 'Loading shared listings…';
     user.getIdToken().then(function (token) {
       return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-        body:JSON.stringify(id ? {orgId:org,page:0,id:id} : {orgId:org,page:page,q:document.getElementById('catalogQuery').value}) });
+        body:JSON.stringify(id ? {orgId:org,set:set,page:0,id:id} : {orgId:org,set:set,page:page,q:document.getElementById('catalogQuery').value}) });
     }).then(function (res) { return res.json().then(function (data) { if (!res.ok) throw new Error(data.error || 'Catalog unavailable'); return data; }); })
     .then(function (data) {
-      if (epoch !== catalogEpoch || org !== ORG || firebase.auth().currentUser !== user) return;
+      if (epoch !== catalogEpoch || org !== ORG || set !== catalogSet || firebase.auth().currentUser !== user) return;
       catalogPage = page; catalogMore = data.hasMore;
+      drawCatalogSets(data.sets);
       ST.catalog = (data.rows || []).map(function (r) { return enrich(catalogRow(r)); });
       /* The server says whether this person may load listings here (staff, or this
          workspace's owner or administrator); the panel only follows it. */
       if (data.canManage) document.getElementById('catalogImport').hidden = false;
-      el.textContent = data.manifest ? data.total.toLocaleString() + ' listings · page ' + (page+1) +
-        ' · snapshot, not a live Crexi feed. ' + catalogCoverage(data.manifest) + ' Energy filters apply to this page.' : 'No listing snapshot imported for this workspace.';
+      el.textContent = data.manifest ? (set ? setName(set) + ': ' : '') + data.total.toLocaleString() + ' listings · page ' + (page+1) +
+        ' · snapshot, not a live Crexi feed. ' + catalogCoverage(data.manifest) + ' Energy filters apply to this page.' : (set ? 'No listings imported for ' + setName(set) + ' yet.' : 'No listing snapshot imported for this workspace.');
       var matchBtn = document.getElementById('catalogMatch');
       if (matchBtn && data.manifest) matchBtn.disabled = !(data.manifest.count - data.manifest.located > 0);
       document.getElementById('catalogPrev').disabled = page === 0;
@@ -1083,8 +1109,9 @@
     return r;
   }
   function catalogCoverage(m) {
-    var approx = m.approximate || 0, matched = m.located - approx, left = m.count - m.located;
-    return matched.toLocaleString() + ' of ' + m.count.toLocaleString() + ' have Census street positions' +
+    var approx = m.approximate || 0, own = m.listingPins || 0, matched = m.located - approx - own, left = m.count - m.located;
+    return (own ? own.toLocaleString() + ' of ' + m.count.toLocaleString() + ' sit at the position their listing gives' + (matched ? ', ' + matched.toLocaleString() + ' have Census street positions' : '')
+        : matched.toLocaleString() + ' of ' + m.count.toLocaleString() + ' have Census street positions') +
       (approx ? ', ' + approx.toLocaleString() + ' sit at the centre of their ZIP' : '') +
       (left ? ', ' + left.toLocaleString() + ' still need a location.' : '. Every listing is on the map.') +
       (m.detailed ? ' ' + m.detailed.toLocaleString() + ' carry listing page details.' : '') +
@@ -1096,7 +1123,7 @@
      says it is done, so a closed tab loses nothing already placed. */
   var matchRunning = false;
   document.getElementById('catalogMatch').onclick = function () {
-    var user = window.firebase && firebase.auth().currentUser, status = document.getElementById('catalogStatus'), org = ORG, btn = this;
+    var user = window.firebase && firebase.auth().currentUser, status = document.getElementById('catalogStatus'), org = ORG, set = catalogSet, btn = this;
     if (!user) { status.textContent = 'Sign in first.'; return; }
     if (matchRunning) return;
     matchRunning = true; btn.disabled = true;
@@ -1106,7 +1133,7 @@
       status.textContent = 'Matching listings to the map… round ' + rounds + (placed ? ', ' + placed.toLocaleString() + ' placed so far' : '');
       return user.getIdToken().then(function (token) {
         return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-          body:JSON.stringify({action:'geocode',orgId:org,reset:!!reset}) });
+          body:JSON.stringify({action:'geocode',orgId:org,set:set,reset:!!reset}) });
       }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Matching failed'); return d; }); })
       .then(function (d) {
         placed += (d.matched || 0) + (d.approximate || 0);
@@ -1115,7 +1142,7 @@
         matchRunning = false;
         status.textContent = 'Matching finished: ' + placed.toLocaleString() + ' placed this run. ' + catalogCoverage({count:d.count, located:d.located, approximate:d.approximate}) +
           (d.unmatched ? ' The remaining ' + d.unmatched + ' have no ZIP or city that any matched listing shares; they stay searchable by address.' : '');
-        if (ORG === org) loadCatalog(0);
+        if (ORG === org && set === catalogSet) loadCatalog(0);
       })['catch'](function (e) { matchRunning = false; btn.disabled = false; status.textContent = 'Matching stopped: ' + e.message; });
     }
     round(false);
@@ -1246,7 +1273,7 @@
       var caps = data && data.kind === 'crexi-detail-capture' && Array.isArray(data.captures) ? data.captures : null;
       if (!caps || !caps.length) { status.textContent = 'That is not a capture file from the OMEGA bookmarklet.'; return; }
       btn.disabled = true;
-      var CHUNK = 100, at = 0, applied = 0, unknown = [], fields = {}, detailed = 0;
+      var CHUNK = 100, at = 0, applied = 0, unknown = [], fields = {}, detailed = 0, set = catalogSet;
       function next() {
         if (at >= caps.length) {
           btn.disabled = false;
@@ -1260,7 +1287,7 @@
         status.textContent = 'Importing listing details… ' + Math.min(at, caps.length) + ' of ' + caps.length;
         user.getIdToken().then(function (token) {
           return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-            body:JSON.stringify({action:'details',orgId:org,captures:slice}) });
+            body:JSON.stringify({action:'details',orgId:org,set:set,captures:slice}) });
         }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Import failed'); return d; }); })
         .then(function (d) {
           applied += d.applied || 0; unknown = unknown.concat(d.unknown || []); detailed = d.detailed || detailed;
@@ -1272,6 +1299,7 @@
     }; reader.readAsText(file);
   };
   document.getElementById('catalogSearch').onclick = function () { loadCatalog(0); };
+  document.getElementById('catalogSet').onchange = function () { catalogSet = this.value; ST.catalog = []; loadCatalog(0); loadListingPins(true); };
   document.getElementById('catalogQuery').onkeydown = function (e) { if(e.key === 'Enter')loadCatalog(0); };
   document.getElementById('catalogPrev').onclick = function () { if(catalogPage>0)loadCatalog(catalogPage-1); };
   document.getElementById('catalogNext').onclick = function () { if(catalogMore)loadCatalog(catalogPage+1); };
@@ -1280,7 +1308,7 @@
      is worked out here. */
   var exportRunning = false;
   document.getElementById('catalogExport').onclick = function () {
-    var user = window.firebase && firebase.auth().currentUser, status = document.getElementById('catalogStatus'), org = ORG;
+    var user = window.firebase && firebase.auth().currentUser, status = document.getElementById('catalogStatus'), org = ORG, set = catalogSet;
     if (!user) { status.textContent = 'Sign in to export the listing snapshot.'; return; }
     if (exportRunning) return;
     exportRunning = true;
@@ -1288,7 +1316,7 @@
     function part(n) {
       return user.getIdToken().then(function (token) {
         return fetch('/api/site-catalog', { method:'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-          body:JSON.stringify({action:'export',orgId:org,part:n}) });
+          body:JSON.stringify({action:'export',orgId:org,set:set,part:n}) });
       }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw Error(d.error || 'Export failed'); return d; }); })
       .then(function (d) {
         if (n === 0) { lines.push(d.columns.map(csvCell).join(',')); note = d.note || ''; }
@@ -1301,27 +1329,73 @@
       exportRunning = false;
       var a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type:'text/csv' }));
-      a.download = 'sitefinder-listings-' + new Date().toISOString().slice(0,10) + '.csv';
+      a.download = 'sitefinder-listings-' + (set ? set + '-' : '') + new Date().toISOString().slice(0,10) + '.csv';
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       status.textContent = 'Exported ' + d.total.toLocaleString() + ' listings. ' + note;
     })['catch'](function (e) { exportRunning = false; status.textContent = 'Export not finished: ' + e.message; });
   };
+  /* One request carries about 4 MB, so a file is sent a part at a time: the first part
+     as the import, the rest added to it. Several files are taken one after another;
+     each names its own listing set in its manifest (none: the workspace's first
+     catalogue), and the server checks every row of every part. */
+  var IMPORT_PART_BYTES = 3200000, importRunning = false;
+  function importParts(rows) {
+    var parts = [], cur = [], size = 0;
+    rows.forEach(function (r) {
+      var n = JSON.stringify(r).length + 1;
+      if (cur.length && size + n > IMPORT_PART_BYTES) { parts.push(cur); cur = []; size = 0; }
+      cur.push(r); size += n;
+    });
+    if (cur.length) parts.push(cur);
+    return parts;
+  }
   document.getElementById('catalogUpload').onclick = function () {
-    var file = document.getElementById('catalogFile').files[0], user = window.firebase && firebase.auth().currentUser;
+    var files = Array.prototype.slice.call(document.getElementById('catalogFile').files || []), user = window.firebase && firebase.auth().currentUser;
     var status = document.getElementById('catalogStatus'), org = ORG;
-    if (!file || !user) { status.textContent = 'Select the prepared JSON file and sign in first.'; return; }
-    if(file.size>4400000){status.textContent='File too large. Use compact prepared JSON under 4.4 MB.';return;}
+    if (!files.length || !user) { status.textContent = 'Select the prepared JSON file and sign in first.'; return; }
+    if (importRunning) return;
     var append = !!document.getElementById('catalogAppend').checked;
-    if (!window.confirm((append ? 'Add this file to the listing snapshot in ' : 'Import this listing snapshot into ')+org+'? '+(append ? 'Listings already held are kept.' : 'It replaces the snapshot there now.')+' Existing starred sites and holds will not be changed.')) return;
-    var reader=new FileReader();reader.onload=function(){
-      var data;try{data=JSON.parse(reader.result);}catch(e){status.textContent='Invalid JSON';return;}
-      if(!data.manifest||data.manifest.orgId!==org){status.textContent='The file belongs to a different workspace.';return;}
-      status.textContent='Importing and verifying shared listing snapshot…';
-      user.getIdToken().then(function(token){return fetch('/api/site-catalog',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'import',orgId:org,catalog:data,append:append})});})
-        .then(function(res){return res.json().then(function(d){if(!res.ok)throw Error(d.error||'Import failed');return d;});})
-        .then(function(d){if(ORG!==org)return;status.textContent=d.appended?'Added '+d.imported+' listings; '+d.kept+' already held were kept. The snapshot holds '+d.count+'. Starred sites unchanged.':'Verified '+d.imported+' imported listings. Starred sites unchanged.';loadCatalog(0);})
-        ['catch'](function(e){status.textContent='Import not confirmed: '+e.message;});
-    };reader.readAsText(file);
+    if (!window.confirm((append ? 'Add ' + (files.length > 1 ? 'these ' + files.length + ' files' : 'this file') + ' to the listing snapshot in ' : 'Import ' + (files.length > 1 ? 'these ' + files.length + ' listing snapshots' : 'this listing snapshot') + ' into ')+org+'? '+(append ? 'Listings already held are kept.' : (files.length > 1 ? 'Each replaces the snapshot of its own listing set.' : 'It replaces the snapshot there now.'))+' Existing starred sites and holds will not be changed.')) return;
+    importRunning = true;
+    var done = [], total = 0, lastSet = catalogSet, lastResult = null;
+    function post(body) {
+      return user.getIdToken().then(function(token){return fetch('/api/site-catalog',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});})
+        .then(function(res){return res.json().then(function(d){if(!res.ok)throw Error(d.error||'Import failed');return d;});});
+    }
+    function readFile(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { var data; try { data = JSON.parse(reader.result); } catch (e) { reject(Error('Invalid JSON')); return; } resolve(data); };
+        reader.onerror = function () { reject(Error('The file could not be read')); };
+        reader.readAsText(file);
+      });
+    }
+    function oneFile(i) {
+      if (i >= files.length) return Promise.resolve();
+      var file = files[i];
+      return readFile(file).then(function (data) {
+        if(!data||!data.manifest||data.manifest.orgId!==org) throw Error('The file belongs to a different workspace.');
+        if(!Array.isArray(data.rows)||!data.rows.length) throw Error('The file holds no listings.');
+        var parts = importParts(data.rows), set = typeof data.manifest.set === 'string' ? data.manifest.set : '', added = 0;
+        function part(k) {
+          if (k >= parts.length) return Promise.resolve();
+          status.textContent = 'Importing and verifying shared listing snapshot…' + (files.length > 1 || parts.length > 1 ? ' ' + file.name + (parts.length > 1 ? ', part ' + (k + 1) + ' of ' + parts.length : '') + (files.length > 1 ? ' (file ' + (i + 1) + ' of ' + files.length + ')' : '') : '');
+          return post({action:'import',orgId:org,catalog:{manifest:data.manifest,rows:parts[k]},append:append||k>0}).then(function (d) { added += Number(d.imported) || 0; lastResult = d; return part(k + 1); });
+        }
+        return part(0).then(function () { total += added; lastSet = set; done.push(file.name); return oneFile(i + 1); });
+      })['catch'](function (e) { throw Error((files.length > 1 ? file.name + ': ' : '') + e.message); });
+    }
+    oneFile(0).then(function () {
+      importRunning = false; if (ORG !== org) return;
+      var d = lastResult || {};
+      status.textContent = files.length === 1 && d.appended && append ? 'Added '+d.imported+' listings; '+d.kept+' already held were kept. The snapshot holds '+d.count+'. Starred sites unchanged.'
+        : files.length === 1 && !d.appended ? 'Verified '+d.imported+' imported listings. Starred sites unchanged.'
+        : 'Verified ' + total.toLocaleString() + ' imported listings' + (files.length > 1 ? ' from ' + files.length + ' files' : '') + '. Starred sites unchanged.';
+      catalogSet = lastSet; loadCatalog(0); loadListingPins(true);
+    })['catch'](function (e) {
+      importRunning = false;
+      status.textContent = 'Import not confirmed: ' + e.message + (done.length ? ' Already imported: ' + done.join(', ') + '.' : '');
+    });
   };
 
   window.onOmegaSiteSavesStatus = function (err, state) {
@@ -1506,7 +1580,7 @@
      they are drawn as canvas dots under the page's own pins. The colour is
      the hosting-capacity key's; nothing is worked out here. A dot opens its
      listing through the ordinary search, by id. */
-  var listingLayer = window.L.layerGroup(), listingPins = { version: "", loading: false, org: "" };
+  var listingLayer = window.L.layerGroup(), listingPins = { version: "", loading: false, org: "", set: "" };
   function listingColor(p) {
     if (p[6] !== 2 || p[4] == null) return "#3B6FB6";
     return p[4] > 1000 ? "#E8590C" : p[4] > 500 ? "#F2B705" : "#C9CDD2";
@@ -1524,24 +1598,25 @@
   }
   function loadListingPins(force) {
     var box = document.getElementById("lyListings"), count = document.getElementById("cListings");
-    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, set = catalogSet;
     if (!box || !box.checked) { map.removeLayer(listingLayer); return; }
     if (!map.hasLayer(listingLayer)) listingLayer.addTo(map);
     if (!user || listingPins.loading) return;
     listingPins.loading = true;
     user.getIdToken().then(function (token) {
       return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ action: "pins", orgId: org }) });
+        body: JSON.stringify({ action: "pins", orgId: org, set: set }) });
     }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Pins unavailable"); return d; }); })
     .then(function (d) {
       listingPins.loading = false;
       if (org !== ORG) return;
+      if (set !== catalogSet) { loadListingPins(true); return; }
       count.textContent = d.placed.toLocaleString();
       count.title = d.placed.toLocaleString() + " of " + d.total.toLocaleString() + " listings are on the map; " + d.unplaced.toLocaleString() + " have no location yet. A faint dot sits at the centre of its ZIP, not on the parcel.";
-      if (!force && d.version === listingPins.version && org === listingPins.org) return;
-      listingPins.version = d.version; listingPins.org = org;
+      if (!force && d.version === listingPins.version && org === listingPins.org && set === listingPins.set) return;
+      listingPins.version = d.version; listingPins.org = org; listingPins.set = set;
       drawListingPins(d.pins);
-    })["catch"](function () { listingPins.loading = false; count.textContent = "!"; });
+    })["catch"](function () { listingPins.loading = false; if (set !== catalogSet) { loadListingPins(true); return; } count.textContent = "!"; listingLayer.clearLayers(); listingPins.version = ""; });
   }
   function openListing(id) {
     var btn = document.querySelector('[data-view="catalog"]');

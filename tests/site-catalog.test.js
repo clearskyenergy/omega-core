@@ -208,3 +208,30 @@ test('pins: every placed listing as a bare dot with what is left on its circuit;
   var one=H.select({manifest:null,rows:rows},{id:'crexi:lease-2'});assert.equal(one.total,1);assert.equal(one.rows[0].id,'crexi:lease-2');
   assert.throws(()=>H.pinsOf({manifest:null,rows:[]}),/No listing snapshot/);
 });
+test('a listing set is its own snapshot beside the first: named by the file, read by its key, listed for the picker, found by the worker',async function(){
+  var db=fakeDB();
+  db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db.collection);
+  function row(n,st,lat,lon,pin){return {id:'crexi:'+n,addr:n+' A St',city:'Columbus',state:st,zip:'43004',fullAddress:n+' A St, Columbus, '+st+' 43004',lat:lat,lon:lon,listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:lat==null?undefined:{status:'matched',source:pin?C.LISTING_PIN:'US Census',accuracy:pin?'listing position':'street'}};}
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'first'},rows:[row(1,'IL',41.88,-87.63)]});
+  assert.throws(()=>C.validate({manifest:{orgId:'example.com',set:'Bad Set'},rows:[row(2,'OH',null,null)]},'example.com'),/Invalid listing set/);
+  var pub=await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus <b>Battery</b> Network'},rows:[row(2,'OH',39.96,-82.99,true),row(3,'OH',null,null)]});
+  assert.equal(pub.manifest.set,'voltus-oh');assert.equal(pub.manifest.label,'Ohio');assert.equal(pub.manifest.network,'Voltus b Battery /b Network');assert.equal(pub.manifest.listingPins,1);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog').count,1,'the first catalogue is untouched');assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog').set,undefined);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh_'+pub.manifest.version+'_0').rows.length,2);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalogSets').sets['voltus-oh'].count,2);
+  var asked=0,box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/comed-service')return {fetchJson:async()=>{asked++;return {features:[]};}};if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
+  var H=box.module.exports._helpers;
+  assert.equal(JSON.stringify(await H.setsOf(db,'example.com')),JSON.stringify([{key:'voltus-oh',label:'Ohio',network:'Voltus b Battery /b Network',count:2}]));
+  var first=await H.catalog(db,'example.com'),oh=await H.catalog(db,'example.com','voltus-oh');
+  assert.equal(first.rows.length,1);assert.equal(first.rows[0].id,'crexi:1');assert.equal(oh.rows.length,2);assert.equal(oh.rows[0].id,'crexi:2');
+  await assert.rejects(()=>H.catalog(db,'example.com','voltus-pa').then(function(c){if(!c.manifest)throw Error('none');}),/none/);
+  assert.equal(H.exportRows(oh,{}).rows[0][16],'listing position');
+  /* The worker reaches the set; a listing outside Illinois is never put to ComEd's map, and is left unmarked. */
+  db.docs.get('toolData/example.com/tools/sitefinderCatalog').circuitsDone=true;db.docs.get('toolData/example.com/tools/sitefinderCatalog').utilitiesDone=true;
+  assert.equal(JSON.stringify(await H.eachCatalogue(db,function(d){return !d.circuitsDone;})),JSON.stringify({org:'example.com',set:'voltus-oh'}));
+  var tick=await H.attributeNextCatalogue(db,5000);
+  assert.equal(tick.set,'voltus-oh');assert.equal(tick.attempted,0);assert.equal(tick.done,true);assert.equal(asked,0);
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh').circuitsDone,true);
+  assert.equal((await H.catalog(db,'example.com','voltus-oh')).rows[0].circuit,undefined);
+});

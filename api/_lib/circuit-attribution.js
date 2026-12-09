@@ -20,9 +20,14 @@ var SERVICE_NAME = (S.SERVICE.split('/services/')[1] || '').split('/')[0];
 
 /* Matched street positions only: an area-centre pin is somebody's ZIP, not
    their parcel, and a circuit read there would be quoted as if it were. */
+/* ComEd is an Illinois utility: a listing the catalogue places in another
+   state is never asked (a listing set may be another state altogether), and
+   is left unmarked rather than stamped "no circuit" by a map that does not
+   cover it. A row with no state on it is asked, as before. */
+function inState(r) { var st = String(r.state || '').trim().toUpperCase(); return !st || st === 'IL' || st === 'ILLINOIS'; }
 function candidates(rows) {
   return rows.filter(function (r) {
-    return r && r.lat != null && r.lon != null && r.geocode && r.geocode.status === 'matched' && !(r.circuit && r.circuit.attempted);
+    return r && r.lat != null && r.lon != null && r.geocode && r.geocode.status === 'matched' && inState(r) && !(r.circuit && r.circuit.attempted);
   });
 }
 function num(v) { v = Number(v); return isFinite(v) ? v : null; }

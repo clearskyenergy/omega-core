@@ -50,7 +50,12 @@ const rows = [
         await route.fulfill({ json: { scored, weightsSource: 'test fixture', asOf: '2026-09-21' } }); return;
       }
       if (url.pathname === '/api/site-catalog') {
-        await route.fulfill({json:{total:4,hasMore:false,manifest:{count:4,located:3,approximate:1,unmatched:1,detailed:1},rows:[
+        const cb=route.request().postDataJSON()||{};
+        const sets=[{key:'voltus-oh',label:'Ohio',network:'Voltus Battery Network',count:2}];
+        if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
+          {id:'crexi:901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
+          {id:'crexi:lease-902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
+        await route.fulfill({json:{sets,total:4,hasMore:false,manifest:{count:4,located:3,approximate:1,unmatched:1,detailed:1},rows:[
           {id:'crexi:123',addr:'1 Listed Warehouse',city:'Chicago',state:'IL',zip:'60601',type:'Industrial',sqft:50000,lat:41.8,lon:-87.7,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/123/test',askPrice:100000},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[]},
           {id:'crexi:126',addr:'5730 W Dempster St',city:'Morton Grove',state:'IL',zip:'60053',type:'Industrial',subtype:'Retail | Pharmacy/Drug',sqft:44000,lat:42.04,lon:-87.78,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/126/test',askPrice:null},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[],
             detail:{unpriced:true,daysOnMarket:1,updated:'Updated 1 day ago',headline:'Walgreens - Morton Grove, IL',noi:375435,occupancy:100,leaseType:'NN',leaseExpiration:'07/31/2028',yearBuilt:2001,listedBy:'JLL',brokers:[{name:'Alex Geanakos',firm:'JLL'},{name:'Mohsin Mirza',firm:'JLL',phone:'(312) 555-0142'}],capturedAt:'2026-09-22T12:00:00Z',src:'crexi-page'}},
@@ -185,6 +190,17 @@ const rows = [
     assert.match(walgreens,/Alex Geanakos, JLL\nMohsin Mirza, JLL · \(312\) 555-0142/,'brokers from the captured page are the contact');
     assert.equal((walgreens.match(/pending API integration/g)||[]).length,3,'value, last sale and owner still say why they are missing');
     assert.match(await page.locator('#catalogStatus').innerText(),/2 of 4 have Census street positions, 1 sit at the centre of their ZIP, 1 still need a location/);
+    /* Listing sets: the server's list is the picker; choosing one reads that set and nothing else. */
+    assert.equal(await page.locator('#catalogSetBox').isVisible(),true,'the picker shows once the workspace holds a listing set');
+    assert.equal(await page.locator('#catalogSet optgroup').getAttribute('label'),'Voltus Battery Network');
+    assert.equal(await page.locator('#catalogSet optgroup option').innerText(),'Ohio (2)');
+    await page.selectOption('#catalogSet','voltus-oh');
+    await page.waitForFunction(()=>/Voltus Battery Network · Ohio: 2 listings/.test(document.getElementById('catalogStatus').textContent));
+    assert.match(await page.locator('#catalogStatus').innerText(),/2 of 2 sit at the position their listing gives\. Every listing is on the map\./);
+    assert.match(await page.locator('#cards').innerText(),/9 Ohio Warehouse/);
+    assert.doesNotMatch(await page.locator('#cards').innerText(),/1 Listed Warehouse/,'the first catalogue is not mixed into a set');
+    await page.selectOption('#catalogSet','');
+    await page.waitForFunction(()=>/^4 listings/.test(document.getElementById('catalogStatus').textContent));
     await page.evaluate(()=>{const d=document.getElementById('catalogDetails');d.hidden=false;d.open=true;});
     assert.match(await page.locator('#captureBookmarklet').getAttribute('href'),/^javascript:\(function crexiCaptureBookmarklet\(\)/,'the bookmarklet is built from the page\'s own function');
     assert.doesNotMatch(await page.locator('#captureBookmarklet').getAttribute('href'),/\/\/ /,'no line comments inside a javascript: URL');
