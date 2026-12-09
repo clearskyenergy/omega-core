@@ -4245,3 +4245,14 @@ street zoom or when its card is opened (imported listings carry theirs from
 the server at any zoom), and pills may overlap where sites are close, as in
 the app. `scripts/test-sitefinder-ui.js` (run here, Chromium).
 
+
+## Site Finder app: staff read ClearSky's name in the header (2026-12-09)
+
+Tommy, of the phone app's header reading "chileasing.com" under Site Finder:
+"make it not say chileasing and say ClearSky Energy Solutions on the top
+there". `portals/sitefinder-app/index.html` `topLabel()` is the header's
+second line: ClearSky staff read "ClearSky Energy Solutions"; a client's own
+people still read their workspace. Paint only: `ST.org`, the workspace every
+request carries, is unchanged, and Account still names the client workspace
+staff are working in. Not run here: `scripts/test-sitefinder-app.js` (needs
+Chromium); its rep is a client's, so its header assertion is unchanged.
