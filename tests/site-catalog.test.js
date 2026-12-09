@@ -304,4 +304,14 @@ test('a listing set is its own snapshot beside the first: named by the file, rea
   assert.equal(tick.set,'voltus-oh');assert.equal(tick.attempted,0);assert.equal(tick.done,true);assert.equal(asked,0);
   assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh').circuitsDone,true);
   assert.equal((await H.catalog(db,'example.com','voltus-oh')).rows[0].circuit,undefined);
+  /* The map draws every set, so each pins answer names the workspace's sets (Tommy, 2026-12-09: "i want the map to show everything"). */
+  var firstPins=await H.pinsAnswer(db,'example.com',''),ohPins=await H.pinsAnswer(db,'example.com','voltus-oh');
+  assert.equal(firstPins.set,'');assert.equal(firstPins.placed,1);assert.equal(JSON.stringify(firstPins.sets.map(function(x){return x.key;})),'["voltus-oh"]');
+  assert.equal(ohPins.set,'voltus-oh');assert.equal(ohPins.total,2);assert.equal(ohPins.placed,1);assert.equal(ohPins.pins[0][7],4,'the listing\'s own position');assert.equal(ohPins.sets.length,1);
+  /* A workspace whose listings are all in sets has no first catalogue: an empty answer that still names the sets, never a 404. */
+  await C.publish(db,'sets-only.com',{manifest:{orgId:'sets-only.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[Object.assign(row(2,'OH',39.96,-82.99,true),{})]});
+  var bare=await H.pinsAnswer(db,'sets-only.com','');
+  assert.equal(bare.total,0);assert.equal(bare.pins.length,0);assert.equal(bare.sets[0].key,'voltus-oh');
+  await assert.rejects(()=>H.pinsAnswer(db,'nobody.com',''),/No listing snapshot/,'no catalogue and no sets is still nothing to show');
+  await assert.rejects(()=>H.pinsAnswer(db,'example.com','voltus-pa'),/No listing snapshot/,'a set that was never imported is not an empty map');
 });

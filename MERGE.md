@@ -1,5 +1,65 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: the map draws every listing set (2026-12-09)
+
+Tommy, from Solela, after the 14 Voltus Battery Network sets were imported
+and only Illinois dots showed: "i want the map to show everything … the map
+should show every listing as we go to those areas … a pin on the map that we
+can click on … the crexi listing tab is just a way to filter".
+
+- `clearsky-sitefinder.html`: the map's listing dots are no longer the one
+  set the listings tab is on. `mapSet` is `'*'` (every set the workspace
+  holds: its own listings and each named set) unless the legend's new picker
+  (`#legendSet`, under Imported listings, in every view with a map) narrows
+  it to one. Each set's pins are asked for separately, four at a time
+  (`askListingPins` / `pumpListingPins`), kept per set and composed into one
+  layer (`composeListingPins`): a listing held in two sets (the workspace's
+  Illinois catalogue and the network's Illinois set) is drawn once, and each
+  dot remembers its set, so `openListing` asks the set that holds it (it
+  asked the first catalogue, and a dot from a state's set "could not be
+  opened"). Choosing a set in either picker moves the map to that set's
+  listings (the middle 96% of its pins); the tab's picker never hides a dot.
+  76,941 dots draw in about 0.4 s on the canvas pane and pan in about 0.1 s.
+- `api/site-catalog.js`: the pins answer (`pinsAnswer`) names the workspace's
+  listing sets, which is how the map learns them without the listings tab
+  being opened; a workspace whose listings are all in sets gets an empty
+  answer with the sets named, never a 404.
+- Tests: `tests/site-catalog.test.js` (the pins answer), and
+  `scripts/test-sitefinder-ui.js` (five dots from two sets, the legend
+  picker narrowing and moving the map, an Ohio dot asked of the Ohio set).
+- Not here: a hosting-capacity layer, circuit reads and parcels outside
+  ComEd. Outside Illinois a dot is the listing's own position and reads
+  "Circuit not read yet".
+
+## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
+
+`api/_lib/hosting-sources.js` gains DE, DC, MD and PA: a `STATE_BOX` each,
+then `STATES`, and 22 entries under their own date, `PJM_VERIFIED_AT`
+(`2026-12-09`, exported with `PJM_STATES`; `thostingsources.js` accepts
+it only for an entry in those states). Every layer, field and test point
+was read live that day; `docs/HOSTING-PJM.md` is the record.
+
+- **Verified:** Pepco (PHI layers 0–1) and Delmarva (2–3) are ACE's data
+  and reader (`readAceGen`, the PHI web map's `resolve`, the June
+  publication as the stale stand-in, EV load). Delmarva joins PHI's DER
+  restriction as a required layer; Pepco has none, because PHI's
+  restriction service carries no Pepco feeder, and its note says so.
+  Potomac Edison's Maryland side reads FirstEnergy's
+  `Hosting_Capacity_MD_WFL1` layer 1 (`readPeMd`: feeder grid, MW, the
+  limiting factor, queue subtracted; generation only).
+- **Candidate:** BGE (grid-block min/max, no feeder), PECO (a load map in
+  MVA bands), SMECO (2024 MW bands), Choptank (a restriction map).
+- **None:** Delaware Electric Co-op (a tier map with no figure), PPL,
+  Duquesne, Met-Ed, Penelec, Penn Power, West Penn, UGI, Citizens',
+  Wellsborough, and the DE/MD/PA municipal and co-op groups.
+  `pjm(none(...))` stamps each with the PJM date.
+- Tests: Felton now sits in `['NJ', 'DE', 'MD']` and the door names
+  Delaware Electric Co-op by its own entry (it was "not wired"); door
+  tests at Rockville, Wilmington (a 0 kW restriction reads 0) and
+  Frederick. The existing 99 entries are unchanged.
+- Not here: Ohio, Virginia, West Virginia (second pass); BGE and PECO
+  readers; moving ACE and Delmarva to the newer `PHI_Restrictions_10_23_26`.
+
 ## Site Finder: listing sets, the Voltus Battery Network picker (2026-12-08)
 
 Tommy, from Solela: "the same lists for each state in the PJM territory that
@@ -4319,7 +4379,12 @@ tag collumn so we cna prioritize sites".
   says how many came from the snapshot, that more than 250 are in view, or
   that the listings could not be read. A property source that fails or has
   nothing in view no longer blanks them; a tenant with no property source
-  gets its listings too. Every filter, the sort, the star and the export
+  gets its listings too. Since the map draws every listing set (#449,
+  2026-12-09), the area is asked once per set the map draws (`mapSetKeys()`),
+  a listing held in two sets is listed once, a set with no catalogue is an
+  empty answer, a set that did not answer is said beside the rest, and the
+  area is asked again when the legend narrows the map or the server names a
+  new set (`reaskAreaListings`). Every filter, the sort, the star and the export
   treat them as any other row.
 - **Territory tags, one rule** (`api/site-catalog.js` `tagsOf`): `ComEd` where
   ComEd's own hosting map answered for the row or the utility pass named it;

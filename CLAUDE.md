@@ -1908,7 +1908,8 @@ the real doors on the doubles, resume, a 390 px phone, and Mesa AZ).
 
 **National hosting capacity** (2026-10-17, Tommy: "it should not just run
 comed information if its outside of comed it needs to look via api for the
-utility details"; IL FL GA NJ AZ CA CT MA RI). `api/_lib/hosting-sources.js`
+utility details"; IL FL GA NJ AZ CA CT MA RI; TX 2026-10-28; DE DC MD PA 2026-12-09,
+`docs/HOSTING-PJM.md`). `api/_lib/hosting-sources.js`
 is the ONE registry (server-only; the browser gets the answer and
 `GET /api/hosting-capacity?coverage=1`, never a URL or field name): every IOU
 and large public system in the nine states, `verified` (ComEd, Ameren IL,

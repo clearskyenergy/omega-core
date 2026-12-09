@@ -462,6 +462,8 @@
   #legend label b{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim);font-weight:600}
   #legend .lgKey{display:flex;flex-wrap:wrap;gap:4px 10px;padding:2px 0 6px 22px}
   #legend .lgKey[hidden]{display:none}   /* [hidden] loses to display:flex */
+  #legend .lgSet{padding:1px 0 5px 22px}
+  #legend .lgSet select{width:100%;font:inherit;font-size:11px;padding:3px 4px;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit}
   #legend .lgKey span{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted)}
   #legend .lgKey i{width:9px;height:9px;border-radius:2px;flex:none}
   #legend .lgNote{font-size:10px;color:var(--dim);line-height:1.4;margin-top:5px;
@@ -768,7 +770,7 @@
     </div>
     <div id="catalogBar" hidden style="padding:12px;border-bottom:1px solid #dce2eb">
       <div id="catalogSetBox" hidden><label for="catalogSet">Listing set</label>
-        <select id="catalogSet" style="width:100%;margin:6px 0" title="A workspace's listings can be held as more than one set: a state of a battery network, say. Search, the map's listing dots, the export and an import all follow the set chosen here."><option value="">Workspace listings</option></select></div>
+        <select id="catalogSet" style="width:100%;margin:6px 0" title="A workspace's listings can be held as more than one set: a state of a battery network, say. Search, the export and an import follow the set chosen here, and the map goes to it. The map itself draws every set."><option value="">Workspace listings</option></select></div>
       <label for="catalogQuery">Search imported listings</label>
       <input id="catalogQuery" type="search" placeholder="Address, city, or property type" style="width:100%;margin:6px 0">
       <button id="catalogSearch" type="button">Search listings</button>
@@ -821,6 +823,9 @@
   </div>
   <label><input type="checkbox" id="lyCI"><span>C&amp;I / industrial parcels <b id="cCI">–</b></span></label>
   <label><input type="checkbox" id="lyListings" checked><span>Imported listings <b id="cListings">–</b></span></label>
+  <!-- The map draws every listing set at once; this narrows the dots to one. The listings
+       tab has its own picker for which set it searches. -->
+  <div id="legendSetBox" class="lgSet" hidden><select id="legendSet" aria-label="Listing sets shown on the map" title="The map draws every listing the workspace holds. Choose one set to see only its listings and go to them."><option value="*">Every listing set</option></select></div>
   <div class="lgKey" id="listingsKey">
     <span><i style="background:#E8590C"></i>1001 kW + free</span>
     <span><i style="background:#F2B705"></i>501–1000 kW</span>
@@ -1090,21 +1095,53 @@
     for (var i = 0; i < catalogSets.length; i++) if (catalogSets[i].key === key) return (catalogSets[i].network ? catalogSets[i].network + ' · ' : '') + catalogSets[i].label;
     return key ? key : 'Workspace listings';
   }
+  /* The listing sets are offered in two places. The listings tab's picker (#catalogSet)
+     chooses which set that tab searches, exports and imports into. The map's legend
+     (#legendSet) chooses which sets the map draws: every one of them unless narrowed.
+     Both are filled from the server's one list. */
   function drawCatalogSets(sets) {
+    var was = JSON.stringify(catalogSets);
     catalogSets = Array.isArray(sets) ? sets : [];
-    var box = document.getElementById('catalogSetBox'), sel = document.getElementById('catalogSet');
-    box.hidden = !catalogSets.length;
-    while (sel.firstChild) sel.removeChild(sel.firstChild);
-    var first = document.createElement('option'); first.value = ''; first.textContent = 'Workspace listings'; sel.appendChild(first);
-    var groups = {}, known = !catalogSet;
-    catalogSets.forEach(function (x) {
-      var name = x.network || 'Other listing sets', g = groups[name];
-      if (!g) { g = groups[name] = document.createElement('optgroup'); g.label = name; sel.appendChild(g); }
-      var o = document.createElement('option'); o.value = x.key; o.textContent = x.label + ' (' + Number(x.count || 0).toLocaleString() + ')'; g.appendChild(o);
-      if (x.key === catalogSet) known = true;
+    if (mapSet !== '*' && mapSet !== '' && !catalogSets.some(function (x) { return x.key === mapSet; })) mapSet = '*';
+    document.getElementById('catalogSetBox').hidden = !catalogSets.length;
+    document.getElementById('legendSetBox').hidden = !catalogSets.length;
+    if (was === JSON.stringify(catalogSets) && document.getElementById('legendSet').options.length > 1) {
+      document.getElementById('catalogSet').value = catalogSet; document.getElementById('legendSet').value = mapSet; return;
+    }
+    ['catalogSet', 'legendSet'].forEach(function (id) {
+      var sel = document.getElementById(id), onMap = id === 'legendSet', chosen = onMap ? mapSet : catalogSet;
+      while (sel.firstChild) sel.removeChild(sel.firstChild);
+      if (onMap) { var all = document.createElement('option'); all.value = '*'; all.textContent = 'Every listing set'; sel.appendChild(all); }
+      var first = document.createElement('option'); first.value = ''; first.textContent = 'Workspace listings'; sel.appendChild(first);
+      var groups = {}, known = !chosen || chosen === '*';
+      catalogSets.forEach(function (x) {
+        var name = x.network || 'Other listing sets', g = groups[name];
+        if (!g) { g = groups[name] = document.createElement('optgroup'); g.label = name; sel.appendChild(g); }
+        var o = document.createElement('option'); o.value = x.key; o.textContent = x.label + ' (' + Number(x.count || 0).toLocaleString() + ')'; g.appendChild(o);
+        if (x.key === chosen) known = true;
+      });
+      if (!known) { var o2 = document.createElement('option'); o2.value = chosen; o2.textContent = chosen; sel.appendChild(o2); }
+      sel.value = chosen;
     });
-    if (!known) { var o2 = document.createElement('option'); o2.value = catalogSet; o2.textContent = catalogSet; sel.appendChild(o2); }
-    sel.value = catalogSet;
+    reaskAreaListings();
+  }
+  /* The listings tab's set, chosen by a person: the tab reads it, and the map goes to
+     where that set's listings are. The other sets' dots stay on the map. */
+  function chooseCatalogSet(key) {
+    catalogSet = key; catalogPage = 0; ST.catalog = [];
+    document.getElementById('catalogSet').value = key;
+    listingPins.fit = mapSet === '*' || mapSet === key ? [key] : null;
+    loadCatalog(0);
+    loadListingPins(true);
+    tryFitListingPins();
+  }
+  /* The map's own choice: every set, or one. Only the dots change. */
+  function chooseMapSet(key) {
+    mapSet = key; document.getElementById('legendSet').value = key;
+    listingPins.fit = key === '*' ? null : [key];
+    composeListingPins();
+    loadListingPins(false);
+    reaskAreaListings();
   }
   function loadCatalog(page, id) {
     var el = document.getElementById('catalogStatus');
@@ -1402,7 +1439,8 @@
     }; reader.readAsText(file);
   };
   document.getElementById('catalogSearch').onclick = function () { loadCatalog(0); };
-  document.getElementById('catalogSet').onchange = function () { catalogSet = this.value; ST.catalog = []; loadCatalog(0); loadListingPins(true); };
+  document.getElementById('catalogSet').onchange = function () { chooseCatalogSet(this.value); };
+  document.getElementById('legendSet').onchange = function () { chooseMapSet(this.value); };
   document.getElementById('catalogQuery').onkeydown = function (e) { if(e.key === 'Enter')loadCatalog(0); };
   document.getElementById('catalogPrev').onclick = function () { if(catalogPage>0)loadCatalog(catalogPage-1); };
   document.getElementById('catalogNext').onclick = function () { if(catalogMore)loadCatalog(catalogPage+1); };
@@ -1696,7 +1734,17 @@
   var LISTING_TABS_MAX = 250;
   if (!map.getPane("listingPane")) { map.createPane("listingPane"); map.getPane("listingPane").style.zIndex = 470; }
   var listingLayer = window.L.layerGroup(), listingTabs = window.L.layerGroup(),
-      listingPins = { version: "", loading: false, org: "", set: "", pins: [], timer: null };
+      listingPins = { org: "", bySet: {}, setOf: {}, pins: [], timer: null, queue: [], active: 0, asking: {}, again: {}, failed: {}, epoch: 0, dirty: false, drawnAt: 0, fit: null };
+  /* Which listing sets the map draws. '*' is every set the workspace holds (its own
+     listings and each named set), the default: the map is where a rep looks for what is
+     on the market around them, whichever file it came in (Tommy, 2026-12-09: "i want the
+     map to show everything … the crexi listing tab is just a way to filter"). A key
+     narrows the dots to one set; the listings tab's own picker never hides a dot. */
+  var mapSet = '*';
+  function mapSetKeys() {
+    if (mapSet !== '*') return [mapSet];
+    return [''].concat(catalogSets.map(function (x) { return x.key; }));
+  }
   function listingHasKw(p) { return p[6] === 2 && p[4] != null; }
   function listingColor(p) {
     if (!listingHasKw(p)) return "#3B6FB6";
@@ -1771,50 +1819,136 @@
     listingPins.timer = setTimeout(function () { listingPins.timer = null; refreshListingPins(); }, 60);
   }
   map.on('moveend', scheduleListingPins);
+  /* Frame a set's listings. The middle 96% of the pins on each axis, so one listing
+     filed under the wrong state does not pull the view across the country. */
+  function fitListingPins(pins) {
+    if (!pins || !pins.length || !map.fitBounds) return;
+    var la = pins.map(function (p) { return p[1]; }).sort(function (a, b) { return a - b; });
+    var lo = pins.map(function (p) { return p[2]; }).sort(function (a, b) { return a - b; });
+    var cut = Math.floor(pins.length * 0.02), top = pins.length - 1 - cut;
+    map.fitBounds([[la[cut], lo[cut]], [la[top], lo[top]]], { padding: [30, 30], maxZoom: 13 });
+  }
+  /* The move a picker asked for, made once every set it names has answered (or failed). */
+  function tryFitListingPins() {
+    var want = listingPins.fit, pins = [], i, got;
+    if (!want) return;
+    for (i = 0; i < want.length; i++) {
+      got = listingPins.bySet[want[i]];
+      if (!got && !listingPins.failed[want[i]]) return;
+      if (got) pins = pins.concat(got.pins);
+    }
+    listingPins.fit = null;
+    fitListingPins(pins);
+  }
+  /* One layer of dots from every set the map shows. A listing held in two sets (the
+     workspace's own Illinois catalogue and a network's Illinois set) is drawn once, as the
+     first set that holds it, and remembers which set to ask when it is opened. */
+  function composeListingPins() {
+    var count = document.getElementById("cListings"), keys = mapSetKeys(), merged = [], owner = {}, read = 0, missed = 0, i, k, got, p;
+    var sum = { total: 0, placed: 0, onParcel: 0, atAddressPoint: 0, betweenLots: 0, listingPosition: 0 };
+    for (i = 0; i < keys.length; i++) {
+      got = listingPins.bySet[keys[i]];
+      if (!got) { if (listingPins.failed[keys[i]]) missed++; continue; }
+      read++;
+      sum.total += got.total; sum.placed += got.pins.length; sum.onParcel += got.onParcel; sum.atAddressPoint += got.atAddressPoint;
+      sum.betweenLots += got.betweenLots; sum.listingPosition += got.listingPosition;
+      for (k = 0; k < got.pins.length; k++) { p = got.pins[k]; if (owner[p[0]] != null) continue; owner[p[0]] = keys[i]; merged.push(p); }
+    }
+    listingPins.setOf = owner; listingPins.dirty = false; listingPins.drawnAt = Date.now();
+    var twice = sum.placed - merged.length, total = sum.total - twice, lot = sum.onParcel + sum.atAddressPoint + sum.betweenLots;
+    count.textContent = read ? merged.length.toLocaleString() : missed ? "!" : "–";
+    count.title = !read ? "" : merged.length.toLocaleString() + " of " + total.toLocaleString() + " listings are on the map; " + (total - merged.length).toLocaleString() + " have no location yet. " +
+      lot.toLocaleString() + " are placed by the county's own record of the address (" + sum.onParcel.toLocaleString() + " on the parcel, " +
+      sum.atAddressPoint.toLocaleString() + " at the county's address point, " + sum.betweenLots.toLocaleString() + " between their two neighbours' lots)" +
+      (sum.listingPosition ? ", " + sum.listingPosition.toLocaleString() + " at the position their listing gives" : "") + "; the rest are street positions, and a faint or dashed pin sits at the centre of its ZIP, not on the lot." +
+      (read > 1 ? " From " + read + " listing sets" + (twice ? "; " + twice.toLocaleString() + " held in two sets are drawn once" : "") + "." : "") +
+      (missed ? " " + missed + " listing set" + (missed > 1 ? "s" : "") + " did not answer and " + (missed > 1 ? "are" : "is") + " not drawn." : "");
+    drawListingPins(merged);
+    tryFitListingPins();
+  }
+  function askListingPins(key, force) {
+    if (listingPins.asking[key]) { if (force) listingPins.again[key] = true; return; }
+    listingPins.asking[key] = true; listingPins.queue.push([key, force]);
+  }
+  /* Four sets at a time: a workspace with a set a state would otherwise open fifteen
+     requests at once, each reading a whole catalogue. */
+  function pumpListingPins() {
+    while (listingPins.active < 4 && listingPins.queue.length) (function (job) {
+      var key = job[0], force = job[1], org = ORG, epoch = listingPins.epoch, user = window.firebase && firebase.auth().currentUser;
+      listingPins.active++;
+      (user ? user.getIdToken() : Promise.reject(new Error("signed out"))).then(function (token) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ action: "pins", orgId: org, set: key }) });
+      }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Pins unavailable"); return d; }); })
+      .then(function (d) {
+        if (org !== ORG || epoch !== listingPins.epoch) return;
+        var had = listingPins.bySet[key];
+        listingPins.bySet[key] = { version: d.version, pins: d.pins || [], total: Number(d.total) || 0, onParcel: d.onParcel || 0, atAddressPoint: d.atAddressPoint || 0,
+          betweenLots: d.betweenLots || 0, listingPosition: d.listingPosition || 0, at: Date.now() };
+        delete listingPins.failed[key];
+        if (force || !had || had.version !== d.version) listingPins.dirty = true;
+        /* Every answer names the workspace's listing sets: that is how the map learns
+           which others to ask for, in any view. */
+        if (Array.isArray(d.sets)) drawCatalogSets(d.sets);
+      })["catch"](function () {
+        if (org !== ORG || epoch !== listingPins.epoch) return;
+        if (!listingPins.bySet[key]) { listingPins.failed[key] = Date.now(); listingPins.dirty = true; }
+      }).then(function () {
+        listingPins.active--;
+        if (epoch !== listingPins.epoch) { pumpListingPins(); return; }
+        delete listingPins.asking[key];
+        if (listingPins.again[key]) { delete listingPins.again[key]; askListingPins(key, true); }
+        mapSetKeys().forEach(function (k) { if (!listingPins.bySet[k] && !listingPins.failed[k]) askListingPins(k, false); });
+        pumpListingPins();
+        /* Draw when the last answer is in, and at most every second and a half until then. */
+        if (listingPins.dirty && ((!listingPins.active && !listingPins.queue.length) || Date.now() - listingPins.drawnAt > 1500)) composeListingPins();
+        else tryFitListingPins();
+      });
+    })(listingPins.queue.shift());
+  }
+  /* Read the dots the map shows. `force` re-reads the listings tab's set whatever its
+     age (an import, a picker); otherwise a set is asked when it has not been read, when
+     it is the tab's set and half a minute old (a page of the tab was just read, and its
+     circuits may have filled in), or after ten minutes. */
   function loadListingPins(force) {
-    var box = document.getElementById("lyListings"), count = document.getElementById("cListings");
-    var user = window.firebase && firebase.auth().currentUser, org = ORG, set = catalogSet;
+    var box = document.getElementById("lyListings");
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, now = Date.now();
     refreshListingPins();
     if (!box || !box.checked) return;
-    if (!user || listingPins.loading) return;
-    listingPins.loading = true;
-    user.getIdToken().then(function (token) {
-      return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ action: "pins", orgId: org, set: set }) });
-    }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Pins unavailable"); return d; }); })
-    .then(function (d) {
-      listingPins.loading = false;
-      if (org !== ORG) return;
-      if (set !== catalogSet) { loadListingPins(true); return; }
-      var lot = (d.onParcel || 0) + (d.atAddressPoint || 0) + (d.betweenLots || 0), own = d.listingPosition || 0;
-      count.textContent = d.placed.toLocaleString();
-      count.title = d.placed.toLocaleString() + " of " + d.total.toLocaleString() + " listings are on the map; " + d.unplaced.toLocaleString() + " have no location yet. " +
-        lot.toLocaleString() + " are placed by the county's own record of the address (" + (d.onParcel || 0).toLocaleString() + " on the parcel, " +
-        (d.atAddressPoint || 0).toLocaleString() + " at the county's address point, " + (d.betweenLots || 0).toLocaleString() + " between their two neighbours' lots)" +
-        (own ? ", " + own.toLocaleString() + " at the position their listing gives" : "") + "; the rest are street positions, and a faint or dashed pin sits at the centre of its ZIP, not on the lot.";
-      if (!force && d.version === listingPins.version && org === listingPins.org && set === listingPins.set) return;
-      listingPins.version = d.version; listingPins.org = org; listingPins.set = set;
-      drawListingPins(d.pins);
-    })["catch"](function () { listingPins.loading = false; if (set !== catalogSet) { loadListingPins(true); return; } count.textContent = "!"; listingLayer.clearLayers(); listingPins.version = ""; });
+    if (!user) return;
+    if (listingPins.org !== org) {
+      listingPins.org = org; listingPins.epoch++; listingPins.bySet = {}; listingPins.setOf = {}; listingPins.failed = {};
+      listingPins.queue = []; listingPins.asking = {}; listingPins.again = {}; listingPins.fit = null;
+      composeListingPins();
+    }
+    mapSetKeys().forEach(function (k) {
+      var got = listingPins.bySet[k], failed = listingPins.failed[k];
+      if (!got) { if (!failed || force || now - failed > 60000) { delete listingPins.failed[k]; askListingPins(k, false); } return; }
+      if (k === catalogSet ? (force || now - got.at > 30000) : now - got.at > 600000) askListingPins(k, force && k === catalogSet);
+    });
+    pumpListingPins();
   }
   /* A pin opens its listing's card where the rep is: at the head of the list
      they are working, selected, with the drawer open. It does not replace the
      list with one row, and it does not change the tab. */
   var listingOpening = "";
   function openListing(id) {
-    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    /* The dot belongs to the listing set the map is showing, so that set is the one asked:
+       without it a dot from a state's set was looked up in the workspace's first catalogue
+       and "could not be opened". The map draws every set, so each dot remembers its own. */
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, set = listingPins.setOf[id] != null ? listingPins.setOf[id] : catalogSet;
     if (MARKERS[id] && ST.byId[id]) { select(id, true); return; }
     if (!user || listingOpening === id) return;
     listingOpening = id;
     layNote("Opening the listing…");
     user.getIdToken().then(function (token) {
       return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ orgId: org, page: 0, id: id }) });
+        body: JSON.stringify({ orgId: org, set: set, page: 0, id: id }) });
     }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listing unavailable"); return d; }); })
     .then(function (d) {
       listingOpening = "";
       var row = d.rows && d.rows[0];
-      if (org !== ORG) return;
+      if (org !== ORG) { layNote(""); return; }
       if (!row) throw new Error("it is no longer in the snapshot");
       layNote("");
       showListing(row);
@@ -2036,25 +2170,51 @@
       ST.rows.push(r); ST.byId[r.id] = r;
     }
   }
+  /* Every listing set the map draws is asked (mapSetKeys): a dot in view comes back as a
+     site whichever set holds it, and narrowing the map to one set narrows this with it. A
+     listing held in two sets is listed once, as the map draws it once. A set with no
+     catalogue (a workspace whose listings are all in named sets has no first one) is an
+     empty answer; a set that did not answer is said, and the others still come back. */
+  var areaAsked = { key: "", box: null, sets: "" };
   function loadAreaListings(key, box) {
-    /* The listing set the panel has open: the one its dots, search and export follow. */
-    var user = window.firebase && firebase.auth().currentUser, org = ORG, set = catalogSet;
+    var user = window.firebase && firebase.auth().currentUser, org = ORG, keys = mapSetKeys(), sets = keys.join("|");
+    areaAsked = { key: key, box: box, sets: sets };
     if (!user) return;
+    function current() { return key === ST.lastKey && org === ORG && sets === areaAsked.sets; }
     user.getIdToken().then(function (token) {
-      return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ orgId: org, set: set, page: 0, sort: "capacity", bbox: { n: box.n, s: box.s, e: box.e, w: box.w } }) });
-    }).then(function (res) { return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || "Listings unavailable"); return d; }); })
-    .then(function (d) {
-      if (key !== ST.lastKey || org !== ORG || set !== catalogSet) return;
-      areaListings = { key: key, total: d.total || 0, error: "", rows: (d.rows || []).filter(function (r) { return r && r.lat != null && r.lon != null; })
-        .map(function (r) { var rec = enrich(catalogRow(r)); rec.areaListing = true; return rec; }) };
+      return Promise.all(keys.map(function (set) {
+        return fetch("/api/site-catalog", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+          body: JSON.stringify({ orgId: org, set: set, page: 0, sort: "capacity", bbox: { n: box.n, s: box.s, e: box.e, w: box.w } }) })
+        .then(function (res) { return res.json().then(function (d) { if (!res.ok) { if (res.status === 404) return { rows: [], total: 0 }; throw new Error(d.error || "Listings unavailable"); } return d; }); })
+        .then(function (d) { return { d: d }; }, function (err) { return { error: String(err && err.message || "Listings unavailable") }; });
+      }));
+    }).then(function (got) {
+      if (!current()) return;
+      var rows = [], seen = {}, total = 0, error = "", missed = 0, i, k, list, r, rec;
+      for (i = 0; i < got.length; i++) {
+        if (got[i].error) { missed++; if (!error) error = got[i].error; continue; }
+        list = got[i].d.rows || []; total += got[i].d.total || 0;
+        for (k = 0; k < list.length; k++) {
+          r = list[k];
+          if (!r || r.lat == null || r.lon == null) continue;
+          if (seen[r.id]) { total--; continue; }
+          seen[r.id] = true; rec = enrich(catalogRow(r)); rec.areaListing = true; rows.push(rec);
+        }
+      }
+      areaListings = { key: key, total: Math.max(total, rows.length), error: missed === got.length ? error : "", missed: missed === got.length ? 0 : missed, rows: rows };
       /* While the property records are still on their way, the search's own answer merges these when it lands. */
       if (!ST.busy) { mergeAreaListings(); render(); }
     })["catch"](function (err) {
-      if (key !== ST.lastKey || org !== ORG || set !== catalogSet) return;
-      areaListings = { key: key, rows: [], total: 0, error: String(err && err.message || "Listings unavailable") };
-      if (!ST.busy) render();
+      if (!current()) return;
+      areaListings = { key: key, rows: [], total: 0, missed: 0, error: String(err && err.message || "Listings unavailable") };
+      if (!ST.busy) { mergeAreaListings(); render(); }
     });
+  }
+  /* The sets the map draws changed (the server named a set the page had not heard of, or
+     the legend narrowed the map): the area already searched is asked again for them. */
+  function reaskAreaListings() {
+    if (!areaAsked || !areaAsked.key || areaAsked.key !== ST.lastKey || !areaAsked.box || areaAsked.sets === mapSetKeys().join("|")) return;
+    loadAreaListings(areaAsked.key, areaAsked.box);
   }
 
   function run(force) {
@@ -3795,11 +3955,12 @@
       var nl = 0;
       for (i = 0; i < rows.length; i++) if (rows[i].areaListing) nl++;
       var resS = document.getElementById("resS");
-      if (resS && (nl || areaListings.error || areaListings.total > areaListings.rows.length))
+      if (resS && (nl || areaListings.error || areaListings.missed || areaListings.total > areaListings.rows.length))
         resS.textContent += areaListings.error ? " The imported listings in this area could not be read (" + areaListings.error + "); search again to retry."
-          : " " + nl.toLocaleString() + (nl === 1 ? " is an imported listing" : " are imported listings") +
+          : (nl || areaListings.total > areaListings.rows.length ? " " + nl.toLocaleString() + (nl === 1 ? " is an imported listing" : " are imported listings") +
             (areaListings.total > areaListings.rows.length ? "; the " + areaListings.rows.length + " with the most capacity of " +
-              areaListings.total.toLocaleString() + " in this area are shown, so zoom in for the rest." : ".");
+              areaListings.total.toLocaleString() + " in this area are shown, so zoom in for the rest." : ".") : "") +
+            (areaListings.missed ? " " + areaListings.missed + " listing set" + (areaListings.missed > 1 ? "s" : "") + " did not answer; search again to retry." : "");
     }
 
     var h = [];

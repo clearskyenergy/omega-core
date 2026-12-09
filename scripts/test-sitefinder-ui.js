@@ -12,6 +12,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || './site-agent/node
 const launchOpts = { headless: true };
 /* Whether the listing snapshot has a listing inside the searched area (the bbox search). */
 let areaListing = false;
+const areaSets = [];
 if (process.env.SITEFINDER_BROWSER !== 'bundled') launchOpts.channel = 'chrome';
 const root = path.resolve(__dirname, '..');
 const rows = [
@@ -30,6 +31,7 @@ const rows = [
       window.firebase = { auth: () => ({ currentUser: window._currentUser }) };
       localStorage.setItem('cs.repName', 'Test Rep');
     });
+    const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/leaflet/')) {
@@ -55,8 +57,12 @@ const rows = [
         const cb=route.request().postDataJSON()||{};
         const sets=[{key:'voltus-oh',label:'Ohio',network:'Voltus Battery Network',count:2}];
         /* The Ohio set's own pins: positions the listings give, read by no circuit (ComEd is Illinois only). */
-        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
+        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
+        if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
+        /* Search this area asks every listing set the map draws; the Ohio set holds nothing in a Chicago view. */
+        if (cb.bbox) areaSets.push(cb.set||'');
+        if (cb.bbox&&cb.set==='voltus-oh') { await route.fulfill({json:{total:0,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2},rows:[]}}); return; }
         if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
           {id:'crexi:9901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/9901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
           {id:'crexi:lease-9902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/9902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
@@ -67,7 +73,7 @@ const rows = [
               feederId:'L910',nameplate:500,queue:50,sub:'S9',tags:['ComEd','PJM'],observedAt:'2026-12-01T00:00:00Z',listed:{forSale:true,url:'https://www.crexi.com/properties/910/test',askPrice:450000},
               geocode:{status:'matched',precision:'address',source:'Test County address point',accuracy:'at the address point of the Test County address register: 910 AREA SEARCH AVE',county:'Test County',pin:'',parcelTried:true},
               circuit:{attempted:true,status:'attributed',ladder:3,layer:75,addressResolved:true,grain:'the buffered circuit, within 46 m',service:'Hosting_Capacity_TEST'}}]:[]}}); return; }
-        if (cb.action==='pins') { await route.fulfill({json:{version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
+        if (cb.action==='pins') { await route.fulfill({json:{sets,set:'',version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
           ['crexi:900',41.8504,-87.7092,0,700,0,2,1,1],['crexi:901',41.8516,-87.7128,1,302,0,2,0,0],['crexi:902',41.8492,-87.7118,0,null,1,1,0,1]]}}); return; }
         if (cb.id==='crexi:900'||cb.id==='crexi:901') { const lot=cb.id==='crexi:900'; await route.fulfill({json:{total:1,hasMore:false,manifest:{count:5,located:4},rows:[
           {id:cb.id,addr:lot?'900 Parcel Placed Way':'901 Street Match Road',city:'Chicago',state:'IL',zip:'60623',type:'Industrial',sqft:40000,lat:lot?41.8504:41.8516,lon:lot?-87.7092:-87.7128,src:'crexi-import',
@@ -118,7 +124,7 @@ const rows = [
       if (url.pathname === '/clearsky-sitefinder.html') {
         body = body.toString().replace('  connect();', '').replace('  setTimeout(function () { run(true); }, 200);', '')
           .replace(/\}\)\(\);\s*<\/script>\s*<script src="\/omega-grid-atlas-client.js">/,
-            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
+            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView,map:map};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
     });
@@ -194,9 +200,10 @@ const rows = [
     assert.equal(await page.locator('.card').count(), 3);
     /* Search this area returns the imported listings in it as sites like any other, with "Imported listings" switched OFF in the map key. */
     await page.locator('#lyListings').uncheck();
-    areaListing=true;
+    areaListing=true;areaSets.length=0;
     await page.locator('#run').click();
     await page.locator('.card[data-id="crexi:910"]').waitFor();
+    assert.deepEqual(areaSets.slice().sort(),['','voltus-oh'],'every listing set the map draws is asked for the area');
     assert.equal(await page.locator('#lyListings').isChecked(),false);
     assert.equal(await page.locator('.card').count(),4,'the listing is in the results beside the property records');
     assert.equal((await page.locator('.card[data-id="crexi:910"] .siteHead .kwPill').innerText()).trim(),'450 kW free','rated from the circuit the server read for it');
@@ -307,6 +314,26 @@ const rows = [
     assert.doesNotMatch(await page.locator('#cards').innerText(),/1 Listed Warehouse/,'the first catalogue is not mixed into a set');
     await page.selectOption('#catalogSet','');
     await page.waitForFunction(()=>/^4 listings/.test(document.getElementById('catalogStatus').textContent));
+    /* The map draws every listing set at once (Tommy, 2026-12-09: "i want the map to show everything … the crexi
+       listing tab is just a way to filter"): the workspace's three placed listings and Ohio's two, whichever set the tab is on. */
+    assert.equal(await page.locator('#legendSetBox').isVisible(),true,'the map has its own picker');
+    assert.equal(await page.locator('#legendSet').inputValue(),'*','and it starts on every listing set');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
+    assert.match(await page.locator('#cListings').getAttribute('title'),/5 of 7 listings are on the map; 2 have no location yet\..* From 2 listing sets\./);
+    assert.equal(await page.locator('#catalogSet').inputValue(),'','the tab is on the workspace\'s listings and Ohio is still drawn');
+    /* Narrowing the map to one set draws only it and goes there; the tab's set is not changed. */
+    await page.selectOption('#legendSet','voltus-oh');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='2');
+    await page.waitForFunction(()=>{const c=window.__siteTest.map.getCenter();return Math.abs(c.lat-39.86)<0.3&&Math.abs(c.lng+83.59)<0.8;});
+    assert.equal(await page.locator('#catalogSet').inputValue(),'','narrowing the map leaves the tab where it was');
+    /* A dot is opened from the set that holds it, not from the set the tab is on. */
+    const ohioDot=page.locator('.mkd[title*="Pin is the position the listing itself gives (Crexi)"]').first();
+    await ohioDot.waitFor();
+    await ohioDot.dispatchEvent('click');
+    await page.waitForFunction(()=>document.getElementById('dAddr').textContent==='9 Ohio Warehouse');
+    assert.deepEqual(opened,['crexi:9901'],'the Ohio listing was asked of the Ohio set, and its page opened');
+    await page.selectOption('#legendSet','*');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
     await page.evaluate(()=>{const d=document.getElementById('catalogDetails');d.hidden=false;d.open=true;});
     assert.match(await page.locator('#captureBookmarklet').getAttribute('href'),/^javascript:\(function crexiCaptureBookmarklet\(\)/,'the bookmarklet is built from the page\'s own function');
     assert.doesNotMatch(await page.locator('#captureBookmarklet').getAttribute('href'),/\/\/ /,'no line comments inside a javascript: URL');

@@ -835,7 +835,8 @@ park.
 ## Listings in an area search, territory tags, export columns (2026-12-08)
 
 *Search this area* asks the listing snapshot for the map's box (one bounded
-request, the 250 with the most capacity) and shows those listings as ordinary
+request for each listing set the map draws, the 250 with the most capacity in
+each; a listing held in two sets is listed once) and shows those listings as ordinary
 sites beside the property records, with or without *Imported listings* ticked
 in the map key. `api/site-catalog.js tagsOf` is the one territory rule
 (`ComEd`; the market only where the serving utility decides it, through
