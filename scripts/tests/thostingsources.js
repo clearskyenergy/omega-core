@@ -47,7 +47,8 @@ HS.ENTRIES.forEach(function (e) {
   ok(e.display && Array.isArray(e.eiaIds) && Array.isArray(e.states) && e.states.length, e.key + ' names, ids, states');
   ok(STATUS.indexOf(e.status) >= 0, e.key + ' status');
   ok(e.verifiedAt === HS.VERIFIED_AT || (e.verifiedAt === HS.AZ_VERIFIED_AT && e.states.indexOf('AZ') >= 0)
-    || (e.verifiedAt === HS.TX_VERIFIED_AT && e.states.indexOf('TX') >= 0), e.key + ' verified on ' + e.verifiedAt);
+    || (e.verifiedAt === HS.TX_VERIFIED_AT && e.states.indexOf('TX') >= 0)
+    || (e.verifiedAt === HS.PJM_VERIFIED_AT && e.states.some(function (s) { return HS.PJM_STATES.indexOf(s) >= 0; })), e.key + ' verified on ' + e.verifiedAt);
   ok(typeof e.note === 'string' && e.note.length > 20, e.key + ' says something plain');
   ok(e.terms, e.key + ' terms');
   e.eiaIds.forEach(function (id) { ok(/^\d{1,6}$/.test(id), e.key + ' EIA id ' + id); });
@@ -78,7 +79,10 @@ var NAMED = {
   'EMCs (co-ops)': 'ga-emcs', 'municipals': 'ga-munis', 'PSE&G': 'pseg', 'JCP&L': 'jcpl', 'Atlantic City Electric': 'ace', 'Rockland Electric': 'reco',
   'APS': 'aps', 'Tucson Electric Power': 'tep', 'SRP': 'srp', 'PG&E': 'pge', 'SCE': 'sce', 'SDG&E': 'sdge', 'Eversource CT': 'eversource-ct',
   'United Illuminating': 'ui', 'Eversource': 'eversource-ma', 'National Grid': 'ngrid-ma', 'Unitil': 'unitil-ma', 'Rhode Island Energy': 'ri-energy',
-  'Oncor': 'oncor', 'CenterPoint Energy': 'centerpoint', 'AEP Texas': 'aep-texas', 'TNMP': 'tnmp', 'Austin Energy': 'austin-energy', 'CPS Energy': 'cps-energy', 'co-ops': 'tx-coops' };
+  'Oncor': 'oncor', 'CenterPoint Energy': 'centerpoint', 'AEP Texas': 'aep-texas', 'TNMP': 'tnmp', 'Austin Energy': 'austin-energy', 'CPS Energy': 'cps-energy', 'co-ops': 'tx-coops',
+  /* PJM, 2026-12-09 */
+  'Delmarva Power': 'delmarva', 'Delaware Electric Co-op': 'dec-de', 'Pepco': 'pepco', 'BGE': 'bge', 'Potomac Edison': 'potomac-edison',
+  'PECO': 'peco', 'PPL Electric': 'ppl', 'Duquesne Light': 'duquesne', 'Met-Ed': 'met-ed', 'PENELEC': 'penelec', 'West Penn Power': 'west-penn' };
 HS.STATES.forEach(function (st) {
   var m = new RegExp('\\b' + st + ":\\{utils:\\[([^\\]]*)\\]").exec(jur);
   ok(m, st + ' is in the editor\'s jurisdiction table');
@@ -104,7 +108,9 @@ eq(HS.forCandidate({ eiaId: '999999', type: 'COOPERATIVE' }, ['GA']).key, 'ga-em
 eq(HS.forCandidate({ eiaId: null, name: 'Bear Valley Electric Service', type: 'INVESTOR OWNED' }, ['CA']).key, 'bear-valley');
 /* review hosting:5 — a group answers only for a utility OF its state: the
    row's own STATE when it has one, never the padded box the point falls in */
-deq(HS.statesAt(39.008, -75.578), ['NJ'], 'Felton, Delaware is inside New Jersey\'s padded box');
+/* Since 2026-12-09 Delaware and Maryland are researched too: Felton is in New Jersey's padded box AND its own state's
+   (and Maryland's, whose box reaches the Delaware line); the EIA id and the row's own state still decide, below. */
+deq(HS.statesAt(39.008, -75.578), ['NJ', 'DE', 'MD'], 'Felton, Delaware is inside New Jersey\'s padded box, and Delaware\'s and Maryland\'s');
 eq(HS.forCandidate({ eiaId: '5070', name: 'DELAWARE ELECTRIC COOPERATIVE', type: 'COOPERATIVE', state: 'DE' }, ['NJ']), null, 'a Delaware co-op is never named Sussex REC');
 eq(HS.forCandidate({ eiaId: '999996', name: 'CITY OF DOVER - (DE)', type: 'MUNICIPAL', state: 'DE' }, ['NJ']), null, 'nor a Delaware city a New Jersey borough');
 eq(HS.forCandidate({ eiaId: '999998', type: 'COOPERATIVE', state: 'IN' }, ['IL']), null, 'an Indiana co-op inside Illinois\'s box gets no Illinois words');
@@ -115,7 +121,7 @@ eq(HS.forCandidate({ eiaId: '40299', type: 'COOPERATIVE', state: 'NJ' }, ['NJ'])
 eq(HS.forCandidate({ eiaId: '9726', type: 'INVESTOR OWNED', state: 'OH' }, ['NJ']).key, 'jcpl', 'an EIA id still answers where the national layer tags JCP&L "OH"');
 ok(HS.ENTRIES.every(function (e) { return !e.group || e.type === 'group'; }), 'only a group entry carries a group');
 deq(HS.statesAt(41.88, -87.63), ['IL']); deq(HS.statesAt(31.97, -99.9), ['TX'], 'Texas is researched since 2026-10-28');
-deq(HS.statesAt(31.7619, -106.485), ['TX'], 'El Paso is inside Texas\'s padded box'); deq(HS.statesAt(39.74, -104.99), [], 'Denver is outside the ten');
+deq(HS.statesAt(31.7619, -106.485), ['TX'], 'El Paso is inside Texas\'s padded box'); deq(HS.statesAt(39.74, -104.99), [], 'Denver is outside the researched states');
 deq(HS.statesAt(32.3199, -106.7637), [], 'Las Cruces is outside it: EPE\'s New Mexico side is the NMPRC\'s, never answered with Texas\'s rules');
 
 /* ── Arizona, utility by utility (2026-10-20, docs/HOSTING-ARIZONA.md) ─
@@ -351,6 +357,25 @@ var gbOld = norm('ace', [[0, [F({ FeederID: 'NJ0748', Allowable_PV_kW: 3363, Tra
 eq(gbOld[0].genKw, 50, 'the older ACE publication is capped by the same restriction layer'); eq(HS.byKey('ace').fallback.layers.length, 3); eq(HS.byKey('ace').fallback.stale, true);
 var woodstown = norm('ace', [[0, [F({ FeederID: 'NJ0202', Allowable_PV_kW: 2503, Transformer_Large_Gen_HC: 2025 }, line(LAT, LNG, 5))]]], { mode: 'export' });
 eq(woodstown[0].genKw, 2025, 'the transformer limit binds (Woodstown)');
+
+/* Pepco and Delmarva (PHI, 2026-12-09): ACE's reader on PHI's own layers; figures as read live that day */
+var pp = norm('pepco', [[0, [F({ FeederID: '14860', Substation: 'Rockville', Voltage: 13.8, State: 'MD', Allowable_PV_kW: 12850.880122, Transformer_Large_Gen_HC: 57637.5, Total_Pending_Gen_kW: 27.26, Last_Updated: 1790702051000 }, line(LAT, LNG, 12))]],
+  [1, [F({ FEEDERID: '14860', Substation: 'ROCKVILLE SUB. 24', Capacity_MW: 3.13 }, line(LAT, LNG, 12))]]]);
+eq(pp[0].genKw, 12851, 'Rockville 14860: 12,851 kW'); eq(pp[0].queuedKw, 27); eq(pp[0].upstream.transformerKw, 57638, 'the transformer limit, rounded as every figure is'); eq(pp[0].loadKw, 3130); eq(pp[0].substation, 'Rockville');
+deq(HS.byKey('pepco').layers[0].ids, [0, 1], 'Pepco is PHI layers 0 and 1'); deq(HS.byKey('pepco').fallback.layers[0].ids, [0, 1]);
+ok(!HS.byKey('pepco').layers.some(function (l) { return /PHI_Restrictions/.test(l.url); }), 'PHI\'s restriction service carries no Pepco feeder: none is joined and none claimed');
+ok(/no restriction cap is applied/.test(HS.byKey('pepco').note), 'and the note says so');
+var dp = norm('delmarva', [[0, [F({ FeederID: 'DE0100', Substation: 'CHRISTIANA', Voltage: 12, State: 'DE', Allowable_PV_kW: 6655.934, Transformer_Large_Gen_HC: 26523.8, Total_Pending_Gen_kW: 0 }, line(LAT, LNG, 9))]]], { mode: 'export' });
+eq(dp[0].genKw, 6656, 'Christiana DE0100: 6,656 kW');
+var dpR = norm('delmarva', [[0, [F({ FeederID: 'DE2228', Substation: 'Kent', Allowable_PV_kW: 4100, Transformer_Large_Gen_HC: 20000, Total_Pending_Gen_kW: 0 }, line(LAT, LNG, 9))]],
+  [1, [F({ FEEDERID: 'DE2228', Restriction_kW: 500, Restriction_Category: 'E' }, line(LAT, LNG, 9))]]], { mode: 'export' });
+eq(dpR[0].publishedKw, 500, 'a Delmarva feeder restricted to 500 kW (DE2228, category E, as published) is 500 kW');
+ok(HS.byKey('delmarva').layers[1].required && HS.byKey('delmarva').fallback.layers[1].required, 'Delmarva\'s restriction layer is required in both publications');
+deq(HS.byKey('delmarva').layers[0].ids, [2, 3], 'Delmarva is PHI layers 2 and 3');
+['pepco', 'delmarva'].forEach(function (k) {
+  eq(HS.byKey(k).layers[0].resolve.webmap, HS.byKey('ace').layers[0].resolve.webmap, k + ' resolves the dated service through PHI\'s one web map');
+  eq(HS.byKey(k).queue, 'subtract'); eq(HS.byKey(k).status, 'verified'); eq(HS.byKey(k).verifiedAt, HS.PJM_VERIFIED_AT);
+});
 
 /* Rockland (Montvale): section MW; charge and discharge separate; New York rows dropped */
 var rc = norm('reco', [[0, [F({ CIRCUIT: '29-9-13', SUBSTATION: '29A', LOCAL_VOLTAGE: 13.2, PV_SECTION: 2.3, QUEUED_DER: 0, HC_REFESH_DATE: 1790899200000 }, line(LAT, LNG, 30))]],
@@ -1021,8 +1046,10 @@ tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['5070', 'DELAWARE ELECTRIC COOPERATIVE', 'COOPERATIVE', 'DE', 106000, 8.5e9], ['5027', 'DELMARVA POWER', 'INVESTOR OWNED', 'DE', 540000, 2.4e10]])],
     [/tigerweb/, Places(['Felton'])], [/mapsdep\.nj\.gov/, { features: [] }]]);
   return H.run({ lat: 39.008, lng: -75.578, unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.display, 'Delaware Electric Cooperative'); eq(r.utility.key, null); eq(r.coverage, 'not-wired'); eq(r.verify.viewerUrl, HS.DOE_ATLAS);
-    eq(r.territory.candidates[0].registryKey, null); eq(r.territory.candidates[0].state, 'DE');
+    /* Since 2026-12-09 Delaware is researched: the co-op has its own entry, which says it publishes tiers and no figure, and hands its own page. */
+    eq(r.utility.display, 'Delaware Electric Cooperative'); eq(r.utility.key, 'dec-de'); eq(r.coverage, 'no-public-map');
+    eq(r.verify.viewerUrl, 'https://www.delaware.coop/energy-savings-programs/solar-interconnections');
+    eq(r.territory.candidates[0].registryKey, 'dec-de'); eq(r.territory.candidates[0].state, 'DE'); eq(r.territory.candidates[0].hosting.verifiedAt, HS.PJM_VERIFIED_AT);
     ok(!/Sussex|sussexrec|34\.5 kV/i.test(JSON.stringify(r)), 'never Sussex REC, its note or its link');
   });
 });
@@ -1125,6 +1152,40 @@ tests.push(function () {
     });
     var probe = 'var a = x.BESS_HC; b = y["Feeder_Q"]; c = { MAXGENMW_TXT: 1 };';
     ok(['BESS_HC', 'Feeder_Q', 'MAXGENMW_TXT'].every(function (t) { return new RegExp('[.\\[]\\s*[\'"]?' + t + '\\b|[\'"]' + t + '[\'"]\\s*[\\]:]|\\b' + t + '\\s*:').test(probe); }), 'and the check catches a read, a quoted key and an object key');
+  });
+});
+
+/* PJM (2026-12-09) — the real door on a fake network, with the figures read live that day */
+var ROCK = [39.084, -77.153], WILM = [39.7459, -75.5466], FRED = [39.4143, -77.4105];
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15270', 'POTOMAC ELECTRIC POWER CO', 'INVESTOR OWNED', 'DC', 949732, 1.7e9]])], [/tigerweb/, Places(['Rockville'])],
+    [/PHI_Hosting_Capacity(10_2_2026|_Public)\/FeatureServer\/[01]\/query/, { features: [F({ FeederID: '14860', Substation: 'Rockville', Voltage: 13.8, State: 'MD', Allowable_PV_kW: 12850.880122, Transformer_Large_Gen_HC: 57637.5, Total_Pending_Gen_kW: 27.26, Last_Updated: 1790702051000 }, line(ROCK[0], ROCK[1], 12))] }],
+    [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: '14860', Capacity_MW: 3.13 }, line(ROCK[0], ROCK[1], 12))] }]]);
+  return H.run({ lat: ROCK[0], lng: ROCK[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'pepco'); eq(r.coverage, 'read'); eq(r.circuits[0].genKw, 12851, 'Rockville 14860: 12,851 kW of generation'); eq(r.circuits[0].publishedKw, 3130, 'a battery is the smaller side: 3.13 MW of EV load'); eq(r.circuits[0].basis, 'storage'); eq(r.circuits[0].queuedKw, 27);
+    eq(r.verdict.verdict.key, 'fits', 'a 250 kW unit on 3,130 kW');
+    ok(!n.calls.some(function (c) { return /PHI_Restrictions/.test(c.url); }), 'no restriction is asked for Pepco: PHI publishes none for it');
+    ok(!n.calls.some(function (c) { return /FeatureServer\/[2-5]\/query/.test(c.url) && /PHI_Hosting/.test(c.url); }), 'only Pepco\'s own layers are read');
+  });
+});
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['5027', 'DELMARVA POWER', 'INVESTOR OWNED', 'DE', 554699, 2.4e10]])], [/tigerweb/, Places(['Wilmington'])], [/mapsdep\.nj\.gov/, { features: [] }],
+    [/PHI_Restrictions_Public\/FeatureServer\/0\/query/, { features: [F({ FEEDERID: 'DE0100', Restriction_kW: 0, Restriction_Category: 'A' }, line(WILM[0], WILM[1], 9))] }],
+    [/PHI_Hosting_Capacity(10_2_2026|_Public)\/FeatureServer\/[23]\/query/, { features: [F({ FeederID: 'DE0100', Substation: 'CHRISTIANA', Voltage: 12, State: 'DE', Allowable_PV_kW: 6655.934, Transformer_Large_Gen_HC: 26523.8, Total_Pending_Gen_kW: 0 }, line(WILM[0], WILM[1], 9))] }],
+    [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: 'DE0100', Capacity_MW: 2.9 }, line(WILM[0], WILM[1], 9))] }]]);
+  return H.run({ lat: WILM[0], lng: WILM[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'delmarva', 'Wilmington is inside New Jersey\'s padded box, and Delmarva by its EIA id');
+    eq(r.circuits[0].publishedKw, 0, 'a Delmarva feeder restricted to 0 kW reads 0, never 6,656'); ok(r.verdict.verdict.key !== 'fits');
+  });
+});
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15263', 'THE POTOMAC EDISON COMPANY', 'INVESTOR OWNED', 'PA', 448509, 1.9e10]])], [/tigerweb/, Places(['Frederick'])],
+    [/Hosting_Capacity_MD_WFL1\/FeatureServer\/1\/query/, { features: [F({ FEEDER: 'FREDERICK A # CARROLL STREET ', FEEDER_VOLTAGE: 12.47, LF_HOSTING_CAPACIT: 2.28, RATED_CAP_GEN: 0.03, IN_SERVICE_GEN: 0.117, LF_HOST_CAP_CAUSE: 'Ground Fault Overvoltage 3V0', INSERT_DATE: 1795440546000 },
+      { rings: [[[FRED[1] - 0.002, FRED[0] - 0.002], [FRED[1] + 0.002, FRED[0] - 0.002], [FRED[1] + 0.002, FRED[0] + 0.002], [FRED[1] - 0.002, FRED[0] + 0.002], [FRED[1] - 0.002, FRED[0] - 0.002]]] })] }]]);
+  return H.run({ lat: FRED[0], lng: FRED[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'potomac-edison', 'the national layer tags Potomac Edison "PA"; its EIA id still decides');
+    eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 2280, 'Carroll Street: 2.28 MW'); eq(r.circuits[0].queuedKw, 30); eq(r.circuits[0].substation, 'FREDERICK A');
+    ok(JSON.stringify(r.circuits[0]).indexOf('3V0') >= 0, 'the limiting factor rides with the figure'); eq(r.circuits[0].refreshed, '2026-11-23');
   });
 });
 
