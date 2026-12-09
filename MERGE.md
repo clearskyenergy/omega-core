@@ -4168,3 +4168,133 @@ read a bare `db` that exists only inside the sign-in handler, so
 `attachNow` threw `ReferenceError: db is not defined` before it reached
 `L.attach`. Both now read the handle the handler stores (`LEDGER_DB`). NOT run here:
 `npm run test:sitefinder-ui`.
+
+## Crexi pins on their own lot, rated, and opened like any other site (2026-12-08)
+
+Tommy, on the Solela portal's Site Finder with the 10,503 Illinois listings
+loaded, 62 Rich Road in DeKalb sitting on the road: "the pins on the map …
+are not accurate for the crexi listings and i want them to come up like the
+other listings we have … they need to be 100% accurate … be able to be
+clicked on like the other property cards and they need to show the accurate
+energy rating based on the data that is pulled from the comed hosting map";
+then, of the bubbles that showed a rating only in one county: "we need
+energy ratings for every site".
+
+Three causes, three fixes, all server-side but the drawing.
+
+**The pin.** A Census match is a point measured along the street centreline;
+for land it is routinely the wrong lot. `api/_lib/parcel-locate.js` (new) asks
+the COUNTY for the record whose site address is the listing's, checks it
+(number, street, direction, type, town or ZIP, and that it is where the
+street match put the street) and moves the pin: **on the parcel** (inside the
+polygon; Cook from the Assessor's open data, address → PIN → the parcel's own
+coordinates), **at the county's address point** (the 9-1-1 register, on the
+building), or **between its two neighbours' lots** when no record carries the
+number (1815 between the lots at 1813 and 1817, same street, same side, both
+confirmed). Each row says which, with the county and the parcel number
+(`geocode.precision: 'parcel' | 'address' | 'between'`, `county`, `pin`,
+`streetMatch` kept). The parcel layers are `omega-parcel-sources.js`'s; the
+file adds which FIELDS hold the site address (`ADDRESS`, 11 counties) and
+`REGISTERS`, 20 county and city address layers that list does not draw
+(Will, DeKalb, McHenry, Kendall, Kankakee, Madison, Sangamon, Rock Island,
+Tazewell, McLean, Jackson, Whiteside, Henry, Macoupin, Effingham, and the
+cities of Champaign, Danville and Rochelle). No guess: no house number, two
+places with one address and nothing to tell them apart, one neighbour only,
+a county with no public address layer: the row keeps its street position and
+says "street position, not the lot". A moved pin drops the circuit read at
+the old point. `finishMatching` runs it after the Census pass in the same
+call and the five-minute worker picks up a catalogue that is not
+`parcelsDone`; `reset:'parcels'` asks the counties again.
+
+**The rating.** The server asked ComEd's layer 75 alone (the circuit within
+46 m), so a listing off a mapped feeder had no figure, where the browser's
+own probe walks 75 → 74 → 73 → 72 → 71. `api/_lib/circuit-attribution.js`
+now walks the same ladder (`LADDER`, `VERSION` 3; `comed-service.js`
+`pointQueryUrl(…, 0)` is the point-in-block read) and records the grain:
+`circuit.layer`, `addressResolved`, `grain`. A block reading is the best
+circuit in the block, said so on the card, the drawer, the pin and the
+export; it is never passed off as the feeder at the address. Rows the first
+ladder left empty are asked again (`circuitsLadder` on the manifest). The
+finer block layers have holes INSIDE the territory (3510 W Belden Ave,
+Chicago: nothing on 74, a circuit on 73), so an empty one settles nothing;
+the township layer tiles it, is asked right after 74, and a point empty
+there is outside ComEd for three requests, not five. Listings outside ComEd have no published figure and say whose
+territory they are in, as before.
+
+**The map.** `pins` now carries `[7]` (1 on the parcel, 2 address point, 3
+between lots) and `[8]` (0 = block reading). `clearsky-sitefinder.html`:
+once 250 or fewer listings are in view each is the SAME bubble every other
+site wears, reading the kW left on its circuit (a dash where none is
+published); zoomed out they stay dots. The dots moved to a pane of their own
+above the capacity, parcel and solar canvases (the topmost canvas is the only
+one a click reaches) and no longer bubble their click to the map, which had
+dropped an analysis pin beside the listing. A click opens the listing's card
+at the head of the list the rep is working, selected, drawer open: it no
+longer switches tab and replaces the list with one row. The card and drawer
+say where the pin came from and how the capacity was read.
+
+Not 100%, and the page says which: on the 10,503 rows the county pass was
+run against the live county services before shipping (figures in the PR).
+What stays a street or ZIP position is a listing with no house number or an
+intersection, a county that publishes no address layer (Williamson,
+Franklin, Urbana, most of rural Illinois), and an address no county record
+carries or brackets.
+
+`tests/parcel-locate.test.js` (new), `tests/circuit-attribution.test.js`,
+`tests/site-catalog.test.js`, `scripts/test-sitefinder-ui.js` (run here,
+Chromium). After deploy the live catalogue is finished by **Match remaining
+locations** (it now loops until the counties are asked) or by the worker on
+its own; circuits follow for every pin that moved.
+
+## The Site Finder map and card read as the phone app's do (2026-12-08)
+
+Tommy, with the phone app (`portals/sitefinder-app`) beside the desktop map,
+which was three hundred white "—" bubbles stacked on one another: "i like the
+way the app shows the sites power scores, and really thats what the map here
+should show … the user experience and the ease of use has to really be
+consistent so that this tool can be used by any user not just me and be
+understood and not clunky or basically not something that is glitchy".
+
+`clearsky-sitefinder.html`, presentation only; no figure is computed
+differently.
+
+- **The pin is the app's pin**: a teal pill reading the kW left on the site's
+  circuit, written as the app writes it ("4,330 kW"), navy when it is the
+  site being looked at. It read the battery size, which needs a load nobody
+  has for most sites, so the map was dashes over circuits with megawatts
+  free. The desktop keeps its tail, which lands the pill on the lot.
+- **No figure, no pill**: a site whose circuit is not read yet, or that has
+  none published, is a quiet grey dot on the point (a dashed ring for a ZIP
+  centre) with the reason in its tooltip and on its card. Every pill on the
+  map reads a kW figure.
+- **The card is the app's card**: the address first (still the satellite
+  link) with city, type and size under it, what is left on the circuit as a
+  pill beside it ("700 kW free", "No capacity", "Area pin", "No published
+  circuit", "Circuit not read yet", and the desktop's own "You hold this"
+  and "No utility mapped"), then three tiles: Energy score, Battery, Asking.
+  The big score box, "— kW deliverable / No load or circuit data" and the
+  "Available hosting Unknown / Selected battery Not sized" pair are gone from
+  the card; the drawer still leads with the energy assessment. The asking
+  price is in its tile and no longer repeated beside the Crexi link.
+- **The drawer's header** carries the same pill in the app's long form
+  ("700 kW available on L900"), and its energy block no longer reads "— kW …
+  limited by the circuit" beside "Ceiling from the wire 700 kW": with no
+  load on file the screening size is the circuit's ceiling, as its own note
+  says and as the card shows.
+
+Not changed: a county-parcel site still gets its circuit in the browser at
+street zoom or when its card is opened (imported listings carry theirs from
+the server at any zoom), and pills may overlap where sites are close, as in
+the app. `scripts/test-sitefinder-ui.js` (run here, Chromium).
+
+
+## Site Finder app: staff read ClearSky's name in the header (2026-12-09)
+
+Tommy, of the phone app's header reading "chileasing.com" under Site Finder:
+"make it not say chileasing and say ClearSky Energy Solutions on the top
+there". `portals/sitefinder-app/index.html` `topLabel()` is the header's
+second line: ClearSky staff read "ClearSky Energy Solutions"; a client's own
+people still read their workspace. Paint only: `ST.org`, the workspace every
+request carries, is unchanged, and Account still names the client workspace
+staff are working in. Not run here: `scripts/test-sitefinder-app.js` (needs
+Chromium); its rep is a client's, so its header assertion is unchanged.

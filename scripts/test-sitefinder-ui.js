@@ -52,9 +52,23 @@ const rows = [
       if (url.pathname === '/api/site-catalog') {
         const cb=route.request().postDataJSON()||{};
         const sets=[{key:'voltus-oh',label:'Ohio',network:'Voltus Battery Network',count:2}];
+        /* The Ohio set's own pins: positions the listings give, read by no circuit (ComEd is Illinois only). */
+        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
+          ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
-          {id:'crexi:901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
-          {id:'crexi:lease-902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
+          {id:'crexi:9901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/9901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
+          {id:'crexi:lease-9902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/9902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
+        /* The whole snapshot as bare pins: one on its parcel with a circuit at the address, one street match rated from its block, one ZIP centre with no circuit. */
+        if (cb.action==='pins') { await route.fulfill({json:{version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
+          ['crexi:900',41.8504,-87.7092,0,700,0,2,1,1],['crexi:901',41.8516,-87.7128,1,302,0,2,0,0],['crexi:902',41.8492,-87.7118,0,null,1,1,0,1]]}}); return; }
+        if (cb.id==='crexi:900'||cb.id==='crexi:901') { const lot=cb.id==='crexi:900'; await route.fulfill({json:{total:1,hasMore:false,manifest:{count:5,located:4},rows:[
+          {id:cb.id,addr:lot?'900 Parcel Placed Way':'901 Street Match Road',city:'Chicago',state:'IL',zip:'60623',type:'Industrial',sqft:40000,lat:lot?41.8504:41.8516,lon:lot?-87.7092:-87.7128,src:'crexi-import',
+            feederId:lot?'L900':'B7570',nameplate:lot?900:302,queue:lot?200:0,sub:lot?'S9':'S0559',observedAt:'2026-12-01T00:00:00Z',
+            listed:{forSale:true,url:'https://www.crexi.com/properties/'+cb.id.slice(6)+'/test',askPrice:900000},
+            geocode:lot?{status:'matched',precision:'parcel',source:'Test County parcel record',accuracy:'on the parcel: Test County record 12-34-567, site address 900 PARCEL PLACED WAY',county:'Test County',pin:'12-34-567',movedMetres:140,parcelTried:true}
+              :{status:'matched',source:'US Census',accuracy:'street-interpolated, not rooftop',precision:'street',parcelTried:true},
+            circuit:lot?{attempted:true,status:'attributed',ladder:2,layer:75,addressResolved:true,grain:'the buffered circuit, within 46 m',service:'Hosting_Capacity_TEST'}
+              :{attempted:true,status:'attributed',ladder:2,layer:73,addressResolved:false,grain:'quarter-section block, best circuit in the block',service:'Hosting_Capacity_TEST'}}]}}); return; }
         await route.fulfill({json:{sets,total:4,hasMore:false,manifest:{count:4,located:3,approximate:1,unmatched:1,detailed:1},rows:[
           {id:'crexi:123',addr:'1 Listed Warehouse',city:'Chicago',state:'IL',zip:'60601',type:'Industrial',sqft:50000,lat:41.8,lon:-87.7,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/123/test',askPrice:100000},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[]},
           {id:'crexi:126',addr:'5730 W Dempster St',city:'Morton Grove',state:'IL',zip:'60053',type:'Industrial',subtype:'Retail | Pharmacy/Drug',sqft:44000,lat:42.04,lon:-87.78,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/126/test',askPrice:null},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[],
@@ -117,7 +131,7 @@ const rows = [
       await page.locator('#top').screenshot({path:path.join(out,'navigation.png')});
       await page.locator('#filters').screenshot({path:path.join(out,'filters.png')});
       await page.locator('.card[data-id="fixture-a"]').screenshot({path:path.join(out,'site-card.png')});
-      await page.locator('.card[data-id="fixture-a"] .energyLead').click();
+      await page.locator('.card[data-id="fixture-a"] .siteMetrics').click();
       await page.locator('#szKwN').fill('250');await page.locator('#szKwN').press('Tab');
       await page.locator('#siteBattery').screenshot({path:path.join(out,'battery.png')});
       await page.locator('#costSite').scrollIntoViewIfNeeded();
@@ -130,12 +144,52 @@ const rows = [
       console.log('Walkthrough screenshots complete');return;
     }
     assert.equal(await page.locator('.card').count(), 3);
+    /* The imported listings on the map: the same bubble as any other site, rated, and a click opens the card in place. */
+    await page.locator('#lyListings').uncheck(); await page.locator('#lyListings').check();
+    const tab900=page.locator('.mkb[title*="700 kW left on the circuit"]');
+    await tab900.waitFor();
+    assert.equal((await tab900.innerText()).trim(),'700 kW','a listing pin reads what is left on its circuit');
+    assert.match(await tab900.getAttribute('title'),/Pin is on the parcel, by the county's record of this address\. For sale\./);
+    const tab901=page.locator('.mkb[title*="302 kW left on the circuit"]');
+    assert.match(await tab901.getAttribute('title'),/the best circuit in this block; no feeder is mapped within reach of the address\)\. Pin is a street position, not the lot\. For lease\./);
+    const tab902=page.locator('.mkd.area');
+    assert.equal((await tab902.innerText()).trim(),'','a listing with no published circuit is a quiet dot: no figure, and no pill saying there is none');
+    assert.equal(await page.locator('.mkb').evaluateAll(els=>els.filter(e=>!/\d kW$/.test(e.textContent.trim())).length),0,'every pill on the map reads a kW figure');
+    assert.equal(await tab900.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(0, 127, 122)','the pill is the phone app\'s teal');
+    assert.match(await tab902.getAttribute('title'),/No ComEd circuit is published here\. Pin is the centre of the ZIP, not the lot/);
+    await tab900.dispatchEvent('click');
+    await page.locator('.card[data-id="crexi:900"]').waitFor();
+    assert.equal(await page.locator('.card').count(),4,'the listing joins the list the rep is working; it does not replace it');
+    assert.equal(await page.evaluate(()=>document.body.className),'v-split','the view did not change');
+    assert.equal(await page.locator('.card').first().getAttribute('data-id'),'crexi:900','and it is at the head of the list');
+    assert.match(await page.locator('.card[data-id="crexi:900"]').innerText(),/Pin is on the parcel · Test County record 12-34-567 · 140 m from the street match/);
+    /* The card reads as the phone app's: the address, what is left on the circuit beside it, then three tiles. */
+    assert.equal((await page.locator('.card[data-id="crexi:900"] .siteHead .kwPill').innerText()).trim(),'700 kW free');
+    assert.match((await page.locator('.card[data-id="crexi:900"] .siteMetrics.three').innerText()).replace(/\s+/g,' '),/Energy score (?:\d+|\u2014) ?\/100 Battery 700 kW Asking \$900,000/);
+    assert.equal(await page.locator('.card[data-id="crexi:900"] .energyLead').count(),0);
+    await page.locator('#dClose').waitFor();
+    assert.equal((await page.locator('#dPill .kwPill').innerText()).trim(),'700 kW available on L900','the drawer header says it the long way, as the app\'s site page does');
+    assert.match((await page.locator('#siteEnergy .hero .big').innerText()).replace(/\s+/g,' '),/^700 kW/,'with no load on file the screening size is the circuit\'s ceiling, not a dash');
+    assert.match(await page.locator('#drawer').innerText(),/On its parcel/,'the drawer opened on the listing, and says where the pin came from');
+    assert.match(await page.locator('#drawer').innerText(),/At the address · ComEd layer 75, within 46 m/);
+    await page.waitForFunction(()=>document.querySelectorAll('.mkb[title*="700 kW left on the circuit"]').length===0);
+    assert.equal(await page.evaluate(()=>{const r=window.__siteTest.ST.byId['crexi:900'];return r.circ.known&&r.circ.sellable;}),700,'the card rates the listing from the same circuit figures');
+    await tab901.dispatchEvent('click');
+    await page.locator('.card[data-id="crexi:901"]').waitFor();
+    const blockCard=await page.locator('.card[data-id="crexi:901"]').innerText();
+    assert.match(blockCard,/Capacity is the best circuit in this quarter-section block on ComEd’s hosting map; no feeder is mapped within reach of the address/);
+    assert.match(blockCard,/Pin is a street position \(US Census\), a point along the road at this address, not the lot · no county record matched this address/);
+    assert.match(await page.locator('#drawer').innerText(),/Block, not the address · quarter-section block, best circuit in the block/);
+    assert.equal(await page.locator('.card').count(),4,'the next pin takes the place of the last one');
+    await page.locator('#dClose').click();
+    await page.evaluate(()=>{window.__siteTest.ST.current=null;window.__siteTest.render();});
+    assert.equal(await page.locator('.card').count(), 3);
     await page.locator('#fHost').fill('1000');
     assert.equal(await page.locator('.card').count(), 1);
     await page.locator('#clearFilters').click();
     await page.locator('#fScore').fill('80');
     assert.equal(await page.locator('.card').count(), 1);
-    await page.locator('.card[data-id="fixture-a"] .energyLead').click();
+    await page.locator('.card[data-id="fixture-a"] .siteMetrics').click();
     await page.locator('#siteBattery').waitFor();
     assert.equal(await page.locator('#szKwN').inputValue(), '300');
     await page.locator('#szKwN').fill('250'); await page.locator('#szKwN').press('Tab');
@@ -146,7 +200,7 @@ const rows = [
     await page.locator('#fHost').fill('2000');
     assert.equal(await page.locator('.card').count(), 1, 'saved site stays visible under energy filters');
     await page.locator('#clearFilters').click();
-    await page.locator('.card[data-id="fixture-c"] .energyLead').click();
+    await page.locator('.card[data-id="fixture-c"] .siteMetrics').click();
     assert.equal(await page.locator('#rSave').count(), 0, 'unknown feeder cannot be held');
     assert.equal(await page.locator('#siteMarket').count(), 1, 'contacts remain available without feeder');
     assert.equal(await page.locator('#costSite').count(), 1, 'estimator remains available without feeder');
@@ -215,14 +269,14 @@ const rows = [
     assert.equal((facts.match(/pending API integration/g)||[]).length,5,'value, last sale, days on market, owner and contact say why they are missing');
     assert.match(await page.locator('.card[data-id="crexi:125"]').innerText(),/centre of ZIP 60601, not the parcel/,'an area-centre pin says so on the card');
     assert.equal(await page.evaluate(()=>{const r=window.__siteTest.ST.byId['crexi:125'];return r.approx&&r.approxKind;}),'area centre','an approximate listing carries the approximate-pin flags');
-    await page.locator('.card[data-id="crexi:124"] .energyLead').click();
+    await page.locator('.card[data-id="crexi:124"] .siteMetrics').click();
     assert.equal(await page.locator('#rSave').count(),0,'unplaced listings cannot hold capacity');
     assert.match(await page.locator('#dVerify').innerText(),/Location not verified/i);
     await page.locator('#dClose').click();
     /* The host lease offer, from the sized fixture: priced server-side, opened as a document. */
     await page.locator('[data-view="saved"]').click();
     await page.locator('.card[data-id="fixture-a"] [data-lease-id]').waitFor();
-    await page.locator('.card[data-id="fixture-a"] .energyLead').click();
+    await page.locator('.card[data-id="fixture-a"] .siteMetrics').click();
     await page.locator('#siteLease').waitFor();
     assert.equal(await page.locator('#leaseTerm').inputValue(),'15');
     await page.locator('#leaseTerm').fill('20');
@@ -270,6 +324,6 @@ const rows = [
     assert.match(await page.locator('#callScript').inputValue(),/Hi Alex,[\s\S]*I know the property is listed/,'a broker gets the broker version of the script');
     await page.locator('#dClose').click();
     assert.deepEqual(errors, []);
-    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, property facts, host lease proposal.');
+    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, property facts, host lease proposal.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

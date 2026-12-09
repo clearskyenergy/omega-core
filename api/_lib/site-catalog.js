@@ -52,7 +52,11 @@ function validate(data,org,opts){
     out.lat=placed?r.lat:null;out.lon=placed?r.lon:null;out.photos=[];out.owner={name:''};out.feederId='';out.annualKwh=null;out.src='crexi-import';
     if(opts&&opts.keepCircuits&&placed&&r.circuit&&typeof r.circuit==='object'&&r.circuit.attempted===true){
       var c=r.circuit,st=c.status==='attributed'?'attributed':'none';
-      out.circuit={attempted:true,status:st,at:String(c.at||'').slice(0,40),source:String(c.source||'').slice(0,120),service:String(c.service||'').slice(0,80)};
+      out.circuit={attempted:true,status:st,at:String(c.at||'').slice(0,40),source:String(c.source||'').slice(0,160),service:String(c.service||'').slice(0,80)};
+      /* Which ladder read it, and at which of ComEd's grains (api/_lib/circuit-attribution.js):
+         layer 75 is the circuit at the address; 71-74 are the best circuit in a block. */
+      if(Number.isInteger(c.ladder)&&c.ladder>0&&c.ladder<100)out.circuit.ladder=c.ladder;
+      if(st==='attributed'&&Number.isInteger(c.layer)&&c.layer>=0&&c.layer<1000){out.circuit.layer=c.layer;out.circuit.addressResolved=c.addressResolved===true;out.circuit.grain=String(c.grain||'').slice(0,80);}
       if(st==='attributed'){
         if(typeof r.feederId!=='string'||!r.feederId.trim()||r.feederId.length>24||typeof r.nameplate!=='number'||!isFinite(r.nameplate)||r.nameplate<0)throw Error('Invalid circuit attribution');
         out.feederId=r.feederId.trim();out.sub=String(r.sub||'').slice(0,40);out.nameplate=r.nameplate;out.queue=typeof r.queue==='number'&&isFinite(r.queue)&&r.queue>0?r.queue:0;
@@ -75,6 +79,12 @@ function validate(data,org,opts){
   return {rows:rows,version:crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
     manifest:Object.assign({orgId:org,count:rows.length,located:rows.filter(function(r){return r.lat!==null;}).length,
       approximate:rows.filter(function(r){return r.lat!==null&&r.geocode.status==='approximate';}).length,
+      /* On its own parcel by the county's record (api/_lib/parcel-locate.js), and how many that pass has asked about. */
+      parcel:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='parcel';}).length,
+      addressPoint:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='address';}).length,
+      betweenLots:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='between';}).length,
+      parcelTried:rows.filter(function(r){return r.lat!==null&&(r.geocode.precision==='parcel'||r.geocode.precision==='address'||r.geocode.precision==='between'||r.geocode.parcelTried===true);}).length,
+      circuitsBlock:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed'&&r.circuit.layer!=null&&r.circuit.addressResolved!==true);}).length,
       unmatched:rows.filter(function(r){return r.lat===null;}).length,
       circuits:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed');}).length,
       circuitsTried:rows.filter(function(r){return !!(r.circuit&&r.circuit.attempted);}).length,

@@ -2,6 +2,8 @@
 'use strict';
 var test=require('node:test'),assert=require('node:assert/strict'),vm=require('vm'),fs=require('fs');
 var C=require('../api/_lib/site-catalog');
+/* The parcel pass, with the counties' services replaced: no county holds these test addresses. */
+var PARCELS=Object.assign({},require('../api/_lib/parcel-locate'),{fetchJson:async function(u){return /datacatalog/.test(u)?[]:{features:[]};}});
 function sample(){return {manifest:{orgId:'example.com'},rows:[{id:'crexi:123',addr:'1 Test St',city:'Chicago',fullAddress:'1 Test St, Chicago, IL 60601',lat:null,lon:null,listed:{url:'https://www.crexi.com/properties/123/test',askPrice:100},feederId:'forged',owner:{name:'forged'},photos:['javascript:bad']}]};}
 test('catalog validation pins destination and identity; never imports holds, owners, scores or guessed capacity',function(){var v=C.validate(sample(),'example.com');assert.equal(v.rows[0].feederId,'');assert.deepEqual(v.rows[0].owner,{name:''});assert.deepEqual(v.rows[0].photos,[]);assert.equal(v.manifest.located,0);assert.throws(()=>C.validate(sample(),'other.com'));var d=sample();d.rows.push(d.rows[0]);assert.throws(()=>C.validate(d,'example.com'));d=sample();d.rows[0].listed.url='https://www.crexi.com/properties/456/test';assert.throws(()=>C.validate(d,'example.com'));});
 test('invalid or unproven coordinates are rejected',function(){var d=sample();d.rows[0].lat=41;d.rows[0].lon=-87;assert.throws(()=>C.validate(d,'example.com'));d.rows[0].geocode={status:'matched'};assert.equal(C.validate(d,'example.com').manifest.located,1);d.rows[0].lat=Infinity;assert.throws(()=>C.validate(d,'example.com'));});
@@ -13,6 +15,7 @@ function endpoint(){
     authenticate:async req=>{if(!req.token)throw Object.assign(Error('auth'),{status:401});return caller;},
     canActInOrg:async(c,o)=>c.orgId===o,db:()=>{reads++;return fakeDB();}};
   var box={module:{exports:{}},require:function(n){
+    if(n==='./_lib/parcel-locate')return PARCELS;
     if(n==='./_lib/admin')return A;
     if(n==='./site-score')return {_helpers:{entitle:async()=>{if(!allowed)throw Object.assign(Error('denied'),{status:403});}}};
     if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');
@@ -31,7 +34,7 @@ test('finish matching: geocodes untried rows within the budget, then derives are
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows});
   var urls=[];
   async function fetchJson(u){u=decodeURIComponent(u);urls.push(u);if(/100 B St/.test(u))return {result:{addressMatches:[{coordinates:{x:-87.62,y:41.87},matchedAddress:'100 B ST'}]}};if(/999 Far/.test(u))return {result:{addressMatches:[{coordinates:{x:-118,y:34},matchedAddress:'LA'}]}};return {result:{addressMatches:[]}};}
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return G;if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/parcel-locate')return PARCELS;if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return G;if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var r=await box.module.exports._helpers.finishMatching(db,'example.com',{_fetchJson:fetchJson});
   assert.equal(r.attempted,3);assert.equal(r.matched,1);assert.equal(r.approximate,1);assert.equal(r.done,true);assert.equal(r.located,4);assert.equal(r.unmatched,1);
@@ -41,11 +44,50 @@ test('finish matching: geocodes untried rows within the budget, then derives are
   assert.equal(page[2].geocode.status,'matched');assert.equal(page[3].geocode.status,'approximate');assert.equal(page[3].lat,41.88,'the area centre includes the row matched in this pass');assert.equal(page[4].lat,null);assert.equal(page[4].geocode.attempted,true);
   var again=await box.module.exports._helpers.finishMatching(db,'example.com',{_fetchJson:fetchJson});assert.equal(again.attempted,0);assert.equal(again.done,true);
 });
+test('finish matching then moves each street match onto its own lot by the county record; the catalogue, the pins and the export say which are on the lot',async function(){
+  var G=require('../api/_lib/geocode-listings'),CA=require('../api/_lib/circuit-attribution'),db=fakeDB();
+  function row(n,addr,lat,lon,extra){return Object.assign({id:'crexi:'+n,addr:addr,city:'Lombard',state:'IL',zip:'60148',fullAddress:addr+', Lombard, IL 60148',lat:lat,lon:lon,listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:{status:'matched',source:'US Census',accuracy:'street-interpolated, not rooftop',attempted:true}},extra||{});}
+  var rows=[row(1,'1000 N Main St',41.80,-88.10,{feederId:'OLD',nameplate:500,queue:0,sub:'S1',circuit:{attempted:true,status:'attributed',at:'T',source:'x',service:'y',ladder:CA.VERSION,layer:75,addressResolved:true,grain:'g'}}),
+    row(2,'5 Elm St',41.80,-88.10),row(3,'Lot 3 Main St',41.80,-88.10)];
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows},{keepCircuits:true});
+  db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db.collection);
+  var asked=[];
+  async function fetchParcel(u){u=decodeURIComponent(u);asked.push(u);if(/datacatalog/.test(u))return [];
+    if(/MAIN/.test(u))return {features:[{attributes:{PROPADDRL1:'1000 N MAIN ST',PROPCITY:'LOMBARD',PROPZIP:'60148',PIN:'0606100001'},geometry:{rings:[[[-88.0998,41.8007],[-88.0990,41.8007],[-88.0990,41.8015],[-88.0998,41.8015],[-88.0998,41.8007]]]}}]};
+    return {features:[]};}
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/parcel-locate')return require('../api/_lib/parcel-locate');if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f,db:()=>db};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return G;if(n==='./_lib/circuit-attribution')return CA;if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);var H=box.module.exports._helpers;
+  assert.equal(await H.nextCatalogueToMatch(db),'example.com','a catalogue whose pins are all street matches still has the counties to ask');
+  var r=await H.finishMatching(db,'example.com',{_fetchJson:async()=>({result:{addressMatches:[]}}),_fetchParcel:fetchParcel});
+  assert.equal(r.attempted,0,'nothing was left for the Census');assert.equal(r.done,true);
+  assert.equal(r.parcels.attempted,3);assert.equal(r.parcels.placed,1);assert.equal(r.parcels.none,1);assert.equal(r.parcels.skipped,1,'no house number: nothing to ask');assert.equal(r.parcels.remaining,0);assert.equal(r.parcels.onParcel,1);
+  var m=db.docs.get('toolData/example.com/tools/sitefinderCatalog');
+  assert.equal(m.parcel,1);assert.equal(m.addressPoint,0);assert.equal(m.parcelTried,3);assert.equal(m.matchingDone,true);assert.equal(m.parcelsDone,true);assert.ok(m.parcelsAt);
+  var page=db.docs.get('toolData/example.com/tools/sitefinderCatalog_'+m.version+'_0').rows;
+  assert.ok(Math.abs(page[0].lat-41.8011)<1e-6&&Math.abs(page[0].lon+88.0994)<1e-6,'the pin is inside the lot');
+  assert.equal(page[0].geocode.precision,'parcel');assert.equal(page[0].geocode.pin,'0606100001');assert.equal(page[0].geocode.county,'DuPage County');
+  assert.equal(page[0].circuit,undefined,'the circuit read at the street point is not carried to the lot');assert.equal(page[0].feederId,'');
+  assert.equal(CA.candidates(page).map(x=>x.id).join(),'crexi:1,crexi:2,crexi:3','so the moved pin is read again, where it now is');
+  assert.equal(page[1].lat,41.80);assert.equal(page[1].geocode.precision,'street');assert.equal(page[1].geocode.parcelTried,true);
+  assert.equal(await H.nextCatalogueToMatch(db),null,'finished: the worker leaves it alone');
+  var before=asked.length,again=await H.finishMatching(db,'example.com',{_fetchJson:async()=>({result:{addressMatches:[]}}),_fetchParcel:fetchParcel});
+  assert.equal(again.parcels.attempted,0);assert.equal(asked.length,before,'no county is asked twice about the same row');assert.equal(again.done,true);
+  var pins=H.pinsOf(await H.catalog(db,'example.com'));
+  assert.equal(pins.onParcel,1);assert.equal(pins.atAddressPoint,0);
+  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',41.8011,-88.0994,0,null,0,0,1,1]),'[7] says the pin is on its lot; the circuit is not read yet');
+  assert.equal(pins.pins[1][7],0);
+  var out=H.exportRows(await H.catalog(db,'example.com'),{});
+  var loc=out.columns?out.columns.indexOf('Location'):-1;
+  if(loc>=0){assert.equal(out.rows[0][loc],'on the parcel (DuPage County record 0606100001)');assert.equal(out.rows[1][loc],'street match, not the parcel');}
+  /* Staff ask the counties again (a county published a layer since). */
+  var redo=await H.finishMatching(db,'example.com',{reset:'parcels',_fetchJson:async()=>({result:{addressMatches:[]}}),_fetchParcel:fetchParcel});
+  assert.equal(redo.parcels.attempted,2,'the rows not on a lot are asked again; the one on its lot is not');
+});
 test('captured listing pages land on their rows as typed fields plus trimmed text; strays are reported, not added',async function(){
   var db=fakeDB(),rows=[];
   for(var i=1;i<=3;i++)rows.push({id:'crexi:'+i,addr:i+' A St',city:'Chicago',state:'IL',zip:'60601',fullAddress:i+' A St, Chicago, IL 60601',lat:41.8,lon:-87.6,geocode:{status:'matched',accuracy:'street-interpolated'},listed:{url:'https://www.crexi.com/properties/'+i+'/x',askPrice:null}});
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows});
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/parcel-locate')return PARCELS;if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return require('../api/_lib/comed-service');return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var page='1 A St, Chicago, IL 60601 For Sale\n$2,450,000 | 12 days on market\nWarehouse\nDetails\nSquare Footage\t52,000\tYear Built\t1978\nNOI\t$100,000\nJane Broker PRO\nIL IL: #475.1\nView phone number\nAcme Realty\nListed by Acme Realty - Chicago.';
   var captures=[{listingId:'1',url:'https://www.crexi.com/properties/1/x',text:page,capturedAt:'2026-09-22T10:00:00Z'},{listingId:'999',text:'Unpriced | 1 day on market'}];
@@ -70,7 +112,7 @@ test('the scheduled worker finishes the map on its own: one pass per tick, marks
   db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/other.com'),orig('toolData/example.com')];return r;};})(db.collection);
   function row(n,addr,lat,lon){return {id:'crexi:'+n,addr:addr,city:'Chicago',state:'IL',zip:'60601',fullAddress:addr+', Chicago, IL 60601',lat:lat,lon:lon,listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:lat==null?{status:'unmatched',source:'US Census',accuracy:'unknown'}:{status:'matched',source:'US Census',accuracy:'street-interpolated, not rooftop'}};}
   await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'t'},rows:[row(1,'1 A St',41.88,-87.63),row(2,'2 A St',41.89,-87.64),row(3,'Lot 9 Nowhere',null,null)]});
-  var ticks=0,box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return Object.assign({},G,{fetchJson:async()=>{ticks++;return {result:{addressMatches:[]}};}});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  var ticks=0,box={module:{exports:{}},require:function(n){if(n==='./_lib/parcel-locate')return PARCELS;if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return Object.assign({},G,{fetchJson:async()=>{ticks++;return {result:{addressMatches:[]}};}});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var H=box.module.exports._helpers;
   assert.equal(await H.nextCatalogueToMatch(db),'example.com');
@@ -102,7 +144,7 @@ test('circuit attribution: reads matched rows once, publishes with the circuits 
   await db.collection('toolData').doc('example.com').collection('tools').doc('sitefinderCatalog').set({matchingDone:true,matchedAt:'M'},{merge:true});
   db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db.collection);
   /* the worker path reads through comed-service.fetchJson; here that is a service that refuses, never the network */
-  var box={module:{exports:{}},require:function(n){if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return Object.assign({},require('../api/_lib/comed-service'),{fetchJson:async()=>({error:{code:403,message:'Access denied'}})});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/parcel-locate')return PARCELS;if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return Object.assign({},require('../api/_lib/comed-service'),{fetchJson:async()=>({error:{code:403,message:'Access denied'}})});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
   vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
   var H=box.module.exports._helpers,asked=[];
   async function fetchJson(u){asked.push(u);if(/42\.04/.test(u))return {features:[{attributes:{Feeder:'C785',Feeder_N:'F4661',SS_N:'S0741',BESS_HC:1500,Feeder_Q:100}}]};return {features:[]};}
@@ -113,7 +155,7 @@ test('circuit attribution: reads matched rows once, publishes with the circuits 
   var page=db.docs.get('toolData/example.com/tools/sitefinderCatalog_'+m.version+'_0').rows;
   assert.equal(page[0].feederId,'C785');assert.equal(page[0].nameplate,1500);assert.equal(page[0].queue,100);assert.equal(page[1].circuit.status,'none');assert.equal(page[2].circuit,undefined,'an area pin is not attributed');
   assert.equal(await H.nextCatalogueToAttribute(db),null,'a finished catalogue is not re-read');
-  var again=await H.attributeCircuits(db,'example.com',{_fetchJson:fetchJson});assert.equal(again.attempted,0);assert.equal(asked.length,2);
+  var again=await H.attributeCircuits(db,'example.com',{_fetchJson:fetchJson});assert.equal(again.attempted,0);assert.equal(asked.length,4,'the hit in one request; the miss at the address, in the finest block and in the township');
   var listed=H.select(await H.catalog(db,'example.com'),{sort:'capacity'});assert.equal(listed.rows[0].id,'crexi:1');assert.equal(listed.manifest.circuits,1);
   /* a rotated service: nothing is marked, and the worker will try again next tick */
   var db2=fakeDB();await C.publish(db2,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows});
@@ -201,9 +243,12 @@ test('pins: every placed listing as a bare dot with what is left on its circuit;
     {id:'crexi:4',fullAddress:'4 D St',lat:null,lon:null,listed:{forSale:true,url:'u'}}];
   var out=H.pinsOf({manifest:{version:'v'},rows:rows});
   assert.equal(out.total,4);assert.equal(out.placed,3);assert.equal(out.unplaced,1);
-  assert.equal(JSON.stringify(out.pins[0]),JSON.stringify(['crexi:1',41.8,-87.6,0,620,0,2]));
-  assert.equal(JSON.stringify(out.pins[1]),JSON.stringify(['crexi:lease-2',40.7,-89.6,1,null,1,0]));
-  assert.equal(JSON.stringify(out.pins[2]),JSON.stringify(['crexi:3',41.9,-87.7,0,null,0,1]),'asked, none published: no figure, never 0');
+  assert.equal(JSON.stringify(out.pins[0]),JSON.stringify(['crexi:1',41.8,-87.6,0,620,0,2,0,1]));
+  assert.equal(JSON.stringify(out.pins[1]),JSON.stringify(['crexi:lease-2',40.7,-89.6,1,null,1,0,0,1]));
+  assert.equal(JSON.stringify(out.pins[2]),JSON.stringify(['crexi:3',41.9,-87.7,0,null,0,1,0,1]),'asked, none published: no figure, never 0');
+  /* on its parcel, and a circuit read at a block grain rather than at the address */
+  var lot=H.pinsOf({manifest:{version:'v'},rows:[{id:'crexi:9',lat:41.97,lon:-88.74,geocode:{status:'matched',precision:'parcel'},circuit:{attempted:true,status:'attributed',layer:73,addressResolved:false},feederId:'B7570',nameplate:302.11,queue:0,listed:{forSale:true,url:'u'}}]});
+  assert.equal(JSON.stringify(lot.pins[0]),JSON.stringify(['crexi:9',41.97,-88.74,0,302,0,2,1,0]));assert.equal(lot.onParcel,1);
   assert.equal(JSON.stringify(out).indexOf('A St'),-1,'a pin carries no address');
   var one=H.select({manifest:null,rows:rows},{id:'crexi:lease-2'});assert.equal(one.total,1);assert.equal(one.rows[0].id,'crexi:lease-2');
   assert.throws(()=>H.pinsOf({manifest:null,rows:[]}),/No listing snapshot/);
@@ -226,9 +271,9 @@ test('a listing set is its own snapshot beside the first: named by the file, rea
   var first=await H.catalog(db,'example.com'),oh=await H.catalog(db,'example.com','voltus-oh');
   assert.equal(first.rows.length,1);assert.equal(first.rows[0].id,'crexi:1');assert.equal(oh.rows.length,2);assert.equal(oh.rows[0].id,'crexi:2');
   await assert.rejects(()=>H.catalog(db,'example.com','voltus-pa').then(function(c){if(!c.manifest)throw Error('none');}),/none/);
-  assert.equal(H.exportRows(oh,{}).rows[0][16],'listing position');
+  assert.equal(H.exportRows(oh,{}).rows[0][17],'listing position','the Location column (after main added Capacity read)');
   /* The worker reaches the set; a listing outside Illinois is never put to ComEd's map, and is left unmarked. */
-  db.docs.get('toolData/example.com/tools/sitefinderCatalog').circuitsDone=true;db.docs.get('toolData/example.com/tools/sitefinderCatalog').utilitiesDone=true;
+  db.docs.get('toolData/example.com/tools/sitefinderCatalog').circuitsDone=true;db.docs.get('toolData/example.com/tools/sitefinderCatalog').utilitiesDone=true;db.docs.get('toolData/example.com/tools/sitefinderCatalog').circuitsLadder=require('../api/_lib/circuit-attribution').VERSION;
   assert.equal(JSON.stringify(await H.eachCatalogue(db,function(d){return !d.circuitsDone;})),JSON.stringify({org:'example.com',set:'voltus-oh'}));
   var tick=await H.attributeNextCatalogue(db,5000);
   assert.equal(tick.set,'voltus-oh');assert.equal(tick.attempted,0);assert.equal(tick.done,true);assert.equal(asked,0);
