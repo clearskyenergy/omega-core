@@ -36,6 +36,7 @@ const rows = [
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
     const feasAsks=[];
+    const geoAsks=[];       /* what the address search asked the public geocoders */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -44,6 +45,18 @@ const rows = [
         const local = process.env.LEAFLET_DIR && path.join(process.env.LEAFLET_DIR, path.basename(url.pathname));
         if (local && fs.existsSync(local)) { await route.fulfill({ body: fs.readFileSync(local), contentType: local.endsWith('.css') ? 'text/css' : 'application/javascript' }); return; }
         await route.continue(); return;
+      }
+      /* The public geocoders, as the bug met them: nothing for the address as typed (the town is short), a
+         Chicago point for anything that says Illinois, the building once the state and ZIP are set out. */
+      if (url.hostname === 'geocoding.geo.census.gov') {
+        const q=url.searchParams.get('address')||''; geoAsks.push(q);
+        const hit=/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
+          :/^3048 valley rd, NJ 07920$/i.test(q)?{matchedAddress:'3048 VALLEY RD, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.5391,y:40.6925}}:null;
+        await route.fulfill({json:{result:{addressMatches:hit?[hit]:[]}}}); return;
+      }
+      if (url.hostname === 'nominatim.openstreetmap.org') {
+        const q=url.searchParams.get('q')||''; geoAsks.push('osm:'+q);
+        await route.fulfill({json:/\bIL\b/.test(q)?[{lat:'41.6924',lon:'-87.5357',class:'place',display_name:'Chicago, Illinois',address:{state:'Illinois','ISO3166-2-lvl4':'US-IL'}}]:[]}); return;
       }
       if (url.hostname !== 'sitefinder.test') { await route.fulfill({ status: 200, body: '', contentType: 'application/javascript' }); return; }
       if (url.pathname === '/api/site-score') {
@@ -626,6 +639,30 @@ const rows = [
     const brokerCall=await page.locator('#siteCall').innerText();
     assert.match(brokerCall,/Listing broker\s+Alex Geanakos, JLL number masked/); assert.match(brokerCall,/Mohsin Mirza, JLL · \(312\) 555-0142/);
     assert.match(await page.locator('#callScript').inputValue(),/Hi Alex,[\s\S]*I know the property is listed/,'a broker gets the broker version of the script');
+    await page.locator('#dClose').click();
+    /* AN ADDRESS GOES WHERE IT SAYS (2026-12-10: a New Jersey address landed in Chicago under ComEd because the
+       search added ", IL" to it). The map goes to New Jersey, the row says NJ, and the utility is the point's own. */
+    await page.locator('[data-view="split"]').click();
+    await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=(lat,lon,cb)=>cb(null,{rows:[],errors:[],tried:[]}); });
+    const njBefore=utilityAsks.length;
+    await page.fill('#q','3048 valley rd basking new jersey 07920'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:40.69250,-74.53910"]').waitFor();
+    assert.ok(geoAsks.length>0,'the geocoders were asked');
+    assert.ok(geoAsks.every(q=>!/\bIL\b|Illinois/i.test(q)),'Illinois is never added to an address that names another state: '+geoAsks.join(' | '));
+    assert.ok(geoAsks.includes('3048 valley rd, NJ 07920'),'the street with its own state and ZIP is asked');
+    await page.waitForFunction(n=>document.querySelector('#drawer')&&/Test Power/.test(document.querySelector('#drawer').innerText),njBefore);
+    const njAsk=utilityAsks.slice(njBefore).find(a=>a.lat!=null);
+    assert.ok(njAsk&&Math.abs(njAsk.lat-40.6925)<1e-4&&Math.abs(njAsk.lng+74.5391)<1e-4,'the utility is asked for the New Jersey point');
+    const njDrawer=(await page.locator('#drawer').innerText()).replace(/\s+/g,' '), njCard=(await page.locator('.card[data-id="site:40.69250,-74.53910"]').innerText()).replace(/\s+/g,' ');
+    assert.match(njDrawer,/NJ · Checked address/); assert.doesNotMatch(njDrawer,/IL · Checked address/);
+    assert.match(njDrawer,/Utility Test Power/); assert.doesNotMatch(njCard,/ComEd/,'the card does not wear ComEd outside ComEd');
+    assert.doesNotMatch(njDrawer,/Utility ComEd/);
+    const njView=await page.evaluate(()=>{ const m=window.__sitefinderMap||null; return m?[m.getCenter().lat,m.getCenter().lng]:null; });
+    if(njView) assert.ok(Math.abs(njView[0]-40.6925)<0.05&&Math.abs(njView[1]+74.5391)<0.05,'the map is in New Jersey');
+    /* An address with no state and no ZIP is still looked for at home. */
+    geoAsks.length=0; await page.fill('#q','3048 E 112th St'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:41.69240,-87.53570"]').waitFor();
+    assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'));
     await page.locator('#dClose').click();
     assert.deepEqual(errors, []);
     console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal.');

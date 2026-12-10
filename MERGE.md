@@ -1,5 +1,24 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: an address goes where it says (2026-12-10)
+
+Tommy, of "3048 valley rd basking new jersey 07920" opening in Chicago under ComEd: "it should take me
+on the map to whatever site/ address i type". `clearsky-sitefinder.html`'s search ladder added ", IL, USA"
+to anything that did not say Illinois and took the first answer, so a New Jersey address became a Chicago
+point, the row read "IL", and ComEd's circuit was read for it.
+
+- `placeOf()` reads the state a person typed (its name, or its two letters at the end) and the state the
+  ZIP belongs to (`stateOfZip`, USPS prefixes); `stateOfMatch()` reads the state of a geocoder's match.
+- The ladder asks the address set out as street, town, ST ZIP and as street, ST ZIP (a town typed short
+  fails as a town), never adds a state to an address that carries one, and refuses a match in another
+  state. Illinois is added only to an address with no state and no ZIP.
+- The checked-address row carries the geocoder's state. Outside ComEd the card already asks the national
+  door for the point's own utility; that path is unchanged.
+- `geocodeOne(…, parts, state)`: a record being corrected uses its own state (or its ZIP's), and
+  `fixOnePin` refuses a match in another state.
+- Held by the search pass at the end of `scripts/test-sitefinder-ui.js` (fails on the old page).
+- Not checked against the live Census and OpenStreetMap geocoders from the build container (blocked).
+
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected
