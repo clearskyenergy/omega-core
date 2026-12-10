@@ -1538,6 +1538,26 @@ tests.push(function () {
     ok(w && !w.weak, 'inside Wyandotte it stays a candidate'); eq(t.confident, false);
   });
 });
+/* West Virginia's two stand-ins (read live 2026-12-10): Black Diamond Power's county-sized polygon named it at Kanawha Boulevard in
+   Charleston and in Beckley, and Hagerstown's city utility was named in Martinsburg, another state */
+tests.push(function () {
+  var wv = Esri([['1764', 'BLACK DIAMOND POWER CO', 'INVESTOR OWNED', 'WV', 4000, 5e9], ['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'WV', 400000, 4e10]]);
+  var pan = Esri([['7908', 'HAGERSTOWN LIGHT DEPARTMENT', 'MUNICIPAL', 'MD', 17000, 3e9], ['15263', 'THE POTOMAC EDISON COMPANY', 'INVESTOR OWNED', 'WV', 150000, 2e10]]);
+  var ch = net([[/Electricity_Rates_H3_Res5/, wv], [/tigerweb/, Places(['Charleston'])]]), mb = net([[/Electricity_Rates_H3_Res5/, pan], [/tigerweb/, Places(['Martinsburg'])]]),
+    hg = net([[/Electricity_Rates_H3_Res5/, pan], [/tigerweb/, Places(['Hagerstown'])]]);
+  return UT.at(38.3498, -81.6326, { fetchJson: ch.fetchJson }).then(function (t) {
+    var b = t.candidates.filter(function (c) { return c.eiaId === '1764'; })[0];
+    ok(b && b.weak, 'in Charleston, Black Diamond\'s polygon names nobody'); eq(t.confident, true, 'so Appalachian Power is the utility'); eq(t.candidates[0].registryKey, 'appalachian');
+    return UT.at(39.4562, -77.9639, { fetchJson: mb.fetchJson });
+  }).then(function (t) {
+    var h = t.candidates.filter(function (c) { return c.eiaId === '7908'; })[0];
+    ok(h && h.weak, 'in Martinsburg, Hagerstown\'s polygon names nobody'); eq(t.candidates[0].eiaId, '15263', 'Potomac Edison is first');
+    return UT.at(39.6418, -77.7200, { fetchJson: hg.fetchJson });
+  }).then(function (t) {
+    var h = t.candidates.filter(function (c) { return c.eiaId === '7908'; })[0];
+    ok(h && !h.weak, 'inside Hagerstown it stays a candidate');
+  });
+});
 /* the gap is Michigan's corner only: an Ohio point, and a Michigan point outside the box, gain nothing */
 tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4254', 'CONSUMERS ENERGY CO', 'INVESTOR OWNED', 'MI', 1800000, 9e10]])], [/tigerweb/, Places(['Lansing'])]]);

@@ -60,6 +60,11 @@ needs to let us know".
   reasons (`circuit.verify`) and the pill, the bubble, the dot, the card and
   the export say Verify and why. Pins gain `[11]` (to verify) and `[12]`
   (a station's MW).
+- **Registry `hosting-sources-2026-12-10.4`: who serves West Virginia.** Black
+  Diamond Power's and Hagerstown Light's national polygons are stand-ins
+  (`utility-territory.js COARSE`): they named the utility on 360 West
+  Virginia listings, Charleston and Martinsburg among them. Weak and last
+  now; listings with no figure are asked again. `docs/HOSTING-PJM.md`.
 - **Registry `hosting-sources-2026-12-10.3`: `STATIONS`.** AEP's public
   transmission capacity service is read beside an answer with no circuit
   figure, for AEP's companies with no circuit map (West Virginia, Kentucky,
