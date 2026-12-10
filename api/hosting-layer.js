@@ -79,12 +79,17 @@ function run(q, deps) {
   if (!view) throw A.httpError(400, 's, w, n and e are required: the map view, in degrees');
   if (HL.tooWide(view, q.z)) return Promise.resolve({ version: HL.VERSION, zoom: true, minZoom: HL.MIN_ZOOM, sources: [], rows: [] });
   var todo = HL.plan(view);
-  return Promise.all(todo.map(function (src) { return askOne(src, view, deps); })).then(function (got) {
-    var rows = [], sources = [];
+  /* a wired utility whose map cannot be asked for by view (Dominion): one count, and it is named only where it has lines */
+  var counts = Promise.all(HL.undrawn(view).map(function (u) {
+    return deps.fetchJson(u.url, SOURCE_MS).then(function (j) { return j && j.count > 0 ? u.source : null; }, function () { return null; });
+  }));
+  return Promise.all([Promise.all(todo.map(function (src) { return askOne(src, view, deps); })), counts]).then(function (both) {
+    var got = both[0], rows = [], sources = [];
     got.forEach(function (g, i) {
       sources.push(HL.describe(g.src, g.outcome, g.rows.length, g.truncated));
       g.rows.forEach(function (r) { r.u = i; rows.push(r); });
     });
+    both[1].forEach(function (u) { if (u) sources.push(u); });
     return { version: HL.VERSION, zoom: false, sources: sources, rows: rows };
   });
 }
@@ -98,7 +103,7 @@ module.exports = A.handler(function (req, res) {
       return run(req.query || {}, { fetchJson: liveFetchJson, now: Date.now, db: function () { return A.isDegraded && A.isDegraded() ? null : A.db(); } });
     }).then(function (out) {
       /* the same view again (a toggle, a pan back) is answered from the browser */
-      res.setHeader('Cache-Control', out.sources.some(function (s) { return s.outcome !== 'ok'; }) ? 'no-store' : 'private, max-age=600');
+      res.setHeader('Cache-Control', out.sources.some(function (s) { return s.outcome !== 'ok' && s.outcome !== 'not drawn'; }) ? 'no-store' : 'private, max-age=600');
       return out;
     });
   });

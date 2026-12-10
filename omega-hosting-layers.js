@@ -42,7 +42,7 @@
   function label(r, src) {
     var who = src && src.utility ? src.utility : "The utility";
     var fig = r.hi ? num(r.kw) + " to " + num(r.hi) + " kW" : num(r.kw) + " kW" + (r.more ? " or more" : "");
-    return who + (r.id ? " · " + r.id : "") + (r.sub ? " · " + r.sub : "") + " · " + fig + " generation hosting capacity as published" +
+    return who + (r.id ? " · " + r.id : "") + (r.sub ? " · " + r.sub : "") + " · " + fig + (src && src.side === "load" ? " load capacity as published" : " generation hosting capacity as published") +
       (r.q != null ? " · " + num(r.q) + " kW in queue" + (src && src.queueNetted ? " (taken off)" : "") : "");
   }
   function num(n) { return Number(n).toLocaleString("en-US"); }
@@ -104,17 +104,20 @@
   /* What the legend says: who is drawn, whose map did not answer, and what
      the colours are. One line per fact, the utility named by the server. */
   M.note = function () {
-    var s = state, drawn = {}, order = [], failed = [], cut = false, i, x;
+    var s = state, drawn = {}, order = [], loads = [], undrawn = [], failed = [], cut = false, i, x;
     if (s.error) return s.error;
     for (i = 0; i < (s.sources || []).length; i++) {
       x = s.sources[i];
+      if (x.outcome === "not drawn") { if (undrawn.indexOf(x.utility) < 0) undrawn.push(x.utility); continue; }
       if (x.outcome !== "ok") { if (failed.indexOf(x.utility) < 0) failed.push(x.utility); continue; }
       if (!x.count) continue;
-      if (!drawn[x.utility]) { drawn[x.utility] = 0; order.push(x.utility); }
+      if (!drawn[x.utility]) { drawn[x.utility] = 0; (x.side === "load" ? loads : order).push(x.utility); }
       drawn[x.utility] += x.count; if (x.truncated) cut = true;
     }
     var out = [];
     if (order.length) out.push(order.join(", ") + ": generation hosting capacity as the utility publishes it. A site's own card carries its reading.");
+    if (loads.length) out.push(loads.join(", ") + ": load capacity as the utility publishes it (it publishes no generation figure). A site's own card carries its reading.");
+    if (undrawn.length) out.push(undrawn.join(", ") + ": its lines cannot be asked for by map view, so none are drawn here. A site's own card carries its range.");
     if (cut) out.push("More is published in this view than was drawn. Zoom in.");
     if (failed.length) out.push(failed.join(", ") + ": the utility's map did not answer just now.");
     return out.join(" ");

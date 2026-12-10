@@ -236,7 +236,7 @@ function probeArcgis(entry, spec, lat, lng, mode, deps, budget) {
       var must = got.filter(function (g) { return g.err && g.layer.join && g.layer.required; })[0];
       if (must) throw must.err;
       var ok = got.filter(function (g) { return !g.err; });
-      var circuits = HS.normalize(entry, spec, ok, { lat: lat, lng: lng, mode: mode });
+      var circuits = HS.normalize(entry, spec, ok, { lat: lat, lng: lng, mode: mode, radiusM: r });
       lastCoreErr = coreFailed.length ? coreFailed[0].err : null;
       last = { outcome: circuits.length ? 'features' : 'empty', circuits: circuits, radiusM: r, partial: got.some(function (g) { return g.err; }) };
       if (circuits.some(function (c) { return c.publishedKw != null; })) return last;
@@ -490,7 +490,14 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   for (i = 0; i < circuits.length; i++) if (circuits[i].publishedKw != null) { best = i; break; }
   if (best == null && circuits.length) best = 0;
   var c = best == null ? null : circuits[best];
-  if (c) circuits.forEach(function (x) { x.ledgerId = (entry.kind === 'comed' ? x.id : entry.key + ':' + x.id).slice(0, 40); });
+  /* A reading with no feeder named (a grid block, a quad, a line drawn in
+     ranges) is keyed by the publisher's own cell name, else by the point to
+     about 100 m: `utility:` alone would put every such listing of a utility
+     on one ledger, and a hold on one would come off all of them. */
+  if (c) circuits.forEach(function (x) {
+    var own = x.id || x.cell || ('@' + Number(lat).toFixed(3) + ',' + Number(lng).toFixed(3));
+    x.ledgerId = (entry.kind === 'comed' ? x.id : entry.key + ':' + own).slice(0, 40);
+  });
   var body = c ? HS.body(entry, src, c, mode) : null;
   /* a one-sided figure because the other side's layer did not answer (not
      because the utility does not publish it): the verdict says so too */

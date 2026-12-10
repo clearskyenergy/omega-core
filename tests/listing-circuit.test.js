@@ -42,6 +42,16 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
   assert.deepEqual(LC.comedShape({id:'A1',sub:'',publishedKw:900,basis:'gen',genKw:900,loadKw:4000,storageKw:null,queuedKw:null,distanceM:null}),{FEEDER:'A1',SS_N:'',PV_HC_kW:900,EV_HC_kW:4000});
   assert.deepEqual(LC.comedShape({id:'B2',sub:'S',publishedKw:8000,basis:'load',queuedKw:0,distanceM:23}),{FEEDER:'B2',SS_N:'S',EV_HC_kW:8000,Feeder_Q:0,BUFF_DIST:75});
   assert.equal(U.nameOf({circuit:{status:'attributed'}}),'ComEd');
+  /* 2026-12-10 (BGE, PECO, Dominion): a reading with no feeder keeps what it was drawn from, and a published range rides with the figure */
+  var blockAns=read(39.2904,-76.6122,{key:'bge',display:'BGE',kw:1500});
+  blockAns.circuits=[{id:'',cell:'T1',ledgerId:'bge:T1',name:'BGE grid block T1',substation:'',publishedKw:1500,queuedKw:null,queueNetted:false,basis:'storage',genKw:4000,loadKw:1500,storageKw:1500,distanceM:0,band:{minKw:1500,maxKw:6000,text:'1,500 kW to 6,000 kW across this grid cell'}}];
+  var blockRd=LC.reading(blockAns,'2026-12-10T12:00:00.000Z');assert.equal(LC.valid(blockRd),true);
+  assert.equal(blockRd.circuit.name,'BGE grid block T1');assert.deepEqual(blockRd.circuit.band,{lo:1500,hi:6000,t:'1,500 kW to 6,000 kW across this grid cell'});
+  assert.ok(JSON.stringify(blockRd).length<700,'still small');
+  var blockRow=LC.applyTo({id:'crexi:9',lat:39.2904,lon:-76.6122,state:'MD'},blockRd);
+  assert.equal(blockRow.feederId,'bge:T1','its own key, so a hold on one block is not a hold on all of BGE');assert.equal(blockRow.circuit.name,'BGE grid block T1');assert.deepEqual(blockRow.circuit.band,{lo:1500,hi:6000,t:'1,500 kW to 6,000 kW across this grid cell'});
+  assert.equal(blockRow.nameplate,1500);assert.equal(blockRow.circuit.utility,'BGE');assert.equal(blockRow.circuit.verifyUrl,HS.byKey('bge').viewerUrl);
+  assert.equal(rd.circuit.name,undefined,'a feeder with an id carries no stand-in name');assert.equal(rd.circuit.band,undefined,'and one figure carries no range');assert.equal(laid.circuit.band,null);assert.equal(laid.circuit.name,'');
   /* no figure: the utility is named, the circuit says none, never 0 kW */
   var n=LC.applyTo({id:'crexi:2',lat:39.3,lon:-75.6,state:'DE'},LC.reading(none(39.3,-75.6),'T'));
   assert.equal(n.circuit.status,'none');assert.equal(n.circuit.coverage,'no-public-map');assert.equal(n.nameplate,null);assert.equal(n.feederId,'');assert.equal(n.utility.name,'Town of Smyrna');assert.equal(n.utility.confident,false);assert.equal(n.utility.others,1);
@@ -60,8 +70,10 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
 });
 
 test('the background pass reads only states whose wired utilities are all on the allowlist, and comes back to what is stale or unanswered',function(){
-  var states=LC.bulkStates();['DC','DE','IN','MD','MI','NC','NJ','OH'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': every wired map there is on the allowlist');});
-  ['PA','VA','WV','KY','TN'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': no map is wired there, so the door only names the utility and says it publishes none');});
+  var states=LC.bulkStates();['DC','DE','IN','MD','MI','NC','NJ','OH','PA','VA'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': every wired map there is on the allowlist');});
+  /* 2026-12-10: BGE, PECO and Dominion are read, on the owner's decision */
+  ['bge','peco','dominion'].forEach(function(k){assert.ok(LC.BULK.indexOf(k)>=0,k);});
+  ['WV','KY','TN'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': no map is wired there, so the door only names the utility and says it publishes none');});
   ['IL','CA','CT','MA'].forEach(function(st){assert.equal(states.indexOf(st),-1,st+' has a wired utility that is not read in bulk');});
   assert.equal(states.indexOf('NY'),-1,'a state the registry does not know is not read');
   ['ameren-il','comed','sce','sdge','pge'].forEach(function(k){assert.equal(LC.BULK.indexOf(k),-1,k+' is never read in bulk');});
@@ -73,18 +85,19 @@ test('the background pass reads only states whose wired utilities are all on the
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
   assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'California and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
   /* `cache: false` bars keeping what a utility's map said, not an answer that only names a utility whose map is not wired */
-  assert.equal(LC.storable({coverage:'not-wired',utility:{key:'bge'},territory:{}}),true,'BGE named, nothing taken from its map: kept, so the dot can say so');
-  assert.equal(LC.storable({coverage:'read',utility:{key:'bge'},circuits:[{}],territory:{}}),false,'a figure from a map whose terms bar keeping it is never kept');
+  assert.equal(LC.storable({coverage:'not-wired',utility:{key:'choptank'},territory:{}}),true,'a utility named, nothing taken from its map: kept, so the dot can say so');
+  assert.equal(LC.storable({coverage:'read',utility:{key:'sdge'},circuits:[{}],territory:{}}),false,'a figure from a map that may not be kept is never kept');
+  assert.equal(LC.storable({coverage:'read',utility:{key:'bge'},source:{key:'bge'},circuits:[{}],territory:{}}),true,'BGE\'s reading is kept, as every utility on the list is');
   assert.equal(LC.storable({coverage:'none-here',utility:{key:'sdge'},source:{key:'sdge'},territory:{}}),false,'nor anything a wired map that may not be kept answered');
   /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */
   var blank=LC.reading(none(39.084,-77.153),'2026-12-09T08:00:00.000Z'),stale=Object.assign({},blank,{hs:'2026-12-09.2'}),untagged=Object.assign({},blank);delete untagged.hs;
   assert.equal(blank.hs,LC.REG);assert.ok(LC.REG&&HS.VERSION.indexOf(LC.REG)>=0,'a reading carries the registry it was taken under');
-  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','PA'),r('o','MD'),r('p','MD'),r('q','MD')];
+  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','WV'),r('o','MD'),r('p','MD'),r('q','MD')];
   /* 2026-12-10: a figure worked out by a rule the registry has since corrected (HS.REREAD: Pepco, Delmarva and ACE, whose queue came off the wrong side) is asked again; any other figure is kept its thirty days */
   var figure=Object.assign({},fresh),old=function(key,hs){return Object.assign({},figure,{utilityKey:key,hs:hs});};
   assert.ok(HS.REREAD.pepco&&HS.REREAD.delmarva&&HS.REREAD.ace&&!HS.REREAD.comed&&!HS.REREAD['potomac-edison']);
   assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:old('potomac-edison','2026-12-09.2'),p:old('pepco','2026-12-09.4'),q:old('pepco',HS.REREAD.pepco)},now).map(function(x){return x.id;}),['l','m','p'],
-    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in Pennsylvania, where none is; a figure is kept its thirty days, unless its rule was corrected since');
+    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in West Virginia, where none is; a figure is kept its thirty days, unless its rule was corrected since');
   assert.ok(LC.signature().indexOf(LC.REG)>=0,'and a finished set is walked again when the registry changes');
 });
 
