@@ -606,3 +606,74 @@ What each second-pass utility says about its map, as read on 2026-12-09
 The door reads one point per question, attributed and linked to the utility's
 own map, never a bulk read. Legal sign-off on each `termsNote` is still
 needed before relying on them commercially.
+
+## The maps, drawn (2026-12-10)
+
+Tommy, from the Site Finder on a phone, outside Illinois: "The hosting capacity
+maps for the other states and utilities that are not ComEd are not showing up
+and not translating over ... identify the utilities in pjm and then copy the
+same strategy we did with ComEd to get the hosting capacity maps from them and
+map them into our system".
+
+The two passes above gave every listing its own utility's reading. What was
+still ComEd-only was the PICTURE: the Site Finder's "Hosting capacity" layer
+drew ComEd's circuits through `/comed-proxy` and nothing anywhere else, so a
+map of Ohio or Maryland was pins on a bare street map.
+
+- `api/_lib/hosting-layer.js` (pure) and `GET /api/hosting-layer?s=&w=&n=&e=&z=`
+  answer a map view with the shapes each wired utility publishes there (line
+  sections, grid cells, service points) and the kW the registry's own reader
+  takes from each. No service, field or unit is named outside
+  `hosting-sources.js`.
+- `omega-hosting-layers.js` draws them under the pins on ComEd's three colour
+  bands, from the same checkbox, and the legend names whose map is drawn and
+  whose did not answer. It names no utility and computes nothing.
+- A utility is drawn only when it is `verified`, an ArcGIS source, cacheable
+  and on `listing-circuit.js BULK`. ComEd keeps its own layer.
+- What is drawn is the generation side as published (a band or a cell's range
+  at its low end; the queue taken off only where the registry subtracts it).
+  Joins are not applied to the picture: a PHI restriction, a load or a storage
+  figure reach a site through its card, which the national door judges. The
+  legend says so.
+- Zoom 12 and closer, as ComEd's layer; a feeder is cut to the view; more than
+  1,500 shapes in a layer is said ("zoom in"), never hidden. A dated service
+  that was renamed is found through the utility's own web map.
+
+Live, 2026-12-10, one view each (about 5 × 8 km): Rockville 107 Pepco line
+sections; Wilmington 136 Delmarva; New Brunswick 1,395 PSE&G service points
+(the secondary layer said truncated); Columbus 259 AEP Ohio cells; Akron 184
+FirstEnergy cells; Dayton 133 AES Ohio cells; Chicago and Westville, Indiana
+ask nobody. `tests/hosting-layer.test.js`; `scripts/test-sitefinder-ui.js`
+draws it in Chromium.
+
+**Terms.** A map view is a wider read than one point. It is held to the BULK
+allowlist the owner approved on 2026-12-09 and every `terms: 'review'` in the
+registry still stands.
+
+### Which of these utilities are in PJM
+
+The states above were added as "the PJM states", but several of their
+utilities sit in another market. By PJM transmission zone:
+
+| PJM zone | Distribution utilities | Map drawn |
+|---|---|---|
+| ComEd | ComEd | yes (its own layer) |
+| AEP | AEP Ohio, I&M (Indiana and Michigan), Appalachian Power, Kentucky Power, Kingsport Power, Wheeling Power | AEP Ohio and I&M's Michigan side; AEP publishes nothing for the rest |
+| ATSI | Ohio Edison, The Illuminating Company, Toledo Edison, Penn Power | the three Ohio companies; Penn Power publishes none |
+| APS | West Penn Power, Potomac Edison, Mon Power | Potomac Edison in Maryland |
+| Dayton | AES Ohio | yes |
+| DEOK | Duke Energy Ohio, Duke Energy Kentucky | Ohio; Duke publishes none for Kentucky |
+| PSEG, JCPL, AECO, RECO | PSE&G, JCP&L, Atlantic City Electric, Rockland Electric | all four |
+| Pepco, DPL | Pepco, Delmarva Power | both |
+| BGE | BGE | no: published as grid-block summaries under terms that bar other use |
+| PECO | PECO | no: a load map in MVA bands, no generation figure |
+| Dominion | Dominion Energy (Virginia, north-east North Carolina) | no: published as bands on state-wide lines |
+| PPL, Duquesne, Met-Ed, Penelec, UGI | PPL Electric, Duquesne Light, Met-Ed, Penelec, UGI | no: none publishes a map |
+| EKPC, OVEC | East Kentucky Power Cooperative's member co-ops; OVEC (generation only) | no: none found |
+
+Not PJM, though in these states: **NIPSCO, Duke Energy Indiana, AES Indiana,
+CenterPoint Indiana, Consumers Energy, DTE** (MISO); **Duke Energy Carolinas
+and Progress** (their own balancing areas); **LG&E and KU** (their own); TVA.
+Consumers, DTE and Duke's Carolinas maps are drawn all the same. A listing in
+Westville, Indiana is NIPSCO's: it publishes no hosting capacity map, so the
+card's "No published circuit" is the answer and there is nothing to draw.

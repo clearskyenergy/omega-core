@@ -4679,3 +4679,19 @@ people still read their workspace. Paint only: `ST.org`, the workspace every
 request carries, is unchanged, and Account still names the client workspace
 staff are working in. Not run here: `scripts/test-sitefinder-app.js` (needs
 Chromium); its rep is a client's, so its header assertion is unchanged.
+
+## Site Finder: the other utilities' hosting capacity maps are drawn (2026-12-10)
+
+Tommy: "The hosting capacity maps for the other states and utilities that are
+not ComEd are not showing up ... copy the same strategy we did with ComEd".
+Listings outside ComEd already carried their utility's reading; the map layer
+itself drew ComEd only. New: `api/_lib/hosting-layer.js`, `api/hosting-layer.js`
+(GET, the national door's gate, in `vercel.json`), `omega-hosting-layers.js`,
+wired to the Site Finder's existing "Hosting capacity" checkbox with its own
+legend line (`#lgNat`). Server-side by the IP rule: the registry stays the one
+place a service or a field is named. `docs/HOSTING-PJM.md` (*The maps, drawn*)
+has the design, the live reads and which utilities are in PJM.
+`tests/hosting-layer.test.js` (in `test:sitecatalog`),
+`scripts/test-sitefinder-ui.js` (run here, Chromium, with a local Leaflet).
+Not done: the phone app (`portals/sitefinder-app`) still draws ComEd only; BGE,
+PECO and Dominion stay unwired for the reasons in the doc.
