@@ -1205,7 +1205,9 @@
      listing-circuit.js comedShape), so the same blocks draw it; only the name changes. */
   function utilityName(r) { var n = natOf(r); return n ? (n.utility || "The utility") : "ComEd"; }
   /* The circuit as its utility names it (r.feederId is the ledger's key, which carries the utility). */
-  function circuitName(r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ""); }
+  /* Where a utility names no feeder (BGE's grid block, PECO's quad, a Dominion line), the
+     reading's own name for what the figure is drawn from stands in for it. */
+  function circuitName(r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ""); }
   function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
      are doing it in comEd verses what we are showing in the other states"). ComEd publishes
@@ -1241,6 +1243,18 @@
     if (s.pv != null && s.ev != null) return '<p class="note">The battery figure is the smaller of the two sides ' + u + ' publishes for ' + wire +
       ': generation ' + fmt(s.pv) + ' kW and load ' + fmt(s.ev) + ' kW. A battery both charges and exports, so the smaller side sets it.</p>';
     return "";
+  }
+  /* A RANGE IS SAID AS A RANGE (2026-12-10). Dominion draws its lines in ranges ("Up to
+     8 MW"), and BGE, Duke and Consumers give the lowest and highest figure in a grid block.
+     The number on the card is the range's low end; the card said nothing of the range. */
+  function natRangeHtml(r) {
+    var n = natOf(r), b = n && n.band;
+    if (!b || (b.lo == null && b.hi == null)) return "";
+    var words = b.t ? String(b.t) : (fmt(b.lo) + " to " + fmt(b.hi) + " kW");
+    return '<p class="note warnb"><b>Published as a range.</b> ' + esc(utilityName(r)) + ' publishes a range here (' + esc(words) +
+      '), not one figure. ' + (!(b.lo > 0) && b.hi > 0
+        ? 'Its low end is 0 kW, so this card counts no capacity here; what is really there is somewhere up to ' + fmt(b.hi) + ' kW, and only the utility can say how much.'
+        : 'The number on this card is the low end of that range' + (b.hi != null ? '; the top is ' + fmt(b.hi) + ' kW' : '') + '.') + '</p>';
   }
   /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
      listing whose card read "No circuit is attributed to this site yet": "its on a circuit
@@ -1327,7 +1341,7 @@
     if (a.coverage === "unreachable") { live.circuitErr = "its map did not respond"; return live; }
     var best = a.best != null && a.circuits ? a.circuits[a.best] : null;
     if (a.coverage === "read" && best && best.publishedKw != null) {
-      live.feederId = best.id || ""; live.sub = best.substation || ""; live.nameplate = best.publishedKw;
+      live.feederId = best.id || best.name || ""; live.sub = best.substation || ""; live.nameplate = best.publishedKw;
       live.addressResolved = !!(a.source && a.source.addressResolved);
       return live;
     }
@@ -4312,7 +4326,7 @@
       g("Large load score", r.loadScore == null ? 'Pending' : '<b>' + r.loadScore + '</b> / 100') +
       '</div>';
 
-    h += natSideHtml(r);
+    h += natSideHtml(r) + natRangeHtml(r);
     if (maxByLoad == null) {
       h += '<p class="note">No building load is known here, so both the size ' +
         'and the battery score reflect the CIRCUIT only. A real peak usually ' +
@@ -4460,10 +4474,14 @@
   /* What is left on the site's circuit, as the phone app's pill says it. */
   function kwPillHtml(r, held, long) {
     var known = !!(r.circ && r.circ.known) && !r.offTerritory, left = known ? (r.circ.sellable || 0) : 0;
-    var cls = held ? "partial" : !known ? "unknown" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
+    /* A RANGE THAT STARTS AT ZERO IS NOT "NO CAPACITY" (2026-12-10): Dominion's lowest range is "Up to 1 MW", and it
+       draws no line at all where nothing is left. The card counts 0 kW (the low end), and says the range. */
+    var nb = (natOf(r) || {}).band, under = !held && known && left <= 0 && nb && !(nb.lo > 0) && nb.hi > 0;
+    var cls = held ? "partial" : !known ? "unknown" : under ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
       : r.offTerritory ? "Utility not read yet"
-      : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
+      : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (circuitName(r) || "the circuit") : "")
+      : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : natOf(r) ? natShort(r)

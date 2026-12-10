@@ -29,8 +29,8 @@ are the second pass (below).
 |---|---|---|---|---|
 | Pepco | 15270 | DC, MD | **verified** | PHI layers 0–1: generation kW, line section; PHI EV load MW |
 | Delmarva Power | 5027 | DE, MD | **verified** | PHI layers 2–3: generation kW, line section; PHI DER restriction (required); PHI EV load MW |
-| BGE | 1167 | MD | candidate | grid-block summaries, not wired: its terms (third pass) |
-| PECO | 14940 | PA | candidate | a load map, an MVA figure per quad, not wired: its terms (third pass) |
+| BGE | 1167 | MD | **verified** (wired 2026-12-10 on the owner's decision: fifth pass) | the grid block's generation range, kW; its EV load range, MW; its restricted feeders |
+| PECO | 14940 | PA | **verified** (wired 2026-12-10 on the owner's decision: fifth pass) | a load map: one MVA figure per quad |
 | Potomac Edison | 15263 | MD | **verified** | FirstEnergy's Maryland feeder grid: generation MW, queue, limiting factor |
 | Delaware Electric Cooperative | 5070 | DE | none | a feeder tier map (no new connections / non-export / available), no figure |
 | SMECO | 17637 | MD | **verified** (switched on 2026-12-09, on the background allowlist) | solar hosting capacity by line section, a MW figure, its October 2024 map (third pass) |
@@ -98,7 +98,7 @@ Pepco (1,393), so both utilities read it for load.
 separately (`DC_UG_Secondary_Network`: `0 DC_Sec_SVC_Network`,
 `1 DC_Sec_Network`) with no hosting figure; a site there is studied by Pepco.
 
-## BGE: published, not wired
+## BGE: published, not wired (until 2026-12-10: see the fifth pass)
 
 BGE's services sit in the same PHI org:
 
@@ -129,7 +129,7 @@ an address. Wiring it needs a reader that reports a range for the block
 without a feeder at the point. That is a separate build, and is not claimed
 here.
 
-## PECO: published, not wired
+## PECO: published, not wired (until 2026-12-10: see the fifth pass)
 
 - `PECO_Available_Distribution_Capacity_Map`: `0 Major_Quad…` (about
   2 × 1 km cells, shown below 1:35,000) and `1 Minor_Quad…` (about
@@ -329,7 +329,7 @@ entry and that is the hosting service's, so the next rename is the scout's.
   1 MW", so 1,000 kW is read as "1,000 kW or more".
 - **I&M**: AEP's grid, `STATE_ABBR = 'MI'`.
 
-### Dominion: found, not wired
+### Dominion: found, not wired (until 2026-12-10: see the fifth pass)
 
 Dominion's tool is a public REST service
 (`services.arcgis.com/DmE6Z8jKWf8lv84J`), but generation is published as
@@ -370,6 +370,8 @@ Chicago `['IL', 'MI']`. The EIA id still decides the utility and a group
 answers only for a utility of its own state; both are tested.
 
 ## Third pass (2026-12-09): the four published maps that are not wired
+
+*SMECO was switched on the same day. BGE, PECO and Dominion were wired on 2026-12-10 on the owner's decision; the fifth pass says how and what is still owed. What follows is the record as it stood.*
 
 The owner's ask that day: every PJM listing's energy card should carry its
 utility's published capacity. Four utilities publish a map that the door does
@@ -649,6 +651,85 @@ warning that queued projects "may take up capacity", so it is left. A
 generation-only figure is still the dot's number; the card and the pill say
 which side it is.
 
+## Fifth pass (2026-12-10): BGE, PECO and Dominion are read
+
+The owner's decision, in his words: "dont need permission just do lookups use
+an api feed and re create the map over ours, that isnt any differrent than
+comed, this is public infomration and should b accesible they are jsut
+preventing the resale of this data and we are not selling it, get the data put
+it into the tool and basically just recreate it".
+
+The three maps the third pass held back are now read exactly as every other
+utility's is: **one point lookup per site**, through the national door,
+attributed to the utility and linked to its own map. Registry
+`hosting-sources-2026-12-10.2`; all three are on `listing-circuit.js BULK`, so
+the Site Finder's background pass reads Maryland, Pennsylvania, Virginia and
+North Carolina listings with them.
+
+**What is still owed.** Each entry is still `terms: 'review'` and its
+`termsNote` still quotes the sentence of the utility's own terms that governs,
+then says it was wired on the owner's decision and that legal sign-off on that
+reading is owed. The three are not alike. BGE's and PECO's terms limit the use
+of the map to identifying sites, which is the use here. **Dominion's are
+wider**: its tool is offered "TO AUTHORIZED USERS ONLY" and bars "disclosure,
+copying, publication or distribution of the contents or results"; that is more
+than a bar on resale, and the Site Finder is part of a paid product. This is
+recorded, not resolved. None of the three utilities' figures is printed in
+this repository (it is public); the tests use made-up rows in each utility's
+field names.
+
+| Utility | What it publishes | How a site is read | What the card says |
+|---|---|---|---|
+| **BGE** (MD) | The lowest and highest remaining generation hosting capacity (kW) of the line segments in a grid block, on five grids from about 100 m to 1.6 km (2026-10-15); an EV load map, lowest and highest MW per square of about 400 m (March 2025); a list of restricted feeders with the kW each is restricted to | The 100 m block at the point for generation, the load square for load, both as RANGES judged at the low end; the battery figure is the smaller side. A restricted feeder passing within the search caps the figure (the tightest of several), with BGE's feeder and substation named and "whether it serves the address is BGE's to say" | "BGE grid block N", the range, and which side is smaller. Where no BGE line is within 150 m only the load square answers ("BGE load square N", load side only) |
+| **PECO** (PA) | One net available capacity figure per quad, MVA, **for load only** (April 2025): minor quads of about 200 m by 130 m, major quads of about 1.6 km by 1 km | The minor quad at the point, MVA read as kW; the major quad only where no minor quad is drawn, and said to be one. A negative figure is 0 and flagged. No generation or storage figure exists to read | "PECO quad N", "kW of load capacity", and that nothing says whether a battery can export |
+| **Dominion** (VA, NC) | A capacity RANGE per three-phase line section, generation (solar) only: "Up to 1, 4, 8, 16, 20 or 24 MW" (2026-08-11). A line with nothing left is not drawn at all. Its EV map is, in Dominion's words, not to be used "to evaluate, site, or submit requests for other types of loads" and is not read | The lines within 60, 150, then 400 m, **attributes only** (`attrsOnly`: Dominion's service returns each line state-wide, about 3 MB with geometry, about 2 KB without). Of several ranges the lowest is the reading and the others are named. A range is judged at its LOW end: "Up to 8 MW" is the range above "Up to 4 MW", so 4,000 kW, never 8,000; "Up to 1 MW" is 0 to 1,000 kW | "Dominion line section", the range in Dominion's words, generation side only. A range that starts at zero reads "Under 1,000 kW", never "No capacity": the card counts 0 kW and says the range |
+
+**The low end of Dominion's range is this project's reading of its legend**,
+taken from Dominion's own example (a section coloured for "up to 8 MW" would
+not have room for a 10 MW generator). Dominion does not publish where inside a
+range a line sits. No line within 400 m is "none here", never a zero.
+
+**New in the registry.** `attrsOnly` (a layer asked without its shape; the
+distance to it is then unknown, and the reading says "a line passes within
+about N m of this point; its exact distance is not read"); `fold` (several
+rows of one layer made one reading: Dominion's lowest range, BGE's tightest
+restriction); `cell` (the publisher's own name for a grid cell); `draw` (the
+layer to draw for a map view of a given size); `fallbackOn: ['empty']` (PECO's
+major quad, asked only where the minor quad is empty).
+
+**A reading with no feeder has its own ledger key.** BGE's blocks, PECO's
+quads and Dominion's lines name no feeder, and the door keyed every id-less
+reading of a utility as `utility:`, so one hold would have stood against every
+listing of that utility. The key is now the publisher's cell
+(`bge:<block>`, `peco:<quad>`), else the point to about 100 m
+(`dominion:@lat,lng`). A listing's kept reading carries the cell's name and
+the published range (`circuit.name`, `circuit.band`), and the card shows both
+(`natRangeHtml`; the note also now shows for AEP's "7,500 kW or more" and for
+Duke's and Consumers' cell ranges).
+
+**Drawn.** BGE's blocks and PECO's quads are drawn under the pins on the grid
+that suits the view (about 1,200 shapes or fewer: BGE's 100 m blocks up close,
+a coarser grid of the same figures further out; PECO's minor quads, then its
+major quads). PECO's are load capacity and the legend and the tooltip say so.
+**Dominion's lines are not drawn**: its service cannot return the lines in a
+view without returning each whole line. One count request says whether it has
+lines in the view, and the legend then says they cannot be drawn and that a
+site's card carries its range.
+
+**Checked live, 2026-12-10**, 21 points through the door against the raw
+attributes each service returned: eight in BGE's territory (one on a restricted
+feeder, which read its restriction; one rural point with only a load square;
+one that is Delmarva's and answered as Delmarva), six in PECO's, seven in
+Dominion's (one in North Carolina with no line within 400 m: none here).
+`node scripts/check-hosting-sources.js bge,peco,dominion` answers at each test
+point with every field it reads. `scripts/tests/thostingsources.js`,
+`tests/hosting-layer.test.js`, `tests/listing-circuit.test.js`,
+`scripts/tests/tsitefinderside.js`.
+
+**Still nothing to read** (no published figure): PPL, Duquesne Light and
+FirstEnergy's Pennsylvania companies; West Virginia; Indiana outside I&M's
+Michigan map; Kentucky; Tennessee.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services
@@ -660,7 +741,8 @@ will not reproduce or use in any other medium, distribute, or otherwise use
 the tool or its information for any purpose other than the identification of
 potential sites for the interconnection of Distributed Energy Resources", so
 BGE is `terms: 'review'` and is not to be wired without BGE's permission or
-legal sign-off.
+legal sign-off. (It was wired on 2026-12-10 on the owner's decision, with
+PECO and Dominion; the sign-off is still owed. Fifth pass.)
 
 What each second-pass utility says about its map, as read on 2026-12-09
 (none was found to state a rule on automated reads of the map itself):
@@ -674,7 +756,7 @@ What each second-pass utility says about its map, as read on 2026-12-09
 | AES Ohio | "for preliminary screening purposes only"; website terms not read | `review` |
 | Consumers Energy | none on the map; website terms not read | `review` |
 | DTE Electric | "general informational purposes only", not a definitive representation; website terms not read | `review` |
-| Dominion | a legal disclaimer on its tool, read on the third pass: authorized users only, and no disclosure, copying, publication or distribution of its results; the EV map is for EV requests only | `review`, not wired |
+| Dominion | a legal disclaimer on its tool, read on the third pass: authorized users only, and no disclosure, copying, publication or distribution of its results; the EV map is for EV requests only | `review`; wired 2026-12-10 on the owner's decision (fifth pass) |
 
 The door reads one point per question, attributed and linked to the utility's
 own map, never a bulk read. Legal sign-off on each `termsNote` is still
@@ -721,7 +803,9 @@ draws it in Chromium.
 
 **Terms.** A map view is a wider read than one point. It is held to the BULK
 allowlist the owner approved on 2026-12-09 and every `terms: 'review'` in the
-registry still stands.
+registry still stands. BGE and PECO joined the picture on 2026-12-10 (fifth
+pass: the grid that suits the view; PECO's as load); Dominion's lines are
+named in the legend and not drawn.
 
 ### Which of these utilities are in PJM
 

@@ -22,10 +22,10 @@ function cut(name) {
   return page.slice(i, j + 4);
 }
 var make = new Function('natOf', 'utilityName', 'circuitName', 'esc', 'fmt',
-  cut('natSide') + cut('natSideHtml') + cut('kwPillHtml') + '\nreturn { natSide: natSide, natSideHtml: natSideHtml, kwPillHtml: kwPillHtml };');
+  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('kwPillHtml') + '\nreturn { natSide: natSide, natSideHtml: natSideHtml, natRangeHtml: natRangeHtml, kwPillHtml: kwPillHtml };');
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 var P = make(natOf, function (r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; },
-  function (r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ''); },
+  function (r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ''); },
   function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); },
   function (n) { return n == null ? '—' : Math.round(n).toLocaleString('en-US'); });
 function text(h) { return String(h).replace(/<[^>]+>/g, '').replace(/’/g, "'"); }
@@ -62,6 +62,33 @@ var own = record('Ohio Edison', 'ohio-edison', { id: 'AETNA # COLLEGE', publishe
 assert.ok(P.natSide(own).own);
 assert.match(text(P.natSideHtml(own)), /^Ohio Edison publishes a battery figure of its own for AETNA # COLLEGE\.$/);
 [gen, zero, two, own].forEach(function (r) { assert.ok(!/ComEd/.test(P.natSideHtml(r)), 'nothing on another utility\'s card speaks of ComEd'); });
+
+/* BGE, PECO, Dominion (2026-12-10): no feeder is named, so the block, quad or line stands in for it; a range is said as a
+   range; a load-only figure is never called "available" for a battery. Made-up figures. */
+assert.ok(/function circuitName\(r\) \{ var n = natOf\(r\); return n && \(n\.id \|\| n\.name\)/.test(page), 'the page names a feeder-less reading by what it is drawn from');
+var dom = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@37.541,-77.436', name: 'Dominion line section', publishedKw: 4000, netKw: 4000, basis: 'gen', genKw: 4000, band: { lo: 4000, hi: 8000, t: 'Up to 8 MW' } });
+assert.equal(dom.feederId, 'dominion:@37.541,-77.436', 'its ledger key is its own');
+assert.match(text(P.natSideHtml(dom)), /^Generation side only\. Dominion Energy publishes what Dominion line section can take/);
+assert.equal(text(P.natRangeHtml(dom)), 'Published as a range. Dominion Energy publishes a range here (Up to 8 MW), not one figure. The number on this card is the low end of that range; the top is 8,000 kW.');
+assert.equal(text(P.kwPillHtml(dom, false, true)), '4,000 kW of generation capacity on Dominion line section');
+var peco = record('PECO', 'peco', { id: '', ledgerId: 'peco:Q1', name: 'PECO quad Q1', publishedKw: 2500, netKw: 2500, basis: 'load', loadKw: 2500 });
+assert.ok(P.natSide(peco).loadOnly);
+assert.match(text(P.natSideHtml(peco)), /^Load side only\. PECO publishes what PECO quad Q1 can serve as new load \(2,500 kW\), and no generation figure, so nothing here says whether a battery can export\.$/);
+assert.equal(P.natRangeHtml(peco), '', 'one figure, no range note');
+assert.equal(text(P.kwPillHtml(peco, false, true)), '2,500 kW of load capacity on PECO quad Q1');
+var bge = record('BGE', 'bge', { id: '', ledgerId: 'bge:T1', name: 'BGE grid block T1', publishedKw: 1500, netKw: 1500, basis: 'storage', genKw: 4000, loadKw: 1500, storageKw: 1500, band: { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' } });
+assert.match(text(P.natSideHtml(bge)), /^The battery figure is the smaller of the two sides BGE publishes for BGE grid block T1: generation 4,000 kW and load 1,500 kW\./);
+assert.match(text(P.natRangeHtml(bge)), /^Published as a range\. BGE publishes a range here \(1,500 kW to 6,000 kW across this grid cell\), not one figure\./);
+assert.equal(text(P.kwPillHtml(bge, false, true)), '1,500 kW available on BGE grid block T1');
+/* Dominion's lowest range starts at zero: never "No capacity" */
+var low = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@38.303,-77.460', name: 'Dominion line section', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0, band: { lo: 0, hi: 1000, t: 'Up to 1 MW' } });
+assert.equal(text(P.kwPillHtml(low, false, true)), 'Under 1,000 kW of generation capacity on Dominion line section');
+assert.equal(text(P.kwPillHtml(low, false, false)), 'Under 1,000 kW'); assert.ok(/kwPill partial/.test(P.kwPillHtml(low, false, false)), 'not the colour of a full circuit');
+assert.equal(text(P.natRangeHtml(low)), 'Published as a range. Dominion Energy publishes a range here (Up to 1 MW), not one figure. Its low end is 0 kW, so this card counts no capacity here; what is really there is somewhere up to 1,000 kW, and only the utility can say how much.');
+assert.equal(text(P.kwPillHtml(record('Pepco', 'pepco', { id: '14860', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0 }), false, false)), 'No capacity', 'a published zero is still a zero');
+[dom, peco, bge].forEach(function (r) { assert.ok(!/ComEd/.test(P.natSideHtml(r) + P.natRangeHtml(r))); });
+assert.equal(P.natRangeHtml(two), '', 'a circuit with one figure has no range note');
+assert.ok(/h \+= natSideHtml\(r\) \+ natRangeHtml\(r\);/.test(page), 'the card draws both');
 
 /* ComEd itself gets no such note: its record is not a national reading */
 assert.equal(P.natSideHtml({ id: 'site:1', feederId: 'E5310X', comed: { BESS_HC: 380, PV_HC_kW: 380, EV_HC_kW: 1350 }, circuit: { status: 'attributed' } }), '');

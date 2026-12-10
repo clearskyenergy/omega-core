@@ -24,15 +24,17 @@ test('who is drawn: verified ArcGIS sources on the approved list, never ComEd, n
   HS.ENTRIES.forEach(function (e) {
     if (HL.drawable(e)) { assert.equal(e.status, 'verified', e.key); assert.ok(LC.BULK.indexOf(e.key) >= 0, e.key); assert.ok(e.bbox, e.key + ' has a box'); }
   });
-  ['comed', 'ameren-il', 'sce', 'sdge', 'bge', 'peco', 'dominion', 'nipsco'].forEach(function (k) { assert.equal(HL.drawable(HS.byKey(k)), false, k); });
-  ['pepco', 'delmarva', 'pseg', 'aep-ohio', 'ohio-edison', 'aes-ohio', 'duke-ohio', 'im'].forEach(function (k) { assert.equal(HL.drawable(HS.byKey(k)), true, k); });
+  ['comed', 'ameren-il', 'sce', 'sdge', 'nipsco'].forEach(function (k) { assert.equal(HL.drawable(HS.byKey(k)), false, k); });
+  /* BGE, PECO and Dominion joined the approved list on the owner's decision of 2026-12-10 */
+  ['pepco', 'delmarva', 'pseg', 'aep-ohio', 'ohio-edison', 'aes-ohio', 'duke-ohio', 'im', 'bge', 'peco', 'dominion'].forEach(function (k) { assert.equal(HL.drawable(HS.byKey(k)), true, k); });
   assert.deepEqual(HL.plan([41.85, -87.70, 41.90, -87.60]), [], 'Chicago: ComEd keeps its own layer');
   assert.deepEqual(HL.plan([41.50, -86.95, 41.56, -86.85]), [], 'Westville, Indiana: NIPSCO publishes no map, so nothing is asked');
 });
 
 test('the plan: the generation layers only, one request per published layer, a shared service asked once', function () {
-  var p = HL.plan(HL.viewOf(ROCKVILLE));
+  var all = HL.plan(HL.viewOf(ROCKVILLE)), p = all.filter(function (x) { return x.key === 'pepco'; });
   assert.deepEqual(p.map(function (x) { return x.key + ':' + x.id; }), ['pepco:0', 'pepco:1']);
+  assert.deepEqual(all.map(function (x) { return x.key; }).filter(function (k) { return k !== 'pepco'; }), ['bge'], 'BGE\'s box reaches Rockville\'s east edge: asked, and it answers with what it has there');
   p.forEach(function (x) {
     assert.match(x.url, /PHI_Hosting_Capacity[^/]*\/FeatureServer\/[01]\/query\?f=geojson/);
     assert.match(x.url, /geometry=-77\.19%2C39\.06%2C-77\.11%2C39\.11/);
@@ -48,6 +50,33 @@ test('the plan: the generation layers only, one request per published layer, a s
   assert.match(aep.url, /where=STATE_ABBR%20%3D%20'OH'/, 'the layer\'s own filter rides');
   var moved = HL.plan(HL.viewOf(ROCKVILLE), { pepco: 'https://services3.arcgis.com/x/arcgis/rest/services/PHI_Hosting_Capacity1_5_2027/FeatureServer' });
   assert.match(moved[0].url, /PHI_Hosting_Capacity1_5_2027/, 'a renamed service is asked at its current address');
+});
+
+test('BGE, PECO, Dominion: the grid that suits the view, load said as load, and lines that cannot be asked by view are named, not drawn', function () {
+  function keys(v) { return HL.plan(v).filter(function (x) { return /^(bge|peco|dominion)$/.test(x.key); }).map(function (x) { return x.key + ':' + x.id + ':' + x.side; }); }
+  assert.deepEqual(keys([39.28, -76.63, 39.30, -76.60]), ['bge:42:gen'], 'Baltimore up close: BGE\'s finest blocks');
+  assert.deepEqual(keys([39.2, -76.75, 39.4, -76.45]), ['bge:38:gen'], 'a wide view: a coarser grid of the same figures, never 60,000 blocks');
+  assert.deepEqual(keys([39.94, -75.18, 39.96, -75.15]), ['peco:1:load'], 'Philadelphia up close: PECO\'s minor quads');
+  assert.deepEqual(keys([39.85, -75.3, 40.05, -75.0]), ['peco:0:load'], 'wider: its major quads');
+  HL.plan([39.28, -76.63, 39.30, -76.60]).forEach(function (x) { assert.doesNotMatch(x.url, /Restricted|EV_Load/, 'no join, no load layer in the picture'); });
+  var RICHMOND = [37.5, -77.5, 37.58, -77.38];
+  assert.deepEqual(keys(RICHMOND), [], 'Dominion\'s lines are never asked for a view');
+  var u = HL.undrawn(RICHMOND);
+  assert.equal(u.length, 1); assert.equal(u[0].source.utility, 'Dominion Energy'); assert.equal(u[0].source.outcome, 'not drawn');
+  assert.match(u[0].url, /returnCountOnly=true/); assert.doesNotMatch(u[0].url, /returnGeometry|outFields/, 'one count: no rows, no shapes');
+  assert.doesNotMatch(JSON.stringify(u[0].source), /arcgis|FeatureServer/, 'what the page is told names no service');
+  /* a BGE block is drawn by its range; a PECO quad by its load figure */
+  var sq = { type: 'Polygon', coordinates: [[[-76.62, 39.29], [-76.61, 39.29], [-76.61, 39.30], [-76.62, 39.29]]] };
+  var bge = HL.plan([39.28, -76.63, 39.30, -76.60]).filter(function (x) { return x.key === 'bge'; })[0];
+  assert.deepEqual(HL.shape(bge, { features: [{ properties: { Map_Name: 'T1', Count_: 4, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, geometry: sq }] }, [39.28, -76.63, 39.30, -76.60]).rows[0],
+    { t: 'g', c: [[[39.29, -76.62], [39.29, -76.61], [39.3, -76.61], [39.29, -76.62]]], kw: 4000, hi: 9000, id: 'T1' });
+  var coarse = HL.plan([39.2, -76.75, 39.4, -76.45]).filter(function (x) { return x.key === 'bge'; })[0];
+  assert.equal(HL.shape(coarse, { features: [{ properties: { MAP_NAME: 'C1', Count_: 40, Min_Hosting_Capacity_Remaining_kW: 100, Max_Hosting_Capacity_Remaining_kW: 9000 }, geometry: sq }] }, [39.2, -76.75, 39.4, -76.45]).rows[0].id, 'C1', 'the coarser grids spell the block\'s name differently');
+  var sqp = { type: 'Polygon', coordinates: [[[-75.17, 39.95], [-75.16, 39.95], [-75.16, 39.96], [-75.17, 39.95]]] };
+  var peco = HL.plan([39.94, -75.18, 39.96, -75.15]).filter(function (x) { return x.key === 'peco'; })[0];
+  var pr = HL.shape(peco, { features: [{ properties: { GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, geometry: sqp }] }, [39.94, -75.18, 39.96, -75.15]).rows[0];
+  assert.equal(pr.kw, 2500); assert.equal(pr.id, 'Q1'); assert.equal(pr.q, undefined);
+  assert.equal(HL.describe(peco, 'ok', 1, false).side, 'load'); assert.equal(HL.describe(bge, 'ok', 1, false).side, 'gen');
 });
 
 test('a row: the registry\'s own reader, the queue only where the registry subtracts it, a feeder cut to the view', function () {
@@ -73,11 +102,19 @@ test('a row: the registry\'s own reader, the queue only where the registry subtr
 
 test('the door: every source asked, a map that did not answer is said and the rest still draw, nothing upstream echoed', async function () {
   var feat = { type: 'Feature', properties: { FeederID: '14860', Substation: 'Rockville', Allowable_PV_kW: 900, Transformer_Large_Gen_HC: 5000, Total_Pending_Gen_kW: 0 }, geometry: { type: 'LineString', coordinates: [[-77.15, 39.08], [-77.14, 39.09]] } };
-  var d = deps(function (u) { if (/FeatureServer\/1\//.test(u)) throw new Error('boom https://secret.example/x'); return { features: [feat] }; });
+  var d = deps(function (u) { if (!/PHI_Hosting_Capacity/.test(u)) return /returnCountOnly/.test(u) ? { count: 0 } : { features: [] }; if (/FeatureServer\/1\//.test(u)) throw new Error('boom https://secret.example/x'); return { features: [feat] }; });
   var out = await DOOR.run(ROCKVILLE, d);
-  assert.equal(d.asked.length, 2);
+  assert.equal(d.asked.filter(function (u) { return /PHI_Hosting_Capacity/.test(u); }).length, 2);
+  assert.equal(d.asked.filter(function (u) { return /returnCountOnly=true/.test(u); }).length, 1, 'one count asks whether Dominion has lines here');
   assert.equal(out.zoom, false); assert.equal(out.rows.length, 1); assert.equal(out.rows[0].u, 0);
-  assert.deepEqual(out.sources.map(function (s) { return [s.utility, s.outcome, s.count]; }), [['Pepco', 'ok', 1], ['Pepco', 'error', 0]]);
+  assert.deepEqual(out.sources.map(function (s) { return [s.utility, s.outcome, s.count]; }), [['Pepco', 'ok', 1], ['Pepco', 'error', 0], ['BGE', 'ok', 0]], 'Dominion has no line in this view, so it is not named');
+  /* where Dominion has lines, it is named with nothing drawn; a count that fails names nobody */
+  var rich = deps(function (u) { return /returnCountOnly/.test(u) ? { count: 212 } : { features: [] }; });
+  var ro = await DOOR.run({ s: 37.5, w: -77.5, n: 37.58, e: -77.38, z: 13 }, rich);
+  assert.deepEqual(ro.sources.map(function (s) { return [s.utility, s.outcome, s.count]; }), [['Dominion Energy', 'not drawn', 0]]); assert.equal(ro.rows.length, 0);
+  assert.doesNotMatch(JSON.stringify(ro), /arcgis|FeatureServer|LIMIT_VAL/);
+  var down = deps(function () { throw new Error('boom'); });
+  assert.deepEqual((await DOOR.run({ s: 37.5, w: -77.5, n: 37.58, e: -77.38, z: 13 }, down)).sources, []);
   var text = JSON.stringify(out);
   assert.doesNotMatch(text, /arcgis|FeatureServer|Allowable_PV_kW|secret\.example/, 'no service, no field, no upstream words');
   assert.equal(out.sources[0].viewerUrl, HS.byKey('pepco').viewerUrl, 'the utility\'s own page, for a person');
@@ -94,7 +131,7 @@ test('the door: every source asked, a map that did not answer is said and the re
     return { error: { code: 400, message: 'Invalid URL' } };
   });
   var m = await DOOR.run(ROCKVILLE, hops);
-  assert.deepEqual(m.sources.map(function (s) { return s.outcome; }), ['ok', 'ok']); assert.equal(m.rows.length, 2);
+  assert.deepEqual(m.sources.filter(function (s) { return s.key === 'pepco'; }).map(function (s) { return s.outcome; }), ['ok', 'ok']); assert.equal(m.rows.length, 2);
 });
 
 test('the page: the Site Finder loads the layer and the function is deployed', function () {

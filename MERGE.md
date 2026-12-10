@@ -1,5 +1,39 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: BGE, PECO and Dominion are read (2026-12-10)
+
+Tommy: "dont need permission just do lookups use an api feed and re create
+the map over ours ... this is public infomration and should b accesible they
+are jsut preventing the resale of this data and we are not selling it".
+
+- **Registry `hosting-sources-2026-12-10.2`.** The three maps held back on
+  the third pass are read, one point lookup per site: BGE (a grid block's
+  generation range, its EV load range, its restricted feeders as a cap), PECO
+  (load only, one MVA figure per quad; the major quad only where no minor quad
+  is drawn), Dominion (generation only, a RANGE per line, asked without
+  geometry, judged at the range's low end). All three are on
+  `listing-circuit.js BULK`, so Maryland, Pennsylvania, Virginia and North
+  Carolina listings are read by the background pass.
+- **Terms: recorded, not resolved.** Each entry stays `terms: 'review'`,
+  quotes its governing sentence, and says it was wired on the owner's decision
+  with legal sign-off owed. Dominion's wording is wider than "no resale"
+  (authorized users only; no distribution of results). None of their figures
+  is in this public repository.
+- **New registry words**: `attrsOnly`, `fold`, `cell`, `draw`,
+  `fallbackOn: ['empty']`.
+- **A feeder-less reading has its own ledger key** (`bge:<block>`,
+  `peco:<quad>`, `dominion:@lat,lng`); before, every id-less reading of a
+  utility shared `utility:`. A kept reading carries `circuit.name` and
+  `circuit.band`.
+- **The card** names the block, quad or line in place of a feeder, says a
+  published range as a range (`natRangeHtml`), says "kW of load capacity" for
+  a load-only figure, and reads a range that starts at zero as "Under N kW",
+  never "No capacity".
+- **The picture**: BGE's blocks and PECO's quads are drawn on the grid that
+  suits the view; Dominion's lines cannot be asked for by view and are named
+  in the legend, not drawn (`hosting-layer.js undrawn`).
+- `docs/HOSTING-PJM.md`, *Fifth pass*.
+
 ## Hosting capacity: every figure set beside ComEd's (2026-12-10)
 
 Tommy: "verify specifically that these numbers for hosing capacity are

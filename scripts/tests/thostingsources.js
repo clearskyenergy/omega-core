@@ -50,7 +50,9 @@ HS.ENTRIES.forEach(function (e) {
     || (e.verifiedAt === HS.TX_VERIFIED_AT && e.states.indexOf('TX') >= 0)
     || (e.verifiedAt === HS.PJM_VERIFIED_AT && e.states.some(function (s) { return HS.PJM_STATES.indexOf(s) >= 0; }))
     /* New Jersey's two that the PJM second pass proved again: PSE&G republished its services, PHI its restrictions */
-    || (e.verifiedAt === HS.PJM_VERIFIED_AT && ['pseg', 'ace'].indexOf(e.key) >= 0), e.key + ' verified on ' + e.verifiedAt);
+    || (e.verifiedAt === HS.PJM_VERIFIED_AT && ['pseg', 'ace'].indexOf(e.key) >= 0)
+    /* read live and wired on the owner's word, 2026-12-10 */
+    || (e.verifiedAt === '2026-12-10' && ['bge', 'peco', 'dominion'].indexOf(e.key) >= 0), e.key + ' verified on ' + e.verifiedAt);
   ok(typeof e.note === 'string' && e.note.length > 20, e.key + ' says something plain');
   ok(e.terms, e.key + ' terms');
   e.eiaIds.forEach(function (id) { ok(/^\d{1,6}$/.test(id), e.key + ' EIA id ' + id); });
@@ -119,21 +121,36 @@ eq(HS.byKey('georgia-power').status, 'account'); eq(HS.byKey('unitil-ma').status
   eq(e.status, 'verified', k + ' verified'); eq(e.verifiedAt, HS.PJM_VERIFIED_AT); eq(e.geometry, 'polygon', k + ' is a grid or an area, asked as one');
   eq(e.terms, 'review', k + ': the terms are not cleared, and say so'); ok(e.termsNote && e.termsNote.length > 60, k + ' says what the utility\'s terms say');
 });
-['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); });
-['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
-/* PJM third pass, 2026-12-09: the four published maps that are not wired, read again.
-   BGE, PECO and Dominion are held back by their own terms, each quoted; none is 'public', and if one is ever allowed nothing of it is kept. */
+['choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
+/* BGE, PECO and Dominion (2026-12-10, Tommy: "dont need permission just do lookups ... this is public infomration and should b
+   accesible they are jsut preventing the resale of this data and we are not selling it"). Wired on the owner's decision. Each
+   still quotes the sentence of the utility's own terms that governs, is still marked for legal review, and says who decided. */
+var LCB = require('../../api/_lib/listing-circuit');
 [['bge', /You will not reproduce or use in any other medium, distribute, or otherwise use the tool or its information for any purpose other than the identification of potential sites/],
   ['peco', /You shall not reproduce, use in any other medium, distribute, or otherwise utilize the tool or its information for any purpose other than the identification of potential sites for additional load/],
   ['dominion', /Any disclosure, copying, publication or distribution of the contents or results of the use of this Tool is prohibited/]].forEach(function (x) {
   var e = HS.byKey(x[0]);
-  eq(e.terms, 'review', x[0] + ': the terms are not cleared'); ok(x[1].test(e.termsNote), x[0] + ' quotes the sentence that governs');
-  ok(/read (again )?2026-12-09/.test(e.termsNote), x[0] + ': read that day'); eq(e.cache, false, x[0] + ': were it ever allowed, nothing is stored');
-  ok(/not wired/.test(e.note), x[0] + ' says it is not wired');
+  eq(e.status, 'verified', x[0] + ' is read'); eq(e.verifiedAt, '2026-12-10');
+  eq(e.terms, 'review', x[0] + ': the terms are not cleared'); ok(x[1].test(e.termsNote), x[0] + ' still quotes the sentence that governs');
+  ok(/read (again )?2026-12-09/.test(e.termsNote), x[0] + ': read that day');
+  ok(/Wired 2026-12-10 on the owner's decision/.test(e.termsNote) && /Legal sign-off on that reading is still owed/.test(e.termsNote), x[0] + ' says who decided, and that the legal reading is owed');
+  ok(/one point lookup per site/.test(e.termsNote) && /never sold or handed on as data/.test(e.termsNote), x[0] + ': point lookups, never resold');
+  ok(e.cache !== false, x[0] + ' is kept, as every wired utility on the background list is');
+  ok(LCB.BULK.indexOf(x[0]) >= 0, x[0] + ' is on the background allowlist');
+  ok(e.resolvedWithinM === null, x[0] + ' names no feeder, so it never claims the address is resolved');
+  ok(Array.isArray(e.test) && Array.isArray(e.bbox) && /^https:\/\//.test(e.viewerUrl), x[0] + ' has a test point and its own map linked');
 });
-ok(/AUTHORIZED USERS ONLY/.test(HS.byKey('dominion').termsNote), 'Dominion\'s tool is for authorized users');
-ok(/ceiling, not room/.test(HS.byKey('dominion').note) && !/cannot be asked about one point/.test(HS.byKey('dominion').note), 'Dominion: a band\'s top is never room, and the point can be asked (the terms are what bar it)');
+['MD', 'PA', 'VA', 'NC'].forEach(function (st) { ok(LCB.bulkStates().indexOf(st) >= 0, st + ' is read by the background pass'); });
+ok(/AUTHORIZED USERS ONLY/.test(HS.byKey('dominion').termsNote) && /Dominion's wording is the widest/.test(HS.byKey('dominion').termsNote), 'Dominion\'s wider wording is said, not softened');
+ok(/never read as its top/.test(HS.byKey('dominion').note) && /no line at a point is not a zero/.test(HS.byKey('dominion').note), 'Dominion: a range\'s top is never the figure, and no line is not a zero');
 ok(/for LOAD only/.test(HS.byKey('peco').note) && /No generation or storage figure/.test(HS.byKey('peco').note), 'PECO\'s figure is load, and is said to be');
+deq(HS.byKey('peco').publishes, { gen: false, load: true, storage: false }); deq(HS.byKey('dominion').publishes, { gen: true, load: false, storage: false }); deq(HS.byKey('bge').publishes, { gen: true, load: true, storage: false });
+/* Dominion's lines are asked for without their shape, and only they are */
+var domL = HS.byKey('dominion').layers[0], domU = HS.arcgisQuery(domL, 6, 37.666, -77.5064, 60, 'line');
+ok(/returnGeometry=false/.test(domU) && !/outSR|maxAllowableOffset|geometryPrecision/.test(domU) && /outFields=LIMIT_VAL%2CLine_Voltage/.test(domU), domU);
+ok(/returnGeometry=true/.test(HS.arcgisQuery(HS.byKey('smeco').layers[0], 1, 38.29, -76.63, 60, 'line')), 'every other layer is still asked with its shape');
+deq(HS.byKey('bge').layers.map(function (l) { return [l.ids[0], !!l.join, !!l.attrsOnly]; }), [[42, false, false], [1, false, false], [0, true, true]], 'BGE: its finest grid, its load grid, and the restricted feeders as a join');
+deq(HS.byKey('peco').layers[0].ids, [1]); deq(HS.byKey('peco').fallback.layers[0].ids, [0]); deq(HS.byKey('peco').fallbackOn, ['empty'], 'PECO: the minor quad, and the major quad only where none is drawn');
 /* SMECO: proven by point in the third pass and switched on the same day on the owner's word ("Yes, switch SMECO on"), in one change with
    its place on the Site Finder's background allowlist (a wired Maryland utility off that list would take Maryland out of the background pass). */
 var sm = HS.byKey('smeco');
@@ -146,7 +163,7 @@ deq(sm.layers[0].outFields, ['SubId', 'FeederId', 'SectId', 'MaxCapacity']); deq
 ok(/Generation \(solar\) only/.test(sm.note) && !/not switched on/.test(sm.note) && /10 MW is the highest value/.test(sm.note) && /October 2024/.test(sm.note), 'SMECO\'s note says what the figure is and how old its map is');
 ['appalachian', 'mon-power', 'wheeling-power', 'kentucky-power', 'kingsport-power', 'duke-indiana', 'duke-kentucky', 'aes-indiana', 'nipsco', 'centerpoint-in', 'lge', 'ku', 'tn-lpcs',
   'ppl', 'duquesne', 'met-ed', 'penelec', 'penn-power', 'west-penn', 'ugi-pa'].forEach(function (k) { eq(HS.byKey(k).status, 'none', k + ' publishes nothing for a site\'s circuit'); });
-ok(/Terms of Use/.test(HS.byKey('bge').termsNote) && HS.byKey('bge').terms === 'review', 'BGE\'s Terms of Use forbid reuse in another medium: said, and not wired');
+ok(/Terms of Use/.test(HS.byKey('bge').termsNote) && HS.byKey('bge').terms === 'review', 'BGE\'s Terms of Use are quoted and still marked for review');
 ok(/TRANSMISSION/.test(HS.byKey('lge').note) && /TRANSMISSION/.test(HS.byKey('ku').note), 'LG&E and KU\'s transmission bus map is never a site\'s circuit');
 ok(/EV charging requests only/.test(HS.byKey('dominion').note), 'Dominion\'s EV map is not read as a site\'s load capacity');
 /* one EIA id, two states: one entry names both */
@@ -571,6 +588,52 @@ var dteX = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P
 eq(dteX[0].band.minKw, 1000); eq(dteX[0].band.maxKw, null); ok(/1,000 kW or more/.test(dteX[0].band.text), 'DTE maps under 1 MW: 1,000 kW is the top of the map, never a measured limit');
 var dte4 = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P_1: 35, Hosting__1: 400, Date_of_La: 1791331200000 }, CELL)]]], { mode: 'export' });
 eq(dte4[0].publishedKw, 400); eq(dte4[0].band, null); eq(dte4[0].queuedKw, null); eq(dte4[0].upstream.feederQueuedKw, 35, 'DER in progress rides beside the figure');
+
+/* ── BGE, PECO, Dominion (2026-12-10). The rows are MADE UP in each utility's own field names: none of their figures is in this file. ── */
+var bgeN = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000.4, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]],
+  [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]], [2, []]]);
+eq(bgeN.length, 1, 'BGE: one reading, the block'); eq(bgeN[0].id, ''); eq(bgeN[0].cell, 'T1'); eq(bgeN[0].name, 'BGE grid block T1');
+eq(bgeN[0].genKw, 4000, 'the low end of the block\'s generation range'); eq(bgeN[0].loadKw, 1500); eq(bgeN[0].storageKw, 1500); eq(bgeN[0].publishedKw, 1500, 'the battery figure is the smaller side, at its low end');
+eq(bgeN[0].basis, 'storage'); deq([bgeN[0].band.minKw, bgeN[0].band.maxKw], [1500, 6000], 'and its range rides with it'); eq(bgeN[0].queuedKw, null); eq(bgeN[0].refreshed, '2026-10-15');
+ok(bgeN[0].notes.some(function (x) { return /lowest and highest line segment in each grid block \(10 here\)/.test(x); }) && bgeN[0].notes.some(function (x) { return /EV load capacity map of March 2025/.test(x); }), bgeN[0].notes.join(' | '));
+var bgeX = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]], [1, []], [2, []]], { mode: 'export' });
+eq(bgeX[0].publishedKw, 4000); eq(bgeX[0].basis, 'gen'); deq([bgeX[0].band.minKw, bgeX[0].band.maxKw], [4000, 9000]);
+/* a restricted feeder passing the point caps the figure; of two, the tighter */
+var bgeR = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 3, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]],
+  [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]],
+  [2, [F({ Feeder: '99001', Substation: 'Test Sub', Rating: 1000 }), F({ Feeder: '99002', Substation: 'Other Sub', Rating: 250 })]]]);
+eq(bgeR[0].publishedKw, 250, 'the tighter restriction is the figure'); eq(bgeR[0].band, null, 'a cap is a figure, not a range');
+ok(bgeR[0].notes.some(function (x) { return /BGE restricts new generation on feeder 99002 \(Other Sub\) to 250 kW/.test(x) && /whether it serves the address is BGE's to say/.test(x); }), bgeR[0].notes.join(' | '));
+/* a spot with a load square and no generation block is still named, and is a load reading */
+var bgeL = norm('bge', [[0, []], [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]], [2, []]]);
+eq(bgeL[0].name, 'BGE load square S1'); eq(bgeL[0].cell, 'EV-S1'); eq(bgeL[0].basis, 'load'); eq(bgeL[0].publishedKw, 1500); eq(bgeL[0].genKw, null);
+var bgeZ = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 3, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]], [1, []], [2, [F({ Feeder: '99003', Substation: 'S', Rating: 0 })]]]);
+eq(bgeZ[0].publishedKw, 0, '"Restricted to 0 kW" is 0');
+ok(norm('bge', [[0, [F({ Map_Name: 'T1', Min_Hosting_Capacity_Remaining_kW: null, Max_Hosting_Capacity_Remaining_kW: null }, ring(LAT, LNG, 50))]], [1, []], [2, []]]).length === 0, 'a block with no figure is no reading');
+/* PECO: load only, MVA read as kW; the major quad only as the fallback, and it says so */
+var pecoN = norm('peco', [[0, [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(LAT, LNG, 60)), F({ GRID_NAME: 'Q2', NET_AVAILABLE_CAPACITY: 9 }, ring(LAT + 150 / 111320, LNG, 60))]]]);
+eq(pecoN[0].cell, 'Q1'); eq(pecoN[0].name, 'PECO quad Q1'); eq(pecoN[0].publishedKw, 2500, 'the quad the point is in, 2.5 MVA as 2,500 kW'); eq(pecoN[0].basis, 'load');
+eq(pecoN[0].loadKw, 2500); eq(pecoN[0].genKw, null); eq(pecoN[0].storageKw, null, 'never a battery figure'); eq(pecoN[0].refreshed, '2025-04-29'); eq(pecoN[0].distanceM, 0);
+ok(pecoN[0].notes.some(function (x) { return /load capacity map of April 2025/.test(x) && /published in MVA/.test(x); }));
+var pecoNeg = norm('peco', [[0, [F({ GRID_NAME: 'Q3', NET_AVAILABLE_CAPACITY: -1.2 }, ring(LAT, LNG, 60))]]]);
+eq(pecoNeg[0].publishedKw, 0); ok(pecoNeg[0].notes.some(function (x) { return /negative figure/.test(x); }));
+eq(norm('peco', [[0, [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(LAT, LNG, 60))]]], { mode: 'export' })[0].publishedKw, null, 'PECO has no export figure to give');
+var pecoM = norm('peco', [[0, [F({ MAJOR: 'M1', NET_AVAILABLE_CAPACITY: 6 }, ring(LAT, LNG, 800))]]], { fallback: true });
+eq(pecoM[0].publishedKw, 6000); eq(pecoM[0].name, 'PECO major quad M1'); ok(pecoM[0].notes.some(function (x) { return /no minor quad is drawn at this point/.test(x); }));
+/* Dominion: ranges on lines read without their shape. The low end is the figure, the lowest range of several, never the top */
+var domN = norm('dominion', [[0, [F({ LIMIT_VAL: 24, Line_Voltage: 19920 }), F({ LIMIT_VAL: 8, Line_Voltage: 19920 })]]]);
+eq(domN.length, 1, 'Dominion: the lines at a point are one reading'); eq(domN[0].publishedKw, 4000, '"Up to 8 MW" is the range above "Up to 4 MW": 4,000 kW, never 8,000');
+deq(domN[0].band, { minKw: 4000, maxKw: 8000, text: 'Up to 8 MW' }); eq(domN[0].basis, 'gen'); eq(domN[0].loadKw, null); eq(domN[0].storageKw, null); eq(domN[0].kv, 19.92); eq(domN[0].distanceM, null, 'no distance is claimed');
+eq(domN[0].id, ''); eq(domN[0].cell, ''); eq(domN[0].refreshed, '2026-08-11');
+ok(domN[0].notes.some(function (x) { return /lines of 2 ranges pass this point \(Up to 8 MW, Up to 24 MW\) and the lowest is shown/.test(x); }), domN[0].notes.join(' | '));
+ok(domN[0].notes.some(function (x) { return /Dominion publishes ranges, not figures/.test(x) && /projects not yet connected are not in it/.test(x); }));
+[[1, 0, 1000], [4, 1000, 4000], [8, 4000, 8000], [16, 8000, 16000], [20, 16000, 20000], [24, 20000, 24000]].forEach(function (x) {
+  var d = norm('dominion', [[0, [F({ LIMIT_VAL: x[0], Line_Voltage: 13200 })]]])[0];
+  eq(d.publishedKw, x[1], 'Up to ' + x[0] + ' MW is judged at ' + x[1] + ' kW'); eq(d.band.maxKw, x[2]);
+});
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: 12, Line_Voltage: 13200 })]]])[0].publishedKw, 0, 'a range Dominion\'s legend does not list is judged at 0, never guessed');
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: null }), F({ LIMIT_VAL: 0 })]]]).length, 0);
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: 8, Line_Voltage: 19920 })]]], { mode: 'load' })[0].publishedKw, null, 'Dominion has no load figure to give');
 
 /* ── PJM third pass (2026-12-09): SMECO, rows recorded from the live answer at Leonardtown and Hughesville ──
    MW by line section; generation (solar) only; the section nearest the point is its feeder's reading */
@@ -1494,46 +1557,62 @@ tests.push(function () {
     ok(/generation \(export\) only/.test(r.note), r.note);
   });
 });
-/* Dominion (bands, not wired), Nashville (a TVA local power company) and Appalachian Power in West Virginia: said plainly, nothing asked */
+/* Dominion at the door: the range at the point, asked without geometry, kept under the point (no feeder is named) */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['19876', 'VIRGINIA ELECTRIC & POWER CO', 'INVESTOR OWNED', 'VA', 2700000, 8e10]])], [/tigerweb/, Places(['Richmond'])],
+    [/Primary_Hosting_Capacity_Available_EB\/FeatureServer\/6\/query/, { features: [F({ LIMIT_VAL: 16, Line_Voltage: 19920 }), F({ LIMIT_VAL: 4, Line_Voltage: 19920 })] }]]);
+  return H.run({ lat: 37.5407, lng: -77.4360, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'dominion'); eq(r.coverage, 'read'); eq(r.circuits.length, 1); eq(r.circuits[0].publishedKw, 1000, '"Up to 4 MW", the lower of the two ranges, at its low end');
+    eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].ledgerId, 'dominion:@37.541,-77.436', 'keyed by the point: every Dominion listing is not one circuit');
+    ok(/generation \(export\) only/.test(r.note), r.note); eq(r.source.addressResolved, false);
+    ok(r.circuits[0].notes.some(function (x) { return /a line passes within about 60 m of this point; its exact distance is not read/.test(x); }), r.circuits[0].notes.join(' | '));
+    var asked = n.calls.filter(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); });
+    eq(asked.length, 1, 'one point lookup'); ok(/returnGeometry=false/.test(asked[0].url), 'attributes only: ' + asked[0].url);
+  });
+});
+/* no line within any radius: not a zero */
 tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['19876', 'VIRGINIA ELECTRIC & POWER CO', 'INVESTOR OWNED', 'VA', 2700000, 8e10]])], [/tigerweb/, Places(['Richmond'])]]);
   return H.run({ lat: 37.5407, lng: -77.4360, unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.key, 'dominion'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0); ok(/BANDS/.test(r.note), r.note);
-    ok(!n.calls.some(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); }), 'Dominion\'s layers are never asked');
+    eq(r.utility.key, 'dominion'); eq(r.coverage, 'none-here'); ok(/it is not a zero/.test(r.note), r.note);
+    eq(n.calls.filter(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); }).length, 3, 'asked at 60, 150 and 400 m');
   });
 });
-/* ── PJM third pass at the door (2026-12-09) ── */
-/* A candidate's layer is never asked: SMECO switched off in memory (as it was committed in the third pass) names it and asks nothing */
-var LEO = [38.2912, -76.6355];
-function smecoNet() {
-  return net([[/Electricity_Rates_H3_Res5/, Esri([['17637', 'SOUTHERN MARYLAND ELEC COOP INC', 'COOPERATIVE', 'MD', 175000, 6e9]])], [/tigerweb/, Places(['Leonardtown'])],
-    [/SMECO_2024_CIRCUITS_101024\/FeatureServer\/1\/query/, { features: [
-      F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LEO[0], LEO[1], 10)),
-      F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5123', SectId: '124.1721910.1C19', MaxCapacity: 1.1 }, line(LEO[0], LEO[1], 55))] }]]);
-}
+/* BGE at the door: the block's range, the load side beside it, the restricted feeders asked, keyed by BGE's own block name */
 tests.push(function () {
-  var e = HS.byKey('smeco'), n = smecoNet();
-  function on() { e.status = 'verified'; }
-  e.status = 'candidate';
-  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
-    on();
-    eq(r.utility.key, 'smeco'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0);
-    ok(!n.calls.some(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); }), 'a candidate\'s layer is never asked');
-  }, function (x) { on(); throw x; });
-});
-/* SMECO as it stands, switched on: a generation figure, said to be one; never a storage figure, never a load figure, no queue
-   subtracted, the utility's own map linked */
-tests.push(function () {
-  var n = smecoNet();
-  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.key, 'smeco'); eq(r.coverage, 'read'); eq(r.circuits[0].id, 'LEONARDTOWN 5122'); eq(r.circuits[0].publishedKw, 3500, 'Leonardtown 5122, the section 10 m away: 3.5 MW');
-    eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].band, null); eq(r.circuits[0].queuedKw, null); eq(r.circuits[0].storageKw, null); eq(r.circuits[0].loadKw, null);
-    eq(r.circuits[0].refreshed, '2024-10-29'); eq(r.circuits[1].id, 'LEONARDTOWN 5123'); eq(r.circuits[1].publishedKw, 1100);
-    ok(/generation \(export\) only/.test(r.note), r.note);
-    var asked = n.calls.filter(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); });
-    eq(asked.length, 1, 'one point lookup, at the first radius'); ok(/FeatureServer\/1\/query/.test(asked[0].url) && /outFields=SubId%2CFeederId%2CSectId%2CMaxCapacity/.test(asked[0].url), asked[0].url);
+  var B = [39.2904, -76.6122];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['1167', 'BALTIMORE GAS & ELECTRIC CO', 'INVESTOR OWNED', 'MD', 1300000, 6e9]])], [/tigerweb/, Places(['Baltimore'])],
+    [/BGE_HOSTING_CAPACITY_AGOL\/FeatureServer\/42\/query/, { features: [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(B[0], B[1], 50))] }],
+    [/BGE_EV_Load_Capacity\/FeatureServer\/1\/query/, { features: [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(B[0], B[1], 200))] }]]);
+  return H.run({ lat: B[0], lng: B[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'bge'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 1500); eq(r.circuits[0].basis, 'storage'); eq(r.circuits[0].ledgerId, 'bge:T1', 'keyed by BGE\'s own block');
+    var rf = n.calls.filter(function (c) { return /BGE_Restricted_Feeders/.test(c.url); });
+    eq(rf.length, 1, 'the restricted feeders are asked'); ok(/returnGeometry=false/.test(rf[0].url));
+    ok(LCB.storable(r), 'kept'); var rd = LCB.reading(r, '2026-12-10T12:00:00.000Z');
+    eq(rd.circuit.name, 'BGE grid block T1'); deq(rd.circuit.band, { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' }, 'the reading keeps the block\'s name and its range');
   });
 });
+/* PECO at the door: the minor quad; where none is drawn, the major quad, said to be one */
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/1\/query/, { features: [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(P[0], P[1], 60))] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'peco'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 2500); eq(r.circuits[0].basis, 'load'); eq(r.circuits[0].ledgerId, 'peco:Q1');
+    ok(/load \(charging\) only/.test(r.note), r.note);
+    ok(!n.calls.some(function (c) { return /PECO_Available_Distribution_Capacity_Map\/FeatureServer\/0\//.test(c.url); }), 'the major quad is not asked when the minor quad answers');
+  });
+});
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/0\/query/, { features: [F({ MAJOR: 'M1', NET_AVAILABLE_CAPACITY: 6 }, ring(P[0], P[1], 800))] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'peco'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 6000); eq(r.circuits[0].ledgerId, 'peco:M1');
+    ok(r.circuits[0].notes.some(function (x) { return /no minor quad is drawn at this point/.test(x); }));
+  });
+});
+/* Nashville (a TVA local power company) and Appalachian Power in West Virginia: said plainly, nothing asked */
 tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13216', 'NASHVILLE ELECTRIC SERVICE', 'MUNICIPAL', 'TN', 430000, 2e9]])], [/tigerweb/, Places(['Nashville-Davidson'])]]);
   return H.run({ lat: 36.1627, lng: -86.7816, unit: UNIT }, deps(n)).then(function (r) {

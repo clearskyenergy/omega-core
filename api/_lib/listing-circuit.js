@@ -56,6 +56,10 @@ var KIND = 'sitefinder-circuit-reads', SHARDS = 16, MAX_PER_SHARD = 1800, VERSIO
 var REG = String(HS.VERSION || '').replace(/^hosting-sources-/, '').slice(0, 16);
 var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco',
   /* SMECO, switched on and put here on the owner's word the same day ("Yes, switch SMECO on"): solar only, its October 2024 map */ 'smeco',
+  /* BGE, PECO and Dominion, wired and put here on the owner's word the same day (2026-12-10, Tommy: "dont need permission
+     just do lookups ... get the data put it into the tool and basically just recreate it"). Each entry's termsNote
+     quotes the utility's own terms; legal sign-off is still owed. One point lookup per listing, as every utility here. */
+  'bge', 'peco', 'dominion',
   /* Ohio */ 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio',
   /* Michigan (and I&M's Indiana) */ 'im', 'consumers', 'dte',
   /* North Carolina */ 'duke-carolinas', 'duke-progress'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
@@ -121,10 +125,10 @@ function storable(answer) {
   if (a.body && a.body.sideUnanswered) return false;
   var key = (a.source && a.source.key) || (a.utility && a.utility.key);
   var entry = key ? HS.byKey(key) : null;
-  /* `cache: false` bars keeping what a utility's MAP said. An answer that only names a
-     utility whose map is not wired (BGE, PECO, Dominion: barred by their terms) took
-     nothing from that map, and is kept: otherwise every listing they serve would read
-     "not read yet" for ever and hold up the listings behind it. */
+  /* `cache: false` bars keeping what a utility's MAP said (SDG&E). An answer that only
+     names a utility whose map is not wired took nothing from that map, and is kept:
+     otherwise every listing it serves would read "not read yet" for ever and hold up
+     the listings behind it. */
   return !(entry && entry.cache === false && (entry.status === 'verified' || a.coverage === 'read' || (a.circuits && a.circuits.length)));
 }
 
@@ -150,6 +154,10 @@ function reading(answer, at) {
       grain: str((a.body && a.body.grain) || s.grain, 60), addressResolved: !!s.addressResolved,
       distanceM: kw(s.distanceM), refreshed: str(s.refreshed || c.refreshed, 20)
     };
+    /* what the figure is drawn from where no feeder is named (a grid block, a quad, a
+       line), and the utility's own range where it publishes one: only when there is one */
+    if (!c.id && c.name) out.circuit.name = str(c.name, 48);
+    if (c.band && (c.band.minKw != null || c.band.maxKw != null)) out.circuit.band = { lo: kw(c.band.minKw), hi: kw(c.band.maxKw), t: str(c.band.text, 60) };
   }
   return out;
 }
@@ -232,6 +240,7 @@ function applyTo(row, rd) {
     base.service = base.source + (c.refreshed ? ' · refreshed ' + c.refreshed : '');
     base.basis = c.basis || ''; base.queuedKw = c.queuedKw == null ? null : c.queuedKw; base.queueNetted = !!c.queueNetted;
     base.distanceM = c.distanceM == null ? null : c.distanceM; base.refreshed = c.refreshed || '';
+    base.name = c.name || ''; base.band = c.band && typeof c.band === 'object' ? { lo: c.band.lo == null ? null : c.band.lo, hi: c.band.hi == null ? null : c.band.hi, t: str(c.band.t, 60) } : null;
     out.published = comedShape(c);
   } else {
     out.feederId = ''; out.sub = ''; out.nameplate = null; out.queue = 0; base.status = 'none';

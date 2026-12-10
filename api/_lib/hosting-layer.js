@@ -16,8 +16,11 @@
    hosting-sources.js's; nothing is named here. A utility is drawn only when
    it is `verified`, an ArcGIS source, cacheable, and on listing-circuit's
    BULK allowlist (the list the owner already approved for reads nobody
-   opened; a utility whose terms bar it is never on it). ComEd is not drawn
-   here: it keeps its own layer.
+   opened). ComEd is not drawn here: it keeps its own layer. BGE and PECO
+   joined that list on the owner's decision of 2026-12-10 (hosting-sources.js,
+   each entry's termsNote) and are drawn on the grid that suits the view;
+   Dominion's lines cannot be asked for by view, so they are named and not
+   drawn (undrawn()).
 
    WHAT IS DRAWN is the GENERATION side (what every one of these utilities
    calls hosting capacity), as published: the figure, or the low end of a
@@ -32,7 +35,7 @@
 var HS = require('./hosting-sources');
 var LC = require('./listing-circuit');
 
-var VERSION = 'hosting-layer-1';
+var VERSION = 'hosting-layer-2';
 var MIN_ZOOM = 12;            /* ComEd's own floor: wider than this is a block of colour */
 var MAX_SPAN_DEG = 0.6;       /* a view wider than this is refused, whatever zoom it claims */
 var MAX_ROWS = 1500;          /* per layer; more than this is said (truncated), never hidden */
@@ -57,8 +60,35 @@ function overlaps(view, box) {   /* box: the registry's [south, west, north, eas
 function drawable(e) {
   return !!e && e.status === 'verified' && e.kind === 'arcgis' && e.cache !== false && e.key !== 'comed' && LC.BULK.indexOf(e.key) >= 0;
 }
-function genLayers(e) {
-  return (e.layers || []).filter(function (l) { return !l.join && !l.comed && (l.for || HS.MODES).indexOf('export') >= 0; });
+function areaKm2(view) {
+  return (view[2] - view[0]) * 111.32 * (view[3] - view[1]) * 111.32 * Math.cos((view[0] + view[2]) / 2 * Math.PI / 180);
+}
+/* The layers to draw for a view. A utility that publishes one figure on
+   several grids names the grid for the view's size (the registry's `draw`:
+   BGE, PECO). A layer read without its shape (Dominion's lines, which its
+   service returns only state-wide: about 3 MB for any view, measured
+   2026-12-10) has nothing to draw, and is said (undrawn). */
+function genLayers(e, view) {
+  var ls = typeof e.draw === 'function' && view ? e.draw(areaKm2(view)) : (e.layers || []);
+  return ls.filter(function (l) { return !l.join && !l.comed && !l.attrsOnly && (l.for || HS.MODES).indexOf('export') >= 0; });
+}
+function loadOnly(e) { return !!(e.publishes && !e.publishes.gen && e.publishes.load); }
+/* Wired utilities whose map cannot be drawn by view. Each carries one COUNT
+   request (no rows, no shapes): whether anything of theirs crosses the view,
+   so the legend names Dominion in Richmond and not in Baltimore, which its
+   bounding box also covers. `url` is the door's to ask and is never sent on. */
+function undrawn(view) {
+  var out = [];
+  HS.ENTRIES.forEach(function (e) {
+    if (!drawable(e) || !overlaps(view, e.bbox) || genLayers(e, view).length) return;
+    var l = (e.layers || []).filter(function (x) { return x.attrsOnly && !x.join; })[0];
+    if (!l) return;
+    out.push({ url: l.url + '/' + l.ids[0] + '/query?f=json&where=' + encodeURIComponent(l.where || '1=1') +
+        '&geometry=' + encodeURIComponent([view[1], view[0], view[3], view[2]].join(',')) + '&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnCountOnly=true',
+      source: { key: e.key, utility: e.display, outcome: 'not drawn', count: 0, truncated: false, grain: e.grain || '', queueNetted: false, side: loadOnly(e) ? 'load' : 'gen',
+        viewerUrl: /^https:\/\//.test(e.viewerUrl || '') ? e.viewerUrl : '' } });
+  });
+  return out;
 }
 function tolerance(view) { return Math.max(0.00003, Math.min(0.0008, (view[3] - view[1]) / 700)); }
 
@@ -78,13 +108,13 @@ function plan(view, resolved) {
   var seen = {}, out = [];
   HS.ENTRIES.forEach(function (e) {
     if (!drawable(e) || !overlaps(view, e.bbox)) return;
-    genLayers(e).forEach(function (l) {
+    genLayers(e, view).forEach(function (l) {
       var base = (resolved && resolved[e.key]) || l.url;
       (l.ids || []).forEach(function (id) {
         var sig = base + '#' + id + '#' + (l.where || '');
         if (seen[sig]) { if (seen[sig].names.indexOf(e.display) < 0) seen[sig].names.push(e.display); seen[sig].keys.push(e.key); return; }
         seen[sig] = { key: e.key, keys: [e.key], names: [e.display], holding: e.holding || '', entry: e, layer: l, id: id, url: queryUrl(base, id, l, view),
-          viewer: e.viewerUrl || '', grain: e.grain || '', queue: e.queue || '' };
+          viewer: e.viewerUrl || '', grain: e.grain || '', queue: e.queue || '', side: loadOnly(e) ? 'load' : 'gen' };
         out.push(seen[sig]);
       });
     });
@@ -124,15 +154,18 @@ function row(src, feature, view) {
   var g = geom(feature.geometry);
   if (!g) return null;
   if (view && g.t !== 'p') { g.c = g.c.filter(function (part) { return touches(part, view); }); if (!g.c.length) return null; }
-  var band = p.genBand || null;
-  var fig = p.gen != null ? p.gen : band ? band.minKw : null;
+  /* a utility that publishes load only (PECO) is drawn by its load figure, and the source says so */
+  var load = src.side === 'load';
+  var band = (load ? p.loadBand : p.genBand) || null;
+  var one = load ? p.load : p.gen;
+  var fig = one != null ? one : band ? band.minKw : null;
   if (fig == null) return null;
-  var q = p.genQueue != null ? Math.max(0, p.genQueue) : null;
+  var q = !load && p.genQueue != null ? Math.max(0, p.genQueue) : null;
   var kw = src.queue === 'subtract' && q != null ? Math.max(0, fig - q) : fig;
   var o = { t: g.t, c: g.c, kw: Math.round(kw) };
   if (band && band.maxKw != null && band.maxKw > band.minKw) o.hi = Math.round(band.maxKw);
   if (band && band.maxKw == null) o.more = true;            /* "7,500 kW or more": the top of the utility's analysis */
-  if (p.id) o.id = String(p.id).slice(0, 60);
+  if (p.id || p.cell) o.id = String(p.id || p.cell).slice(0, 60);
   if (p.sub) o.sub = String(p.sub).slice(0, 60);
   if (q != null) o.q = Math.round(q);
   return o;
@@ -149,9 +182,9 @@ function shape(src, body, view) {
 function describe(src, outcome, n, truncated) {
   var name = src.names.length > 1 && src.holding ? src.holding + ' (' + src.names.join(', ') + ')' : src.names.join(', ');
   return { key: src.key, utility: name, outcome: outcome, count: n || 0, truncated: !!truncated,
-    grain: src.grain || '', queueNetted: src.queue === 'subtract',
+    grain: src.grain || '', queueNetted: src.queue === 'subtract', side: src.side === 'load' ? 'load' : 'gen',
     viewerUrl: /^https:\/\//.test(src.viewer) ? src.viewer : '' };
 }
 
 module.exports = { VERSION: VERSION, MIN_ZOOM: MIN_ZOOM, MAX_SPAN_DEG: MAX_SPAN_DEG, MAX_ROWS: MAX_ROWS,
-  viewOf: viewOf, tooWide: tooWide, drawable: drawable, plan: plan, shape: shape, describe: describe };
+  viewOf: viewOf, tooWide: tooWide, drawable: drawable, plan: plan, undrawn: undrawn, shape: shape, describe: describe };
