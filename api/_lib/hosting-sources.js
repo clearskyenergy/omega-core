@@ -88,7 +88,7 @@ var CS = require('./comed-service');
    2026-10-28: Texas utility by utility (docs/HOSTING-TEXAS.md): every entry
    is `none`, each with the route its utility offers instead and the PUCT's
    own public boundary viewer as the person's check. */
-var VERSION = 'hosting-sources-2026-12-09.4';   /* .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
+var VERSION = 'hosting-sources-2026-12-10.1';   /* 2026-12-10.1: a battery figure taken as the smaller of generation and load nets the generation queue on the generation side (it was taken off the smaller side: Pepco, Delmarva, ACE); Indiana Michigan Power is not asked outside Michigan (`mapped`). A new version empties hosting_cache and re-asks what the Site Finder kept. Before: .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
 /* was 'hosting-sources-2026-12-09.3': PJM third pass — the four published maps that are not wired, read again: SMECO's section map proven by point (reader and layer in place, switched off pending the owner's word on the background allowlist); the terms of BGE, PECO and Dominion quoted, each a bar on reproduction, so none is wired; PECO's terms corrected from 'public' to 'review'; no new map from PPL, Duquesne, FirstEnergy Pennsylvania or West Virginia, Appalachian Power or the Virginia and Kentucky co-ops (docs/HOSTING-PJM.md). No wired reading changed. */
 /* was 'hosting-sources-2026-12-09.2': PJM second pass — Ohio, Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina, Tennessee; the three FirstEnergy Ohio companies, AEP Ohio, I&M (Michigan), Duke Energy Ohio, AES Ohio, Duke Energy Carolinas and Progress, Consumers Energy and DTE verified; PSE&G re-wired to the services it republished on 2026-11-30; PHI's restrictions moved to the October 2026 service (docs/HOSTING-PJM.md) */
 /* was 'hosting-sources-2026-12-09.1': PJM first pass — Delaware, DC, Maryland, Pennsylvania (Pepco, Delmarva, Potomac Edison MD verified) */
@@ -1072,6 +1072,10 @@ var ENTRIES = [
     test: [42.1167, -86.4542], bbox: [41.7, -86.9, 42.4, -85.3], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [40, 75, 150], resolvedWithinM: null,
     publishes: { gen: true, load: true, storage: false }, units: 'kW', queue: 'context',
     layers: aepLayers('MI'),
+    /* the states its map covers: outside them it is not asked (six empty
+       queries a point, on every Indiana listing) and the answer says why */
+    mapped: ['MI'],
+    unmappedNote: 'Indiana Michigan Power publishes hosting capacity for Michigan only ("Only Michigan is mapped at this time", read 2026-12-09), so there is no published figure for an Indiana site. Ask I&M\'s DG coordinator.',
     viewerUrl: 'https://www.indianamichiganpower.com/company/about/hosting-capacity', viewerLabel: "Indiana Michigan Power's hosting capacity map",
     note: 'MICHIGAN ONLY: I&M says "Only Michigan is mapped at this time", so an Indiana site finds no cell and gets no figure; ask I&M\'s DG coordinator. In Michigan it is AEP\'s grid of hexagons: the maximum hosting capacity within the cell for generation and for load, in kW, with the circuit and what limits it. AEP evaluates DER from 150 kW to 7,500 kW, so 7,500 kW is read as "7,500 kW or more". The queue is the whole circuit\'s DER in queue, shown beside the figure and not subtracted.' },
   pjm(none('aes-indiana', 'AES Indiana', ['9273'], ['IN'], 'IOU', 'https://www.aesindiana.com/interconnections',
@@ -1651,12 +1655,13 @@ function judgeable(m, mode) {
   var genKw = gen != null ? gen : (bandG ? bandG.minKw : null);
   var loadKw = load != null ? load : (bandL ? bandL.minKw : null);
   var gB = gen == null && bandG ? bandG : null, lB = load == null && bandL ? bandL : null;
-  var storageKw = null, storageBand = null;
+  var storageKw = null, storageBand = null, derived = false;
   if (m.storage != null) storageKw = m.storage;
   else if (m.charge != null && m.discharge != null) storageKw = Math.min(m.charge, m.discharge);
   else if (m.charge == null && m.discharge == null && genKw != null && loadKw != null) {
     storageKw = Math.min(genKw, loadKw);
     storageBand = genKw < loadKw ? gB : (loadKw < genKw ? lB : (gB && lB ? tighter(gB, lB) : null));
+    derived = true;
   }
   if (m.discharge != null && genKw == null) genKw = m.discharge;
   if (m.charge != null && loadKw == null) loadKw = m.charge;
@@ -1667,7 +1672,7 @@ function judgeable(m, mode) {
   else if (genKw != null) { basis = 'gen'; published = genKw; bandOut = gB; queued = m.genQueue; }
   else if (loadKw != null) { basis = 'load'; published = loadKw; bandOut = lB; queued = m.loadQueue; }
   else { basis = m.publishesLoadOnly ? 'load' : 'gen'; published = null; queued = null; }
-  return { genKw: genKw, loadKw: loadKw, storageKw: storageKw, basis: basis, publishedKw: published,
+  return { genKw: genKw, loadKw: loadKw, storageKw: storageKw, basis: basis, publishedKw: published, derived: derived && basis === 'storage',
            band: bandOut ? { minKw: round(bandOut.minKw), maxKw: round(bandOut.maxKw), text: bandOut.text || '' } : null,
            queuedKw: queued == null ? null : queued };
 }
@@ -1695,7 +1700,27 @@ function normalize(entry, spec, featuresByLayer, ctx) {
       q = null;
       if (context != null) m.flags.push('feeder queue ' + Math.round(context).toLocaleString('en-US') + ' kW, shown beside the figure, not subtracted (no queue is published with a section figure)');
     }
-    var net = pub == null ? null : Math.max(0, pub - (netted || q == null ? 0 : q));
+    /* A battery figure taken as the smaller of a generation side and a load
+       side: the queue a utility publishes with it is GENERATION waiting to
+       connect, so it comes off the generation side and the smaller of what
+       is left is the figure. Taking it off the smaller side instead (as this
+       did until 2026-12-10) understated every circuit whose load side was
+       the smaller one: 10,000 kW of generation with 4,000 queued beside
+       3,000 kW of load read 0, where 3,000 is left. A utility's OWN battery
+       figure (ComEd's BESS_HC, FirstEnergy Ohio's) is not derived and keeps
+       its queue as before. */
+    var sideSettled = false;
+    if (j.derived && qmode === 'subtract' && q != null && q > 0 && !band && j.loadKw < j.genKw) {
+      var genLeft = Math.max(0, j.genKw - q);
+      if (genLeft <= j.loadKw) {
+        pub = j.genKw;
+        m.flags.push('generation sets the battery figure: ' + kwText(j.genKw) + ' published less ' + kwText(q) + ' queued leaves ' + kwText(genLeft) + ', no more than the ' + kwText(j.loadKw) + ' load side');
+      } else {
+        sideSettled = true; queueNetted = true;
+        m.flags.push('the load side sets the battery figure (' + kwText(j.loadKw) + '): the ' + kwText(q) + ' queued is generation, which still leaves ' + kwText(genLeft) + ' on that side, so nothing is subtracted');
+      }
+    }
+    var net = pub == null ? null : Math.max(0, pub - (netted || sideSettled || q == null ? 0 : q));
     /* A restriction on new DER caps what the queue LEAVES (ACE: min(max(0,
        figure − pending), restriction)), never the figure before the queue.
        Where it binds, the restriction is the figure and the queue is already
@@ -1779,7 +1804,13 @@ function coverage() {
 var GRAIN_WORDS = { circuit: "the utility's circuit at the address", 'grid-cell': 'the nearest published grid cell', 'service-point': 'the nearest service point',
   transformer: 'the nearest transformer point', 'line-section': 'the nearest line section', 'line-segment': 'the nearest line segment', parcel: 'the parcel' };
 
+/* A figure kept from a utility under a registry older than this was worked
+   out by a rule since corrected, so whoever keeps figures (the Site Finder's
+   readings) asks it again. 2026-12-10.1: the generation queue came off the
+   smaller side of a derived battery figure (Pepco, Delmarva, ACE). */
+var REREAD = { pepco: '2026-12-10.1', delmarva: '2026-12-10.1', ace: '2026-12-10.1' };
 module.exports = {
+  REREAD: REREAD,
   VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
   byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,

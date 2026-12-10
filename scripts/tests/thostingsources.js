@@ -437,6 +437,26 @@ eq(woodstown[0].genKw, 2025, 'the transformer limit binds (Woodstown)');
 var pp = norm('pepco', [[0, [F({ FeederID: '14860', Substation: 'Rockville', Voltage: 13.8, State: 'MD', Allowable_PV_kW: 12850.880122, Transformer_Large_Gen_HC: 57637.5, Total_Pending_Gen_kW: 27.26, Last_Updated: 1790702051000 }, line(LAT, LNG, 12))]],
   [1, [F({ FEEDERID: '14860', Substation: 'ROCKVILLE SUB. 24', Capacity_MW: 3.13 }, line(LAT, LNG, 12))]]]);
 eq(pp[0].genKw, 12851, 'Rockville 14860: 12,851 kW'); eq(pp[0].queuedKw, 27); eq(pp[0].upstream.transformerKw, 57638, 'the transformer limit, rounded as every figure is'); eq(pp[0].loadKw, 3130); eq(pp[0].substation, 'Rockville');
+/* 2026-12-10: the queue is generation, so it comes off the generation side.
+   Rockville 14860 read 3,130 − 27 = 3,103 kW; 12,851 − 27 leaves far more
+   than the 3,130 kW load side, so the battery figure is 3,130 */
+eq(pp[0].publishedKw, 3130, 'the load side is the smaller: 3,130 kW'); eq(pp[0].storageKw, 3130); eq(pp[0].queueNetted, true, 'the generation queue is shown, never taken off the load figure');
+ok(pp[0].notes.some(function (n) { return /the load side sets the battery figure \(3,130 kW\): the 27 kW queued is generation, which still leaves 12,824 kW/.test(n); }), pp[0].notes);
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), { addressResolved: true }, pp[0], 'storage') }).circuit.netKw, 3130, 'Rockville 14860 for a battery: 3,130 kW, not 3,103');
+/* the queue leaves LESS generation than the load side: generation sets it */
+var ppQ = norm('pepco', [[0, [F({ FeederID: 'X1', Allowable_PV_kW: 5000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 2000 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X1', Capacity_MW: 4 }, line(LAT, LNG, 12))]]]);
+eq(ppQ[0].publishedKw, 5000); eq(ppQ[0].queuedKw, 2000); eq(ppQ[0].queueNetted, false); eq(ppQ[0].storageKw, 4000, 'the published sides stay as published'); eq(ppQ[0].basis, 'storage');
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppQ[0], 'storage') }).circuit.netKw, 3000, 'min(5,000 − 2,000, 4,000) = 3,000 (it read 4,000 − 2,000 = 2,000)');
+ok(ppQ[0].notes.some(function (n) { return /generation sets the battery figure: 5,000 kW published less 2,000 kW queued leaves 3,000 kW/.test(n); }), ppQ[0].notes);
+/* a queue bigger than the load side no longer reads "no capacity" */
+var ppBig = norm('pepco', [[0, [F({ FeederID: 'X2', Allowable_PV_kW: 10000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 4000 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X2', Capacity_MW: 3 }, line(LAT, LNG, 12))]]]);
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppBig[0], 'storage') }).circuit.netKw, 3000, '10,000 − 4,000 = 6,000 of generation beside 3,000 of load: 3,000, where it read 0');
+/* generation the smaller side: as before, its own queue comes off it */
+var ppGen = norm('pepco', [[0, [F({ FeederID: 'X3', Allowable_PV_kW: 2000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 500 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X3', Capacity_MW: 6 }, line(LAT, LNG, 12))]]]);
+eq(ppGen[0].publishedKw, 2000); eq(ppGen[0].queueNetted, false); eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppGen[0], 'storage') }).circuit.netKw, 1500);
+/* a load side of zero is zero whatever the queue (Delmarva DE0143, read live 2026-12-10: 3,893 kW of generation, 0 MW of load) */
+var de0143 = norm('delmarva', [[0, [F({ FeederID: 'DE0143', Substation: 'WEST 12KV', Allowable_PV_kW: 3893.02, Transformer_Large_Gen_HC: 37319.13, Total_Pending_Gen_kW: 5.7 }, line(LAT, LNG, 9))]], [2, [F({ FEEDERID: 'DE0143', Substation: 'WEST 12KV SUB', Capacity_MW: 0 }, line(LAT, LNG, 9))]]]);
+eq(de0143[0].genKw, 3893); eq(de0143[0].loadKw, 0); eq(de0143[0].storageKw, 0, 'DE0143: no load-serving capacity, so no battery figure, with 3,893 kW of generation beside it');
 deq(HS.byKey('pepco').layers[0].ids, [0, 1], 'Pepco is PHI layers 0 and 1'); deq(HS.byKey('pepco').fallback.layers[0].ids, [0, 1]);
 ok(!HS.byKey('pepco').layers.some(function (l) { return /PHI_Restrictions/.test(l.url); }), 'PHI\'s restriction service carries no Pepco feeder: none is joined and none claimed');
 ok(/no restriction cap is applied/.test(HS.byKey('pepco').note), 'and the note says so');
@@ -1420,8 +1440,47 @@ tests.push(function () {
   var FW = [41.0793, -85.1394];
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['9324', 'INDIANA MICHIGAN POWER CO', 'INVESTOR OWNED', 'IN', 600000, 2e10]])], [/tigerweb/, Places(['Fort Wayne'])]]);
   return H.run({ lat: FW[0], lng: FW[1], unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.key, 'im'); eq(r.coverage, 'none-here', 'Fort Wayne finds no cell'); eq(r.circuits.length, 0); ok(/it is not a zero/.test(r.note), r.note);
-    ok(n.calls.filter(function (c) { return /PROD_MI_HC_GRID/.test(c.url); }).every(function (c) { return decodeURIComponent(c.url).indexOf("where=STATE_ABBR = 'MI'") >= 0; }), 'only Michigan\'s cells are asked');
+    /* 2026-12-10: it read "no circuit within 150 m … unmapped sections read this way" after six empty queries */
+    eq(r.utility.key, 'im'); eq(r.coverage, 'no-public-map', 'Fort Wayne: I&M publishes nothing for Indiana'); eq(r.circuits.length, 0);
+    ok(/publishes hosting capacity for Michigan only/.test(r.note) && /no published figure for an Indiana site/.test(r.note), r.note);
+    eq(n.calls.filter(function (c) { return /PROD_MI_HC_GRID/.test(c.url); }).length, 0, 'Michigan\'s cells are not asked about an Indiana point');
+    ok(r.verify && /indianamichiganpower/.test(r.verify.viewerUrl), 'its own page is still the link');
+  });
+});
+/* I&M in Michigan: both national territory copies leave it out (read live
+   2026-12-10 at Benton Harbor: Midwest Energy Cooperative and the City of
+   Niles), so its map was never asked in the one state it covers */
+tests.push(function () {
+  var BH = [42.1167, -86.4542];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13604', 'CITY OF NILES - (MI)', 'MUNICIPAL', 'MI', 8000, 1e8], ['12377', 'MIDWEST ENERGY COOPERATIVE', 'COOPERATIVE', 'MI', 36000, 9e9]])], [/tigerweb/, Places(['Benton Harbor'])],
+    [/PROD_MI_HC_GRID\/FeatureServer\/1\/query/, { features: [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', PHASING: 'ABC', HCGEN: 6763.2, ICMAX_CON_GEN: 'Abnormal Voltages', DER_QUEUED_CAPACITY: 0, LAST_REFRESH_DATE: '06-01-2026-14:49' }, ring(BH[0], BH[1], 150))] }],
+    [/PROD_MI_HC_GRID\/FeatureServer\/0\/query/, { features: [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', HCLOAD: 5843.6, ICMAX_CON_LOAD: 'Thermal Loading', LAST_REFRESH_DATE: '06-01-2026-14:49' }, ring(BH[0], BH[1], 150))] }]]);
+  return H.run({ lat: BH[0], lng: BH[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'im', 'Benton Harbor is asked of I&M'); eq(r.coverage, 'read'); eq(r.circuits[0].id, '4091421'); eq(r.circuits[0].genKw, 6763); eq(r.circuits[0].loadKw, 5844); eq(r.circuits[0].publishedKw, 5844);
+    eq(r.territory.confident, false, 'the co-op the territory map names has no map to rule it out');
+    ok(/also name Midwest Energy Cooperative here; confirm the utility with a bill/.test(r.note), r.note);
+    ok(r.territory.candidates.some(function (c) { return c.registryKey === 'im' && /leaves Indiana Michigan Power out of Michigan/.test(c.why || ''); }), 'and the candidate says why it is there');
+  });
+});
+/* Wyandotte's national polygon covers downtown Detroit, Dearborn and Livonia (read live 2026-12-10): a stand-in, weak outside the city itself */
+tests.push(function () {
+  var rows = Esri([['21048', 'WYANDOTTE MUNICIPAL SERV COMM', 'MUNICIPAL', 'MI', 12000, 4e9], ['5109', 'DTE ELECTRIC COMPANY', 'INVESTOR OWNED', 'MI', 2200000, 2e10]]);
+  var det = net([[/Electricity_Rates_H3_Res5/, rows], [/tigerweb/, Places(['Detroit'])]]), wy = net([[/Electricity_Rates_H3_Res5/, rows], [/tigerweb/, Places(['Wyandotte'])]]);
+  return UT.at(42.3528, -83.0625, { fetchJson: det.fetchJson }).then(function (t) {
+    var w = t.candidates.filter(function (c) { return c.eiaId === '21048'; })[0];
+    ok(w && w.weak, 'in Detroit, Wyandotte\'s polygon names nobody'); eq(t.confident, true, 'so DTE is the utility'); eq(t.candidates[0].registryKey, 'dte');
+    return UT.at(42.2142, -83.1499, { fetchJson: wy.fetchJson });
+  }).then(function (t) {
+    var w = t.candidates.filter(function (c) { return c.eiaId === '21048'; })[0];
+    ok(w && !w.weak, 'inside Wyandotte it stays a candidate'); eq(t.confident, false);
+  });
+});
+/* the gap is Michigan's corner only: an Ohio point, and a Michigan point outside the box, gain nothing */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4254', 'CONSUMERS ENERGY CO', 'INVESTOR OWNED', 'MI', 1800000, 9e10]])], [/tigerweb/, Places(['Lansing'])]]);
+  return UT.at(42.7325, -84.5555, { fetchJson: n.fetchJson }).then(function (t) {
+    ok(!t.candidates.some(function (c) { return c.registryKey === 'im'; }), 'Lansing does not gain I&M');
+    eq(UT.GAPS.length, 1); eq(UT.GAPS[0].utility.eiaId, '9324');
   });
 });
 /* Duke Energy Carolinas, Matthews: a range, judged at its low end; generation only */

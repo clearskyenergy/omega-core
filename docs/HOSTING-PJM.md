@@ -576,6 +576,79 @@ not be read on this pass, so it is a lead and nothing is claimed from it.
 - The full live check of every wired source was not re-run on this pass:
   no wired source was touched.
 
+## Fourth pass (2026-12-10): every figure set beside ComEd's
+
+Tommy, with New Jersey, Delaware and Maryland on the map and the rest blue:
+"verify specifically that these numbers for hosing capacity are correct it
+needs to be apples to apples on how we are doing it in comEd verses what we
+are showing in the other states".
+
+**Checked.** Each utility on the background allowlist was asked at its test
+point and the answer set beside the raw attributes its map returned (ComEd,
+Pepco, Delmarva, Potomac Edison, ACE, PSE&G, JCP&L, Rockland, SMECO, Ohio
+Edison, The Illuminating Company, Toledo Edison, AEP Ohio, Duke Energy Ohio,
+AES Ohio, I&M, Consumers, DTE, Duke Energy Carolinas and Progress). Units,
+field and rounding matched everywhere. Fourteen New Jersey listings that read
+0 kW were asked again with every field: PSE&G's own `capacity_remaining` is 0
+on those service points (or its `TotalAvailabilitySymbol` is), with thousands
+of kW on the other side. The zeros are the utility's.
+
+**What ComEd's figure is, and what the others are.**
+
+| | battery figure | queue |
+|---|---|---|
+| ComEd | its own `BESS_HC` | `Feeder_Q` subtracted |
+| FirstEnergy Ohio (Ohio Edison, CEI, Toledo Edison) | its own battery map | generation in queue subtracted |
+| Rockland | its own storage charge and discharge sections, the smaller | feeder queue shown, not subtracted |
+| Pepco, Delmarva, ACE | the smaller of generation and EV load | pending generation, off the generation side (below) |
+| PSE&G | the smaller of generation and load | already in PSE&G's figure |
+| JCP&L, AEP Ohio, Duke Energy Ohio, AES Ohio, I&M, DTE | the smaller of generation and load | circuit queue shown, not subtracted |
+| Potomac Edison, SMECO, Consumers, Duke Energy Carolinas and Progress | **generation only**; no load figure is published | as published |
+
+**Three things were wrong.**
+
+1. *The queue came off the wrong side.* Where the battery figure is the
+   smaller of two sides and the utility publishes pending generation (Pepco,
+   Delmarva, ACE), the queue was subtracted from the smaller side, whichever
+   it was. Pending generation uses generation headroom: Rockville 14860 read
+   3,130 − 27 = 3,103 kW where 12,851 − 27 leaves far more than the 3,130 kW
+   load side, and a circuit with more queued than its load side read 0. Now
+   the queue comes off generation and the smaller of what is left is the
+   figure (`normalize`). A utility's own battery figure keeps its queue as
+   before. `REREAD` names the three utilities so the Site Finder asks their
+   kept figures again.
+2. *I&M was never asked in Michigan*, the one state its map covers. Both
+   national territory copies leave it out of Michigan (Benton Harbor,
+   St. Joseph, Buchanan: Midwest Energy Cooperative and the City of Niles;
+   Three Rivers: nothing), so the co-op was named with confidence and 573 of
+   587 Michigan listings read "no published figure". `GAPS` in
+   `utility-territory.js` adds I&M as a candidate inside its Michigan box;
+   its own map decides, and the answer is not confident while a co-op the
+   maps name could be the wire. Of eight such listings asked again, five now
+   carry a figure. In Indiana, where I&M maps nothing, it is no longer asked
+   (`mapped: ['MI']`; six empty queries a listing) and the answer says
+   "publishes hosting capacity for Michigan only", not "no circuit within
+   150 m".
+3. *Wyandotte's stand-in polygon covers Detroit.* One city's national
+   polygon reaches downtown Detroit, Dearborn and Livonia. It is on `COARSE`
+   now: weak outside Wyandotte, a candidate inside it.
+
+**What the card says now.** Under the figure: "Generation side only" where
+no load figure is published; "No load capacity, so no battery figure" with
+the generation figure where the load side is 0 (Delmarva DE0143: 3,893 kW of
+generation, 0 MW of load); the two sides by name where the smaller is taken.
+The pill reads "kW of generation capacity" on a generation-only map. The
+hold warning names the record's own utility (it said ComEd on a Delaware
+address), and a circuit with nothing left no longer reads "The full 0 kW is
+available."
+
+**Not settled.** Whether FirstEnergy's battery figure should lose generation
+in queue when what limits it is "Thermal for Load" (AETNA # COLLEGE: 160 kW
+less 610 kW queued reads 0). It follows ComEd's rule and FirstEnergy's own
+warning that queued projects "may take up capacity", so it is left. A
+generation-only figure is still the dot's number; the card and the pill say
+which side it is.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services

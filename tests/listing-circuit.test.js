@@ -79,9 +79,12 @@ test('the background pass reads only states whose wired utilities are all on the
   /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */
   var blank=LC.reading(none(39.084,-77.153),'2026-12-09T08:00:00.000Z'),stale=Object.assign({},blank,{hs:'2026-12-09.2'}),untagged=Object.assign({},blank);delete untagged.hs;
   assert.equal(blank.hs,LC.REG);assert.ok(LC.REG&&HS.VERSION.indexOf(LC.REG)>=0,'a reading carries the registry it was taken under');
-  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','PA'),r('o','MD')];
-  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:Object.assign({},fresh,{hs:'2026-12-09.2'})},now).map(function(x){return x.id;}),['l','m'],
-    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in Pennsylvania, where none is; a figure is kept its thirty days');
+  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','PA'),r('o','MD'),r('p','MD'),r('q','MD')];
+  /* 2026-12-10: a figure worked out by a rule the registry has since corrected (HS.REREAD: Pepco, Delmarva and ACE, whose queue came off the wrong side) is asked again; any other figure is kept its thirty days */
+  var figure=Object.assign({},fresh),old=function(key,hs){return Object.assign({},figure,{utilityKey:key,hs:hs});};
+  assert.ok(HS.REREAD.pepco&&HS.REREAD.delmarva&&HS.REREAD.ace&&!HS.REREAD.comed&&!HS.REREAD['potomac-edison']);
+  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:old('potomac-edison','2026-12-09.2'),p:old('pepco','2026-12-09.4'),q:old('pepco',HS.REREAD.pepco)},now).map(function(x){return x.id;}),['l','m','p'],
+    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in Pennsylvania, where none is; a figure is kept its thirty days, unless its rule was corrected since');
   assert.ok(LC.signature().indexOf(LC.REG)>=0,'and a finished set is walked again when the registry changes');
 });
 

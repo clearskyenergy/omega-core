@@ -1,5 +1,36 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: every figure set beside ComEd's (2026-12-10)
+
+Tommy: "verify specifically that these numbers for hosing capacity are
+correct it needs to be apples to apples on how we are doing it in comEd
+verses what we are showing in the other states".
+
+- **Checked live**, each allowlisted utility at its test point against the
+  raw attributes its map returned, and 14 New Jersey listings that read 0 kW:
+  the figures are the utilities'. The table of what each battery figure is
+  (its own, the smaller of two sides, or generation only) is in
+  `docs/HOSTING-PJM.md`, *Fourth pass*.
+- **Registry `hosting-sources-2026-12-10.1`.** Pending generation comes off
+  the generation side of a battery figure taken as the smaller of two sides
+  (Pepco, Delmarva, ACE; it came off the smaller side and understated every
+  load-limited circuit). `REREAD` has the Site Finder ask those three
+  utilities' kept figures again (`listing-circuit.js due()`); the new version
+  empties `hosting_cache` and re-walks every set.
+- **I&M in Michigan.** The national territory maps leave it out of Michigan,
+  so its map was never asked there: `utility-territory.js GAPS`. Outside
+  Michigan it is not asked and says why (`mapped`, `unmappedNote`; the door's
+  `unmapped()`). Wyandotte's stand-in polygon (it covers Detroit) is `COARSE`.
+- **The card says which side a figure is** (`natSide`, `natSideHtml` in
+  `clearsky-sitefinder.html`; `scripts/tests/tsitefinderside.js` cuts them
+  out of the page): generation only, no load capacity, or the two sides by
+  name. The hold warning names the record's own utility; a queue shown and
+  not subtracted says so; "The full 0 kW is available." is gone.
+- **The Maryland stall did not come back** after #456: the log line shows the
+  read lane keeping about 950 listings a minute (Maryland finished at
+  15:20Z, 1,755 of 3,375 with a figure). What stopped it before is still not
+  known; a set that breaks is now named in the log and skipped.
+
 ## Hosting capacity: SMECO switched on; Dominion, PECO and BGE held by their terms (2026-12-09)
 
 Tommy, told that SMECO was proven by point and left off pending his word:
