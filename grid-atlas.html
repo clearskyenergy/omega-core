@@ -359,6 +359,7 @@
 <script src="/omega-fiber-confirm.js"></script>
 <script src="/omega-zoning-watch.js"></script>
 <script src="/omega-iso-market.js"></script>
+<script src="/omega-grid-verdict.js"></script>
 <script>
 (function(){
 "use strict";
@@ -1698,6 +1699,88 @@ function zoningEnsure(){
     if(pinLatLng) analyze(pinLatLng);
   });
 }
+/* THE UTILITY'S OWN PUBLISHED HOSTING CAPACITY AT THE PIN (2026-12-10,
+   Tommy: "i want to make sure this data all gets reflected ... when we use
+   the grid atlas, this data is all very important"). One question per pin to
+   the national door every other tool asks (omega-grid-verdict.js →
+   POST /api/hosting-capacity): the server names the serving utility and
+   reads what that utility publishes at the point. The page draws the answer
+   and names no utility, service or field of its own. No figure from the
+   utility's own feed reads "Verify with the utility", never a number; a
+   door that did not answer is said and nothing is assumed. */
+var hcState={k:null,res:null,err:null,loading:false};
+function hcKey(ll){ return ll.lat.toFixed(4)+","+ll.lng.toFixed(4); }
+function hcEnsure(ll){
+  var GVc=window.OmegaGridVerdict;
+  if(!GVc||typeof GVc.hosting!=="function") return;
+  var k=hcKey(ll);
+  if(hcState.k===k) return;
+  hcState={k:k,res:null,err:null,loading:true};
+  function fin(){ if(pinLatLng&&hcKey(pinLatLng)===k) analyze(pinLatLng); }
+  var p;
+  try{ p=GVc.hosting({lat:ll.lat,lng:ll.lng,mode:"storage"}); }catch(e){ p=Promise.reject(e); }
+  p.then(function(res){ if(hcState.k!==k) return; hcState.loading=false; hcState.res=res||null; fin(); },
+         function(e){ if(hcState.k!==k) return; hcState.loading=false; hcState.err=String((e&&e.message)||e||"no answer"); fin(); });
+}
+function hcKw(v){ return Math.round(v).toLocaleString()+" kW"; }
+function hcHttps(u){ return /^https:\/\/[^\s"'<>]+$/i.test(String(u||""))?String(u):""; }
+/* the door's answer in the few facts the panel, the glance line and the
+   checklist read: { read, utility, kw, words, unsure, c } */
+function hcSummary(res){
+  if(!res) return null;
+  var u=res.utility&&(res.utility.display||res.utility.key)||"", t=res.territory||{};
+  var c=(res.coverage==="read"&&res.circuits&&res.best!=null)?res.circuits[res.best]:null;
+  var parts=[], kw=null;
+  if(c){
+    if(c.storageKw!=null){ parts.push(hcKw(c.storageKw)+" storage"); kw=c.storageKw; }
+    if(c.genKw!=null&&c.genKw!==c.storageKw){ parts.push(hcKw(c.genKw)+" generation"); if(kw==null) kw=c.genKw; }
+    if(c.loadKw!=null){ parts.push(hcKw(c.loadKw)+" load"); if(kw==null) kw=c.loadKw; }
+    if(!parts.length&&c.publishedKw!=null){ parts.push(hcKw(c.publishedKw)); kw=c.publishedKw; }
+  }
+  if(c&&parts.length) return {read:true,utility:u,kw:kw,c:c,unsure:t.confident!==true,
+    words:(u?u+": ":"")+parts.join(", ")+((c.id||c.name)?" on "+(c.id||c.name):"")};
+  return {read:false,utility:u,kw:null,c:null,unsure:t.confident!==true,
+    words:"Verify with "+(u||"the utility")+": no hosting capacity figure was read from the utility’s own feed at this point."};
+}
+function hcBlock(){
+  var h='<div class="hint" style="margin:10px 0 4px"><b style="color:var(--ink)">Utility hosting capacity at this point</b></div>';
+  if(hcState.loading) return h+'<div class="hint" style="margin:2px 0;color:var(--muted)">Asking the serving utility’s published hosting capacity…</div>';
+  if(hcState.err) return h+'<div class="hint" style="margin:2px 0;color:var(--warn)">The hosting capacity check did not answer ('+esc(hcState.err)+'). Nothing is assumed: verify with the utility.</div>';
+  var res=hcState.res, sm=hcSummary(res);
+  if(!sm) return "";
+  var src=res.source||{}, c=sm.c;
+  if(sm.read){
+    h+='<div class="hint" style="margin:2px 0">'+esc(sm.utility||"The utility")+' publishes, at this point:</div>';
+    if(c.storageKw!=null) h+=infoRow("var(--amp)","Storage hosting","the utility’s own figure",hcKw(c.storageKw));
+    if(c.genKw!=null) h+=infoRow("var(--amp)","Generation hosting","the utility’s own figure",hcKw(c.genKw));
+    if(c.loadKw!=null) h+=infoRow("var(--amp)","Load hosting","the utility’s own figure",hcKw(c.loadKw));
+    if(c.storageKw==null&&c.genKw==null&&c.loadKw==null&&c.publishedKw!=null) h+=infoRow("var(--amp)","Published capacity","the utility’s own figure",hcKw(c.publishedKw));
+    if(c.band&&c.band.text) h+=infoRow("var(--amp)","The utility’s range",c.band.text,"");
+    h+=infoRow("var(--amp)","Circuit",(c.id||c.name||"not named")+(c.substation?" · "+c.substation:""),c.kv?c.kv+" kV":"");
+    h+=infoRow("var(--amp)","Queue on the circuit",c.queuedKw==null?"not published":(c.queueNetted?"already inside the figure":"ahead in the queue"),c.queuedKw==null?"—":hcKw(c.queuedKw));
+    if(c.notes&&c.notes.length) for(var ni=0;ni<c.notes.length&&ni<4;ni++) h+='<div class="hint" style="margin:2px 0;color:var(--warn)">'+esc(c.notes[ni])+'</div>';
+    h+='<div class="hint" style="margin:3px 0;color:var(--muted)">Source: '+esc(src.label||sm.utility||"the utility’s map")+(src.refreshed?" · refreshed "+esc(src.refreshed):"")+(src.distanceM!=null?" · "+Math.round(src.distanceM)+" m from the pin":"")+
+       '. A direct read of the utility’s own published map. NOT a will-serve letter or a study.</div>';
+    if(sm.unsure) h+='<div class="hint" style="margin:3px 0;color:var(--warn)"><b>Verify the serving utility with a bill:</b> more than one utility is mapped at this point.</div>';
+  } else {
+    h+='<div class="hint" style="margin:2px 0;color:var(--warn)"><b>Verify with '+esc(sm.utility||"the utility")+'.</b> No hosting capacity figure was read from the utility’s own feed at this point.</div>';
+  }
+  if(res.note) h+='<div class="hint" style="margin:3px 0;color:var(--muted)">'+esc(res.note)+'</div>';
+  /* who may serve the point, and what each publishes: the door's own list */
+  var who=window.OmegaGridVerdict&&OmegaGridVerdict.whoServes?OmegaGridVerdict.whoServes(res):null;
+  if(who&&who.items&&who.items.length){
+    h+='<div class="hint" style="margin:6px 0 2px"><b style="color:var(--ink)">'+esc(who.head)+'</b></div>';
+    for(var wi=0;wi<who.items.length;wi++){
+      var it=who.items[wi], ls="";
+      for(var li=0;li<it.links.length;li++){ var lu=hcHttps(it.links[li].url); if(lu) ls+=' <a href="'+esc(lu).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener" style="color:var(--amp)">'+esc(it.links[li].label||"open")+' ↗</a>'; }
+      h+='<div class="hint" style="margin:2px 0"><b style="color:var(--ink)">'+esc(it.name)+'</b>'+esc(it.mark||"")+(it.why?" ("+esc(it.why)+")":"")+(it.says?" · "+esc(it.says):"")+ls+'</div>';
+    }
+    if(who.confirm) h+='<div class="hint" style="margin:2px 0;color:var(--warn)">'+esc(who.confirm)+'</div>';
+  }
+  var vu=res.verify&&hcHttps(res.verify.viewerUrl);
+  if(vu) h+='<div style="margin:6px 0 2px"><a href="'+esc(vu).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener" style="color:var(--amp);font-size:12px;text-decoration:none;border:1px solid var(--amp);border-radius:6px;padding:6px 10px;display:inline-block">↳ Check it on '+esc(res.verify.label||"the utility’s map")+'</a></div>';
+  return h;
+}
 function bdcKey(ll){ return ll.lat.toFixed(5)+","+ll.lng.toFixed(5); }
 function bdcEnsure(ll){
   if(!window.OmegaFiberConfirm) return;
@@ -1798,6 +1881,8 @@ function containingFeature(ll,feats){
 
 function analyze(ll){
   pinGridEnsure(ll);
+  hcEnsure(ll);
+  var hcRes=(hcState.k===hcKey(ll))?hcState.res:null, hcSm=hcSummary(hcRes);
   var pg=(pinGrid.k===pinGridKey(ll))?pinGrid:{subs:[],lines:[],loading:false};
   var sub=nearestPoint(ll,(cache.substations||[]).concat(LAYERS.substations.on?pg.subs:[]),LAYERS.substations);
   if(sub) sub.src="substations";
@@ -2279,6 +2364,9 @@ function analyze(ll){
 
   // Serving utility → authoritative hosting-capacity / interconnection portal
   var uName=terr?LAYERS.utility_terr.label(terr.props):"";
+  /* the territory layer off or empty here: the utility the national door named at the point */
+  var uFromDoor=!uName&&hcSm&&hcSm.utility?hcSm.utility:"";
+  if(uFromDoor) uName=uFromDoor;
   var portal=utilityPortal(uName, ll);
   h+='<div class="hint" style="margin:8px 0 2px"><b style="color:var(--ink)">The real MW number comes from the utility.</b> '+
      'No public API returns feeder headroom — it comes from the serving utility\'s hosting-capacity map or an interconnection study.</div>';
@@ -2291,6 +2379,8 @@ function analyze(ll){
     h+='<div style="margin:6px 0 2px"><a href="'+esc(portal.url)+'" target="_blank" rel="noopener" '+
        'style="color:var(--amp);font-size:12px;text-decoration:none;border:1px solid var(--amp);border-radius:6px;padding:6px 10px;display:inline-block">↳ '+esc(portal.label)+'</a></div>';
   }
+
+  if(hcState.k===hcKey(ll)) h+=hcBlock();
 
   /* ── Due Diligence checklist — only when the chosen profile carries one.
      The judgement lives in grid-atlas-dd.js; everything measured here is
@@ -2364,7 +2454,8 @@ function analyze(ll){
       subKv: subV||null,
       txKm: tx?tx.km:null, txKv: txV2||null,
       lineKvMax: lineV||null, mwBand: mwBand, mwLow: mwLow,
-      utilityMeasured: !!LAYERS.utility_terr.on, utility: uName||null,
+      utilityMeasured: !!(LAYERS.utility_terr.on||uFromDoor), utility: uName||null,
+      hosting: hcSm?{read:hcSm.read,kw:hcSm.kw,words:hcSm.words,unsure:hcSm.unsure}:undefined,
       isoMeasured: !!LAYERS.iso_rto.on, iso: iso?LAYERS.iso_rto.label(iso.props):null,
       evMeasured: !!LAYERS.ev.on, evWithin15: evN, dcWithin40: dcN,
       fiberMeasured: fiberLayersOn, fiberKm: fiber?fiber.km:null, fiberScreen: fsEv,
@@ -2440,7 +2531,7 @@ function analyze(ll){
      !gPowerSeen?(pg.loading?"Finding the nearest substation and line…"
          :(LAYERS.substations.on||LAYERS.transmission.on)?"No substation within ~30 km or line within ~15 km in the public data — a long extension; ask the utility."
          :"Not measured — choose what you are siting so the grid layers load.")
-       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+" · capacity is the utility's to confirm","power",true);
+       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+(hcSm?(hcSm.read?" · "+hcSm.words+" (the utility’s published figure)":" · "+hcSm.words):hcState.loading&&hcState.k===hcKey(ll)?" · asking the utility’s published hosting capacity…":"")+" · capacity is the utility's to confirm","power",true);
   if(typeof cfLad!=="undefined"&&cfLad){
     g+=gRow(cfLad.reached===2?"ok":cfLad.reached===1?"warn":"off","Fiber",
        bdcState.loading?"Asking the FCC data who serves this address…"

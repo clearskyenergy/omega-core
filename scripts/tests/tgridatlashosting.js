@@ -1,0 +1,79 @@
+/* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
+ *
+ * tgridatlashosting.js — Grid Atlas draws the utility's own published
+ * hosting capacity at the pin (2026-12-10, Tommy: "i want to make sure this
+ * data all gets reflected ... when we use the grid atlas, this data is all
+ * very important"). The page's functions are cut out of grid-atlas.html and
+ * run on answers composed by the REAL national door (api/hosting-capacity.js
+ * compose), so the page reads the door's own shape: `best` is an index.
+ *
+ *   node scripts/tests/tgridatlashosting.js
+ */
+'use strict';
+var fs = require('fs'), path = require('path'), assert = require('assert');
+var ROOT = path.join(__dirname, '..', '..');
+var page = fs.readFileSync(path.join(ROOT, 'grid-atlas.html'), 'utf8');
+var HC = require(path.join(ROOT, 'api/hosting-capacity.js'))._helpers, HS = require(path.join(ROOT, 'api/_lib/hosting-sources'));
+var DD = require(path.join(ROOT, 'grid-atlas-dd.js'));
+function cut(name) {
+  var i = page.indexOf('\nfunction ' + name + '(');
+  assert.ok(i >= 0, name + ' is in the page');
+  var j = page.indexOf('\n}\n', i);
+  return page.slice(i, j + 3);
+}
+var win = {}; (function () { var window = win; /* the shared client, as the page loads it */
+  new Function('window', fs.readFileSync(path.join(ROOT, 'omega-grid-verdict.js'), 'utf8').replace("typeof window !== 'undefined' ? window : this", 'window'))(win); })();
+assert.ok(win.OmegaGridVerdict && win.OmegaGridVerdict.whoServes, 'the shared client loads');
+var hcState = { k: 'p', res: null, err: null, loading: false };
+var P = new Function('window', 'OmegaGridVerdict', 'hcState', 'esc', 'infoRow',
+  cut('hcKw') + cut('hcHttps') + cut('hcSummary') + cut('hcBlock') + '\nreturn { hcSummary: hcSummary, hcBlock: hcBlock };')(
+  win, win.OmegaGridVerdict, hcState, function (s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); },
+  function (c, a, b, d) { return '<row>' + a + ' | ' + b + ' | ' + d + '</row>'; });
+function text(h) { return String(h).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/’/g, "'"); }
+var n = 0; function ok(c, m) { assert.ok(c, m); n++; }
+
+/* 1. a utility whose own map answers at the point: every side it publishes, its circuit, its queue, the source */
+var e = HS.byKey('pepco');
+var read = HC.compose({}, 'storage', { candidates: [{ registryKey: 'pepco', display: e.display, eiaId: e.eiaIds[0] }], states: ['MD'], confident: true, source: 't' },
+  [{ entry: e, r: { outcome: 'features', circuits: [{ id: '15001', name: '', substation: 'Sub 1', kv: 13, genKw: 900, loadKw: 2400, storageKw: 900, basis: 'storage', publishedKw: 900, queuedKw: null, queueNetted: false, band: null, upstream: {}, distanceM: 12, refreshed: '2026-10', notes: ['a restriction applies'] }],
+    source: { key: 'pepco', label: 'Pepco hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 12, refreshed: '2026-10' } } }], [], 38.9, -77);
+ok(typeof read.best === 'number', 'the door answers best as an index');
+var sm = P.hcSummary(read);
+ok(sm.read === true && sm.kw === 900 && sm.utility === 'Pepco', 'the summary is the utility’s own figure');
+ok(/^Pepco: 900 kW storage, 2,400 kW load on 15001$/.test(sm.words), sm.words);
+hcState.res = read; var t = text(P.hcBlock());
+ok(/Storage hosting \| the utility's own figure \| 900 kW/.test(t) && /Load hosting \| the utility's own figure \| 2,400 kW/.test(t), 'each side is a row');
+ok(/Queue on the circuit \| not published \| —/.test(t), 'a queue the utility does not publish is not a zero');
+ok(/a restriction applies/.test(t) && /Source: Pepco hosting capacity · refreshed 2026-10 · 12 m from the pin/.test(t), 'notes and the source');
+ok(/NOT a will-serve letter or a study/.test(t), 'a published figure is never a confirmation');
+ok(/Check it on Pepco's hosting capacity map/.test(t), 'the utility’s own map is linked');
+
+/* 2. a utility that publishes nothing (West Virginia): Verify, the server's sentence, never a number */
+var none = HC.compose({}, 'storage', { candidates: [{ registryKey: 'appalachian', display: 'Appalachian Power', eiaId: '733' }], states: ['WV'], confident: true, source: 't' }, [], [], 38.35, -81.63);
+var sv = P.hcSummary(none);
+ok(sv.read === false && sv.kw === null && /^Verify with Appalachian Power/.test(sv.words), 'no figure from the feed says Verify');
+hcState.res = none; var tn = text(P.hcBlock());
+ok(/Verify with Appalachian Power\. No hosting capacity figure was read from the utility's own feed/.test(tn) && !/\d kW/.test(tn), 'Verify, and no kW');
+ok(tn.indexOf(text(none.note)) >= 0, 'the door’s own sentence is shown');
+
+/* 3. the door did not answer: said, nothing assumed; still asking: said */
+hcState.res = null; hcState.err = 'The hosting capacity check returned 503';
+ok(/did not answer \(The hosting capacity check returned 503\)\. Nothing is assumed: verify with the utility/.test(text(P.hcBlock())), 'an error is an answer');
+hcState.err = null; hcState.loading = true; ok(/Asking the serving utility/.test(text(P.hcBlock())), 'loading is said'); hcState.loading = false;
+
+/* 4. more than one utility mapped: the bill settles it */
+var two = HC.compose({}, 'storage', { candidates: [{ registryKey: 'pepco', display: e.display, eiaId: e.eiaIds[0] }, { registryKey: 'smeco', display: 'SMECO', eiaId: '17637' }], states: ['MD'], confident: false, source: 't' },
+  [{ entry: e, r: read.circuits.length ? { outcome: 'features', circuits: read.circuits, source: { key: 'pepco', label: 'Pepco hosting capacity' } } : null }], [], 38.9, -77);
+hcState.res = two; ok(/Verify the serving utility with a bill/.test(text(P.hcBlock())) && P.hcSummary(two).unsure === true, 'an unsure territory says to confirm with a bill');
+
+/* 5. the battery checklist's hosting item reads the same summary */
+function item(ev) { var r = DD.run('bess', ev), out = null; r.sections.forEach(function (s) { s.items.forEach(function (i) { if (i.id === 'bs-host') out = i; }); }); return out; }
+var base = {};
+ok(item(base).status === 'open' && item(base).value === '☐', 'never asked: evidence a person produces');
+var withRead = item({ hosting: { read: true, kw: 900, words: sm.words, unsure: false } });
+ok(withRead.status === 'conditional' && withRead.value === sm.words && /NOT confirmed capacity/.test(withRead.note), 'a published figure is conditional, never a pass');
+ok(item({ hosting: { read: true, kw: 0, words: 'Pepco: 0 kW storage on 15001' } }).status === 'risk', 'no remaining capacity is a risk');
+var ver = item({ hosting: { read: false, words: sv.words } });
+ok(ver.status === 'open' && ver.value === 'Verify' && /^Verify with Appalachian Power/.test(ver.note), 'no feed: Verify, still open');
+
+console.log('tgridatlashosting: ' + n + ' checks passed');
