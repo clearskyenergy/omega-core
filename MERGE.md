@@ -1,5 +1,21 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: the phone app's federal substation card and Grid Atlas in a browser (2026-12-10)
+
+Tommy: "get it done and pushed". The three items left open by the section below, two closed:
+
+- **Site Finder phone app** (`portals/sitefinder-app/index.html`): a listing whose utility
+  was asked and gave no circuit gets the desktop's card: "Nearest substation · federal
+  public data", read once from Grid Atlas when the site opens, said to be not from the
+  utility and not hosting capacity, with "Verify with <utility>". Never a kW, never sized
+  against. `scripts/test-sitefinder-app.js` holds it (asked once, no card on a listing its
+  utility answered).
+- **Grid Atlas in Chromium** (`scripts/render-grid-atlas-hosting.js`, in `check:pages`):
+  the real page, a pin dropped by a map click, the door's answer composed by the real
+  `compose()`. It found one gap: with no substation nearby the At a glance Power line
+  dropped the utility's figure. The line now carries it in every case.
+- Still not done: the hosting figure does not change any IRR arithmetic.
+
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected

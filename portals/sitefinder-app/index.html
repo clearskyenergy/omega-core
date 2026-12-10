@@ -224,6 +224,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
 <script src="/omega-bess-catalog.js"></script>
 <script src="/omega-site-lease.js"></script>
 <script src="/omega-project-cost.js"></script>
+<script src="/omega-grid-atlas-client.js"></script>
 <script>
 (function () {
   "use strict";
@@ -231,7 +232,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
   var DEFAULT_HOURS = 4, MAX_FIT_UNITS = 4;
   var ORG_ALIAS = { "fenecon.de": "fenecon.com", "fenecon.us": "fenecon.com" };
   var STAFF = /^(clearsky-usa\.com|csebuilders\.com)$/;
-  var ST = { user: null, org: "", staff: false, rows: [], byId: {}, sel: null, leases: {}, leaseBusy: {}, projects: {}, projectBusy: {}, saveNote: {}, confirmed: {}, epoch: 0, view: "find", installPrompt: null, db: null };
+  var ST = { user: null, org: "", staff: false, rows: [], byId: {}, sel: null, ga: {}, leases: {}, leaseBusy: {}, projects: {}, projectBusy: {}, saveNote: {}, confirmed: {}, epoch: 0, view: "find", installPrompt: null, db: null };
 
   /* ── small helpers ─────────────────────────────────────────────────── */
   function $(id) { return document.getElementById(id); }
@@ -622,6 +623,41 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       "<b>Owner</b><span>" + (ownerName ? esc(ownerName) : P) + "</span>" +
       "<b>Contact</b><span>" + contact + "</span></div>";
   }
+  /* NO FIGURE FROM THE UTILITY'S OWN FEED (2026-12-10, Tommy: "if its not a direct feed
+     from the utility it needs to let us know"). As on the desktop card: the utility was
+     asked and gave no circuit for this point, so the nearest substation and its voltage are
+     read once from federal public data (Grid Atlas) and said to be exactly that. Never a
+     capacity figure, never sized against. */
+  function noUtilityFeed(r) { return !!r.circuitTried && !r.circ.known && !r.approx && r.lat != null && r.lon != null; }
+  function gaUtility(r) { return (r.circuit && typeof r.circuit.utility === "string" && r.circuit.utility) || "the utility"; }
+  function gaHtml(r) {
+    if (!noUtilityFeed(r)) return "";
+    var st = ST.ga[r.id], u = esc(gaUtility(r));
+    var h = '<div class="card" id="gaCard"><h3>Nearest substation · federal public data</h3>' +
+      '<p class="note"><b>Not from the utility.</b> No figure was read from ' + u + '\u2019s own feed for this point, so this is the nearest substation and voltage from federal public data. It is not hosting capacity. <b>Verify with ' + u + '.</b></p>';
+    if (!st || st.busy) h += '<p class="note" role="status">Reading federal grid data\u2026</p>';
+    else if (st.err) h += '<p class="note bad">' + esc(st.err) + '</p><button class="btn sm" id="gaRetry" type="button">Try again</button>';
+    else {
+      var m = st.sum, mi = m.nearestSubKm == null ? null : Math.round(m.nearestSubKm * 0.621371 * 10) / 10;
+      h += '<div class="facts"><b>Nearest substation</b><span>' + (mi == null ? "Not found nearby" : esc(m.nearestSubName || "Unnamed") + " · " + mi + " mi") + "</span>" +
+        "<b>Its voltage</b><span>" + (m.nearestSubKv != null ? fmt(m.nearestSubKv) + " kV" : "Not published") + "</span>" +
+        "<b>Highest voltage nearby</b><span>" + (m.maxKv != null ? fmt(m.maxKv) + " kV" : "Not published") + "</span></div>";
+    }
+    return h + "</div>";
+  }
+  function drawGa(r) {
+    var el = $("gaCard"); if (!el || ST.sel !== r.id || ST.view !== "site") return;
+    el.outerHTML = gaHtml(r);
+    var b = $("gaRetry"); if (b) b.onclick = function () { delete ST.ga[r.id]; runGa(r); };
+  }
+  function runGa(r) {
+    if (!noUtilityFeed(r) || ST.ga[r.id]) return;
+    if (!window.OmegaGridAtlas) { ST.ga[r.id] = { err: "The grid data client did not load." }; drawGa(r); return; }
+    ST.ga[r.id] = { busy: true }; drawGa(r);
+    window.OmegaGridAtlas.run({ lat: r.lat, lng: r.lon, address: r.addr || "" }).then(function (res) {
+      ST.ga[r.id] = { sum: window.OmegaGridAtlas.summarise(res) }; drawGa(r);
+    })["catch"](function (e) { ST.ga[r.id] = { err: (e && e.message) || "Federal grid data could not be reached." }; drawGa(r); });
+  }
   function renderSite(r) {
     var v = $("viewSite"), p = sizePick(r), fits = fitFor(r), lease = ST.leases[r.id], busy = ST.leaseBusy[r.id];
     var pill = r.circ.known ? (r.circ.sellable > 0 ? (r.cst.key === "partial" ? "partial" : "open") : "blocked") : "unknown";
@@ -634,6 +670,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
         (r.circuitDistance ? '<span class="note">nearest circuit ' + r.circuitDistance + " m</span>" : "") + "</div>" +
       (r.listed && /^https:\/\/www\.crexi\.com\/properties\/\d+\//.test(r.listed.url || "") ? '<p class="note" style="margin:8px 0 0"><a href="' + esc(r.listed.url) + '" target="_blank" rel="noopener noreferrer"><b>Open Crexi listing &amp; photos ↗</b></a></p>' : "") +
       factsHtml(r) + "</div>";
+    h += gaHtml(r);
     h += '<div class="score"><div class="n">' + (r.score == null ? "—" : r.score) + " <small>/100</small></div><div class=\"t\">Energy score · battery<small>" +
       esc(r.scoreError ? r.scoreError : r.sz && r.sz.kw ? (r.sz.circuitLimited ? "Circuit-capped · load supports " + fmt(r.sz.loadCeiling) + " kW" : "Load-sized · circuit allows " + fmt(r.sz.circuitCeiling) + " kW") : "Not enough data to size a system here") + "</small></div></div>";
     h += '<div class="card"><h3>Battery</h3>' + (p.kw == null ? '<p class="note">Size needs a circuit or a load. Open the desktop tool to place a pin or add a bill.</p>' :
@@ -672,6 +709,8 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     h += callHtml(r);
     v.innerHTML = h;
     wireSite(r);
+    var gr = $("gaRetry"); if (gr) gr.onclick = function () { delete ST.ga[r.id]; runGa(r); };
+    runGa(r);
   }
   function leaseInput(r) {
     var p = sizePick(r), a = $("leaseAcres"), t = $("leaseTerm");
