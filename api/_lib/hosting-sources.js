@@ -88,7 +88,7 @@ var CS = require('./comed-service');
    2026-10-28: Texas utility by utility (docs/HOSTING-TEXAS.md): every entry
    is `none`, each with the route its utility offers instead and the PUCT's
    own public boundary viewer as the person's check. */
-var VERSION = 'hosting-sources-2026-12-10.2';   /* 2026-12-10.2: BGE, PECO and Dominion are read (the owner's decision; each entry's termsNote). Before: 2026-12-10.1: a battery figure taken as the smaller of generation and load nets the generation queue on the generation side (it was taken off the smaller side: Pepco, Delmarva, ACE); Indiana Michigan Power is not asked outside Michigan (`mapped`). A new version empties hosting_cache and re-asks what the Site Finder kept. Before: .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
+var VERSION = 'hosting-sources-2026-12-10.3';   /* 2026-12-10.3: where a utility publishes no circuit map, AEP's own transmission station figure is read beside the answer (STATIONS), marked to verify. Before: 2026-12-10.2: BGE, PECO and Dominion are read (the owner's decision; each entry's termsNote). Before: 2026-12-10.1: a battery figure taken as the smaller of generation and load nets the generation queue on the generation side (it was taken off the smaller side: Pepco, Delmarva, ACE); Indiana Michigan Power is not asked outside Michigan (`mapped`). A new version empties hosting_cache and re-asks what the Site Finder kept. Before: .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
 /* was 'hosting-sources-2026-12-09.3': PJM third pass — the four published maps that are not wired, read again: SMECO's section map proven by point (reader and layer in place, switched off pending the owner's word on the background allowlist); the terms of BGE, PECO and Dominion quoted, each a bar on reproduction, so none is wired; PECO's terms corrected from 'public' to 'review'; no new map from PPL, Duquesne, FirstEnergy Pennsylvania or West Virginia, Appalachian Power or the Virginia and Kentucky co-ops (docs/HOSTING-PJM.md). No wired reading changed. */
 /* was 'hosting-sources-2026-12-09.2': PJM second pass — Ohio, Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina, Tennessee; the three FirstEnergy Ohio companies, AEP Ohio, I&M (Michigan), Duke Energy Ohio, AES Ohio, Duke Energy Carolinas and Progress, Consumers Energy and DTE verified; PSE&G re-wired to the services it republished on 2026-11-30; PHI's restrictions moved to the October 2026 service (docs/HOSTING-PJM.md) */
 /* was 'hosting-sources-2026-12-09.1': PJM first pass — Delaware, DC, Maryland, Pennsylvania (Pepco, Delmarva, Potomac Edison MD verified) */
@@ -816,6 +816,71 @@ var FE_OH_NOTE = 'A grid of hexagons, MW. FirstEnergy\'s generation, load and ba
 var FE_OH_VIEWER = 'https://www.firstenergycorp.com/feconnect/ohio-interconnection/oh-hosting-capacity-map.html';
 /* AEP publishes Ohio and Michigan in one grid; each of its own web maps
    filters it by STATE_ABBR, and so does each entry here. */
+/* A TRANSMISSION STATION, WHERE NO CIRCUIT MAP EXISTS (2026-12-10, Tommy: "i dont see the wv
+   data yet, also if the sites are not confirmd it should say verify for instance if its not a
+   direct feed from the utility it needs to let us know, but also you honestly should find a
+   way around that").
+
+   AEP publishes no distribution hosting capacity outside Ohio and Michigan. It does publish
+   TRANSMISSION capacity: the public service behind its "Ohio Transmission Capacity"
+   dashboard carries a load hosting limit, MW, for each transmission bus of every AEP company
+   (Ohio, West Virginia, Virginia, Indiana, Michigan, Kentucky, Tennessee; 1,197 rows, edited
+   2026-10-13; read live 2026-12-10). AEP has published a dashboard for Ohio only; the other
+   states are in the same public service, with no description and no terms on it.
+
+   It is NOT a circuit reading and is never put in a circuit's place: it is the nearest
+   station by straight line, on the transmission system, load side only, and nothing says a
+   site is served from it. So it rides BESIDE an answer that has no circuit figure
+   (answer.station), every surface marks it to verify, and it never becomes a listing's kW.
+   One point lookup per site (the stations within `withinKm`), never the whole layer. */
+var AEP_TX = {
+  key: 'aep-tx', display: 'AEP', label: 'AEP\'s transmission capacity data',
+  url: 'https://services.arcgis.com/ZnwBsu4Q8SvSAofV/arcgis/rest/services/Transmission_Capacity_Data/FeatureServer', id: 0,
+  outFields: ['Station_Name', 'Bus_KV', 'Station_Load_Hosting_Limit__MW_', 'Limit_Type', 'STATE', 'Lat', 'Long'],
+  withinKm: 40, published: '2026-10-13', verifiedAt: '2026-12-10', test: [38.3498, -81.6326], bbox: [36.4, -87.6, 42.4, -78.4],
+  viewerUrl: 'https://www.arcgis.com/apps/mapviewer/index.html?webmap=b0b56480524c41cf8a3816d2d42daa3a', viewerLabel: 'AEP\'s transmission capacity map',
+  terms: 'review', termsNote: 'AEP\'s public ArcGIS items for this map (the web map and its feature service, read 2026-12-10) carry no description, licence or terms. AEP presents it as a dashboard for Ohio only; the other states\' stations are in the same public service. One point lookup per site, attributed and linked; needs legal review like AEP\'s distribution map.'
+};
+var STATIONS = { 'aep-tx': AEP_TX };
+function stationQuery(src, lat, lng) {
+  return src.url + '/' + src.id + '/query?f=json&where=' + encodeURIComponent('1=1') + '&geometry=' + encodeURIComponent(lng + ',' + lat) +
+    '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&distance=' + src.withinKm + '&units=esriSRUnit_Kilometer' +
+    '&outFields=' + encodeURIComponent(src.outFields.join(',')) + '&returnGeometry=false&outSR=4326';   /* AEP's service refuses a distance query with no outSR (400, read 2026-12-10) */
+}
+function kmBetween(aLat, aLng, bLat, bLng) {
+  var R = 6371, d2r = Math.PI / 180, dLat = (bLat - aLat) * d2r, dLng = (bLng - aLng) * d2r;
+  var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(aLat * d2r) * Math.cos(bLat * d2r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+/* The service's rows are BUSES; a station has one or several. The nearest STATION: its own
+   limit (the station figure AEP gives on every one of its rows), the voltages of its buses,
+   how far it is, and how many stations were in reach. null when none is. Never a guess: a
+   row with no position or no figure is not a station. */
+function stationsFrom(src, body, lat, lng) {
+  var rows = body && Array.isArray(body.features) ? body.features : [], by = {}, names = [];
+  rows.forEach(function (f) {
+    var a = (f && f.attributes) || {}, name = str(a.Station_Name, 60), mw = num(a.Station_Load_Hosting_Limit__MW_), la = num(a.Lat), lo = num(a.Long);
+    if (!name || mw == null || la == null || lo == null) return;
+    var s0 = by[name];
+    if (!s0) { s0 = by[name] = { name: name, state: str(a.STATE, 2), loadMw: Math.max(0, mw), kv: [], limits: [], km: kmBetween(lat, lng, la, lo) }; names.push(name); }
+    var kv = num(a.Bus_KV); if (kv != null && s0.kv.indexOf(kv) < 0) s0.kv.push(kv);
+    var lt = str(a.Limit_Type, 30); if (lt && s0.limits.indexOf(lt) < 0) s0.limits.push(lt);
+  });
+  var list = names.map(function (n) { return by[n]; }).filter(function (x) { return x.km <= src.withinKm; }).sort(function (x, y) { return x.km - y.km; });
+  if (!list.length) return null;
+  var n0 = list[0];
+  n0.kv.sort(function (x, y) { return x - y; });
+  return { key: src.key, name: n0.name, state: n0.state, kv: n0.kv, loadMw: Math.round(n0.loadMw * 10) / 10, limitType: n0.limits.join(', '),
+    km: Math.round(n0.km * 10) / 10, count: list.length, withinKm: src.withinKm, published: src.published };
+}
+/* What every surface says of it, in one place. `utility` is the serving utility's name. */
+function stationWords(src, st, utility) {
+  var mi = Math.round(st.km * 0.621371 * 10) / 10, kv = st.kv && st.kv.length ? ' (' + st.kv.join('/') + ' kV)' : '';
+  return 'No circuit figure is published here. The nearest ' + src.display + ' transmission station is ' + st.name + kv + ', about ' + mi + ' miles away: ' + src.display +
+    ' publishes a load hosting limit of ' + (Math.round(st.loadMw * 10) / 10).toLocaleString('en-US') + ' MW there (' + st.published + '). This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it. Verify with ' +
+    (utility || src.display) + '.';
+}
+
 var AEP_GRID = 'https://services.arcgis.com/ZnwBsu4Q8SvSAofV/arcgis/rest/services/PROD_MI_HC_GRID/FeatureServer';
 function aepLayers(st) {
   var where = "STATE_ABBR = '" + st + "'";
@@ -1178,7 +1243,7 @@ var ENTRIES = [
     viewerUrl: 'https://www.dominionenergy.com/projects-and-facilities/electric-projects/energy-grid-transformation/hosting-capacity-tool', viewerLabel: "Dominion Energy's hosting capacity tool",
     note: 'Dominion publishes solar hosting capacity for Virginia and North Carolina as RANGES on its three-phase lines ("Up to 1, 4, 8, 16, 20 or 24 MW"; data of 2026-08-11), with no feeder named, and says the map "does not consider interconnection projects … not yet connected". A range is never read as its top: "Up to 8 MW" is the range above "Up to 4 MW", and its low end is the figure. A line with no capacity left is not drawn, and lines under 11 kV, one- and two-phase lines and network feeders are left out, so no line at a point is not a zero. Generation only: Dominion\'s EV capacity map carries a MW figure by line, but Dominion says it is for EV charging requests only (it "should not be used to evaluate, site, or submit requests for other types of loads"), so it is not read as a site\'s load capacity.' },
   pjm(none('appalachian', 'Appalachian Power', ['733'], ['VA', 'WV'], 'IOU', 'https://www.appalachianpower.com/clean-energy/renewable/',
-    'Appalachian Power (AEP) publishes no hosting capacity map for Virginia or West Virginia: AEP\'s grid covers Ohio and Michigan only, and Appalachian Power\'s hosting-capacity address does not exist (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP' })),
+    'Appalachian Power (AEP) publishes no hosting capacity map for Virginia or West Virginia: AEP\'s grid covers Ohio and Michigan only, and Appalachian Power\'s hosting-capacity address does not exist (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP', station: 'aep-tx' })),
   coopsOf('VA', 'Virginia'), munisOf('VA', 'Virginia'),
 
   /* ── West Virginia: nothing is published ── */
@@ -1189,11 +1254,11 @@ var ENTRIES = [
   pjm(none('potomac-edison-wv', 'Potomac Edison (West Virginia)', [], ['WV'], 'IOU', 'https://www.firstenergycorp.com/feconnect/westvirginia.html',
     'Potomac Edison (FirstEnergy) publishes a hosting capacity map for Maryland only: FirstEnergy\'s West Virginia interconnection page links none (read 2026-12-09), so a West Virginia site gets no figure. Ask its interconnection team for the site.', { holding: 'FirstEnergy' })),
   pjm(none('wheeling-power', 'Wheeling Power', ['20521'], ['WV'], 'IOU', null,
-    'Wheeling Power (AEP) publishes no hosting capacity map for West Virginia; AEP\'s grid covers Ohio and Michigan only (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP' })),
+    'Wheeling Power (AEP) publishes no hosting capacity map for West Virginia; AEP\'s grid covers Ohio and Michigan only (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP', station: 'aep-tx' })),
   coopsOf('WV', 'West Virginia'), munisOf('WV', 'West Virginia'),
 
   /* ── Indiana and Michigan ── */
-  { key: 'im', display: 'Indiana Michigan Power', legal: 'Indiana Michigan Power Company', eiaIds: ['9324'], holding: 'AEP', states: ['IN', 'MI'], type: 'IOU',
+  { key: 'im', display: 'Indiana Michigan Power', legal: 'Indiana Michigan Power Company', eiaIds: ['9324'], holding: 'AEP', station: 'aep-tx', states: ['IN', 'MI'], type: 'IOU',
     status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'review', termsNote: AEP_TERMS,
     test: [42.1167, -86.4542], bbox: [41.7, -86.9, 42.4, -85.3], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [40, 75, 150], resolvedWithinM: null,
     publishes: { gen: true, load: true, storage: false }, units: 'kW', queue: 'context',
@@ -1239,7 +1304,7 @@ var ENTRIES = [
   pjm(none('duke-kentucky', 'Duke Energy Kentucky', ['19446'], ['KY'], 'IOU', 'https://www.duke-energy.com/business/products/renewables/generate-your-own',
     'Duke Energy publishes hosting capacity maps for Ohio and the Carolinas only; its Ohio grid stops at the river (Florence, Kentucky finds no cell, 2026-12-09). Ask Duke Energy Kentucky\'s interconnection team.', { holding: 'Duke Energy' })),
   pjm(none('kentucky-power', 'Kentucky Power', ['22053'], ['KY'], 'IOU', 'https://www.kentuckypower.com/clean-energy/renewable/',
-    'Kentucky Power (AEP) publishes no hosting capacity map: AEP\'s grid covers Ohio and Michigan only, and Kentucky Power\'s hosting-capacity address does not exist (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP' })),
+    'Kentucky Power (AEP) publishes no hosting capacity map: AEP\'s grid covers Ohio and Michigan only, and Kentucky Power\'s hosting-capacity address does not exist (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP', station: 'aep-tx' })),
   coopsOf('KY', 'Kentucky'), munisOf('KY', 'Kentucky'),
 
   /* ── North Carolina: Duke publishes generation for both companies ── */
@@ -1260,7 +1325,7 @@ var ENTRIES = [
     'Tennessee is served by TVA\'s local power companies (municipal systems and cooperatives such as Nashville Electric Service, MLGW and Knoxville Utilities Board). The DOE atlas lists no Tennessee hosting capacity map and none was found on ArcGIS Online (2026-12-09); TVA\'s own renewables page could not be read in this check, and the local power companies were not checked one by one. Ask the local power company that serves the site.',
     { group: { states: ['TN'], types: ['MUNICIPAL', 'COOPERATIVE', 'FEDERAL', 'POLITICAL SUBDIVISION', 'STATE', 'MUNICIPAL MKTG AUTHORITY'] } })),
   pjm(none('kingsport-power', 'Kingsport Power', ['10331'], ['TN'], 'IOU', null,
-    'Kingsport Power (AEP, as Appalachian Power) publishes no hosting capacity map; AEP\'s grid covers Ohio and Michigan only (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP' })),
+    'Kingsport Power (AEP, as Appalachian Power) publishes no hosting capacity map; AEP\'s grid covers Ohio and Michigan only (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP', station: 'aep-tx' })),
 
   /* ═══ ARIZONA: nothing is published anywhere in the state (checked
      utility by utility on 2026-10-20; docs/HOSTING-ARIZONA.md). The ACC's
@@ -1949,6 +2014,7 @@ module.exports = {
   REREAD: REREAD,
   VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
+  STATIONS: STATIONS, stationQuery: stationQuery, stationsFrom: stationsFrom, stationWords: stationWords,
   byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,
   arcgisQuery: arcgisQuery, comedQuery: comedQuery, comedHeaders: comedHeaders, envelioParcel: envelioParcel, envelioSidebar: envelioSidebar,
   webmapData: webmapData, resolveFromWebmap: resolveFromWebmap, edgeOf: edgeOf,

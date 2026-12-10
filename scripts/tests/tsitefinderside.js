@@ -22,7 +22,8 @@ function cut(name) {
   return page.slice(i, j + 4);
 }
 var make = new Function('natOf', 'utilityName', 'circuitName', 'esc', 'fmt',
-  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('kwPillHtml') + '\nreturn { natSide: natSide, natSideHtml: natSideHtml, natRangeHtml: natRangeHtml, kwPillHtml: kwPillHtml };');
+  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('verifyList') + cut('stationOf') + cut('verifyWords') + cut('verifyHtml') + cut('stationHtml') + cut('kwPillHtml') +
+  '\nreturn { natSide: natSide, natSideHtml: natSideHtml, natRangeHtml: natRangeHtml, kwPillHtml: kwPillHtml, verifyList: verifyList, verifyHtml: verifyHtml, stationHtml: stationHtml, stationOf: stationOf };');
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 var P = make(natOf, function (r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; },
   function (r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ''); },
@@ -37,7 +38,7 @@ function record(utility, key, c) {
   var row = LC.applyTo({ id: 'crexi:t', lat: 39.9, lon: -75.5 }, rd);
   assert.ok(row.circuit && row.circuit.national, 'the reading is laid on the row');
   var left = Math.max(0, row.nameplate - (row.queue || 0));
-  return { id: row.id, feederId: row.feederId, circuit: row.circuit, comed: row.published, circ: { known: true, sellable: left, queue: row.queue || 0 } };
+  return { id: row.id, feederId: row.feederId, circuit: row.circuit, comed: row.published, addressResolved: row.circuit.addressResolved !== false, circ: { known: true, sellable: left, queue: row.queue || 0 } };
 }
 
 /* generation only (SMECO, Potomac Edison, Consumers, Duke in the Carolinas) */
@@ -70,25 +71,25 @@ var dom = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@3
 assert.equal(dom.feederId, 'dominion:@37.541,-77.436', 'its ledger key is its own');
 assert.match(text(P.natSideHtml(dom)), /^Generation side only\. Dominion Energy publishes what Dominion line section can take/);
 assert.equal(text(P.natRangeHtml(dom)), 'Published as a range. Dominion Energy publishes a range here (Up to 8 MW), not one figure. The number on this card is the low end of that range; the top is 8,000 kW.');
-assert.equal(text(P.kwPillHtml(dom, false, true)), '4,000 kW of generation capacity on Dominion line section');
+assert.equal(text(P.kwPillHtml(dom, false, true)), '4,000 kW of generation capacity on Dominion line section \u00b7 Verify');
 var peco = record('PECO', 'peco', { id: '', ledgerId: 'peco:Q1', name: 'PECO quad Q1', publishedKw: 2500, netKw: 2500, basis: 'load', loadKw: 2500 });
 assert.ok(P.natSide(peco).loadOnly);
 assert.match(text(P.natSideHtml(peco)), /^Load side only\. PECO publishes what PECO quad Q1 can serve as new load \(2,500 kW\), and no generation figure, so nothing here says whether a battery can export\.$/);
 assert.equal(P.natRangeHtml(peco), '', 'one figure, no range note');
-assert.equal(text(P.kwPillHtml(peco, false, true)), '2,500 kW of load capacity on PECO quad Q1');
+assert.equal(text(P.kwPillHtml(peco, false, true)), '2,500 kW of load capacity on PECO quad Q1 \u00b7 Verify');
 var bge = record('BGE', 'bge', { id: '', ledgerId: 'bge:T1', name: 'BGE grid block T1', publishedKw: 1500, netKw: 1500, basis: 'storage', genKw: 4000, loadKw: 1500, storageKw: 1500, band: { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' } });
 assert.match(text(P.natSideHtml(bge)), /^The battery figure is the smaller of the two sides BGE publishes for BGE grid block T1: generation 4,000 kW and load 1,500 kW\./);
 assert.match(text(P.natRangeHtml(bge)), /^Published as a range\. BGE publishes a range here \(1,500 kW to 6,000 kW across this grid cell\), not one figure\./);
-assert.equal(text(P.kwPillHtml(bge, false, true)), '1,500 kW available on BGE grid block T1');
+assert.equal(text(P.kwPillHtml(bge, false, true)), '1,500 kW available on BGE grid block T1 \u00b7 Verify');
 /* Dominion's lowest range starts at zero: never "No capacity" */
 var low = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@38.303,-77.460', name: 'Dominion line section', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0, band: { lo: 0, hi: 1000, t: 'Up to 1 MW' } });
-assert.equal(text(P.kwPillHtml(low, false, true)), 'Under 1,000 kW of generation capacity on Dominion line section');
-assert.equal(text(P.kwPillHtml(low, false, false)), 'Under 1,000 kW'); assert.ok(/kwPill partial/.test(P.kwPillHtml(low, false, false)), 'not the colour of a full circuit');
+assert.equal(text(P.kwPillHtml(low, false, true)), 'Under 1,000 kW of generation capacity on Dominion line section \u00b7 Verify');
+assert.equal(text(P.kwPillHtml(low, false, false)), 'Under 1,000 kW \u00b7 Verify'); assert.ok(/kwPill partial/.test(P.kwPillHtml(low, false, false)), 'not the colour of a full circuit');
 assert.equal(text(P.natRangeHtml(low)), 'Published as a range. Dominion Energy publishes a range here (Up to 1 MW), not one figure. Its low end is 0 kW, so this card counts no capacity here; what is really there is somewhere up to 1,000 kW, and only the utility can say how much.');
 assert.equal(text(P.kwPillHtml(record('Pepco', 'pepco', { id: '14860', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0 }), false, false)), 'No capacity', 'a published zero is still a zero');
 [dom, peco, bge].forEach(function (r) { assert.ok(!/ComEd/.test(P.natSideHtml(r) + P.natRangeHtml(r))); });
 assert.equal(P.natRangeHtml(two), '', 'a circuit with one figure has no range note');
-assert.ok(/h \+= natSideHtml\(r\) \+ natRangeHtml\(r\);/.test(page), 'the card draws both');
+assert.ok(/h \+= verifyHtml\(r\) \+ natSideHtml\(r\) \+ natRangeHtml\(r\);/.test(page), 'the card draws all three');
 
 /* ComEd itself gets no such note: its record is not a national reading */
 assert.equal(P.natSideHtml({ id: 'site:1', feederId: 'E5310X', comed: { BESS_HC: 380, PV_HC_kW: 380, EV_HC_kW: 1350 }, circuit: { status: 'attributed' } }), '');
@@ -98,4 +99,37 @@ assert.ok(!/the serving feeder with ComEd, then claim/.test(page), 'the hold war
 assert.ok(/'the serving feeder with ' \+ esc\(utilityName\(r\)\) \+ ', then claim\.'/.test(page));
 assert.ok(!/The full ' \+\s*\(st\.known \? fmt\(st\.sellable\) \+ " kW" : "circuit"\) \+ ' is available\.<\/div>'\);\s*\} else/.test(page) || /publishes no capacity left on this circuit, so there is nothing to hold/.test(page), '"The full 0 kW is available." is gone');
 assert.ok(/already counted, not subtracted/.test(page), 'a queue that is shown and not subtracted says so');
+/* CONFIRMED, OR TO VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say verify for instance if its not a
+   direct feed from the utility it needs to let us know"). The server gives the reasons (listing-circuit.js verifyOf); the
+   page words them, on the pill and on the card. */
+assert.deepStrictEqual(two.circuit.verify, [], 'a feeder the utility names, resolved at the address: a direct feed');
+assert.equal(text(P.verifyHtml(two)), "Direct utility feed. Pepco's own published figure for 14859, resolved at this address.");
+assert.ok(!/Verify/.test(P.kwPillHtml(two, false, true)), 'and its pill carries no mark');
+assert.deepStrictEqual(dom.circuit.verify, ['feeder', 'range']);
+assert.equal(text(P.verifyHtml(dom)), 'Verify with Dominion Energy. This figure is not confirmed for this address: Dominion Energy names no feeder here: the figure is for Dominion line section, not for a circuit confirmed at this address; Dominion Energy publishes a range, and the figure is its low end.');
+assert.deepStrictEqual(peco.circuit.verify, ['feeder']); assert.deepStrictEqual(bge.circuit.verify, ['feeder', 'range']);
+var near = record('Ohio Edison', 'ohio-edison', { id: 'REX HILL', publishedKw: 2190, netKw: 2190, basis: 'storage', storageKw: 2190, addressResolved: false, distanceM: 140 });
+assert.deepStrictEqual(near.circuit.verify, ['address']);
+assert.equal(text(P.verifyHtml(near)), 'Verify with Ohio Edison. This figure is not confirmed for this address: the circuit is the nearest one Ohio Edison publishes, not one resolved at this address.');
+assert.equal(text(P.kwPillHtml(near, false, false)), '2,190 kW free · Verify');
+var aged = record('SMECO', 'smeco', { publishedKw: 3500, netKw: 3500, basis: 'gen', genKw: 3500, refreshed: '2024-10-01' });
+assert.deepStrictEqual(aged.circuit.verify, ['old']); assert.match(text(P.verifyHtml(aged)), /SMECO's map is over a year old \(2024-10-01\)\.$/);
+/* ComEd's own rows: a circuit read from the block, not resolved at the address, is to verify too */
+var comedBlock = { id: 'c', feederId: 'B7570', addressResolved: false, circ: { known: true, sellable: 302 } }, comedOwn = { id: 'c', feederId: 'B7570', addressResolved: true, circ: { known: true, sellable: 302 } };
+assert.deepStrictEqual(P.verifyList(comedBlock), ['address']); assert.equal(text(P.kwPillHtml(comedBlock, false, false)), '302 kW free · Verify');
+assert.deepStrictEqual(P.verifyList(comedOwn), []); assert.equal(text(P.verifyHtml(comedOwn)), "Direct utility feed. ComEd's own published figure for B7570, resolved at this address.");
+/* NO CIRCUIT FIGURE, A TRANSMISSION STATION BESIDE THE ANSWER (West Virginia: Appalachian Power publishes no circuit map).
+   Never a circuit: no kW, no "available", and it says Verify. Made-up station. */
+var stnRow = LC.applyTo({ id: 'crexi:w', lat: 38.35, lon: -81.63 }, { v: 1, hs: LC.REG, at: '2026-12-10T12:00:00.000Z', lat: 38.35, lon: -81.63, coverage: 'no-public-map', utility: 'Appalachian Power', utilityKey: 'appalachian', eiaId: '733', confident: true, others: 0, circuit: null,
+  station: { k: 'aep-tx', n: 'EXAMPLE STREET', st: 'WV', kv: [138], mw: 81.4, km: 2.4, on: '2026-10-13' } });
+var stn = { id: 'crexi:w', feederId: stnRow.feederId, circuit: stnRow.circuit, circ: { known: false } };
+assert.equal(stnRow.nameplate, null, 'a station is never a listing\'s kW'); assert.equal(stnRow.circuit.status, 'none'); assert.deepStrictEqual(stnRow.circuit.verify, ['station']);
+assert.equal(text(P.kwPillHtml(stn, false, false)), 'Station 81.4 MW · Verify');
+assert.equal(text(P.kwPillHtml(stn, false, true)), 'Station 81.4 MW load limit at EXAMPLE STREET, 1.5 mi · Verify');
+assert.ok(/kwPill partial/.test(P.kwPillHtml(stn, false, false)), 'never the colour of an open circuit');
+var sh = text(P.stationHtml(stn));
+assert.match(sh, /Nearest transmission stationEXAMPLE STREET · 138 kVLoad hosting limit81\.4 MWDistance1\.5 miles/);
+assert.match(sh, /Verify with Appalachian Power\. No circuit figure is published here\. The nearest AEP transmission station is EXAMPLE STREET \(138 kV\), about 1\.5 miles away: AEP publishes a load hosting limit of 81\.4 MW there \(2026-10-13\)\. This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it\. Verify with Appalachian Power\./);
+assert.match(P.stationHtml(stn), /href="https:\/\/www\.arcgis\.com\/apps\/mapviewer\/index\.html\?webmap=[0-9a-f]+"/, 'and links AEP\'s own map');
+assert.equal(P.stationHtml(two), '', 'a listing with a circuit shows no station');
 console.log('tsitefinderside: ok');
