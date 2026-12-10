@@ -88,7 +88,7 @@ var CS = require('./comed-service');
    2026-10-28: Texas utility by utility (docs/HOSTING-TEXAS.md): every entry
    is `none`, each with the route its utility offers instead and the PUCT's
    own public boundary viewer as the person's check. */
-var VERSION = 'hosting-sources-2026-12-10.1';   /* 2026-12-10.1: a battery figure taken as the smaller of generation and load nets the generation queue on the generation side (it was taken off the smaller side: Pepco, Delmarva, ACE); Indiana Michigan Power is not asked outside Michigan (`mapped`). A new version empties hosting_cache and re-asks what the Site Finder kept. Before: .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
+var VERSION = 'hosting-sources-2026-12-10.2';   /* 2026-12-10.2: BGE, PECO and Dominion read on demand (the owner's decision). Before, 2026-12-10.1: a battery figure taken as the smaller of generation and load nets the generation queue on the generation side (it was taken off the smaller side: Pepco, Delmarva, ACE); Indiana Michigan Power is not asked outside Michigan (`mapped`). A new version empties hosting_cache and re-asks what the Site Finder kept. Before: .4: SMECO switched on, on the owner's word (2026-12-09, Tommy: "Yes, switch SMECO on"), read live at its test point the same day; nothing else changed */
 /* was 'hosting-sources-2026-12-09.3': PJM third pass — the four published maps that are not wired, read again: SMECO's section map proven by point (reader and layer in place, switched off pending the owner's word on the background allowlist); the terms of BGE, PECO and Dominion quoted, each a bar on reproduction, so none is wired; PECO's terms corrected from 'public' to 'review'; no new map from PPL, Duquesne, FirstEnergy Pennsylvania or West Virginia, Appalachian Power or the Virginia and Kentucky co-ops (docs/HOSTING-PJM.md). No wired reading changed. */
 /* was 'hosting-sources-2026-12-09.2': PJM second pass — Ohio, Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina, Tennessee; the three FirstEnergy Ohio companies, AEP Ohio, I&M (Michigan), Duke Energy Ohio, AES Ohio, Duke Energy Carolinas and Progress, Consumers Energy and DTE verified; PSE&G re-wired to the services it republished on 2026-11-30; PHI's restrictions moved to the October 2026 service (docs/HOSTING-PJM.md) */
 /* was 'hosting-sources-2026-12-09.1': PJM first pass — Delaware, DC, Maryland, Pennsylvania (Pepco, Delmarva, Potomac Edison MD verified) */
@@ -97,6 +97,7 @@ var VERIFIED_AT = '2026-10-17';
 var AZ_VERIFIED_AT = '2026-10-20';
 var TX_VERIFIED_AT = '2026-10-28';
 var PJM_VERIFIED_AT = '2026-12-09';   /* the PJM passes (docs/HOSTING-PJM.md): every layer, field and test point read live that day. The second pass (the same day) added Ohio, Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina and Tennessee, and re-read PSE&G. */
+var ON_DEMAND_AT = '2026-12-10';   /* BGE, PECO and Dominion, each read live at its test point that day */
 var PJM_STATES = ['DE', 'DC', 'MD', 'PA', 'OH', 'VA', 'WV', 'IN', 'KY', 'MI', 'NC', 'TN'];
 var STATES = ['IL', 'FL', 'GA', 'NJ', 'AZ', 'CA', 'CT', 'MA', 'RI', 'TX'].concat(PJM_STATES);
 var MODES = ['storage', 'export', 'load'];
@@ -497,6 +498,54 @@ function readDteLoad(a) {
   if (a.Category_D) p.flags.push('DTE\'s charging category: ' + str(a.Category_D, 60));
   return p;
 }
+/* ── On demand only (2026-12-10, the owner's decision, told what each map's
+   terms say: "wire all three"; "they have these maps, that is public
+   information and we need that data"). BGE, PECO and Dominion are read when
+   a person opens one site and never otherwise: `onDemand` keeps them out of
+   the background pass and off the drawn layer, `cache: false` keeps what
+   they said out of every store. Each answer names the utility and links its
+   own map.
+   BGE: the finest grid (about 100 m a side). A block carries the lowest and
+   the highest remaining hosting capacity of every line segment inside it,
+   neighbouring feeders included; BGE names no feeder and does not say which
+   figure is an address's, so it is a RANGE judged at its low end. */
+function readBge(a) {
+  var lo = num(a.Min_Hosting_Capacity_Remaining_kW), hi = num(a.Max_Hosting_Capacity_Remaining_kW); if (lo == null && hi == null) return null;
+  var n = num(a.Count_);
+  var p = cellRange(part({ id: '', name: n > 1 ? n + ' line segments in this grid block' : 'grid block' }), 'gen', nonNeg(lo), nonNeg(hi));
+  p.flags.push((n > 1 ? 'the block holds ' + n + ' line segments, neighbouring feeders included' : 'a grid block, no feeder named') + '; BGE does not say which figure applies to an address');
+  p.flags.push('a restricted circuit is on BGE\'s separate restricted-feeders map, which this reading does not join');
+  return p;
+}
+/* PECO: the minor quad (about 200 by 130 m) of its Load Capacity Map,
+   "Available Capacity (MVA)": LOAD only, 34 kV and below, no feeder. */
+function readPeco(a) {
+  var n = toKw(a.NET_AVAILABLE_CAPACITY, 'MVA'); if (n == null) return null;
+  var p = part({ id: str(a.GRID_NAME, 40), name: 'grid quad', load: nonNeg(n) });
+  p.flags.push('available capacity for new LOAD in this quad of PECO\'s grid (MVA, read as kW at unity power factor); PECO publishes no generation or storage figure and names no feeder');
+  return p;
+}
+/* Dominion: a BAND per three-phase line ("Up to 8 MW": a ceiling, 0 to
+   8,000 kW, judged at 0, never the 8). Asked WITHOUT geometry (the lines are
+   state-wide multipart features: megabytes with it), so the distance to the
+   line is not known. Every line found is folded into the lowest band. */
+function readDominion(a) {
+  var mw = num(a.LIMIT_VAL); if (mw == null || mw <= 0) return null;
+  var v = num(a.Line_Voltage != null ? a.Line_Voltage : a.OPERATINGVOLTAGE);
+  var p = part({ id: '', name: 'three-phase line', kv: v != null && v > 0 ? Math.round(v / 10) / 100 : null });
+  p.genBand = { minKw: 0, maxKw: mw * 1000, text: 'Up to ' + mw + ' MW' };
+  return p;
+}
+function foldDominion(parts) {
+  if (parts.length < 2) { if (parts[0]) parts[0].flags.push(DOMINION_BAND); return parts; }
+  var sorted = parts.slice().sort(function (a, b) { return a.genBand.maxKw - b.genBand.maxKw; }), low = sorted[0], seen = {}, texts = [];
+  sorted.forEach(function (q) { if (!seen[q.genBand.text]) { seen[q.genBand.text] = true; texts.push(q.genBand.text); } });
+  low.name = parts.length + ' three-phase lines nearby';
+  low.flags.push(DOMINION_BAND);
+  low.flags.push(parts.length + ' lines were found near the point (' + texts.join(', ') + '); the lowest band is read, and Dominion names no feeder');
+  return [low];
+}
+var DOMINION_BAND = 'a band is a ceiling, not room: "Up to 8 MW" does not have room for a 10 MW project, and projects not yet connected are not in it; solar (generation) only';
 function readAceLoad(a) { return part({ id: str(a.FEEDERID || a.Feeder, 40), sub: str(a.Substation, 60), load: nonNeg(toKw(a.Capacity_MW, 'MW')) }); }
 
 /* Rockland Electric (O&R): MW throughout. The site value is the SECTION
@@ -675,6 +724,8 @@ var AMEREN = 'https://services5.arcgis.com/3jEEGnl6c1x9Sze7/arcgis/rest/services
 var PSEG = 'https://services.arcgis.com/yHb9HdkiNl1PZaOr/arcgis/rest/services/';
 var FIRSTENERGY = 'https://services9.arcgis.com/QhIvHlqYDjdoPWZG/arcgis/rest/services/';
 var PHI = 'https://services3.arcgis.com/agWTKEK7X5K1Bx7o/arcgis/rest/services/';
+var DOMINION_HC = 'https://services.arcgis.com/DmE6Z8jKWf8lv84J/arcgis/rest/services/Primary_Hosting_Capacity_Available_EB/FeatureServer';
+var ON_DEMAND = ' Wired on the owner\'s decision (2026-12-10, told what these terms say): a single lookup when a person opens one site, shown with the utility\'s name and a link to its own map, never stored (cache: false), never read in the background and never drawn on the map layer (onDemand). Legal sign-off is still owed.';
 var ORU = 'https://services.arcgis.com/ciPnsNFi1JLWVjva/arcgis/rest/services/';
 /* SMECO's dated service, reached from the map its own solar page links (web map 3a9b5e720dac470b9634e9c7cf9f922e, "SMECO HOSTING CAPACITY MAP 10-29-24"; read 2026-12-09) */
 var SMECO_HC = 'https://services3.arcgis.com/x1bcT7boxsEGsJym/arcgis/rest/services/SMECO_2024_CIRCUITS_101024/FeatureServer';
@@ -910,11 +961,13 @@ var ENTRIES = [
      or counsel allows it: on demand only, nothing kept (`cache: false`, as
      SDG&E; the flag is set now so a later wiring cannot forget it), never
      the background pass. */
-  { key: 'bge', display: 'BGE', legal: 'Baltimore Gas & Electric Co', eiaIds: ['1167'], holding: 'Exelon', states: ['MD'], type: 'IOU', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'review', cache: false,
-    termsNote: 'BGE\'s map opens on Terms of Use (read again 2026-12-09, on the map\'s own opening panel; bge.com\'s page carries an accuracy disclaimer only): "You will not reproduce or use in any other medium, distribute, or otherwise use the tool or its information for any purpose other than the identification of potential sites for the interconnection of Distributed Energy Resources (DER) to BGE\'s distribution circuits." It can be read as allowing use for siting and nothing else, or as barring any copy outside BGE\'s own map; that reading is counsel\'s or BGE\'s, not ours. Not to be wired without BGE\'s permission or legal sign-off; if it is allowed, a single on-demand lookup shown with attribution and never stored (cache: false), never read in the background.',
-    publishes: { gen: true, load: true, storage: false },
+  { key: 'bge', display: 'BGE', legal: 'Baltimore Gas & Electric Co', eiaIds: ['1167'], holding: 'Exelon', states: ['MD'], type: 'IOU', status: 'verified', onDemand: true, verifiedAt: ON_DEMAND_AT, terms: 'review', cache: false,
+    test: [39.2904, -76.6122], bbox: [38.45, -77.35, 39.75, -76.0], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [5, 60], resolvedWithinM: null, units: 'kW', queue: 'context',
+    layers: [L(PHI + 'BGE_HOSTING_CAPACITY_AGOL/FeatureServer', [42], ['Count_', 'Min_Hosting_Capacity_Remaining_kW', 'Max_Hosting_Capacity_Remaining_kW'], readBge, { for: GEN })],
+    termsNote: 'BGE\'s map opens on Terms of Use (read again 2026-12-09, on the map\'s own opening panel; bge.com\'s page carries an accuracy disclaimer only): "You will not reproduce or use in any other medium, distribute, or otherwise use the tool or its information for any purpose other than the identification of potential sites for the interconnection of Distributed Energy Resources (DER) to BGE\'s distribution circuits." It can be read as allowing use for siting and nothing else, or as barring any copy outside BGE\'s own map; that reading is counsel\'s or BGE\'s, not ours. ' + ON_DEMAND,
+    publishes: { gen: true, load: false, storage: false },
     viewerUrl: 'https://www.bge.com/smart-energy/my-green-power-connection/developers-contractors/hosting-capacity-map', viewerLabel: "BGE's hosting capacity map",
-    note: 'BGE publishes remaining PV hosting capacity in kW (updated 2026-10-15, quarterly) only as grid blocks, from about 100 m to 1.6 km a side, each holding the lowest and highest figure of every line segment inside it, neighbouring feeders included, with no feeder named; its restricted circuits are a separate map, and an area marked "CONTACT BGE" needs a pre-application request. Which figure applies to an address is not stated (BGE\'s own popup prints the SUM over the block), and BGE\'s Terms of Use limit the map to identifying sites and forbid reproducing it in another medium, so it is not wired. BGE also publishes a Targeted Energy Storage map (November 2026): where storage is suitable and its seasonal charging and discharging windows, with no kW. Read BGE\'s map, and its restricted-circuits map, for the site.' },
+    note: 'BGE publishes remaining PV hosting capacity in kW (updated 2026-10-15, quarterly) only as grid blocks, from about 100 m to 1.6 km a side, each holding the lowest and highest figure of every line segment inside it, neighbouring feeders included, with no feeder named; its restricted circuits are a separate map, and an area marked "CONTACT BGE" needs a pre-application request. Which figure applies to an address is not stated (BGE\'s own popup prints the SUM over the block), and BGE\'s Terms of Use limit the map to identifying sites and forbid reproducing it in another medium, so it is read for one site at a time, as a range (the block\'s lowest and highest segment), and never kept. BGE also publishes a Targeted Energy Storage map (November 2026): where storage is suitable and its seasonal charging and discharging windows, with no kW. Read BGE\'s map, and its restricted-circuits map, for the site.' },
   pjm(none('dec-de', 'Delaware Electric Cooperative', ['5070'], ['DE'], 'coop', 'https://www.delaware.coop/energy-savings-programs/solar-interconnections',
     'Delaware Electric Cooperative publishes a feeder map in three tiers (no new connections, non-export only, available) and no capacity figure. Read the tier on the co-op\'s map and ask its interconnection team.')),
   pjm(none('de-munis', 'Delaware municipal utilities', ['5335', '13519', '12478', '12540', '17457', '16852', '10935', '13424', '3732'], ['DE'], 'group', 'https://www.demecinc.net/contact/',
@@ -957,11 +1010,13 @@ var ENTRIES = [
      City Hall: an attributes-only answer of about 2.5 KB naming its minor and
      major quad, each with one MVA figure). It was marked `terms: 'public'`
      before its terms were read; they are the same Exelon clause as BGE's. */
-  { key: 'peco', display: 'PECO', legal: 'PECO Energy Co', eiaIds: ['14940'], holding: 'Exelon', states: ['PA'], type: 'IOU', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'review', cache: false,
-    termsNote: 'PECO\'s load capacity map opens on terms (read 2026-12-09; "By viewing the map below, you agree"): "You shall not reproduce, use in any other medium, distribute, or otherwise utilize the tool or its information for any purpose other than the identification of potential sites for additional load." Its DER viability map carries the same sentence, ending "analysis of interconnection viability". Not to be wired without PECO\'s permission or legal sign-off; if it is allowed, a single on-demand lookup shown with attribution and never stored (cache: false), never read in the background.',
+  { key: 'peco', display: 'PECO', legal: 'PECO Energy Co', eiaIds: ['14940'], holding: 'Exelon', states: ['PA'], type: 'IOU', status: 'verified', onDemand: true, verifiedAt: ON_DEMAND_AT, terms: 'review', cache: false,
+    test: [39.9526, -75.1652], bbox: [39.7, -76.3, 40.45, -74.9], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [5, 60], resolvedWithinM: null, units: 'MVA', queue: 'context',
+    layers: [L(PHI + 'PECO_Available_Distribution_Capacity_Map/FeatureServer', [1], ['GRID_NAME', 'NET_AVAILABLE_CAPACITY'], readPeco, { for: LOAD })],
+    termsNote: 'PECO\'s load capacity map opens on terms (read 2026-12-09; "By viewing the map below, you agree"): "You shall not reproduce, use in any other medium, distribute, or otherwise utilize the tool or its information for any purpose other than the identification of potential sites for additional load." Its DER viability map carries the same sentence, ending "analysis of interconnection viability". ' + ON_DEMAND,
     publishes: { gen: false, load: true, storage: false },
     viewerUrl: 'https://www.peco.com/doing-business-with-us/large-customer-services', viewerLabel: "PECO's load capacity map (Large Customer Services)",
-    note: 'PECO publishes estimated available distribution capacity for LOAD only, at 34 kV and below: an MVA figure for each quad of its grid, drawn in MVA bands (under 0.5 to over 5 MVA), with no feeder named and no as-of date (updated yearly; the data was last edited April 2025), "intended solely for commercial customer use". The quad at a point can be asked for; it is not wired because PECO\'s terms limit the map to identifying sites for load and forbid reproducing it in another medium. Its separate DER interconnection viability map scores feeders (Potentially Viable, Viable with Solution, Center City Network) with no kW. No generation or storage figure is published. Read PECO\'s map and ask its interconnection team.' },
+    note: 'PECO publishes estimated available distribution capacity for LOAD only, at 34 kV and below: an MVA figure for each quad of its grid, drawn in MVA bands (under 0.5 to over 5 MVA), with no feeder named and no as-of date (updated yearly; the data was last edited April 2025), "intended solely for commercial customer use". The quad at a point is read for one site at a time and never kept: PECO\'s terms limit the map to identifying sites for load and forbid reproducing it in another medium. Its separate DER interconnection viability map scores feeders (Potentially Viable, Viable with Solution, Center City Network) with no kW. No generation or storage figure is published. Read PECO\'s map and ask its interconnection team.' },
   pjm(none('ppl', 'PPL Electric Utilities', ['14715'], ['PA'], 'IOU', 'https://www.pplelectric.com/utility/about-us/electric-rates-and-rules/customer-owned-generation/frequently-asked-questions',
     'PPL says it does not currently publish any hosting capacity maps or feeder-level figures. Ask through its customer-owned generation process.')),
   pjm(none('duquesne', 'Duquesne Light', ['5487'], ['PA'], 'IOU', 'https://www.duquesnelight.com/energy-money-savings/customer-owned-generation',
@@ -1046,11 +1101,13 @@ var ENTRIES = [
      legal disclaimer limits it to authorized users and prohibits
      disclosing, copying, publishing or distributing its results. North
      Carolina is on the same layer. */
-  { key: 'dominion', display: 'Dominion Energy', legal: 'Virginia Electric and Power Company', eiaIds: ['19876'], holding: 'Dominion Energy', states: ['VA', 'NC'], type: 'IOU', status: 'candidate', verifiedAt: PJM_VERIFIED_AT, terms: 'review', cache: false,
-    termsNote: 'Dominion\'s hosting capacity tool opens on a legal disclaimer (read 2026-12-09) that its page says "applies to all usage of the tool": the tool is provided "TO AUTHORIZED USERS ONLY", and "Any disclosure, copying, publication or distribution of the contents or results of the use of this Tool is prohibited and may be unlawful." It also carries an indemnity. Dominion\'s FAQ offers the layers as a REST service for GIS use, under that same disclaimer. Not to be wired without Dominion\'s permission or legal sign-off. Its EV capacity map "should not be used to evaluate, site, or submit requests for other types of loads".',
+  { key: 'dominion', display: 'Dominion Energy', legal: 'Virginia Electric and Power Company', eiaIds: ['19876'], holding: 'Dominion Energy', states: ['VA', 'NC'], type: 'IOU', status: 'verified', onDemand: true, verifiedAt: ON_DEMAND_AT, terms: 'review', cache: false,
+    test: [37.6660, -77.5064], bbox: [35.0, -80.6, 39.3, -75.2], kind: 'arcgis', grain: 'line-section', geometry: 'line', radii: [60, 150], resolvedWithinM: null, units: 'MW', queue: 'context',
+    layers: [L(DOMINION_HC, [6], ['LIMIT_VAL', 'Line_Voltage', 'OPERATINGVOLTAGE'], readDominion, { for: GEN, noGeometry: true, fold: foldDominion })],
+    termsNote: 'Dominion\'s hosting capacity tool opens on a legal disclaimer (read 2026-12-09) that its page says "applies to all usage of the tool": the tool is provided "TO AUTHORIZED USERS ONLY", and "Any disclosure, copying, publication or distribution of the contents or results of the use of this Tool is prohibited and may be unlawful." It also carries an indemnity. Dominion\'s FAQ offers the layers as a REST service for GIS use, under that same disclaimer. ' + ON_DEMAND + ' Its EV capacity map "should not be used to evaluate, site, or submit requests for other types of loads".',
     publishes: { gen: true, load: false, storage: false },
     viewerUrl: 'https://www.dominionenergy.com/projects-and-facilities/electric-projects/energy-grid-transformation/hosting-capacity-tool', viewerLabel: "Dominion Energy's hosting capacity tool",
-    note: 'Dominion publishes solar hosting capacity for Virginia and North Carolina as BANDS on its three-phase lines ("Up to 1, 4, 8, 16, 20 or 24 MW"; data of 2026-08-11), with no feeder named, and says the map "does not consider interconnection projects … not yet connected". A band is never read as a figure: "Up to 8 MW" is a ceiling, not room for 8 MW. The band at a point can be asked for, but Dominion\'s legal disclaimer limits the tool to authorized users and prohibits copying or distributing its results, so it is not wired. A line with no capacity left is not drawn, and lines under 11 kV, one- and two-phase lines and network feeders are left out. Its EV capacity map carries a MW figure by line, but Dominion says it is for EV charging requests only, so it is not read as a site\'s load capacity. Read the band on Dominion\'s tool for the site.' },
+    note: 'Dominion publishes solar hosting capacity for Virginia and North Carolina as BANDS on its three-phase lines ("Up to 1, 4, 8, 16, 20 or 24 MW"; data of 2026-08-11), with no feeder named, and says the map "does not consider interconnection projects … not yet connected". A band is never read as a figure: "Up to 8 MW" is a ceiling, not room for 8 MW. The band at a point is read for one site at a time and never kept: Dominion\'s legal disclaimer limits the tool to authorized users and prohibits copying or distributing its results. A line with no capacity left is not drawn, and lines under 11 kV, one- and two-phase lines and network feeders are left out. Its EV capacity map carries a MW figure by line, but Dominion says it is for EV charging requests only, so it is not read as a site\'s load capacity. Read the band on Dominion\'s tool for the site.' },
   pjm(none('appalachian', 'Appalachian Power', ['733'], ['VA', 'WV'], 'IOU', 'https://www.appalachianpower.com/clean-energy/renewable/',
     'Appalachian Power (AEP) publishes no hosting capacity map for Virginia or West Virginia: AEP\'s grid covers Ohio and Michigan only, and Appalachian Power\'s hosting-capacity address does not exist (read 2026-12-09). Ask AEP\'s interconnection team for the site.', { holding: 'AEP' })),
   coopsOf('VA', 'Virginia'), munisOf('VA', 'Virginia'),
@@ -1544,9 +1601,9 @@ function arcgisQuery(layer, id, lat, lng, radiusM, geometry) {
     'f=json', 'where=' + encodeURIComponent(layer.where || '1=1'),
     'geometry=' + encodeURIComponent(envelope(lat, lng, Math.max(radiusM, 5))), 'geometryType=esriGeometryEnvelope', 'inSR=4326',
     'spatialRel=esriSpatialRelIntersects', 'outFields=' + encodeURIComponent(layer.outFields.join(',')),
-    'returnGeometry=true', 'outSR=4326', 'geometryPrecision=6'
+    layer.noGeometry ? 'returnGeometry=false' : 'returnGeometry=true', 'outSR=4326', 'geometryPrecision=6'
   ];
-  if (geometry === 'line' || geometry === 'polygon') qs.push('maxAllowableOffset=0.00001');
+  if (!layer.noGeometry && (geometry === 'line' || geometry === 'polygon')) qs.push('maxAllowableOffset=0.00001');
   return layer.url + '/' + id + '/query?' + qs.join('&');
 }
 /* ComEd: comed-service builds it, with ComEd's own 46 m attribution rule. */
@@ -1589,6 +1646,7 @@ function partsOf(featuresByLayer, lat, lng, geometry) {
   (featuresByLayer || []).forEach(function (fl) {
     if (fl.envelio) { var p = readEnvelio(fl.envelio); if (p) { p.join = false; parts.push(p); } return; }
     var layer = fl.layer;
+    var mine = [];
     (fl.features || []).forEach(function (f) {
       var got = layer.read(f.attributes || {});
       if (!got) return;
@@ -1596,9 +1654,12 @@ function partsOf(featuresByLayer, lat, lng, geometry) {
       (Array.isArray(got) ? got : [got]).forEach(function (p) {
         if (p.distanceM === undefined || p.distanceM === null) p.distanceM = d;
         p.join = !!layer.join;
-        parts.push(p);
+        mine.push(p);
       });
     });
+    /* a layer whose features are one reading (Dominion's lines) folds them itself */
+    if (layer.fold && mine.length) mine = layer.fold(mine);
+    mine.forEach(function (p) { parts.push(p); });
   });
   return parts;
 }
@@ -1811,7 +1872,7 @@ var GRAIN_WORDS = { circuit: "the utility's circuit at the address", 'grid-cell'
 var REREAD = { pepco: '2026-12-10.1', delmarva: '2026-12-10.1', ace: '2026-12-10.1' };
 module.exports = {
   REREAD: REREAD,
-  VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
+  VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, ON_DEMAND_AT: ON_DEMAND_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
   byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,
   arcgisQuery: arcgisQuery, comedQuery: comedQuery, comedHeaders: comedHeaders, envelioParcel: envelioParcel, envelioSidebar: envelioSidebar,

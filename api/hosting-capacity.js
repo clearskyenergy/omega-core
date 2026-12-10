@@ -436,6 +436,9 @@ function run(input, deps) {
     var strong = terr.candidates.filter(function (c) { return !c.weak; });
     (strong.length ? strong : terr.candidates).forEach(function (c) {
       var e = c.registryKey ? HS.byKey(c.registryKey) : null;
+      /* an on-demand source (BGE, PECO, Dominion) is asked only when a person opens
+         one site: a background pass never reads it */
+      if (e && e.onDemand && input.background === true) return;
       if (e && e.status === 'verified' && !seen[e.key] && list.length < MAX_PROBES && !unmapped(e, terr.states)) { seen[e.key] = true; list.push(e); }
     });
     return Promise.all(list.map(function (e) { return probe(e, lat, lng, mode, deps, deadline, tried).then(function (r) { return { entry: e, r: r }; }); }))
@@ -477,6 +480,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   else if (top && top.unassigned) coverage = 'no-public-map';
   else if (!entry) coverage = 'not-wired';
   else if (entry.status === 'verified' && unmapped(entry, terr.states)) coverage = 'no-public-map';
+  else if (entry.onDemand && input.background === true) coverage = 'not-wired';
   else if (entry.status === 'verified') {
     var mine = probes.filter(function (p) { return p.entry.key === entry.key; })[0];
     if (mine && mine.r.outcome === 'empty') { coverage = 'none-here'; src = mine.r.source || null; }

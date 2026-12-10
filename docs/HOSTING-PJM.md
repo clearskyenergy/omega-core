@@ -12,6 +12,44 @@ BGE, SMECO), reads each one's terms, and looks again for a new map from the
 utilities that publish none. Where the third pass corrects something said
 further up, the earlier text says so and points down.
 
+## BGE, PECO and Dominion are read on demand (2026-12-10)
+
+The owner's decision, made after being told what each utility's terms say
+(quoted in the third pass, below): "Wire all three"; "they have these maps,
+that is public information and we need that data". This section replaces
+every "not wired" said of these three further down; the layers, fields and
+terms below still stand as what was found.
+
+- **One lookup, for one site, when a person opens it** (the national door,
+  and the Site Finder card's `circuit` action). Shown with the utility's
+  name, its own words about the figure, and a link to its own map.
+- **Never stored** (`cache: false`): not in `hosting_cache`, not beside the
+  Site Finder's catalogue (`listing-circuit.storable`).
+- **Never read in the background and never drawn.** The registry marks each
+  `onDemand: true`; the scheduled pass calls the door with
+  `background: true`, which asks nothing of an on-demand source and answers
+  "not-wired" with the utility named (that answer took nothing from the map
+  and is kept, so the listing shows who serves it). None is on
+  `listing-circuit.BULK`, so none is on the map layer. Maryland,
+  Pennsylvania, Virginia and North Carolina stay in the background pass for
+  their other utilities.
+- **What is read.** BGE: the lowest and highest remaining generation hosting
+  capacity of the line segments in the finest grid block at the point, a
+  range, no feeder named; its restricted-feeders map is not joined and the
+  answer says so. PECO: the net available capacity of the minor grid quad,
+  a LOAD figure only, never offered as room for a battery or for export.
+  Dominion: the band of the three-phase lines within 150 m, the lowest when
+  there are several, "Up to N MW", said to be a ceiling and not room, solar
+  only; attributes only, the line shapes are never fetched.
+- **Proven live on 2026-12-10** at each test point (Baltimore, Philadelphia
+  City Hall, Glen Allen): read on demand, "not-wired" with nothing asked in
+  the background. No figure is printed here.
+- **Still owed:** legal sign-off on each `termsNote`. The terms have not
+  changed; the decision to read them this way is the owner's.
+
+Held by `scripts/tests/thostingsources.js` and
+`tests/listing-circuit.test.js`.
+
 The national door's PJM answers (`POST /api/hosting-capacity`), first pass:
 which utility serves a point in these four states and what each publishes.
 Primary sources only: PHI's, BGE's and PECO's own ArcGIS services (metadata,
@@ -29,8 +67,8 @@ are the second pass (below).
 |---|---|---|---|---|
 | Pepco | 15270 | DC, MD | **verified** | PHI layers 0–1: generation kW, line section; PHI EV load MW |
 | Delmarva Power | 5027 | DE, MD | **verified** | PHI layers 2–3: generation kW, line section; PHI DER restriction (required); PHI EV load MW |
-| BGE | 1167 | MD | candidate | grid-block summaries, not wired: its terms (third pass) |
-| PECO | 14940 | PA | candidate | a load map, an MVA figure per quad, not wired: its terms (third pass) |
+| BGE | 1167 | MD | verified, on demand (2026-12-10) | grid-block summaries; read for one site when opened, never stored |
+| PECO | 14940 | PA | verified, on demand (2026-12-10) | a load map, an MVA figure per quad; read for one site when opened, never stored |
 | Potomac Edison | 15263 | MD | **verified** | FirstEnergy's Maryland feeder grid: generation MW, queue, limiting factor |
 | Delaware Electric Cooperative | 5070 | DE | none | a feeder tier map (no new connections / non-export / available), no figure |
 | SMECO | 17637 | MD | **verified** (switched on 2026-12-09, on the background allowlist) | solar hosting capacity by line section, a MW figure, its October 2024 map (third pass) |
@@ -564,8 +602,8 @@ not be read on this pass, so it is a lead and nothing is claimed from it.
 - **SMECO**: whether it is read in the background with Maryland (the owner);
   the waiver and indemnity in its disclaimer (counsel); what a 0 means.
 - **BGE, PECO, Dominion**: permission from the utility, or counsel's reading
-  of each clause. Until then a listing there names its utility and links its
-  map.
+  of each clause. Since 2026-12-10 they are read on demand on the owner's
+  decision (top of this file); the sign-off is still owed.
 - **What this file printed before.** The first and second passes printed
   one reading each from BGE, PECO and Dominion. They are out of the current
   text and remain in this public repository's history; whether that needs

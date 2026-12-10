@@ -1,5 +1,28 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: BGE, PECO and Dominion read on demand (2026-12-10)
+
+Tommy: "now wire BGE, PECO and Dominion"; told their terms forbid
+reproduction, "Wire all three", "that is public information and we need that
+data", "get it done".
+
+- `api/_lib/hosting-sources.js` (`VERSION` …12-10.2): the three are
+  `verified`, `onDemand: true`, `cache: false`, one layer each
+  (`readBge`, `readPeco`, `readDominion` + `foldDominion`; a layer may say
+  `noGeometry`, so Dominion's line shapes are never fetched, and `fold`).
+  Each `termsNote` keeps the utility's sentence and says who decided.
+- `api/hosting-capacity.js`: `input.background === true` never asks an
+  on-demand source and answers `not-wired` with the utility named.
+  `api/site-catalog.js` `readListings` passes it; a card opened by a person
+  does not.
+- `api/_lib/listing-circuit.js`: an on-demand source bars no state from the
+  background pass and wires none for it; `storable` keeps only its
+  nothing-asked answer, never what its map said. Not on `BULK`, so not drawn.
+- Checked live at the three test points. Not done: legal sign-off; BGE's
+  restricted-feeders and EV load maps and PECO's DER viability map are not
+  read; the phone app has no on-open circuit read, so it shows these three
+  by name only.
+
 ## Hosting capacity: every figure set beside ComEd's (2026-12-10)
 
 Tommy: "verify specifically that these numbers for hosing capacity are
@@ -4728,5 +4751,5 @@ The phone app (`portals/sitefinder-app`) draws them too, since the same day
 (Tommy: "now do the phone app"): its Capacity switch turns both layers on and
 off, the map note counts both and names the other utilities as the server
 does, and ComEd's "nothing here" is not said over a drawn map
-(`scripts/test-sitefinder-app.js`). Not done: BGE, PECO and Dominion stay
-unwired for the reasons in the doc.
+(`scripts/test-sitefinder-app.js`). BGE, PECO and Dominion are never drawn
+(read on demand only, above).

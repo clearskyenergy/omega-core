@@ -94,7 +94,8 @@ function bulkStates() {
   HS.ENTRIES.forEach(function (e) {
     (e.states || []).forEach(function (st) {
       known[st] = true;
-      if (e.status === 'verified' && (BULK.indexOf(e.key) < 0 || e.cache === false)) barred[st] = true;
+      /* an on-demand source is skipped by the pass (never read, never kept), so it bars nothing */
+      if (e.status === 'verified' && !e.onDemand && (BULK.indexOf(e.key) < 0 || e.cache === false)) barred[st] = true;
     });
   });
   return Object.keys(known).filter(function (st) { return !barred[st]; }).sort();
@@ -109,7 +110,8 @@ function signature() { return 'v' + VERSION + ':' + REG + ':' + bulkStates().joi
    Maryland listings had been told their utility published nothing here). */
 function wiredStates() {
   var o = {};
-  HS.ENTRIES.forEach(function (e) { if (e.status === 'verified') (e.states || []).forEach(function (st) { o[st] = true; }); });
+  /* an on-demand source is never read by the pass, so it wires nothing here */
+  HS.ENTRIES.forEach(function (e) { if (e.status === 'verified' && !e.onDemand) (e.states || []).forEach(function (st) { o[st] = true; }); });
   return o;
 }
 
@@ -122,10 +124,14 @@ function storable(answer) {
   var key = (a.source && a.source.key) || (a.utility && a.utility.key);
   var entry = key ? HS.byKey(key) : null;
   /* `cache: false` bars keeping what a utility's MAP said. An answer that only names a
-     utility whose map is not wired (BGE, PECO, Dominion: barred by their terms) took
-     nothing from that map, and is kept: otherwise every listing they serve would read
-     "not read yet" for ever and hold up the listings behind it. */
-  return !(entry && entry.cache === false && (entry.status === 'verified' || a.coverage === 'read' || (a.circuits && a.circuits.length)));
+     utility whose map was not asked (BGE, PECO, Dominion are read on demand, one site at a
+     time, and the background pass never asks them) took nothing from that map, and is
+     kept: otherwise every listing they serve would read "not read yet" for ever and hold
+     up the listings behind it. Anything their map DID say is never kept. */
+  if (!entry || entry.cache !== false) return true;
+  if (a.coverage === 'read' || (a.circuits && a.circuits.length)) return false;
+  if (entry.onDemand) return a.coverage === 'not-wired';
+  return entry.status !== 'verified';
 }
 
 /* The door's answer → the compact record a listing keeps. */

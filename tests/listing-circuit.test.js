@@ -73,7 +73,12 @@ test('the background pass reads only states whose wired utilities are all on the
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
   assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'California and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
   /* `cache: false` bars keeping what a utility's map said, not an answer that only names a utility whose map is not wired */
+  /* BGE, PECO and Dominion are read on demand (2026-12-10): the pass names them and asks nothing, and only that is kept */
   assert.equal(LC.storable({coverage:'not-wired',utility:{key:'bge'},territory:{}}),true,'BGE named, nothing taken from its map: kept, so the dot can say so');
+  assert.equal(LC.storable({coverage:'none-here',utility:{key:'bge'},source:{key:'bge'},territory:{}}),false,'an on-demand map that answered "nothing here" is not kept either');
+  assert.equal(LC.storable({coverage:'read',utility:{key:'dominion'},source:{key:'dominion'},circuits:[{}],territory:{}}),false,'nor what Dominion\'s map said');
+  ['MD','PA','VA','NC'].forEach(function(st){assert.ok(LC.bulkStates().indexOf(st)>=0,st+' is still read in the background with an on-demand utility in it');});
+  ['bge','peco','dominion'].forEach(function(k){assert.ok(LC.BULK.indexOf(k)<0,k+' is never on the background allowlist');});
   assert.equal(LC.storable({coverage:'read',utility:{key:'bge'},circuits:[{}],territory:{}}),false,'a figure from a map whose terms bar keeping it is never kept');
   assert.equal(LC.storable({coverage:'none-here',utility:{key:'sdge'},source:{key:'sdge'},territory:{}}),false,'nor anything a wired map that may not be kept answered');
   /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */

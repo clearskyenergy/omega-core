@@ -352,7 +352,7 @@ async function readListings(db,org,b){
   async function worker(){
     while(!stop&&i<todo.length&&Date.now()-start<budget){
       var r=todo[i++],answer=null,rd=null;
-      try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage'},deps);}catch(e){answer=null;fail('threw: '+String(e&&e.message||e).slice(0,60));}
+      try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage',background:true},deps);}catch(e){answer=null;fail('threw: '+String(e&&e.message||e).slice(0,60));}
       asked++;
       try{
         if(answer&&LC.storable(answer))rd=LC.reading(answer,new Date().toISOString());

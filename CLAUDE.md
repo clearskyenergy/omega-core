@@ -1973,6 +1973,13 @@ its Capacity switch). The generation side as published, joins not
 applied: the picture is context, the card is the answer. Never a service or a
 field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
 says which utilities are in PJM.
+**BGE, PECO and Dominion are read ON DEMAND only** (2026-12-10, Tommy, told
+their terms forbid reproduction: "Wire all three … that is public information
+and we need that data"): `onDemand: true`, `cache: false` in the registry;
+one lookup when a person opens one site, attributed and linked, never stored,
+never on `BULK`, never drawn, and never asked by a call with
+`background: true` (the scheduled pass), which names the utility and asks
+nothing. Legal sign-off on their terms is still owed.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly
