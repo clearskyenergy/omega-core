@@ -2190,11 +2190,14 @@ step). **The person a site is assigned to is mailed** by `POST
 the body; only the assigner may ask; a site taken by yourself mails nobody;
 nobody outside the workspace (its domain, or a `team_members` row) is ever
 mailed; once per assignment, claimed in a transaction (`assignNotice`), five
-a site a day. **The log is not yet tamper-proof**: any member of the
-workspace may update a site, the log included. The append-only rule is
-written but NOT applied (`firestore.rules.sites-pipeline.addendum`, with
-`scripts/test-sites-rules.js`): it has never been run, because the emulator
-needs Java; apply it only after that test passes. Held by
+a site a day. **The log is append-only in the rules** (`pipelineOk()` on
+`sites` update): a write leaves `activity[]` as it was or adds ONE row at
+the end under the writer's own address, and `crm` / `assignedTo` never
+change without that row; a write that touches none of them needs nothing.
+The rules engine refuses an empty slice, so a site's first row is its own
+case: `scripts/test-sites-rules.js` runs the client's own writes against
+the rule in the emulator (run it after any change to either; rules deploy
+by hand). Held by
 `scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
 pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
 

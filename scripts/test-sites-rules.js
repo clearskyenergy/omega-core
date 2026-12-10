@@ -3,9 +3,8 @@
  * a write, under the writer's own address; stage, steps and assignee never
  * change without their row. The writes are omega-site-pipeline.js apply()'s
  * own, so the rule and the client are held together.
- * NOT RUN YET, and firestore.rules does not carry the rule: apply
- * firestore.rules.sites-pipeline.addendum first (its header says how).
- * Requires the local Firestore emulator (Java) and @firebase/rules-unit-testing:
+ * Requires the local Firestore emulator (Java) and @firebase/rules-unit-testing
+ * (RULES_TESTING / FIREBASE_FIRESTORE may point at an install outside the repo):
  *   firebase emulators:exec --only firestore --project demo-omega-sites "node scripts/test-sites-rules.js"
  * Explicit demo project and localhost endpoint: never contacts a live tenant.
  */
