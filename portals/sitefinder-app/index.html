@@ -368,20 +368,156 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
      attributed circuit (api/site-catalog.js `sort:'capacity'`) and applies
      the minimum kW there, so the first page is the county's shortlist, not
      the first hundred rows of a spreadsheet. */
+  /* EVERY LISTING SET, AS THE DESKTOP TOOL READS THEM (2026-12-10, Tommy, of an
+     empty map over South Bend: "why did none of the sites from site finder
+     transfer to the app as well"). A workspace holds its listings as sets (a
+     state of a network each); the app asked only for the first one, so it
+     showed Cook County and nothing else. Every answer names the sets
+     (`sets`), and a search, the map and Near me now ask all of them, four at
+     a time, and read as one list. */
+  var SETS = { org: "", keys: null }, ALL_TOP = 250;
+  function learnSets(d) {
+    if (!d || !Array.isArray(d.sets)) return;
+    var k = [""], i, key;
+    for (i = 0; i < d.sets.length; i++) { key = d.sets[i] && d.sets[i].key; if (typeof key === "string" && key && k.indexOf(key) < 0) k.push(key); }
+    SETS = { org: ST.org, keys: k };
+  }
+  function setKeys() { return SETS.org === ST.org && SETS.keys ? SETS.keys : null; }
+  function availOf(r) { return r.nameplate == null ? null : Math.max(0, r.nameplate - (r.queue || 0)); }
+  function mergeSets(answers, body, failed) {
+    var rows = [], seen = {}, total = 0, more = false, count = 0, circuits = 0, any = false, a, j, d, r;
+    for (a = 0; a < answers.length; a++) {
+      d = answers[a]; total += d.total || 0; more = more || !!d.hasMore;
+      if (d.manifest) { any = true; count += d.manifest.count || 0; circuits += d.manifest.circuits || 0; }
+      for (j = 0; j < (d.rows || []).length; j++) { r = d.rows[j]; if (seen[r.id]) { total--; continue; } seen[r.id] = 1; r.listingSet = d.set; rows.push(r); }
+    }
+    if (answers.length > 1) rows.sort(function (x, y) { var p = availOf(x), q = availOf(y); if ((p == null) !== (q == null)) return p == null ? 1 : -1; if (p != null && p !== q) return q - p; return x.id < y.id ? -1 : x.id > y.id ? 1 : 0; });
+    if (!body.bbox && rows.length > ALL_TOP) { rows = rows.slice(0, ALL_TOP); more = true; }
+    return { manifest: any ? { count: count, circuits: circuits } : null, rows: rows, total: Math.max(total, rows.length), hasMore: more || total > rows.length, asked: answers.length, failed: failed };
+  }
+  function askSets(body, cb) {
+    var org = ST.org, known = setKeys();
+    function one(set, done) {
+      var b = {}, k; for (k in body) if (Object.prototype.hasOwnProperty.call(body, k)) b[k] = body[k];
+      b.orgId = org; if (set) b.set = set; else delete b.set;
+      api("/api/site-catalog", b, function (err, d) { if (!err && d) d.set = set; done(err, d); });
+    }
+    function rest(keys, answers) {
+      var queue = keys.slice(), active = 0, firstErr = null, failed = 0;
+      function fin() { if (ST.org !== org) return; if (!answers.length) { cb(firstErr || new Error("Listings unavailable")); return; } cb(null, mergeSets(answers, body, failed)); }
+      function pump() {
+        if (!queue.length && !active) { fin(); return; }
+        while (active < 4 && queue.length) (function (key) {
+          active++;
+          one(key, function (e, d) { active--; if (e) { firstErr = firstErr || e; failed++; } else answers.push(d); pump(); });
+        })(queue.shift());
+      }
+      pump();
+    }
+    if (known) { rest(known, []); return; }
+    one("", function (err, d) { if (ST.org !== org) return; if (err) { cb(err); return; } learnSets(d); rest((setKeys() || [""]).slice(1), [d]); });
+  }
+  /* Every listing the workspace holds, as a dot on the map (the server's
+     `pins`: no address, price or owner). Coloured as the legend is; a tap
+     opens the listing through the ordinary search by id. */
+  var DOTS = { org: "", layer: null, renderer: null, epoch: 0, total: 0, fitted: false };
+  function dotColor(kw) { return kw == null ? "#ffffff" : kw > 1000 ? "#c8322b" : kw > 500 ? "#e0a020" : "#9aa7b4"; }
+  function clearDots() { DOTS.epoch++; DOTS.total = 0; DOTS.fitted = false; DOTS.org = ""; if (DOTS.layer) DOTS.layer.clearLayers(); }
+  function drawDots(set, pins, seen, box) {
+    var i, p;
+    for (i = 0; i < pins.length; i++) {
+      p = pins[i]; if (seen[p[0]]) continue; seen[p[0]] = 1; DOTS.total++;
+      (function (id, kw) {
+        var c = window.L.circleMarker([p[1], p[2]], { renderer: DOTS.renderer, pane: "sfDots", radius: 6, weight: 1.5, color: "#0b2a3f", fillColor: dotColor(kw), fillOpacity: 0.95 });
+        c.on("click", function () { openDot(id, set); });
+        c.addTo(DOTS.layer);
+      })(p[0], p[4]);
+      if (!box.n) { box.n = box.s = p[1]; box.e = box.w = p[2]; }
+      box.n = Math.max(box.n, p[1]); box.s = Math.min(box.s, p[1]); box.e = Math.max(box.e, p[2]); box.w = Math.min(box.w, p[2]);
+    }
+  }
+  function loadDots() {
+    if (!map || !ST.user || !ST.org) return;
+    if (!map.getPane("sfDots")) { map.createPane("sfDots"); map.getPane("sfDots").style.zIndex = 450; }
+    if (!DOTS.renderer) DOTS.renderer = window.L.canvas({ pane: "sfDots", tolerance: 8 });
+    if (!DOTS.layer) DOTS.layer = window.L.layerGroup().addTo(map);
+    clearDots(); DOTS.org = ST.org;
+    var org = ST.org, epoch = DOTS.epoch, seen = {}, box = {}, asked = {}, queue = [""], active = 0, status = $("findStatus"), sets = 0;
+    function fin() {
+      if (epoch !== DOTS.epoch || org !== ST.org) return;
+      if (DOTS.total && !DOTS.fitted && !ST.lastQuery && ST.view === "find") { DOTS.fitted = true; try { map.fitBounds([[box.s, box.w], [box.n, box.e]], { padding: [24, 24], maxZoom: 13 }); } catch (e) {} }
+      if (!ST.lastQuery && DOTS.total) status.textContent = DOTS.total.toLocaleString() + " listings on the map" + (sets > 1 ? " in " + sets + " listing sets" : "") + ". Tap a dot, search, or press Search this map for the list.";
+    }
+    function pump() {
+      if (!queue.length && !active) { fin(); return; }
+      while (active < 4 && queue.length) (function (key) {
+        active++; asked[key] = 1;
+        api("/api/site-catalog", key ? { action: "pins", orgId: org, set: key } : { action: "pins", orgId: org }, function (err, d) {
+          active--;
+          if (epoch !== DOTS.epoch || org !== ST.org) return;
+          if (!err && d) {
+            if (!setKeys()) learnSets(d);
+            (setKeys() || []).forEach(function (k) { if (!asked[k]) { asked[k] = 1; queue.push(k); } });
+            if (d.pins && d.pins.length) { sets++; drawDots(key, d.pins, seen, box); }
+          }
+          pump();
+        });
+      })(queue.shift());
+    }
+    pump();
+  }
+  function openDot(id, set) {
+    if (ST.byId[id]) { location.hash = "#/site/" + encodeURIComponent(id); return; }
+    var org = ST.org, status = $("findStatus"), body = { orgId: org, page: 0, id: id };
+    if (set) body.set = set;
+    status.textContent = "Opening the listing…";
+    api("/api/site-catalog", body, function (err, d) {
+      if (org !== ST.org) return;
+      var r = !err && d && d.rows && d.rows[0];
+      if (!r) { status.textContent = err ? err.message : "That listing is no longer in the catalogue."; return; }
+      r.listingSet = set; ST.byId[id] = prepare(r);
+      status.textContent = "";
+      location.hash = "#/site/" + encodeURIComponent(id);
+    });
+  }
+  /* A LISTING OUTSIDE COMED IS READ FROM ITS OWN UTILITY WHEN IT OPENS, as on
+     the desktop: /api/site-catalog `circuit` asks the national hosting-capacity
+     door for the one listing, the server keeps the answer with it, and the row
+     then carries the same fields a ComEd row has. */
+  function unreadListing(r) {
+    return !!(r && r.listed && !/^site:/.test(String(r.id)) && r.lat != null && r.lon != null && !r.approx && !r.utilityAsked &&
+      !(r.feederId && r.circ && r.circ.known) && !(r.circuit && r.circuit.national));
+  }
+  function readUtility(r, done) {
+    if (!unreadListing(r)) { done(false); return; }
+    r.utilityAsked = true;
+    var org = ST.org, body = { orgId: org, action: "circuit", id: r.id };
+    if (r.listingSet) body.set = r.listingSet;
+    api("/api/site-catalog", body, function (err, d) {
+      var f = !err && d && d.fields;
+      if (org !== ST.org || !f) { done(false); return; }
+      r.feederId = f.feederId || ""; r.sub = f.sub || ""; r.nameplate = f.nameplate; r.queue = f.queue || 0; r.circuit = f.circuit; r.utility = f.utility;
+      r.circuitTried = true;
+      if (r.feederId && r.nameplate != null) L.setFeeder(r.feederId, { nameplate: r.nameplate, queue: r.queue || 0, sub: r.sub || "" });
+      r.circ = L.feederState(r.feederId || null, r.id); r.cst = L.circuitStatus(r.circ);
+      done(true);
+    });
+  }
   function loadListings(body, label) {
     var epoch = ++ST.epoch, status = $("findStatus"), minKw = +$("minKw").value || 0;
     status.textContent = "Loading " + label + "…";
     body.orgId = ST.org; body.sort = "capacity"; delete body.minKw; if (minKw > 0) body.minKw = minKw;
     ST.lastQuery = { body: body, label: label };
-    api("/api/site-catalog", body, function (err, d) {
+    askSets(body, function (err, d) {
       if (epoch !== ST.epoch) return;
       if (err) { status.textContent = err.message; return; }
       if (!d.manifest) { ST.rows = []; renderFind(); noCatalogue(status); return; }
       ST.rows = (d.rows || []).map(prepare);
       ST.rows.forEach(function (r) { ST.byId[r.id] = r; });
       ST.fitPins = !body.bbox;
-      var m = d.manifest, coverage = m.circuits ? " · " + m.circuits.toLocaleString() + " of " + (m.count || 0).toLocaleString() + " carry a ComEd circuit" : "";
-      var head = d.total.toLocaleString() + " listings " + label + (minKw > 0 ? " over " + fmt(minKw) + " kW" : "") + (d.hasMore ? " (top " + d.rows.length + ")" : "");
+      var m = d.manifest, coverage = m.circuits ? " · " + m.circuits.toLocaleString() + " of " + (m.count || 0).toLocaleString() + " carry a " + (d.asked > 1 ? "published" : "ComEd") + " circuit" : "";
+      var head = d.total.toLocaleString() + " listings " + label + (minKw > 0 ? " over " + fmt(minKw) + " kW" : "") + (d.hasMore ? " (top " + d.rows.length + ")" : "") +
+        (d.failed ? " · " + d.failed + " listing set" + (d.failed === 1 ? "" : "s") + " did not answer" : "");
       status.textContent = head + ". Reading circuits…";
       renderFind();
       resolveCircuits(ST.rows, function () {
@@ -407,6 +543,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (window.OmegaSiteScore) window.OmegaSiteScore.reset();
     if (SAVES) SAVES.init(v, ST.user, function () {}, ST.db);
     L.attach(ST.db, v, function () {});
+    SETS = { org: "", keys: null }; ST.lastQuery = null; loadDots();
     location.hash = "#/find"; route();
     loadListings({ q: $("q").value, page: 0 }, $("q").value ? "for \u201c" + $("q").value + "\u201d" : "in " + v);
   }
@@ -437,7 +574,9 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
      attributed by containment or the 46 m proximity rule the desktop uses;
      a ZIP-area pin gets none. Then one batched score call. */
   function resolveCircuits(rows, done) {
-    var open = rows.filter(function (r) { return r.lat != null && !r.approx && !r.circuitTried && !(r.feederId && r.nameplate != null); });
+    /* ComEd's layer answers for ComEd's territory only; a listing in another
+       state keeps the reading its own utility gave it. */
+    var open = rows.filter(function (r) { return r.lat != null && !r.approx && !r.circuitTried && !(r.feederId && r.nameplate != null) && (!LAY || !LAY.inTerritory || LAY.inTerritory(r.lat, r.lon)); });
     var b = bboxOf(open);
     if (!b || !LAY || !LAY.attribIn) { scoreRows(rows, done); return; }
     LAY.attribIn(b, function (err, attrib) {
@@ -509,7 +648,8 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
   function lookupAddress(q) {
     var status = $("findStatus"), epoch = ++ST.epoch;
     status.textContent = "Placing " + q + "…";
-    geocode(q + (/\b(IL|Illinois)\b/i.test(q) ? "" : ", IL"), function (err, hit) {
+    /* Illinois is assumed only when the address names no state or ZIP of its own. */
+    geocode(q + (/,\s*[A-Za-z]{2}\b|\b\d{5}\b|\bIllinois\b/i.test(q.replace(/^\d+\s+/, "")) ? "" : ", IL"), function (err, hit) {
       if (epoch !== ST.epoch) return;
       if (err) { status.textContent = err.message; return; }
       var id = "site:" + hit.lat.toFixed(5) + "," + hit.lon.toFixed(5);
@@ -523,7 +663,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
         if (epoch !== ST.epoch) return;
         /* The looked-up site leads the list; the catalogue around it follows. */
         var body = { orgId: ST.org, bbox: { n: hit.lat + 0.02, s: hit.lat - 0.02, e: hit.lon + 0.027, w: hit.lon - 0.027 }, page: 0 };
-        api("/api/site-catalog", body, function (e2, d) {
+        askSets(body, function (e2, d) {
           if (epoch !== ST.epoch) return;
           var rows = (!e2 && d && d.rows ? d.rows : []).map(prepare);
           rows.forEach(function (r) { ST.byId[r.id] = r; });
@@ -563,7 +703,9 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (!r) { location.hash = "#/find"; return; }
     if (!ST.byId[id]) { r = prepare(r); ST.byId[id] = r; if (r.feederId && r.nameplate != null) { L.setFeeder(r.feederId, { nameplate: r.nameplate, queue: r.queue || 0, sub: r.sub || "" }); r.circ = L.feederState(r.feederId, r.id); r.cst = L.circuitStatus(r.circ); } }
     ST.sel = id; show("site"); renderSite(r);
-    if (r.score == null && !r.scoreError) { resolveCircuits([r], function () { if (ST.sel === id) renderSite(r); }); }
+    function own() { readUtility(r, function (got) { if (!got) return; if (ST.view === "find") renderFind(); scoreRows([r], function () { if (ST.sel === id) renderSite(r); }); }); }
+    if (r.score == null && !r.scoreError) { resolveCircuits([r], function () { if (ST.sel === id) renderSite(r); own(); }); }
+    else own();
   }
   function sizePick(r) {
     var cap = r.circ.known && r.circ.sellable > 0 ? r.circ.sellable : (r.sz && r.sz.kw) || null;
@@ -887,6 +1029,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     ensureMap();
     firebase.auth().onAuthStateChanged(function (u) {
       ST.user = u; ST.rows = []; ST.byId = {}; ST.leases = {}; ST.projects = {}; ST.epoch++;
+      SETS = { org: "", keys: null }; ST.lastQuery = null; clearDots();
       if (window.OmegaSiteScore) window.OmegaSiteScore.reset();
       if (SAVES) SAVES.detach();
       L.attach(null, "", function () {});
@@ -898,10 +1041,11 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       if (L.setIdentity) L.setIdentity(u.uid, u.email || "");
       L.attach(ST.db, ST.org, function () {});
       route();
+      loadDots();
     });
     if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sitefinder-app/sw.js", { scope: "/sitefinder-app" })["catch"](function () {}); } catch (e) {} }
   }
-  window.__siteApp = { ST: ST, prepare: prepare, renderFind: renderFind, loadListings: loadListings, resolveCircuits: resolveCircuits, route: route, boot: boot };
+  window.__siteApp = { ST: ST, dots: function () { return DOTS; }, prepare: prepare, renderFind: renderFind, loadListings: loadListings, resolveCircuits: resolveCircuits, route: route, boot: boot };
   boot();
 })();
 </script>
