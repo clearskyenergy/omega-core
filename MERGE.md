@@ -12,6 +12,8 @@ point, the row read "IL", and ComEd's circuit was read for it.
 - The ladder asks the address set out as street, town, ST ZIP and as street, ST ZIP (a town typed short
   fails as a town), never adds a state to an address that carries one, and refuses a match in another
   state. Illinois is added only to an address with no state and no ZIP.
+- An address with no state and no ZIP is looked for where the map is (the view, widened, is the
+  geocoder's preferred box); Illinois is added only while the map is over ComEd's territory.
 - The checked-address row carries the geocoder's state. Outside ComEd the card already asks the national
   door for the point's own utility; that path is unchanged.
 - `geocodeOne(…, parts, state)`: a record being corrected uses its own state (or its ZIP's), and

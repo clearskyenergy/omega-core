@@ -56,6 +56,8 @@ const rows = [
       }
       if (url.hostname === 'nominatim.openstreetmap.org') {
         const q=url.searchParams.get('q')||''; geoAsks.push('osm:'+q);
+        if (/^500 broad st$/i.test(q)) { geoAsks.push('near:'+(url.searchParams.get('viewbox')||''));
+          await route.fulfill({json:[{lat:'40.7357',lon:'-74.1724',class:'building',display_name:'500 Broad St, Newark, New Jersey',address:{house_number:'500',state:'New Jersey','ISO3166-2-lvl4':'US-NJ'}}]}); return; }
         await route.fulfill({json:/\bIL\b/.test(q)?[{lat:'41.6924',lon:'-87.5357',class:'place',display_name:'Chicago, Illinois',address:{state:'Illinois','ISO3166-2-lvl4':'US-IL'}}]:[]}); return;
       }
       if (url.hostname !== 'sitefinder.test') { await route.fulfill({ status: 200, body: '', contentType: 'application/javascript' }); return; }
@@ -659,10 +661,21 @@ const rows = [
     assert.doesNotMatch(njDrawer,/Utility ComEd/);
     const njView=await page.evaluate(()=>{ const m=window.__sitefinderMap||null; return m?[m.getCenter().lat,m.getCenter().lng]:null; });
     if(njView) assert.ok(Math.abs(njView[0]-40.6925)<0.05&&Math.abs(njView[1]+74.5391)<0.05,'the map is in New Jersey');
+    /* No state and no ZIP, with the map in New Jersey: looked for where the map is, never in Illinois. */
+    geoAsks.length=0; await page.fill('#q','500 broad st'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:40.73570,-74.17240"]').waitFor();
+    assert.ok(geoAsks.every(q=>!/\bIL\b/.test(q)),'Illinois is not added while the map is in another state: '+geoAsks.join(' | '));
+    const nearBox=(geoAsks.find(q=>/^near:/.test(q))||'').slice(5).split(',').map(Number);
+    assert.ok(nearBox.length===4&&nearBox[0]<-74.5&&nearBox[2]>-74.5&&nearBox[3]<40.69&&nearBox[1]>40.69,'the geocoder is told where the map is');
+    await page.waitForFunction(()=>/NJ · Checked address/.test(document.querySelector('#drawer').innerText));
+    await page.evaluate(()=>{ document.querySelector('#fFollow').checked=false; });
     /* An address with no state and no ZIP is still looked for at home. */
+    await page.fill('#q','233 S Wacker Dr, Chicago, IL 60606'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:41.69240,-87.53570"]').waitFor();
     geoAsks.length=0; await page.fill('#q','3048 E 112th St'); await page.locator('#qGo').click();
     await page.locator('.card[data-id="site:41.69240,-87.53570"]').waitFor();
-    assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'));
+    for(let t=0;t<50&&!geoAsks.includes('3048 E 112th St, IL, USA');t++) await page.waitForTimeout(100);
+    assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'),'at home, Illinois is still the default: '+geoAsks.join(' | '));
     await page.locator('#dClose').click();
     assert.deepEqual(errors, []);
     console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal.');

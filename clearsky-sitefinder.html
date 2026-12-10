@@ -5398,7 +5398,7 @@
      rooftop-accurate for US street addresses; Nominatim as the fallback.
      If both fail the record keeps its ZIP centroid AND keeps saying so.
      ══════════════════════════════════════════════════════════════════════ */
-  var GEO_CACHE = {}, geoBusy = 0;
+  var GEO_CACHE = {}, geoBusy = 0, GEO_NEAR = "";
 
   /* Geocode one query.
 
@@ -5525,7 +5525,9 @@
     /* A record being corrected says its own state; one with none is Illinois's, where the
        harvested records come from. Its town is never assumed outside Illinois. */
     var st = String(state || "").toUpperCase() || stateOfZip(zip) || "IL";
-    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" + st : "v")).toLowerCase();
+    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" + st : "v" + (GEO_NEAR || ""))).toLowerCase();
+    /* Where the map is, for an address that names no state: the nearer match is the one meant. */
+    var near = parts ? "" : GEO_NEAR;
     if (GEO_CACHE[key] !== undefined) { cb(GEO_CACHE[key]); return; }
     if (!addr) { cb(null); return; }
 
@@ -5580,7 +5582,7 @@
     }
     function nominatimNow() {
       var u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1" +
-        "&countrycodes=us&limit=5&q=" + encodeURIComponent(q);
+        "&countrycodes=us&limit=5" + (near ? "&viewbox=" + near : "") + "&q=" + encodeURIComponent(q);
       var y = new XMLHttpRequest();
       try { y.open("GET", u, true); } catch (e) { reject(); return; }
       y.timeout = 15000;
@@ -9778,7 +9780,14 @@
       if (full.toLowerCase() !== txt.toLowerCase()) attempts.splice(1, 0, { q: full, kind: "state and ZIP set out" });
       if (place.city) attempts.splice(2, 0, { q: place.street + ", " + tail, kind: "street, state and ZIP" });
     }
-    if (!wantState)
+    /* NO STATE AND NO ZIP: the address is looked for WHERE THE MAP IS (Tommy: "if im any state on
+       the map and i type in an address it takes me to comed/ illinois"). The view, widened to a
+       region, is handed to the geocoder as the place to prefer; Illinois is added only when the
+       map is over ComEd's own territory. */
+    var mc = map.getCenter(), mb = map.getBounds(), padLat = Math.max(1, (mb.getNorth() - mb.getSouth()) / 2), padLon = Math.max(1.5, (mb.getEast() - mb.getWest()) / 2);
+    var atHome = !(LAY.inTerritory && !LAY.inTerritory(mc.lat, mc.lng));
+    GEO_NEAR = wantState ? "" : [(mc.lng - padLon).toFixed(3), (mc.lat + padLat).toFixed(3), (mc.lng + padLon).toFixed(3), (mc.lat - padLat).toFixed(3)].join(",");
+    if (!wantState && atHome)
       attempts.push({ q: txt + ", IL, USA", kind: "state added" });
     else if (!place.typed && place.street)
       attempts.push({ q: txt.replace(/\s*\b\d{5}(-\d{4})?\b\s*$/, "").replace(/,\s*$/, "") + ", " + wantState + " " + place.zip, kind: "state added" });
