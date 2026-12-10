@@ -1962,6 +1962,16 @@ catalogue (`sitefinderReads…`) and are laid over its rows at read time, in the
 shape ComEd's pass writes; never a map that did not answer, a guessed utility,
 a half read or SDG&E. A utility joins `BULK` only after its `termsNote` is
 read (Ameren is never on it). `tests/listing-circuit.test.js`.
+**The maps are drawn outside ComEd too** (2026-12-10, Tommy: "the hosting
+capacity maps for the other states and utilities that are not ComEd are not
+showing up"): `GET /api/hosting-layer` (`api/_lib/hosting-layer.js`, the
+national door's gate) answers a map view with the shapes each `BULK` utility
+publishes and the kW the registry's own reader takes from each, and
+`omega-hosting-layers.js` draws them under the Site Finder's pins from the
+same checkbox as ComEd's layer. The generation side as published, joins not
+applied: the picture is context, the card is the answer. Never a service or a
+field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
+says which utilities are in PJM.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly

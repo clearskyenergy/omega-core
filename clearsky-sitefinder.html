@@ -809,6 +809,8 @@
     <span><i style="background:#F2B705"></i>501–1000 kW</span>
     <span><i style="background:#C9CDD2"></i>0–500 kW</span>
   </div>
+  <!-- The other utilities' published maps (omega-hosting-layers.js): who is drawn in this view. -->
+  <div class="lgNote" id="lgNat"></div>
   <label><input type="checkbox" id="lyCI"><span>C&amp;I / industrial parcels <b id="cCI">–</b></span></label>
   <label><input type="checkbox" id="lyListings" checked><span><span id="lyListingsName">Imported listings</span> <b id="cListings">–</b></span></label>
   <!-- The map draws every listing set at once; this narrows the dots to one. The listings
@@ -994,6 +996,7 @@
 <script src="omega-site-saves.js"></script>
 <script src="omega-site-score.js"></script>
 <script src="omega-comed-layers.js"></script>
+<script src="omega-hosting-layers.js"></script>
 <script src="/omega-grid-verdict.js"></script>
 <script src="omega-listings-source.js"></script>
 <script src="omega-comed-listings.js"></script>
@@ -2759,14 +2762,38 @@
   var LAY = window.OmegaComEdLayers || null;
   if (LAY) LAY.init(map);
 
+  /* Outside ComEd the same checkbox draws what the other utilities publish
+     (2026-12-10): omega-hosting-layers.js asks /api/hosting-layer for the view.
+     One count, one key; its own line under the key says whose map is drawn. */
+  var NAT = window.OmegaHostingLayers || null, HOSTN = { n: null, err: null };
+  if (NAT) NAT.init(map, {
+    color: LAY ? LAY.bandColor : null,
+    token: function () { var u = window.firebase && firebase.auth().currentUser; return u ? u.getIdToken() : Promise.reject(new Error("Sign in to draw the utilities\u2019 hosting capacity maps.")); },
+    onChange: function () { natPaint(); }
+  });
+  function natPaint() {
+    var e = document.getElementById("lgNat"); if (e) e.textContent = NAT ? NAT.note() : "";
+    layCount("cHost", HOSTN.n, HOSTN.err, true);
+  }
+  function natShow(flag) { if (NAT) NAT.show(flag, natPaint); }
+  function natRefresh() { if (NAT) NAT.refresh(natPaint); }
+
   function layNote(t) { var e = document.getElementById("lgNote"); if (e) e.textContent = t || ""; }
-  function layCount(id, n, err) {
+  function layCount(id, n, err, again) {
     var e = document.getElementById(id); if (!e) return;
+    if (id === "cHost") {
+      if (!again) HOSTN = { n: n, err: err };
+      var ns = NAT ? NAT.state() : null;
+      /* another utility's map is drawn here: the count is what is on screen, and
+         ComEd's "zoom in" or its failure outside its own territory is not the news */
+      if (ns && ns.n > 0) { n = (n > 0 ? n : 0) + ns.n; err = null; }
+    }
     e.textContent = err ? "!" : n === -1 ? "zoom in" : n == null ? "\u2013" : Number(n).toLocaleString();
     e.title = err ? err.message : "";
   }
 
   function refreshLayers() {
+    if (document.getElementById("lyHost").checked) natRefresh();
     if (!LAY) return;
     var notes = [];
     if (document.getElementById("lyHost").checked)
@@ -2829,6 +2856,7 @@
 
     document.getElementById("lyHost").onchange = function () {
       document.getElementById("hostKey").hidden = !this.checked;
+      natShow(this.checked);
       LAY.hosting(this.checked, function (n, err) {
         layCount("cHost", n, err);
         layNote(n === -1 ? "Zoom to 12+ to draw circuits." : hostGrainNote());
@@ -2864,6 +2892,7 @@
       layCount("cHost", n, err);
       if (n === -1) layNote("Zoom to 12+ to draw circuits.");
     });
+    natShow(true);
   }
 
   /* ── settings wiring ─────────────────────────────────────────────────── */
@@ -8716,6 +8745,7 @@
 
     firebase.auth().onAuthStateChanged(function (u) {
       catalogEpoch++;
+      if (u && window.OmegaHostingLayers) window.OmegaHostingLayers.poke();   /* the utilities' maps need a sign-in */
       ST.catalog.forEach(function(r){delete ST.byId[r.id];});
       if(ST.view === 'catalog') { closeDrawer(); document.getElementById('cards').innerHTML = ''; drawMarkers([]); }
       ST.catalog = []; catalogPage = 0;
