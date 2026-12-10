@@ -53,6 +53,9 @@ ok('a parcel miss says why', /no parcel layer here/.test(np.sections[1].note) &&
 
 /* 5. the door: gathers at the point, a part that fails is said and never fails the study */
 (async function () {
+  /* the door loads the shared auth module, which loads the Firebase SDK: this test reads no database, so a blank stands in where the SDK is not installed */
+  var Module = require('module'), load = Module._load;
+  Module._load = function (name) { if (name === 'firebase-admin') { try { return load.apply(this, arguments); } catch (e) { return {}; } } return load.apply(this, arguments); };
   var H = require(path.join(ROOT, 'api/site-catalog.js'))._helpers, caller = { uid: 'u1', email: 'a@x.example', orgId: 'x.example' };
   var deps = {
     atlas: function () { return Promise.resolve({ status: 200, body: { lat: 40, lng: -83, substations: [{ name: 'Hilltop', voltageKv: 138, distanceKm: 2 }] } }); },
