@@ -52,7 +52,7 @@
     "test:sitecatalog": "node --test tests/site-catalog.test.js tests/geocode-listings.test.js tests/listing-detail.test.js tests/comed-service.test.js tests/circuit-attribution.test.js tests/listing-circuit.test.js tests/hosting-layer.test.js tests/parcel-locate.test.js tests/project-cost.test.js",
     "test:catalogfit": "node scripts/test-catalog-fit.js",
     "test:sitelease": "node scripts/test-site-lease.js",
-    "test:sitefinder-ui": "node scripts/test-sitefinder-ui.js && node scripts/test-crexi-capture.js && node scripts/test-sitefinder-app.js",
+    "test:sitefinder-ui": "node scripts/test-sitefinder-ui.js && node scripts/test-crexi-capture.js && node scripts/test-sitefinder-app.js && node scripts/tests/tsitepipeline.js && node scripts/tests/tsiteassign.js",
     "test:optimizer": "node scripts/test-bess-sizer.js && node scripts/test-bess-design.js && node scripts/test-bess-unified.js && node scripts/test-bess-tariff.js && node scripts/test-model-sizing-fiber.js && node scripts/test-native-model.js && node scripts/test-sizing-api.js && node scripts/test-sizer-render-contract.js && node scripts/check-html-scripts.js editor.html battery-sizer.html grid-atlas.html",
     "test:proforma": "node scripts/tests/tproformaengine.js && node scripts/tests/tproformasizing.js && node scripts/tests/tproformaapi.js",
     "test:computelease": "node scripts/test-compute-lease.js",

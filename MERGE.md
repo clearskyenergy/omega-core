@@ -25,6 +25,26 @@ needs to let us know".
   Kingsport, Appalachian Virginia, I&M's Indiana). Never a circuit, never a
   kW, always Verify. `terms: 'review'`: the item states none.
 - Design and what is still unread: `docs/HOSTING-PJM.md` (*Sixth pass*).
+- It sits on the entry below (#464, the same day): a listing with NO figure
+  reads "Verify with utility"; this adds the mark to a figure that is not a
+  confirmed feeder, and corrects that entry's last line: West Virginia was
+  empty because it had never been read, not only for want of a map.
+
+## Site Finder: a listing that is not confirmed says Verify (2026-12-10)
+
+Tommy: "if the sites are not confirmd it should say verify for instance if
+its not a direct feed from the utility it needs to let us know".
+
+- `clearsky-sitefinder.html`: the pill of a listing whose utility gave no
+  circuit figure reads **Verify with utility** (was "No published circuit"),
+  with the reason on hover; the dot's tooltip says to verify; the card's
+  block is headed "Verified against source" only when the utility's own feed
+  confirmed the circuit, else "Verify with the utility: not a direct feed"
+  (or "the circuit differs"), with a line naming who to verify with.
+- `portals/sitefinder-app/index.html`: the same words on the phone.
+- West Virginia has no figure because no West Virginia utility publishes a
+  hosting capacity map (the registry's `none` entries, read 2026-12-09); it
+  now reads Verify. Nothing is estimated in its place.
 
 ## Hosting capacity: BGE, PECO and Dominion are read (2026-12-10)
 

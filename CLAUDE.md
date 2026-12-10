@@ -2159,6 +2159,55 @@ working; only what a person reads says Omega Maximus.
   dialog), `scripts/render-pricebook.js` (in `check:pages`). The launch
   branch was `siteplan/launch` (PR #366, merged 2026-10-20).
 
+## Site Finder pipeline — the CRM on a starred site (2026-12-10)
+
+**A starred site is tracked from the first call to energizing** (Tommy: "for
+the starred sites we need to create more of a CRM function … put this all in
+the right order … assign a site to a user so if I'm working on a site it's
+mine but if someone else is they can help out but it logs what they did but
+that is independent of the project owner or rep"). `omega-site-pipeline.js`
+(ES5, pure) is the ONE list: stages Pre-development → Development →
+Interconnection → NTP → Construction → Energized, and thirteen steps in
+order (owner contacted, LOA sent to the utility, power confirmed, ESA
+received, draft site host agreement sent, battery size set, tax benefits
+model, 10% drawing, sent to our EPC, interconnection approved, NTP issued,
+enrolled in the Voltus program, energized). It lives on the saved site
+(`sites/{id}`): `crm.stage` (a person's move; the ticked steps only SUGGEST
+one), `crm.steps[key] {at, by, name}`, `assignedTo {email, name, at, by}`
+(whose site it is now — never `repEmail`, which is who found it and never
+moves) and `activity[]`. `OmegaSiteSaves.track()` is the ONE writer: one
+change and its log row in one transaction, under the name of whoever made
+it, assignee or not; a plain `patch` refuses those fields. "Battery size
+set" is the record's own `size` (the sizer's pick counts), never a second
+copy. The page (`clearsky-sitefinder.html`) draws the Pipeline section in
+the site panel, the stage / owner / next step on each starred card and the
+All · Mine · Unassigned and stage filter on the CRM tab (the starred
+sites' tab, renamed 2026-12-10; a site is still starred to enter it); it
+carries no list of its own. **The CRM tab has three views of the same
+sites** (Tommy: "look at these sites in a kanban or excel format view"):
+Cards, Board (a column a stage; dragging a card, or its select, moves the
+stage) and Table (a row a site, a column a step; stage, owner and each step
+edited in the cell), the choice kept per browser (`cs.crmView`). Every edit
+from either is the same `track()` write and log row; the battery size is
+set in the site's panel. A size picked in the sizer on a starred site is logged the
+same way (and clearing it). The export carries the pipeline last (stage,
+assignee, steps done, next step, battery, last activity, a dated column a
+step). **The person a site is assigned to is mailed** by `POST
+/api/site-assign { siteId }`: the assignment is read off the record, never
+the body; only the assigner may ask; a site taken by yourself mails nobody;
+nobody outside the workspace (its domain, or a `team_members` row) is ever
+mailed; once per assignment, claimed in a transaction (`assignNotice`), five
+a site a day. **The log is append-only in the rules** (`pipelineOk()` on
+`sites` update): a write leaves `activity[]` as it was or adds ONE row at
+the end under the writer's own address, and `crm` / `assignedTo` never
+change without that row; a write that touches none of them needs nothing.
+The rules engine refuses an empty slice, so a site's first row is its own
+case: `scripts/test-sites-rules.js` runs the client's own writes against
+the rule in the emulator (run it after any change to either; rules deploy
+by hand). Held by
+`scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
+pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
+
 ## VPP Earnings Simulator (2026-09-29)
 
 `vpp-earnings.html` (`vppsim`, Finance cell) is INCLUDED WITH EVERY ACCOUNT
