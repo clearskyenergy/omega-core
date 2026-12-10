@@ -367,14 +367,22 @@ async function readListings(db,org,b){
   var H=require('./hosting-capacity')._helpers,reads=await LC.load(db,org,set),todo=LC.due(data.rows,reads,Date.now());
   var budget=Math.min(READ_BUDGET_MS,Math.max(5000,Number(b.budgetMs)||25000)),start=Date.now(),conc=Math.max(1,Math.min(8,Number(b.concurrency)||3));
   var deps=b._deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(){},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}};
-  var i=0,asked=0,read=0,none=0,failed=0,stop=false,keep={},miss={};
+  /* `why` says what each failure was, for the worker's log: a pass that keeps nothing must say why
+     (2026-12-09: Maryland sat at 1,960 of 3,375 for two hours and the log held nothing). One odd
+     answer never throws the pass: it is a failure like any other. */
+  var i=0,asked=0,read=0,none=0,failed=0,stop=false,keep={},miss={},why={};
+  function fail(k){why[k]=(why[k]||0)+1;}
   async function worker(){
     while(!stop&&i<todo.length&&Date.now()-start<budget){
-      var r=todo[i++],answer=null;
-      try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage'},deps);}catch(e){answer=null;}
+      var r=todo[i++],answer=null,rd=null;
+      try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage'},deps);}catch(e){answer=null;fail('threw: '+String(e&&e.message||e).slice(0,60));}
       asked++;
-      var rd=answer&&LC.storable(answer)?LC.reading(answer,new Date().toISOString()):null;
-      if(!rd||!LC.fits(r,rd)){failed++;miss[r.id]=LC.missed(r.lat,r.lon,new Date().toISOString());if(failed>=READ_FAILS&&!read&&!none)stop=true;continue;}
+      try{
+        if(answer&&LC.storable(answer))rd=LC.reading(answer,new Date().toISOString());
+        else if(answer)fail(answer.coverage==='unreachable'?'unreachable':(answer.territory&&answer.territory.approximate)?'territory approximate':(answer.body&&answer.body.sideUnanswered)?'a side did not answer':'not kept ('+String(answer.coverage).slice(0,20)+')');
+        if(rd&&!LC.fits(r,rd)){rd=null;fail('does not fit the row');}
+      }catch(e){rd=null;fail('reading threw: '+String(e&&e.message||e).slice(0,60));}
+      if(!rd){failed++;miss[r.id]=LC.missed(r.lat,r.lon,new Date().toISOString());if(failed>=READ_FAILS&&!read&&!none)stop=true;continue;}
       keep[r.id]=rd;if(rd.circuit)read++;else none++;
     }
   }
@@ -392,7 +400,9 @@ async function readListings(db,org,b){
     Object.keys(keep).forEach(function(id){if(keep[id].coverage==='unreachable')waiting++;});
     await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting,readsFor:LC.signature()},{merge:true});
   }
-  return {asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count};
+  var out={asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count,ms:Date.now()-start};
+  if(failed)out.why=why;
+  return out;
 }
 /* It does not wait for ComEd's pass: due() already leaves out a listing ComEd answered, and
    Illinois is not a state this pass reads (2026-12-09: the wait put every other state's
@@ -405,16 +415,20 @@ function toRead(d){
 async function nextCatalogueToRead(db){return orgOf(await eachCatalogue(db,toRead));}
 /* A set with nothing due (no listing in a state this pass reads) is marked and passed in the same call. */
 async function readNextCatalogue(db,budgetMs){
-  var skip={},start=Date.now(),budget=budgetMs||25000,r=null,stuck=null;
+  var skip={},start=Date.now(),budget=budgetMs||25000,r=null,stuck=null,walked=[],broke=[];
+  function told(x){if(x){if(walked.length)x.walked=walked;if(broke.length)x.broke=broke;}return x||(broke.length?{asked:0,kept:0,broke:broke,walked:walked}:null);}
   for(var tries=0;tries<40;tries++){
-    var n=await eachCatalogue(db,toRead,skip);if(!n)return stuck;
-    r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:8});r.orgId=n.org;if(n.set)r.set=n.set;
+    var n=await eachCatalogue(db,toRead,skip);if(!n)return told(stuck);
+    /* a set whose read throws is said (the worker logs it) and does not hold the sets after it */
+    try{r=await readListings(db,n.org,{budgetMs:Math.max(5000,budget-(Date.now()-start)),set:n.set,concurrency:8});}
+    catch(e){broke.push((n.set||'(first)')+': '+String(e&&e.message||e).slice(0,120));skip[n.org+'|'+n.set]=true;r=null;if(Date.now()-start>budget-8000)return told(stuck);continue;}
+    r.orgId=n.org;if(n.set)r.set=n.set;walked.push((n.set||'(first)')+' '+r.asked+'/'+r.kept);
     /* this set's maps answered nothing at all (a utility's server is down): the other sets are not made to wait behind it */
     if(r.stopped&&!r.kept&&Date.now()-start<budget-8000){skip[n.org+'|'+n.set]=true;stuck=r;r=null;continue;}
-    if(r.asked>0||!r.done||Date.now()-start>budget-8000)return r;
+    if(r.asked>0||!r.done||Date.now()-start>budget-8000)return told(r);
     skip[n.org+'|'+n.set]=true;r=null;   /* marked, nothing asked: the turn is not spent */
   }
-  return r||stuck;
+  return told(r||stuck);
 }
 /* WHAT THE WORKER DOES NEXT (2026-12-09, Tommy: "we need the hosting capacity information
    from the utilities in the tool please asap"). The four passes ran as one chain, places

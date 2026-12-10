@@ -34,6 +34,7 @@ const rows = [
     const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
     const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
+    const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -55,6 +56,12 @@ const rows = [
             circuitLimited: false, binds: 'load', basis: { loadFactor: 0.5 } };
         });
         await route.fulfill({ json: { scored, weightsSource: 'test fixture', asOf: '2026-09-21' } }); return;
+      }
+      if (url.pathname === '/api/hosting-layer') {
+        const q=Object.fromEntries(url.searchParams); layerAsks.push(q);
+        const s0=+q.s,w0=+q.w,n0=+q.n,e0=+q.e,my=(s0+n0)/2,mx=(w0+e0)/2;
+        await route.fulfill({json:+q.z<12?{zoom:true,sources:[],rows:[]}:{zoom:false,sources:[{key:'aep-ohio',utility:'AEP Ohio',outcome:'ok',count:2,truncated:false,queueNetted:false,viewerUrl:'https://example.com/aep'},{key:'x',utility:'Test Edison',outcome:'timeout',count:0}],
+          rows:[{t:'g',c:[[[my,mx],[my+0.004,mx],[my+0.004,mx+0.004],[my,mx+0.004]]],kw:1930,id:'0001009',sub:'Bexley',u:0},{t:'l',c:[[[my,mx],[my-0.004,mx-0.004]]],kw:300,u:0}]}}); return;
       }
       if (url.pathname === '/api/site-catalog') {
         const cb=route.request().postDataJSON()||{};
@@ -388,6 +395,17 @@ const rows = [
     await page.waitForFunction(()=>/Your listings in this view/.test(document.getElementById('resS').textContent));
     assert.ok(areaAsks.some(a=>a.sort==='capacity'&&a.page===0&&a.bbox&&a.bbox.n>a.bbox.s&&a.bbox.e>a.bbox.w),'the Ohio set was asked for the listings inside the view');
     assert.doesNotMatch(await page.locator('#resN').innerText(),/Search failed/);
+    /* The other utilities' published maps are drawn under the pins there, as ComEd's is in Illinois, and the legend says whose. */
+    await page.evaluate(()=>{var m=window.OmegaHostingLayers.map();m.setView(m.getCenter(),14,{animate:false});window.OmegaHostingLayers.poke();});
+    await page.waitForFunction(()=>/AEP Ohio: generation hosting capacity/.test(document.getElementById('lgNat').textContent));
+    assert.ok(layerAsks.some(q=>+q.z>=12&&+q.n>+q.s&&+q.e>+q.w),'the layer was asked for the view');
+    assert.match(await page.locator('#lgNat').innerText(),/Test Edison: the utility.s map did not answer/);
+    assert.equal(await page.evaluate(()=>window.OmegaHostingLayers.state().n),2);
+    assert.ok(await page.evaluate(()=>!!document.querySelector('.leaflet-cap-pane canvas, .leaflet-cap-pane path')),'its shapes are on the map, under the pins');
+    assert.ok(+(await page.locator('#cHost').innerText()).replace(/\D/g,'')>=2,'the count is what is drawn');
+    await page.locator('#lyHost').uncheck();
+    assert.equal(await page.evaluate(()=>window.OmegaHostingLayers.state().n),0,'the one checkbox turns it off');
+    await page.locator('#lyHost').check();
     await page.locator('.card[data-id="crexi:9901"]').waitFor();
     assert.match(await page.locator('.card[data-id="crexi:9901"]').innerText(),/9 Ohio Warehouse/);
     await page.locator('[data-view="catalog"]').click();

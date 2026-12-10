@@ -1,5 +1,54 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Hosting capacity: SMECO switched on; Dominion, PECO and BGE held by their terms (2026-12-09)
+
+Tommy, told that SMECO was proven by point and left off pending his word:
+"Yes, switch SMECO on".
+
+- **Registry `hosting-sources-2026-12-09.4`.** The hosting scout's third pass
+  (`.3`) read the four published PJM maps that were not wired. Dominion's
+  disclaimer (authorized users only; no copying, publishing or distributing
+  its results), PECO's and BGE's terms (not to be reproduced or used in any
+  other medium) each bar a reading, so none is wired and each carries
+  `cache: false`. SMECO's states no bar; `.4` marks it `verified` and puts it
+  on `BULK` in `api/_lib/listing-circuit.js` in the same change, because a
+  wired Maryland utility off that list takes Maryland out of the background
+  pass. Its figure is solar (generation) only, from its October 2024 map,
+  and every reading says so. `terms: 'review'` stays.
+- **An answer with no figure is asked again when the registry changes.**
+  1,071 Maryland listings had been told an hour earlier that their utility
+  published nothing here, kept for thirty days. A reading now carries the
+  registry it was taken under (`hs`); in a state where maps are wired, a
+  no-figure answer from an older registry is due, and `signature()` carries
+  the registry so a finished set is walked again.
+- **The readings store holds 28,800 a set** (16 documents, was 8 for
+  14,400): Ohio is 15,160 listings and would have dropped its oldest
+  readings and asked for them again for ever. A reading kept under the old
+  count stays where it is; `load` reads every document and the newer copy
+  wins (the fiber and water store joins the two parts).
+- **A document of readings stays inside Firestore's index limit.** A reading
+  is kept as `{ at, j: its JSON }` (`listing-circuit.js pack`/`unpack`): two
+  indexed leaves, not twenty-six. Firestore indexes every leaf of a map and
+  allows a document 40,000 index entries, so a document of whole readings
+  was full near 770 of them; Ohio is 948 a document. Whole readings kept
+  before are still read.
+- **A no-figure answer naming BGE, PECO or Dominion is kept.** `cache: false`
+  bars keeping what a utility's map said; an answer that only names a utility
+  whose map is not wired took nothing from it. Without this every listing
+  they serve would have read "not read yet" for ever (`storable`).
+- **The background read says what it did, and one broken set no longer holds
+  the rest.** On the live site Maryland's read kept nothing for two hours
+  after #455 (still 1,960 of 3,375 at 20:48 UTC) while Indiana and Kentucky
+  finished, each listing read fine when opened, and Vercel's log held
+  nothing: the worker answered 200 and logged no line. Now each tick logs
+  one line (`[catalogue read]`: the sets walked, asked and kept, and `why`
+  for every failure, with no listing data); a set whose read throws is named
+  (`broke`) and skipped; an answer the reading cannot be made of fails alone.
+  **The cause of Maryland's stall is not yet known**; the first log lines
+  after deploy are how it is found.
+- `docs/HOSTING-PJM.md` (third pass) has the terms verbatim and the live
+  readings.
+
 ## Site Finder: the rest of PJM works as ComEd territory does (2026-12-09)
 
 Tommy, over an Angola, Indiana listing reading "Circuit not read yet" beside a
@@ -4770,3 +4819,18 @@ numbered pass, the Census wording and its refusals, highways, Cook's points)
 and `tests/site-catalog.test.js` (`parcelsPass`, the re-opened catalogue,
 `locationsOwed`).
 
+## Site Finder: the other utilities' hosting capacity maps are drawn (2026-12-10)
+
+Tommy: "The hosting capacity maps for the other states and utilities that are
+not ComEd are not showing up ... copy the same strategy we did with ComEd".
+Listings outside ComEd already carried their utility's reading; the map layer
+itself drew ComEd only. New: `api/_lib/hosting-layer.js`, `api/hosting-layer.js`
+(GET, the national door's gate, in `vercel.json`), `omega-hosting-layers.js`,
+wired to the Site Finder's existing "Hosting capacity" checkbox with its own
+legend line (`#lgNat`). Server-side by the IP rule: the registry stays the one
+place a service or a field is named. `docs/HOSTING-PJM.md` (*The maps, drawn*)
+has the design, the live reads and which utilities are in PJM.
+`tests/hosting-layer.test.js` (in `test:sitecatalog`),
+`scripts/test-sitefinder-ui.js` (run here, Chromium, with a local Leaflet).
+Not done: the phone app (`portals/sitefinder-app`) still draws ComEd only; BGE,
+PECO and Dominion stay unwired for the reasons in the doc.

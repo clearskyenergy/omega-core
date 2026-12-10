@@ -1,11 +1,16 @@
 # Hosting capacity in the PJM states (checked 2026-12-09)
 
-Two passes on the same day. The first (below) covers Delaware, DC, Maryland
+Three passes on the same day. The first (below) covers Delaware, DC, Maryland
 and Pennsylvania; the second
 ([Second pass](#second-pass-2026-12-09-new-jerseys-pseg-phis-restrictions-and-eight-more-states))
 re-wires PSE&G, moves PHI's restrictions, and adds Ohio, Virginia, West
 Virginia, Indiana, Kentucky, Michigan, North Carolina and Tennessee, with a
-dated table of every utility checked.
+dated table of every utility checked. The third
+([Third pass](#third-pass-2026-12-09-the-four-published-maps-that-are-not-wired))
+goes back to the four published maps that are not wired (Dominion, PECO,
+BGE, SMECO), reads each one's terms, and looks again for a new map from the
+utilities that publish none. Where the third pass corrects something said
+further up, the earlier text says so and points down.
 
 The national door's PJM answers (`POST /api/hosting-capacity`), first pass:
 which utility serves a point in these four states and what each publishes.
@@ -24,15 +29,15 @@ are the second pass (below).
 |---|---|---|---|---|
 | Pepco | 15270 | DC, MD | **verified** | PHI layers 0–1: generation kW, line section; PHI EV load MW |
 | Delmarva Power | 5027 | DE, MD | **verified** | PHI layers 2–3: generation kW, line section; PHI DER restriction (required); PHI EV load MW |
-| BGE | 1167 | MD | candidate | grid-block summaries, not wired (below) |
-| PECO | 14940 | PA | candidate | a load map in MVA bands, not wired (below) |
+| BGE | 1167 | MD | candidate | grid-block summaries, not wired: its terms (third pass) |
+| PECO | 14940 | PA | candidate | a load map, an MVA figure per quad, not wired: its terms (third pass) |
 | Potomac Edison | 15263 | MD | **verified** | FirstEnergy's Maryland feeder grid: generation MW, queue, limiting factor |
 | Delaware Electric Cooperative | 5070 | DE | none | a feeder tier map (no new connections / non-export / available), no figure |
-| SMECO | 17637 | MD | candidate | solar hosting capacity by circuit section, MW bands, October 2024 data |
+| SMECO | 17637 | MD | **verified** (switched on 2026-12-09, on the background allowlist) | solar hosting capacity by line section, a MW figure, its October 2024 map (third pass) |
 | Choptank Electric | 3503 | MD | candidate | substations closed to solar or Level 1 only (November 2026), no figure |
 | PPL Electric | 14715 | PA | none | says it publishes no hosting capacity maps |
 | Duquesne Light | 5487 | PA | none | application levels and fees only |
-| Met-Ed, Penelec, Penn Power, West Penn | 12390, 14711, 14716, 20387 | PA | none | FirstEnergy publishes maps for NJ and MD only |
+| Met-Ed, Penelec, Penn Power, West Penn | 12390, 14711, 14716, 20387 | PA | none | FirstEnergy publishes maps for NJ, MD and OH only |
 | UGI, Citizens', Wellsborough | 19390, 3597, 20334 | PA | none | interconnection or contact page only |
 | Delaware, Maryland, Pennsylvania municipals; MD and PA co-ops | (listed in the registry) | | none (groups) | contact the city, borough or co-op |
 
@@ -103,9 +108,12 @@ BGE's services sit in the same PHI org:
   carries the `Count_`, `Sum_`, `Min_` and `Max_` of
   `Hosting_Capacity_Remaining_kW` and `DER_Installed_and_approved_kW` over
   the line segments inside it. No feeder, substation or voltage is published.
-  Baltimore (39.2904, −76.6122), 2026-12-09: block 4010113 (layer 37, 27
-  segments) min 4,095 kW, max 8,976 kW; at every grain the max tops out at
-  9,000 kW, which reads as a cap.
+  A block was read at Baltimore (39.2904, −76.6122) on 2026-12-09 and
+  answered with its lowest and highest segment; at every grain the highest
+  tops out at the same round figure, which reads as a cap. (The block's
+  figures were printed here until the third pass: BGE's terms forbid
+  reproducing the map's information, so this public file no longer carries
+  them.)
 - `BGE_HOSTING_CAPACITY_EPRI_AGOL` (mile, quarter and sixteenth grids of
   `FEEDER_AVAIL_CAP_MW_MIN` / `SUBSTATION_AVAIL_CAP_MW_MIN`), last edited
   2024-08: older.
@@ -126,9 +134,11 @@ here.
 - `PECO_Available_Distribution_Capacity_Map`: `0 Major_Quad…` (about
   2 × 1 km cells, shown below 1:35,000) and `1 Minor_Quad…` (about
   200 × 130 m), each with `NET_AVAILABLE_CAPACITY`. Last edited 2025-04-29.
-  Philadelphia City Hall (39.9526, −75.1652): major quad 50-152E6 6.5,
-  minor quad 152E6H7 3.9. The service names no unit and does not say
-  whether the figure is load or generation.
+  Philadelphia City Hall (39.9526, −75.1652) answered with one figure for
+  its major quad and one for its minor quad. The service names no unit and
+  does not say whether the figure is load or generation. (The two figures
+  were printed here until the third pass: PECO's terms forbid reproducing
+  the map's information, so this public file no longer carries them.)
 - `PECO_DER_Interconnect_Viability_Hosted` (layer 3, points: `CIRCUIT1`,
   `SYSTEM_VOL`, `VIABILITY`, `SCORE`, `SCORE_NORM`), last edited 2024-06:
   a score, not capacity.
@@ -228,7 +238,7 @@ point read returned a feature with a kW or MW figure that day;
 | AEP Ohio (14006) | OH | **verified** | Generation and load, kW, hexagon grid, the circuit's queue | Gahanna (40.0192, −82.8793): Bexley 0001009, 13.2 kV, generation 1,929.6 kW, load 1,985.8 kW, 5.22 kW queued |
 | Duke Energy Ohio (3542) | OH | **verified** | Generation and load, MW, cells of an eighth of a square mile, lowest and highest per cell | Blue Ash (39.2280, −84.3880): Deer Park 2644 and 2647, generation 5.4 to 6 MW, load 0.9 to 2.7 MW, bank 22.4 MW |
 | AES Ohio (4922) | OH | **verified** | Generation and load, MW, hexagon grid | Dayton (39.7589, −84.1916): Eaker AD1204, 12.47 kV, generation 9.0066 MW, load 3.5894 MW (thermal) |
-| Dominion Energy (19876) | VA, NC | candidate | Solar capacity as bands on its lines; an EV-only load map | Glen Allen (37.6660, −77.5064): "Up to 8" and "Up to 24" MW at 19.92 kV. Not wired (below) |
+| Dominion Energy (19876) | VA, NC | candidate | Solar capacity as bands on its lines; an EV-only load map | Glen Allen (37.6660, −77.5064) answered with the bands of two lines at 19.92 kV (the bands were printed here until the third pass: Dominion's disclaimer prohibits publishing the tool's results). Not wired (below, and the third pass) |
 | Appalachian Power (733) | VA, WV | none | nothing: AEP maps Ohio and Michigan only | `…/company/about/hosting-capacity` does not exist on appalachianpower.com |
 | Kentucky Utilities / Old Dominion Power (10171) | KY, VA | none | a transmission bus map only | see LG&E and KU |
 | Mon Power (12796) | WV | none | nothing: FirstEnergy's West Virginia page links no map | firstenergycorp.com/feconnect/westvirginia.html |
@@ -325,7 +335,9 @@ Dominion's tool is a public REST service
 (`services.arcgis.com/DmE6Z8jKWf8lv84J`), but generation is published as
 **bands** ("Up to 1, 4, 8, 16, 20 or 24 MW") on 48 state-wide multipart line
 features: a point read returns megabytes, names no feeder and gives no
-figure, and a band is never read as one. Its EV capacity map has MW by line,
+figure, and a band is never read as one. (Corrected on the third pass: the
+same read WITHOUT geometry answers in about 2 KB, so the band at a point can
+be asked for; what bars it is Dominion's legal disclaimer.) Its EV capacity map has MW by line,
 but Dominion says it "should not be used to evaluate, site, or submit
 requests for other types of loads", so it is not read as a site's load
 capacity. It stays a `candidate` with its tool linked.
@@ -357,10 +369,219 @@ Peninsula) holds Chicago: Felton now expects `['NJ', 'DE', 'MD', 'VA']` and
 Chicago `['IL', 'MI']`. The EIA id still decides the utility and a group
 answers only for a utility of its own state; both are tested.
 
+## Third pass (2026-12-09): the four published maps that are not wired
+
+The owner's ask that day: every PJM listing's energy card should carry its
+utility's published capacity. Four utilities publish a map that the door does
+not read. Each was read again, live, and each one's terms were read where
+the map itself shows them. The registry is `hosting-sources-2026-12-09.3`.
+**No wired reading changed, and none of the four was switched on by the
+pass itself**: three are barred by their own terms, and the fourth (SMECO) was
+proven and waited on one decision that is the owner's. That decision was made
+the same day ("Yes, switch SMECO on"): SMECO is `verified` and on the Site
+Finder's background allowlist, registry `hosting-sources-2026-12-09.4`
+([below](#smeco-switched-on-2026-12-09)).
+
+### The answer
+
+| Utility | Can one point be asked? | What the figure is | Decision | Why |
+|---|---|---|---|---|
+| SMECO (17637), MD | Yes: about 3 KB at 60 m | A **figure** per line section, MW, with substation and feeder. **Generation (solar) only**. Its October 2024 map, system as of June 2024. No queue, no load side | **Proven, reader and layer in place, switched off** (`candidate`) | Its disclaimer does not bar reuse (it carries a waiver and an indemnity: `terms: 'review'`). Switching it on without putting it on the Site Finder's background allowlist would take Maryland out of the background pass (below) |
+| Dominion (19876), VA and NC | Yes, attributes only: about 2 KB | A **band** per three-phase line: "Up to 1, 4, 8, 16, 20 or 24 MW", so 0 to N MW. **Generation (solar) only**. No feeder, no queue | **Not wired** (`candidate`) | Its legal disclaimer: authorized users only; disclosing, copying, publishing or distributing the tool's results is prohibited |
+| PECO (14940), PA | Yes, attributes only: about 2.5 KB | A **figure** per quad of its grid, MVA, drawn in bands (under 0.5 to over 5 MVA). **Load only**, 34 kV and below. No feeder, no as-of date | **Not wired** (`candidate`; `terms` corrected from `public` to `review`) | Its terms: not to be reproduced, used in another medium or distributed, and for no purpose but identifying sites for load |
+| BGE (1167), MD | Yes (first pass) | The **lowest and highest** remaining PV hosting capacity, kW, of the line segments in a grid block. **Generation** (its EV load map is separate and older). No feeder | **Not wired** (`candidate`) | Its Terms of Use: the same clause, for identifying sites for DER |
+
+Each of the three terms-barred entries now carries `cache: false`, so if a
+utility or counsel ever allows a reading, nothing of it is stored and the
+state is never read in the background (the Site Finder's own rule).
+
+### SMECO: switched on (2026-12-09)
+
+SMECO's own page (`smeco.coop/services/solar-net-metering/`) links its
+"Interactive Solar Hosting Capacity Map", a short link to the web map
+`3a9b5e720dac470b9634e9c7cf9f922e` ("SMECO HOSTING CAPACITY MAP 10-29-24"),
+whose one layer is `SMECO_2024_CIRCUITS_101024/FeatureServer/1`: lines, one
+row per section, fields `SubId`, `FeederId`, `SectId`, `MaxCapacity`. SMECO's
+popup ("Hosting Capacity Information") shows exactly those four, `MaxCapacity`
+to one decimal, and the legend colours it 0-1, 1-2, 2-4, 4-6, 6-8 and
+8-10 MW, so the unit is MW. The layer's own statistics: 292,971 sections,
+lowest 0, highest exactly 10 (2,591 sections at 10; 4,445 at 0; none blank).
+
+Read through the door's own probe (`hosting-capacity.js probe`, the entry
+switched on in memory only), 2026-12-09:
+
+| Point | Radius | Answer |
+|---|---|---|
+| Leonardtown (38.2912, −76.6355), the test point | 60 m, 9 sections, 2.7 KB | LEONARDTOWN 5122 (substation LEONARDTOWN #2), section 125.22320C18, 10 m away: **3.5 MW → 3,500 kW**. LEONARDTOWN 5123, section 124.1721910.1C19, 64 m: 1.1 MW |
+| Hughesville (38.5330, −76.7840), beside the substation | 60 m, 17 sections, 4.2 KB | Three feeders within 26 m: HUGHESVILLE 3013 at 9.8 MW (12 m), 3014 at 9.6 MW, 3024 at 10 MW |
+
+The whole door at Leonardtown names SMECO from the national territory layer
+(EIA 17637, one candidate, confident) and says: the figure is published "for
+generation (export) only; the charging side is not published", "no queue is
+published with this figure, so nothing was subtracted", and "this is not a
+storage figure". `scripts/check-hosting-sources.js` (unchanged, the entry
+switched on in memory) answered at the test point with every field it reads.
+
+How it is read (`readSmeco`, small, the same shape as Rockland's section
+reader): the circuit is the feeder, the reading is the section nearest the
+point on that feeder (never the feeder's best or worst section), MW × 1000.
+Honesty notes:
+
+- **A figure, not a band.** The map draws bands; the popup prints the
+  section's value. The value is read. 10 MW, the highest value the map
+  carries, is read as the 10 it prints: nothing says it means "10 or more",
+  so no such band is made of it.
+- **A 0** is read as 0. Whether SMECO means no room or a section it did not
+  study is not said anywhere on the map.
+- **Old.** The map was published 2024-10-29 on the system as of June 2024.
+  Every reading carries that date and one flag saying so. SMECO's account
+  also holds a web map titled "SMECO HOSTING CAPACITY MAP 10-8-26" (a
+  feeder-level kW figure). SMECO's page did not link it on 2026-12-09, the
+  account holds drafts, and a map a utility has not linked is not published:
+  **it was not read**. When SMECO's page links it, the scout re-wires.
+- **Generation only**, on the 15 kV system, with the solar connected when
+  the model was built counted in; SMECO says the value is not the exact
+  amount that can be injected at a point.
+
+**Switched on, the same day, on the owner's word** (Tommy: "Yes, switch SMECO
+on"). In one change: `status: 'verified'` on the `smeco` entry, `'smeco'` on
+`BULK` in `api/_lib/listing-circuit.js` (a wired Maryland utility off that
+list would have taken Maryland out of the background pass), and the note's
+"not switched on" sentence dropped. Read live after the change, through the
+door the Site Finder uses (`mode: 'storage'`), each a one-point lookup:
+
+| Point | Answer |
+|---|---|
+| Leonardtown (38.2912, −76.6355) | LEONARDTOWN 5122, 10 m: 3,500 kW, generation |
+| Waldorf (38.6246, −76.9391) | WALDORF 2214, 14 m: 700 kW, generation (the territory maps also name Dominion here; SMECO's own map answered) |
+| California, MD (38.3004, −76.5074) | ST. ANDREWS 6013, 6 m: 8,100 kW, generation |
+
+`npm run check:hosting -- smeco` answers at the test point with every field.
+The terms stay `review`: no bar on reuse or automated reads is stated, the
+waiver and indemnity are quoted in `termsNote`, and the legal reading is
+still owed, as for every other entry marked so.
+
+Two things the switch needed in the Site Finder, in the same change:
+
+- **Answers already kept.** 1,071 Maryland listings had been told an hour
+  earlier that their utility published nothing here, and such an answer was
+  kept thirty days. A reading now carries the registry it was taken under
+  (`hs`); where maps are wired, an answer with no figure from an older
+  registry is asked again, and a finished set is walked again when the
+  registry changes (`listing-circuit.js due`, `signature`).
+- **Room.** The readings store held 14,400 a set and Ohio is 15,160
+  listings. It holds 28,800 now (16 documents a set); a reading kept under
+  the old count is still read.
+
+### Dominion: a point can be asked; the disclaimer bars it
+
+The primary layer (`Primary_Hosting_Capacity_Available_EB/FeatureServer/6`,
+"Updated: 08/11/2026", fields `LIMIT_VAL`, `Line_Voltage`,
+`OPERATINGVOLTAGE`) answers an envelope query with `returnGeometry=false` in
+about 2 KB. Read that way on 2026-12-09: Glen Allen, Virginia answered at
+60, 150 and 400 m with two lines' bands; Roanoke Rapids, North Carolina
+answered with nothing inside 150 m and one line's band inside 800 m (so
+North Carolina is on the same layer); Elizabeth City, North Carolina had
+nothing inside 800 m. Dominion's page reads its own colours the same way a
+band must be read: a line coloured "up to 8 MW" does not have room for a
+10 MW project, and the analysis leaves out projects not yet connected.
+
+If Dominion ever permits it, the reading is the band's own words ("Up to
+8 MW": 0 to 8,000 kW, judged at its low end, 0, never the 8), with no feeder
+and no distance (the lines are state-wide multipart features: the same query
+with geometry is megabytes, and without it the distance to the line is not
+known). That needs one small option on the ArcGIS reader (ask without
+geometry, fold the lines found into the lowest band and name the others). It
+is not built.
+
+It is not wired because the disclaimer the tool opens on, which Dominion's
+page says applies to all use of the tool, limits it to authorized users and
+prohibits disclosing, copying, publishing or distributing its contents or
+results. The governing sentences are quoted in the entry's `termsNote`.
+**Said plainly:** while testing whether the service clips geometry, two
+requests each returned about 2.7 MB of Dominion's line geometry. They were
+discarded; it was not intended and is not repeated.
+
+### PECO: a load figure per quad; the terms bar it
+
+`PECO_Available_Distribution_Capacity_Map`, layers 0 (major quad) and 1
+(minor quad), field `NET_AVAILABLE_CAPACITY`, labelled "Available Capacity
+(MVA)" in PECO's popup. Philadelphia City Hall answered on 2026-12-09,
+attributes only, with its minor and its major quad and one MVA figure each.
+It is load, at 34 kV and below, for commercial customers, updated yearly
+(data last edited 2025-04-29). The DER viability map (re-read: modified
+May 2026) is still a score with no kW.
+
+The map opens on terms ("By viewing the map below, you agree") whose
+governing sentence is in the entry's `termsNote`: not to be reproduced, used
+in any other medium or distributed, and not used for any purpose but
+identifying sites for additional load. The registry said `terms: 'public'`
+before those terms were read; it now says `review`.
+
+### BGE: the terms, read again
+
+Read on the map's own opening panel on 2026-12-09 (web map "BGE Hosting
+Capacity Map - Updated 10/15/2026"); bge.com's page carries only an accuracy
+disclaimer, says the map is in kW and updated quarterly, and that an area
+marked "CONTACT BGE" needs a pre-application request. The governing sentence
+is in the entry's `termsNote`. It limits the tool to identifying sites for
+DER and forbids reproducing it or using it in another medium. It can be read
+two ways: as allowing a siting lookup (which is what the door does), or as
+barring any copy outside BGE's own map. Choosing between them is a legal
+reading, so BGE is **not wired on a guess**. If BGE or counsel allows it:
+one on-demand lookup, shown with attribution and BGE's map linked, nothing
+stored (`cache: false`, as SDG&E), never the background pass. No new BGE
+point was read on this pass.
+
+New on BGE's account: a **Targeted Energy Storage** map (modified
+2026-11-25): where storage is suitable and its seasonal charging and
+discharging windows, by grid, with no kW and the same terms clause. It is
+named in BGE's note and is not a capacity figure.
+
+### One more look for a new map (2026-12-09)
+
+| Utility | Read | Found |
+|---|---|---|
+| PPL Electric | its customer-owned generation FAQ | Unchanged: it publishes no hosting capacity maps and no feeder figure. `none` |
+| Duquesne Light | its customer-owned generation page, in a browser (it now lands on its application portal) | Application levels and fees, `Interconnection@duqlight.com`. No map. `none` |
+| Met-Ed, Penelec, Penn Power, West Penn | FirstEnergy's Pennsylvania page; FirstEnergy's ArcGIS Online account (92 public items) | Maps for New Jersey, Maryland and Ohio only. `none` |
+| Mon Power, Potomac Edison (WV) | FirstEnergy's West Virginia page; the same account | Nothing for West Virginia. `none` |
+| Appalachian Power (VA, WV) | its renewable page; AEP's grid | Its hosting-capacity address still does not exist; AEP's grid holds Michigan and Ohio cells only. `none` |
+| Rappahannock Electric Cooperative | its renewable energy page | No map; "let REC help you get interconnected". `none` (Virginia's co-op group) |
+| NOVEC | its net metering pages (found by search) | The SCC's rules and its tariff; no map. `none` (group) |
+| Northern Neck Electric Cooperative | its SGI Interconnections page | A link to the co-op association's interconnection portal; no map. `none` (group) |
+| East Kentucky Power Cooperative | its site | A generation and transmission co-op; no distribution map. Its member co-ops were not checked one by one. `none` (Kentucky's co-op group) |
+| Ohio and other large PJM co-ops, Old Dominion Electric Cooperative | ArcGIS Online and web search | Nothing found. Not checked one by one |
+| Dominion in North Carolina | Dominion's layer | On the same layer as Virginia (above); same decision |
+| The DOE atlas | energy.gov (page updated 2026-01-26; its table marked July 2025) | Lists no utility in Pennsylvania, West Virginia, Kentucky, Ohio or Indiana. It lags: Ohio's maps exist and are wired |
+
+A search result described a Pennsylvania PUC proceeding asking whether the
+utilities should publish hosting capacity maps. The document itself could
+not be read on this pass, so it is a lead and nothing is claimed from it.
+
+### What the third pass did not settle
+
+- **SMECO**: whether it is read in the background with Maryland (the owner);
+  the waiver and indemnity in its disclaimer (counsel); what a 0 means.
+- **BGE, PECO, Dominion**: permission from the utility, or counsel's reading
+  of each clause. Until then a listing there names its utility and links its
+  map.
+- **What this file printed before.** The first and second passes printed
+  one reading each from BGE, PECO and Dominion. They are out of the current
+  text and remain in this public repository's history; whether that needs
+  anything more is counsel's.
+- Choptank was not re-read (it publishes no figure).
+- `MERGE.md` still names the registry as `…12-09.2`; it was being edited in
+  another session and was left alone.
+- The full live check of every wired source was not re-run on this pass:
+  no wired source was touched.
+
 ## Terms
 
-PHI and PECO publish these services publicly with no stated terms on the
-services themselves; values are not guaranteed. **BGE's does state terms**
+PHI publishes these services publicly with no stated terms on the services
+themselves; values are not guaranteed. (PECO was listed here beside PHI
+until the third pass: its map opens on terms like BGE's, and its entry is
+now `terms: 'review'`; see the third pass.) **BGE's does state terms**
 (corrected on the second pass): its map opens on Terms of Use saying "You
 will not reproduce or use in any other medium, distribute, or otherwise use
 the tool or its information for any purpose other than the identification of
@@ -380,8 +601,79 @@ What each second-pass utility says about its map, as read on 2026-12-09
 | AES Ohio | "for preliminary screening purposes only"; website terms not read | `review` |
 | Consumers Energy | none on the map; website terms not read | `review` |
 | DTE Electric | "general informational purposes only", not a definitive representation; website terms not read | `review` |
-| Dominion | a legal disclaimer on its tool, not read in this pass; the EV map is for EV requests only | `review`, not wired |
+| Dominion | a legal disclaimer on its tool, read on the third pass: authorized users only, and no disclosure, copying, publication or distribution of its results; the EV map is for EV requests only | `review`, not wired |
 
 The door reads one point per question, attributed and linked to the utility's
 own map, never a bulk read. Legal sign-off on each `termsNote` is still
 needed before relying on them commercially.
+
+## The maps, drawn (2026-12-10)
+
+Tommy, from the Site Finder on a phone, outside Illinois: "The hosting capacity
+maps for the other states and utilities that are not ComEd are not showing up
+and not translating over ... identify the utilities in pjm and then copy the
+same strategy we did with ComEd to get the hosting capacity maps from them and
+map them into our system".
+
+The two passes above gave every listing its own utility's reading. What was
+still ComEd-only was the PICTURE: the Site Finder's "Hosting capacity" layer
+drew ComEd's circuits through `/comed-proxy` and nothing anywhere else, so a
+map of Ohio or Maryland was pins on a bare street map.
+
+- `api/_lib/hosting-layer.js` (pure) and `GET /api/hosting-layer?s=&w=&n=&e=&z=`
+  answer a map view with the shapes each wired utility publishes there (line
+  sections, grid cells, service points) and the kW the registry's own reader
+  takes from each. No service, field or unit is named outside
+  `hosting-sources.js`.
+- `omega-hosting-layers.js` draws them under the pins on ComEd's three colour
+  bands, from the same checkbox, and the legend names whose map is drawn and
+  whose did not answer. It names no utility and computes nothing.
+- A utility is drawn only when it is `verified`, an ArcGIS source, cacheable
+  and on `listing-circuit.js BULK`. ComEd keeps its own layer.
+- What is drawn is the generation side as published (a band or a cell's range
+  at its low end; the queue taken off only where the registry subtracts it).
+  Joins are not applied to the picture: a PHI restriction, a load or a storage
+  figure reach a site through its card, which the national door judges. The
+  legend says so.
+- Zoom 12 and closer, as ComEd's layer; a feeder is cut to the view; more than
+  1,500 shapes in a layer is said ("zoom in"), never hidden. A dated service
+  that was renamed is found through the utility's own web map.
+
+Live, 2026-12-10, one view each (about 5 × 8 km): Rockville 107 Pepco line
+sections; Wilmington 136 Delmarva; New Brunswick 1,395 PSE&G service points
+(the secondary layer said truncated); Columbus 259 AEP Ohio cells; Akron 184
+FirstEnergy cells; Dayton 133 AES Ohio cells; Chicago and Westville, Indiana
+ask nobody. `tests/hosting-layer.test.js`; `scripts/test-sitefinder-ui.js`
+draws it in Chromium.
+
+**Terms.** A map view is a wider read than one point. It is held to the BULK
+allowlist the owner approved on 2026-12-09 and every `terms: 'review'` in the
+registry still stands.
+
+### Which of these utilities are in PJM
+
+The states above were added as "the PJM states", but several of their
+utilities sit in another market. By PJM transmission zone:
+
+| PJM zone | Distribution utilities | Map drawn |
+|---|---|---|
+| ComEd | ComEd | yes (its own layer) |
+| AEP | AEP Ohio, I&M (Indiana and Michigan), Appalachian Power, Kentucky Power, Kingsport Power, Wheeling Power | AEP Ohio and I&M's Michigan side; AEP publishes nothing for the rest |
+| ATSI | Ohio Edison, The Illuminating Company, Toledo Edison, Penn Power | the three Ohio companies; Penn Power publishes none |
+| APS | West Penn Power, Potomac Edison, Mon Power | Potomac Edison in Maryland |
+| Dayton | AES Ohio | yes |
+| DEOK | Duke Energy Ohio, Duke Energy Kentucky | Ohio; Duke publishes none for Kentucky |
+| PSEG, JCPL, AECO, RECO | PSE&G, JCP&L, Atlantic City Electric, Rockland Electric | all four |
+| Pepco, DPL | Pepco, Delmarva Power | both |
+| BGE | BGE | no: published as grid-block summaries under terms that bar other use |
+| PECO | PECO | no: a load map in MVA bands, no generation figure |
+| Dominion | Dominion Energy (Virginia, north-east North Carolina) | no: published as bands on state-wide lines |
+| PPL, Duquesne, Met-Ed, Penelec, UGI | PPL Electric, Duquesne Light, Met-Ed, Penelec, UGI | no: none publishes a map |
+| EKPC, OVEC | East Kentucky Power Cooperative's member co-ops; OVEC (generation only) | no: none found |
+
+Not PJM, though in these states: **NIPSCO, Duke Energy Indiana, AES Indiana,
+CenterPoint Indiana, Consumers Energy, DTE** (MISO); **Duke Energy Carolinas
+and Progress** (their own balancing areas); **LG&E and KU** (their own); TVA.
+Consumers, DTE and Duke's Carolinas maps are drawn all the same. A listing in
+Westville, Indiana is NIPSCO's: it publishes no hosting capacity map, so the
+card's "No published circuit" is the answer and there is nothing to draw.

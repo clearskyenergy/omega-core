@@ -305,6 +305,7 @@
     "api/site-catalog.js": { "maxDuration": 60, "includeFiles": "data/{fiber,fiber-api}/**" },
     "api/comed-proxy.js": { "maxDuration": 30 },
     "api/hosting-capacity.js": { "maxDuration": 30 },
+    "api/hosting-layer.js": { "maxDuration": 30 },
     "api/customer-quote.js": { "maxDuration": 30, "includeFiles": "{omega-prime-project.js,omega-cleancell-catalog.js,omega-bess-products.js}" },
     "api/logic-worker.js": { "maxDuration": 60 },
     "api/billing-run.js": { "maxDuration": 60 },

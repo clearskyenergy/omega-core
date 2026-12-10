@@ -49,10 +49,14 @@ module.exports = A.handler(async function (req, res) {
   if (!secret || got.length !== wanted.length || !crypto.timingSafeEqual(got, wanted)) throw A.httpError(401, 'Worker authorization required');
   var minute = Math.floor(Date.now() / 60000);
   var which = String((req.query && req.query.catalogue) || (/[?&]catalogue=([a-z0-9]+)/.exec(String(req.url || '')) || [])[1] || '');
-  if (which === 'read') return { ok: true, catalogue: await cataloguePass(minute, null, 'read') };
+  /* One line a tick says what the pass did (which sets, how many asked and kept, and why any
+     failed): Vercel's log is the only place a stalled pass can be seen from (2026-12-09:
+     Maryland's read kept nothing for two hours and the log was empty). No listing data. */
+  function said(lane, r) { try { console.log('[catalogue ' + lane + ']', JSON.stringify(r).slice(0, 900)); } catch (e) {} return r; }
+  if (which === 'read') return { ok: true, catalogue: said('read', await cataloguePass(minute, null, 'read')) };
   if (which) {
     if (minute % 5 === 0) return { ok: true, catalogue: null, standDown: true };
-    return { ok: true, catalogue: await cataloguePass(minute) };
+    return { ok: true, catalogue: said('rows', await cataloguePass(minute)) };
   }
   var rows = await A.db().collection('orders').where('logic.nextRunAt', '<=', Date.now()).orderBy('logic.nextRunAt').limit(3).get();
   var results = await Promise.all(rows.docs.map(async function (s) { return { orderId: s.id, result: await W.processOrder(s.id) }; }));
