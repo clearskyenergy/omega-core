@@ -211,6 +211,12 @@
   .leaflet-bottom.leaflet-left .leaflet-control-zoom{margin-left:12px;margin-bottom:48px}
   .leaflet-bottom.leaflet-right .leaflet-control-zoom{margin-right:12px;margin-bottom:12px}
 
+  /* Map / Satellite, on the map */
+  #mapBase{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:rgba(15,22,32,.92);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  #mapBase button{font:600 12px/1 var(--sans,system-ui,sans-serif);color:#cfd8e3;background:transparent;border:0;padding:9px 13px;cursor:pointer;min-height:34px}
+  #mapBase button+button{border-left:1px solid var(--line)}
+  #mapBase button.on{background:var(--amp);color:#fff}
+  #mapBase button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
   /* Basemap switcher */
   #baseSwitch{position:absolute;right:12px;bottom:14px;z-index:1100;display:flex;gap:4px;
     background:rgba(15,22,32,.9);border:1px solid var(--line);border-radius:8px;padding:4px;backdrop-filter:blur(8px)}
@@ -1116,8 +1122,39 @@ function setBasemap(key){
     if(b==="invert") continue; // invert toggle managed separately
     chips[i].className="bchip"+(b===key?" on":"");
   }
+  mapBasePaint();
+  try{ localStorage.setItem("omegaGridAtlasBase",key); }catch(e){}
 }
 window.__setBase=setBasemap;
+/* MAP / SATELLITE ON THE MAP ITSELF (2026-12-10, Tommy: "i need to be able to
+   turn on the satelite for grid atlas here as well"). The full switcher
+   (Dark, Light, Streets, Satellite, Hybrid, Invert) lives under Settings,
+   where nobody looking at a pin finds it; these two are on the map, and the
+   choice is kept by this browser. Satellite is the photo with place names
+   (the Hybrid base), so a site can still be found on it. */
+function mapBaseIsPhoto(){ return currentBase==="satellite"||currentBase==="hybrid"; }
+function mapBasePaint(){
+  var el=document.getElementById("mapBase"); if(!el) return;
+  var b=el.querySelectorAll("button"), photo=mapBaseIsPhoto();
+  for(var i=0;i<b.length;i++){
+    var on=(b[i].getAttribute("data-b")==="photo")===photo;
+    b[i].className=on?"on":""; b[i].setAttribute("aria-pressed",on?"true":"false");
+  }
+}
+var MapBaseCtl=L.Control.extend({ options:{position:"topright"}, onAdd:function(){
+  var d=L.DomUtil.create("div","leaflet-bar"); d.id="mapBase";
+  d.innerHTML='<button type="button" data-b="map" title="The map">Map</button><button type="button" data-b="photo" title="Satellite photo with place names">Satellite</button>';
+  L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.on(d,"click",function(ev){
+    var t=ev.target||ev.srcElement, k=t&&t.getAttribute&&t.getAttribute("data-b");
+    if(k==="photo"){ if(!mapBaseIsPhoto()) setBasemap("hybrid"); }
+    else if(k==="map"){ if(mapBaseIsPhoto()) setBasemap("light"); }
+  });
+  return d;
+}});
+map.addControl(new MapBaseCtl());
+mapBasePaint();
+(function(){ var k=null; try{ k=localStorage.getItem("omegaGridAtlasBase"); }catch(e){} if(k&&BASEMAPS[k]&&k!==currentBase) setBasemap(k); })();
 
 /* Invert / high-contrast toggle — brightens a dark basemap via CSS filter on the pane.
    Great when Dark is too muddy but you still want the dark UI aesthetic. */
@@ -1709,6 +1746,38 @@ function zoningEnsure(){
    utility's own feed reads "Verify with the utility", never a number; a
    door that did not answer is said and nothing is assumed. */
 var hcState={k:null,res:null,err:null,loading:false};
+/* THE SESSION THIS BROWSER ALREADY HOLDS (2026-12-10, Tommy, of 3048 Valley Rd
+   in Basking Ridge: "grid atlas is also not findding it"). The door wants a
+   signed-in token and this page started no Firebase, so the question was
+   never asked on any pin: the glance line went on saying "verify hosting
+   capacity" at an address JCP&L publishes a figure for. The page still shows
+   no sign-in and loads no tenant runtime; it only reads the session held on
+   this host, as omega-fiber-atlas.js does for its own check, and the pin
+   waits for that answer before it asks. Signed out is said, never assumed. */
+var hcAuth={ready:false,user:null,waiters:[]};
+function hcAuthDone(u){
+  hcAuth.ready=true; hcAuth.user=u||null;
+  var w=hcAuth.waiters, i; hcAuth.waiters=[];
+  for(i=0;i<w.length;i++){ try{ w[i](); }catch(e){} }
+}
+function hcWhenAuth(fn){ if(hcAuth.ready) setTimeout(fn,0); else hcAuth.waiters.push(fn); }
+function hcAuthStart(){
+  var first=true;
+  function once(u){ if(first){ first=false; hcAuthDone(u); } }
+  try{
+    var fb=window.firebase, c=window.CLEARSKY_CONFIG&&window.CLEARSKY_CONFIG.firebase;
+    if(!c||!fb||!fb.initializeApp||!fb.auth){ once(null); return; }
+    if(!(fb.apps&&fb.apps.length)) fb.initializeApp(c);
+    fb.auth().onAuthStateChanged(function(u){
+      if(first){ once(u); return; }
+      hcAuth.user=u||null;
+      /* signed in after the pin was read: ask again */
+      if(u&&pinLatLng&&hcState.signIn){ hcState={k:null,res:null,err:null,loading:false}; analyze(pinLatLng); }
+    },function(){ once(null); });
+    setTimeout(function(){ once(null); },6000);
+  }catch(e){ once(null); }
+}
+hcAuthStart();
 function hcKey(ll){ return ll.lat.toFixed(4)+","+ll.lng.toFixed(4); }
 function hcEnsure(ll){
   var GVc=window.OmegaGridVerdict;
@@ -1717,11 +1786,18 @@ function hcEnsure(ll){
   if(hcState.k===k) return;
   hcState={k:k,res:null,err:null,loading:true};
   function fin(){ if(pinLatLng&&hcKey(pinLatLng)===k) analyze(pinLatLng); }
-  var p;
-  try{ p=GVc.hosting({lat:ll.lat,lng:ll.lng,mode:"storage"}); }catch(e){ p=Promise.reject(e); }
-  p.then(function(res){ if(hcState.k!==k) return; hcState.loading=false; hcState.res=res||null; fin(); },
-         function(e){ if(hcState.k!==k) return; hcState.loading=false; hcState.err=String((e&&e.message)||e||"no answer"); fin(); });
+  hcWhenAuth(function(){
+    if(hcState.k!==k) return;
+    if(!hcAuth.user){ hcState.loading=false; hcState.signIn=true; hcState.err="sign in to read it"; fin(); return; }
+    var p;
+    try{ p=GVc.hosting({lat:ll.lat,lng:ll.lng,mode:"storage"}); }catch(e){ p=Promise.reject(e); }
+    p.then(function(res){ if(hcState.k!==k) return; hcState.loading=false; hcState.res=res||null; fin(); },
+           function(e){ if(hcState.k!==k) return; hcState.loading=false; hcState.err=String((e&&e.message)||e||"no answer"); fin(); });
+  });
 }
+/* a voltage as a number of kV, or 0: HIFLD writes -999999 where it has none,
+   and the glance line once read "substation 1.5 km (-999999 kV)" */
+function kvOf(v){ v=+v; return v>0&&isFinite(v)?v:0; }
 function hcKw(v){ return Math.round(v).toLocaleString()+" kW"; }
 function hcHttps(u){ return /^https:\/\/[^\s"'<>]+$/i.test(String(u||""))?String(u):""; }
 /* the door's answer in the few facts the panel, the glance line and the
@@ -1737,7 +1813,10 @@ function hcSummary(res){
     if(c.loadKw!=null){ parts.push(hcKw(c.loadKw)+" load"); if(kw==null) kw=c.loadKw; }
     if(!parts.length&&c.publishedKw!=null){ parts.push(hcKw(c.publishedKw)); kw=c.publishedKw; }
   }
-  if(c&&parts.length) return {read:true,utility:u,kw:kw,c:c,unsure:t.confident!==true,
+  /* a figure the utility does not tie to this address (its nearest transformer
+     point, grid cell or line) is the utility's own, and still to verify here */
+  var srcv=res.source||{}, verify=!!c&&srcv.addressResolved!==true;
+  if(c&&parts.length) return {read:true,utility:u,kw:kw,c:c,unsure:t.confident!==true,verify:verify,
     words:(u?u+": ":"")+parts.join(", ")+((c.id||c.name)?" on "+(c.id||c.name):"")};
   return {read:false,utility:u,kw:null,c:null,unsure:t.confident!==true,
     words:"Verify with "+(u||"the utility")+": no hosting capacity figure was read from the utility’s own feed at this point."};
@@ -1745,6 +1824,7 @@ function hcSummary(res){
 function hcBlock(){
   var h='<div class="hint" style="margin:10px 0 4px"><b style="color:var(--ink)">Utility hosting capacity at this point</b></div>';
   if(hcState.loading) return h+'<div class="hint" style="margin:2px 0;color:var(--muted)">Asking the serving utility’s published hosting capacity…</div>';
+  if(hcState.signIn) return h+'<div class="hint" style="margin:2px 0;color:var(--warn)">Sign in to read the serving utility’s published hosting capacity at this point. Nothing is assumed: verify with the utility.</div>';
   if(hcState.err) return h+'<div class="hint" style="margin:2px 0;color:var(--warn)">The hosting capacity check did not answer ('+esc(hcState.err)+'). Nothing is assumed: verify with the utility.</div>';
   var res=hcState.res, sm=hcSummary(res);
   if(!sm) return "";
@@ -1761,6 +1841,7 @@ function hcBlock(){
     if(c.notes&&c.notes.length) for(var ni=0;ni<c.notes.length&&ni<4;ni++) h+='<div class="hint" style="margin:2px 0;color:var(--warn)">'+esc(c.notes[ni])+'</div>';
     h+='<div class="hint" style="margin:3px 0;color:var(--muted)">Source: '+esc(src.label||sm.utility||"the utility’s map")+(src.refreshed?" · refreshed "+esc(src.refreshed):"")+(src.distanceM!=null?" · "+Math.round(src.distanceM)+" m from the pin":"")+
        '. A direct read of the utility’s own published map. NOT a will-serve letter or a study.</div>';
+    if(sm.verify) h+='<div class="hint" style="margin:3px 0;color:var(--warn)"><b>Verify with '+esc(sm.utility||"the utility")+'.</b> This is the nearest figure '+esc(sm.utility||"the utility")+' publishes'+(src.distanceM!=null?", "+Math.round(src.distanceM)+" m from the pin":"")+', not a figure confirmed for this address.</div>';
     if(sm.unsure) h+='<div class="hint" style="margin:3px 0;color:var(--warn)"><b>Verify the serving utility with a bill:</b> more than one utility is mapped at this point.</div>';
   } else {
     h+='<div class="hint" style="margin:2px 0;color:var(--warn)"><b>Verify with '+esc(sm.utility||"the utility")+'.</b> No hosting capacity figure was read from the utility’s own feed at this point.</div>';
@@ -1907,7 +1988,7 @@ function analyze(ll){
   // interconnect score: closer substation + higher-voltage nearby line = better
   var subKm=sub?sub.km:99;
   var txKm=tx?tx.km:99;
-  var txV=tx?(+(tx.props.VOLTAGE||tx.props.VOLT_CLASS||0)):0;
+  var txV=tx?(kvOf(tx.props.VOLTAGE)||kvOf(tx.props.VOLT_CLASS)):0;
   var s1=Math.max(0,100-subKm*14);         // <7km strong
   var s2=Math.max(0,100-txKm*20);          // <5km strong
   var s3=txV>=230?100:txV>=115?78:txV>=69?55:txV>0?35:45;
@@ -2273,7 +2354,7 @@ function analyze(ll){
   var pPower=null;
   if(powerOn){
     pPower=Math.max(0,100-subKm*12)*0.6 + Math.max(0,100-txKm*16)*0.4;
-    var txV2=tx?(+(tx.props.VOLTAGE||tx.props.VOLT_CLASS||0)):0;
+    var txV2=tx?(kvOf(tx.props.VOLTAGE)||kvOf(tx.props.VOLT_CLASS)):0;
     if(txV2>=230) pPower=Math.min(100,pPower+12);
   }
   /* The fallback constants are gone. 15/30/85 were reasonable guesses for an
@@ -2342,7 +2423,7 @@ function analyze(ll){
   // ── Available Power Estimate — the DC-critical question ──
   // Public data cannot give true feeder headroom, but it bounds the likely capacity
   // and routes to the utility's authoritative hosting-capacity / interconnection portal.
-  var subV=sub?(+(sub.f.props.MAX_VOLT||sub.f.props.VOLTAGE||sub.f.props.max_volt||sub.f.props.MAX_VOLTAG||0)):0;
+  var subV=sub?(kvOf(sub.f.props.MAX_VOLT)||kvOf(sub.f.props.VOLTAGE)||kvOf(sub.f.props.max_volt)||kvOf(sub.f.props.MAX_VOLTAG)):0;
   var lineV=Math.max(txV2,subV);
   // rough deliverable-capacity band by highest nearby voltage class (screening only)
   var mwBand = lineV>=500?"1,000+ MW":lineV>=345?"500–1,000 MW":lineV>=230?"200–600 MW":
@@ -2531,7 +2612,7 @@ function analyze(ll){
      !gPowerSeen?(pg.loading?"Finding the nearest substation and line…"
          :(LAYERS.substations.on||LAYERS.transmission.on)?"No substation within ~30 km or line within ~15 km in the public data — a long extension; ask the utility."
          :"Not measured — choose what you are siting so the grid layers load.")
-       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+(hcSm?(hcSm.read?" · "+hcSm.words+" (the utility’s published figure)":" · "+hcSm.words):hcState.loading&&hcState.k===hcKey(ll)?" · asking the utility’s published hosting capacity…":"")+" · capacity is the utility's to confirm","power",true);
+       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+(hcSm?(hcSm.read?" · "+hcSm.words+" (the utility’s published figure"+(hcSm.verify?"; not confirmed for this address, verify":"")+")":" · "+hcSm.words):hcState.loading&&hcState.k===hcKey(ll)?" · asking the utility’s published hosting capacity…":hcState.err&&hcState.k===hcKey(ll)?(hcState.signIn?" · sign in to read the utility’s published hosting capacity":" · the utility’s hosting capacity check did not answer"):"")+" · capacity is the utility's to confirm","power",true);
   if(typeof cfLad!=="undefined"&&cfLad){
     g+=gRow(cfLad.reached===2?"ok":cfLad.reached===1?"warn":"off","Fiber",
        bdcState.loading?"Asking the FCC data who serves this address…"
@@ -2868,9 +2949,10 @@ if(/[?&]state=[a-z]{2}(?:&|$)/i.test(window.location.search))applyPreset(PRESETS
    Hands the bundled public route inventory to /omega-fiber-atlas.js. Its
    layers are static public data and need no sign-in; only its site check
    calls /api/fiber-screen, which does. That split matters here, because this
-   page never initializes Firebase — omega-sso.js and omega-tenant.js are the
-   only files that do and neither is loaded on Grid Atlas — so an
-   authenticated layer would simply never render.
+   page loads no tenant runtime (omega-sso.js, omega-tenant.js) and shows no
+   sign-in of its own: since 2026-12-10 it only READS the session this
+   browser already holds (hcAuthStart, for the utility's hosting capacity),
+   so an authenticated layer would not render for a signed-out visitor.
 
    The control reads the same api/_lib/fiber-evidence.js that the Site Map
    Editor reaches through /api/network-proximity, so both tools return the
@@ -2903,8 +2985,8 @@ window.addEventListener("resize",function(){ map.invalidateSize(); });
 <script src="/omega-demo.js" defer></script>
 <script>
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
-   The white label on a page with NO tenant runtime (this page starts no
-   Firebase, by design — see the fiber note above): the world-readable
+   The white label on a page with NO tenant runtime (it reads the browser's
+   existing session and nothing more, see the fiber note above): the world-readable
    tenant_public record for this HOSTNAME says what the platform is called
    here (api/_lib/whitelabel.js is the one allowlist that fills it). On an
    unregistered host, or any failure, the page keeps our name. Paint only:
