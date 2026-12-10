@@ -1427,11 +1427,13 @@
     var s = stationOf(r);
     if (!s) return "";
     var link = /^https:\/\/[^\s"'<>]+$/i.test(String(s.viewerUrl || "")) ? ' <a target="_blank" rel="noopener noreferrer" data-noselect="1" href="' + esc(s.viewerUrl) + '">Open ' + esc(s.viewerLabel || "the map") + '</a>' : "";
+    /* the card's own two-column rows (.grid2 .lab / .val), as every other block draws them */
+    function row(k, v) { return '<div class="lab">' + k + '</div><div class="val">' + v + '</div>'; }
     return '<div class="grid2" id="stationBox">' +
-      '<div><span>Nearest transmission station</span><b>' + esc(s.name) + (s.kv && s.kv.length ? ' \u00b7 ' + esc(s.kv.join("/")) + ' kV' : '') + '</b></div>' +
-      '<div><span>Load hosting limit</span><b>' + esc(Number(s.loadMw).toLocaleString()) + ' MW</b></div>' +
-      '<div><span>Distance</span><b>' + esc(String(s.miles)) + ' miles</b></div>' +
-      '<div><span>Source</span><b>' + esc(s.label || "") + (s.published ? ' \u00b7 ' + esc(s.published) : '') + '</b></div></div>' +
+      row('Nearest transmission station', esc(s.name) + (s.kv && s.kv.length ? ' \u00b7 ' + esc(s.kv.join("/")) + ' kV' : '')) +
+      row('Load hosting limit', esc(Number(s.loadMw).toLocaleString()) + ' MW') +
+      row('Distance', esc(String(s.miles)) + ' miles') +
+      row('Source', esc(s.label || "") + (s.published ? ' \u00b7 ' + esc(s.published) : '')) + '</div>' +
       '<p class="note warnb" id="verifyNote"><b>Verify with ' + esc(utilityName(r)) + '.</b> ' + esc(s.note || "") + link + '</p>';
   }
   /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
