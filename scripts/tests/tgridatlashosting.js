@@ -13,6 +13,16 @@
 var fs = require('fs'), path = require('path'), assert = require('assert');
 var ROOT = path.join(__dirname, '..', '..');
 var page = fs.readFileSync(path.join(ROOT, 'grid-atlas.html'), 'utf8');
+/* firebase-admin is intercepted at load, as thostingsources.js does: CI runs
+   this with no npm install (tests.yml), and api/_lib/admin.js requires it at
+   load. Nothing here reaches Firestore or Auth. */
+(function () {
+  var Module = require('module'), _load = Module._load;
+  function noFirebase() { throw new Error('firebase-admin is a stand-in in this test'); }
+  var FAKE_ADMIN = { apps: [], initializeApp: function () { FAKE_ADMIN.apps.push({}); }, credential: { cert: function (k) { return k; } }, firestore: noFirebase, auth: noFirebase };
+  Module._load = function (request) { return request === 'firebase-admin' ? FAKE_ADMIN : _load.apply(this, arguments); };
+  try { require(path.join(ROOT, 'api/_lib/admin.js')); } finally { Module._load = _load; }
+}());
 var HC = require(path.join(ROOT, 'api/hosting-capacity.js'))._helpers, HS = require(path.join(ROOT, 'api/_lib/hosting-sources'));
 var DD = require(path.join(ROOT, 'grid-atlas-dd.js'));
 function cut(name) {

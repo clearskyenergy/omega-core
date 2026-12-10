@@ -9,6 +9,16 @@
 'use strict';
 var assert = require('assert'), fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..', '..');
+/* firebase-admin is intercepted at load, as thostingsources.js does: CI runs
+   this with no npm install (tests.yml), and api/_lib/admin.js requires it at
+   load. Nothing here reaches Firestore or Auth. */
+(function () {
+  var Module = require('module'), _load = Module._load;
+  function noFirebase() { throw new Error('firebase-admin is a stand-in in this test'); }
+  var FAKE_ADMIN = { apps: [], initializeApp: function () { FAKE_ADMIN.apps.push({}); }, credential: { cert: function (k) { return k; } }, firestore: noFirebase, auth: noFirebase };
+  Module._load = function (request) { return request === 'firebase-admin' ? FAKE_ADMIN : _load.apply(this, arguments); };
+  try { require('../../api/_lib/admin.js'); } finally { Module._load = _load; }
+}());
 var G = require('../../api/_lib/portfolio/grid-screen'), D = require('../../api/_lib/portfolio/diligence');
 var SRC = fs.readFileSync(path.join(ROOT, 'api/_lib/portfolio/grid-screen.js'), 'utf8');
 var NOW = '2026-10-25T15:00:00.000Z';
