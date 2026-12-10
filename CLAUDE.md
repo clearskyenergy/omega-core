@@ -1964,6 +1964,9 @@ keeps every side the utility publishes, its range, queue and restrictions,
 `power.hostingVerify`, the card and the report's `hostingWords`). Grid Atlas
 asks the door once a pin (`hcEnsure`, `hcBlock`; `grid-atlas-dd.js ckHosting`
 is conditional on a published figure, never a pass; `tgridatlashosting.js`).
+`scripts/render-grid-atlas-hosting.js` (in `check:pages`) holds it in Chromium: a
+map click, the door's own shape, Verify where no figure is read, a 390 px phone. The
+phone app's site screen carries the same federal substation card as the desktop.
 The Site Finder is internal to Solela, never a paid product; a listing with no
 utility feed shows the nearest substation from federal data, said to be so.
 **A Site Finder listing carries its own utility's answer** (2026-12-09, Tommy:
