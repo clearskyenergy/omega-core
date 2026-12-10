@@ -173,7 +173,7 @@
 
   /* ONE change → the fields to write and the row to log.
      change: { step, done } | { stage } | { assign: {email,name} | null }
-           | { size: { kw, kwh } } | { note }
+           | { size: { kw, kwh } | null } | { note }
      me: { email, name }.  Returns { fields, entry }, or null when the record
      already says so (nothing is written and nothing is logged).            */
   P.apply = function (existing, change, me, at) {
@@ -213,6 +213,11 @@
         : email === who.email ? "Took this site"
         : "Assigned to " + fields.assignedTo.name +
           (cur && cur.email ? " (was " + (str(cur.name) || lower(cur.email)) + ")" : "");
+    } else if (own(change, "size") && change.size === null) {
+      if (!P.sizeOf(existing)) return null;
+      fields.size = null;
+      if (existing.estimate) fields.estimate = null;
+      kind = "size"; text = "Battery size cleared";
     } else if (own(change, "size")) {
       var kw = num(change.size && change.size.kw), kwh = num(change.size && change.size.kwh);
       if (kw === null || kw <= 0 || kwh === null || kwh <= 0)

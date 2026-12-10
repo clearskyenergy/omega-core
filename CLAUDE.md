@@ -2182,11 +2182,21 @@ set" is the record's own `size` (the sizer's pick counts), never a second
 copy. The page (`clearsky-sitefinder.html`) draws the Pipeline section in
 the site panel, the stage / owner / next step on each starred card and the
 All · Mine · Unassigned and stage filter on the Starred tab; it carries no
-list of its own. The log is as trustworthy as the `sites` rule (any member
-of the workspace may update a site); it is not tamper-proof. Not built:
-the pipeline in the CSV export, a notification to the person assigned.
-`scripts/tests/tsitepipeline.js` and the pipeline pass of
-`scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
+list of its own. A size picked in the sizer on a starred site is logged the
+same way (and clearing it). The export carries the pipeline last (stage,
+assignee, steps done, next step, battery, last activity, a dated column a
+step). **The person a site is assigned to is mailed** by `POST
+/api/site-assign { siteId }`: the assignment is read off the record, never
+the body; only the assigner may ask; a site taken by yourself mails nobody;
+nobody outside the workspace (its domain, or a `team_members` row) is ever
+mailed; once per assignment, claimed in a transaction (`assignNotice`), five
+a site a day. **The log is not yet tamper-proof**: any member of the
+workspace may update a site, the log included. The append-only rule is
+written but NOT applied (`firestore.rules.sites-pipeline.addendum`, with
+`scripts/test-sites-rules.js`): it has never been run, because the emulator
+needs Java; apply it only after that test passes. Held by
+`scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
+pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
 
 ## VPP Earnings Simulator (2026-09-29)
 

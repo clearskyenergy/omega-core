@@ -499,7 +499,8 @@ const rows = [
     await page.locator('#sitePipeline .pipeLog li',{hasText:'LOA goes out Monday'}).waitFor();
     const tracked=await page.evaluate(()=>{const r=window.OmegaSiteSaves.get('fixture-a'),me=window.OmegaSiteSaves.me();return {rep:r.repEmail,to:r.assignedTo.email,me:me.email,stage:r.crm.stage,step:r.crm.steps.ownerContacted.by,kwh:r.size.kwh,log:r.activity.map(a=>a.kind+':'+a.by)};});
     assert.equal(tracked.rep,repBefore,'assigning never moves the rep who found the site'); assert.equal(tracked.to,tracked.me); assert.equal(tracked.stage,'dev'); assert.equal(tracked.step,tracked.me); assert.equal(tracked.kwh,600);
-    assert.deepEqual(tracked.log,['assign','step','size','stage','note'].map(k=>k+':'+tracked.me),'one log row per change, under the person who made it');
+    assert.deepEqual(tracked.log.slice(-5),['assign','step','size','stage','note'].map(k=>k+':'+tracked.me),'one log row per change, under the person who made it');
+    assert.ok(tracked.log.length>5&&tracked.log[0]==='size:'+tracked.me,'the size picked in the sizer earlier was logged too');
     if(process.env.SITEFINDER_SHOTS){await page.waitForTimeout(1500);await page.evaluate(()=>document.getElementById('sitePipeline').scrollIntoView());await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'pipeline-panel.png')});}
     await page.locator('#dClose').click();
     await page.locator('[data-view="saved"]').click();
@@ -508,6 +509,12 @@ const rows = [
     assert.match(line,/Development/); assert.match(line,/Yours/); assert.match(line,/Next: LOA sent to the utility · 2\/13/);
     assert.equal(await page.evaluate(()=>{const b=document.getElementById('pipeBar').getBoundingClientRect(),c=document.getElementById('cards').getBoundingClientRect();return b.height>20&&b.bottom<=c.top+1;}),true,'the filter bar sits above the cards');
     if(process.env.SITEFINDER_SHOTS){await page.evaluate(()=>document.getElementById('pipeBar').scrollIntoView({block:'center'}));await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'pipeline-starred.png')});}
+    const csvText=await page.evaluate(()=>new Promise(res=>{const orig=URL.createObjectURL;URL.createObjectURL=function(b){b.text().then(res);URL.createObjectURL=orig;return 'blob:test';};document.getElementById('expCsv').click();}));
+    const csvRows=csvText.split('\n').map(l=>{const out=[];let cur='',q=false;for(let k=0;k<l.length;k++){const ch=l[k];if(q){if(ch==='"'&&l[k+1]==='"'){cur+='"';k++;}else if(ch==='"')q=false;else cur+=ch;}else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;});
+    const cHead=csvRows[0],cRow=csvRows.find(x=>x[1]==='100 Test Warehouse'),col=k=>cRow[cHead.indexOf(k)];
+    assert.ok(csvRows.every(x=>x.length===cHead.length),'every export row has the header\'s columns');
+    assert.equal(col('stage'),'Development'); assert.equal(col('assigned_to'),tracked.me); assert.equal(col('steps_done'),'2/13'); assert.equal(col('next_step'),'LOA sent to the utility');
+    assert.equal(col('battery_kw'),'150'); assert.equal(col('battery_kwh'),'600'); assert.equal(col('last_activity'),'LOA goes out Monday'); assert.match(col('step_ownerContacted'),/^\d{4}-\d\d-\d\d$/); assert.equal(col('step_loaSent'),'');
     await page.locator('#pipeBar [data-pipe-who="unassigned"]').click();
     assert.equal(await page.locator('.card[data-id="fixture-a"]').count(),0,'Unassigned leaves out a site that is somebody\'s');
     await page.locator('#pipeBar [data-pipe-who="mine"]').click();

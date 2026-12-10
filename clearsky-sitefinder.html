@@ -7107,8 +7107,12 @@
     for (var i = 0; i < ST.saved.length; i++) {
       if (ST.saved[i].id === id) { ST.saved[i].sizePick = r.sizePick; break; }
     }
-    if (isSaved(id) && window.OmegaSiteSaves)
-      window.OmegaSiteSaves.patch(id, { size: r.sizePick, estimate: null }, savedWriteDone);
+    /* A starred site's size is a pipeline fact: the change is logged. */
+    if (isSaved(id) && window.OmegaSiteSaves) {
+      if (r.sizePick.kw != null && window.OmegaSitePipeline && OmegaSiteSaves.track)
+        OmegaSiteSaves.track(id, { size: { kw: r.sizePick.kw, kwh: r.sizePick.kw * r.sizePick.hours } }, savedWriteDone);
+      else window.OmegaSiteSaves.patch(id, { size: r.sizePick, estimate: null }, savedWriteDone);
+    }
     redrawDrawer(r);
     try { render(); } catch (e) {}
   }
@@ -7893,6 +7897,34 @@
       if (e.target && e.target.id === "pipeStageFilter") { ST.pipeStage = e.target.value; render(); }
     };
   }
+  /* The export's pipeline cells; blank for a site that is not starred. A
+     step's cell is the date it was marked done. */
+  function pipeCsv(r) {
+    var P = window.OmegaSitePipeline;
+    if (!P) return [];
+    if (!isSaved(r.id)) return new Array(10 + P.STEPS.length).join(",").split(",");
+    var rec = pipeRec(r), v = P.view(rec), tl = P.timeline(rec)[0];
+    return [v.stageLabel, v.assignee ? v.assignee.email : "", v.done + "/" + v.total, v.next ? v.next.label : "",
+      v.size && v.size.kw != null ? v.size.kw : "", v.size && v.size.kwh != null ? v.size.kwh : "",
+      rec.repEmail || rec.repName || "", tl ? tl.t : "", tl ? tl.who : "", tl ? pipeDate(tl.ts) : ""]
+      .concat(v.steps.map(function (st) { return st.done ? (st.at ? pipeDate(st.at) : "yes") : ""; }));
+  }
+  /* Tell the person a site was just given to. The server decides whether a
+     mail goes (api/site-assign.js); nothing here waits on it. */
+  function pipeNotify(r, name) {
+    try {
+      var u = firebase.auth().currentUser;
+      if (!u || !window.fetch) return;
+      u.getIdToken().then(function (token) {
+        return fetch('/api/site-assign', { method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ siteId: r.id }) });
+      }).then(function (res) { return res.json(); }).then(function (d) {
+        var msg = document.getElementById("pipeMsg");
+        if (msg && d && d.mailed) { msg.style.color = "#1e6b38"; msg.textContent = (name || "They") + " has been emailed."; }
+      })['catch'](function () {});
+    } catch (e) {}
+  }
   /* On the card: stage, whose it is, what is next. Starred sites only. */
   function pipeLineHtml(r) {
     var P = window.OmegaSitePipeline;
@@ -7986,6 +8018,7 @@
       if (after) after();
       redrawPipeline(r);
       try { render(); } catch (e) {}
+      if (!err && change.assign && change.assign.email !== pipeMe().email) pipeNotify(r, change.assign.name);
     });
   }
   function wirePipeline(r) {
@@ -8707,8 +8740,10 @@
       if (rr) { rr.sizePick = null; rr.estimate = null; delete _estimates[rr.id];
         for (var si = 0; si < ST.saved.length; si++)
           if (ST.saved[si].id === rr.id) { ST.saved[si].sizePick = null; break; }
-        if (isSaved(rr.id) && window.OmegaSiteSaves)
-          window.OmegaSiteSaves.patch(rr.id, { size: null, estimate: null }, savedWriteDone);
+        if (isSaved(rr.id) && window.OmegaSiteSaves) {
+          if (window.OmegaSitePipeline && OmegaSiteSaves.track) OmegaSiteSaves.track(rr.id, { size: null }, savedWriteDone);
+          else window.OmegaSiteSaves.patch(rr.id, { size: null, estimate: null }, savedWriteDone);
+        }
         redrawDrawer(rr); try { render(); } catch (er) {}
       }
       return;
@@ -9192,7 +9227,11 @@
         "owner_phone", "owner_email", "owner_mailing_address",
         "contact_1_role", "contact_1_name", "contact_1_phone", "contact_1_email",
         "contact_2_role", "contact_2_name", "contact_2_phone", "contact_2_email",
-        "contact_3_role", "contact_3_name", "contact_3_phone", "contact_3_email"];
+        "contact_3_role", "contact_3_name", "contact_3_phone", "contact_3_email",
+        /* The pipeline, last, so the columns before it keep their place. */
+        "stage", "assigned_to", "steps_done", "next_step", "battery_kw", "battery_kwh",
+        "found_by", "last_activity", "last_activity_by", "last_activity_date"]
+        .concat(window.OmegaSitePipeline ? OmegaSitePipeline.STEPS.map(function (st) { return "step_" + st.key; }) : []);
       var out = [head2];
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i], s = r.circ;
@@ -9211,7 +9250,7 @@
           (function () { var ph = phaseOf(r);
             return ph ? (ph.confirmed ? "confirmed" : "UNCONFIRMED") : ""; })(),
           (function () { var ph = phaseOf(r); return ph && ph.confirmed ? (ph.src || "") : ""; })(),
-          r.lat, r.lon, siteTags(r).join("; ")].concat(exportReach(r)));
+          r.lat, r.lon, siteTags(r).join("; ")].concat(exportReach(r), pipeCsv(r)));
       }
       text = out.map(function (rr) { return rr.map(csvText).join(","); }).join("\n");
       name = "clearsky-sites.csv";

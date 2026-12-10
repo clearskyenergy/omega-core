@@ -106,6 +106,10 @@ ok('battery size is the record\'s own size, and marks its step', function () {
   assert.strictEqual(r.activity[0].t, 'Battery size set to 250 kW / 1,000 kWh');
   assert(P.done({ sizePick: { kw: 300, hours: 2 } }, 'batterySized'), 'the sizer\'s pick counts');
   assert.throws(function () { P.apply({}, { step: 'batterySized' }, TOMMY); }, /battery size/);
+  var cleared = put(r, { size: null }, ANA, 8);
+  assert.strictEqual(cleared.size, null); assert(!P.done(cleared, 'batterySized'));
+  assert.strictEqual(cleared.activity[1].t, 'Battery size cleared');
+  assert.strictEqual(P.apply({}, { size: null }, ANA, 8), null, 'nothing to clear logs nothing');
   assert.throws(function () { P.apply({}, { size: { kw: 0, kwh: 10 } }, TOMMY); }, /kW and kWh/);
 });
 ok('refuses an unknown step, stage, assignee and an empty note', function () {
@@ -172,6 +176,9 @@ ok('the page loads the pipeline before the saves module and writes only through 
   assert(/OmegaSiteSaves\.track\(r\.id, change/.test(html));
   assert(!/patch\([^)]*(crm|assignedTo|activity)\s*:/.test(html), 'no patch of pipeline fields');
   assert(!/STAGES\s*=\s*\[/.test(html) && !/Owner contacted/.test(html), 'the page carries no second list of stages or steps');
+  assert(/OmegaSiteSaves\.track\(id, \{ size:/.test(html) && /track\(rr\.id, \{ size: null \}/.test(html), 'the sizer logs its changes too');
+  assert(/\.concat\(pipeCsv\(r\)\)/.test(html) && /"stage", "assigned_to"/.test(html), 'the export carries the pipeline');
+  assert(/fetch\('\/api\/site-assign'/.test(html), 'an assignment asks the server to mail the person');
   ['id="pipeBar"', 'id="sitePipeline"', 'pipeLineHtml(r)', 'data-pipe-who', 'id="pipeTake"'].forEach(function (k) {
     assert(html.indexOf(k) > 0, 'missing ' + k);
   });
