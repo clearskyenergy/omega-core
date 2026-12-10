@@ -185,6 +185,8 @@ function due(rows, reads, nowMs, states) {
     if (r.circuit && r.circuit.status === 'attributed' && !r.circuit.national) return false;
     var rd = reads[r.id];
     if (!(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff))) return true;
+    /* a figure worked out by a rule the registry has since corrected (HS.REREAD) */
+    if (rd.coverage === 'read' && HS.REREAD && HS.REREAD[rd.utilityKey] && String(rd.hs || '') < HS.REREAD[rd.utilityKey]) return true;
     /* no figure, from an older registry, where maps are wired: a utility may have been wired since */
     return rd.coverage !== 'read' && rd.coverage !== MISSED && rd.hs !== REG && !!wired[st];
   });

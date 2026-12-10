@@ -138,7 +138,13 @@ var PLACES = { key: 'census-places', label: 'Census incorporated places',
 /* County-sized or urban-area-sized stand-in polygons (Arizona, proven by
    identical areas): a hit on one means nothing. They stay in the list,
    last, for a person to confirm. */
-var COARSE = ['30518', '15048', '15049', '5729', '8700', '25866', '12351', '14543', '65261', '19604', '176'];
+var COARSE = ['30518', '15048', '15049', '5729', '8700', '25866', '12351', '14543', '65261', '19604', '176',
+  /* Wyandotte Municipal Service Commission (read 2026-12-10): one city on the
+     Detroit River whose national polygon also covers downtown Detroit,
+     Dearborn and Livonia, twenty miles off. It was named as the utility at
+     every Wayne County point DTE's map had no section beside, and kept DTE's
+     own answers from being confident. Inside Wyandotte it stays a candidate. */
+  '21048'];
 
 /* A utility's OWN published service area, where one is public and a point
    may be asked of it (checked 2026-10-20; docs/HOSTING-ARIZONA.md). It
@@ -180,6 +186,22 @@ var SERVICE_AREAS = [
    settles the point (SERVICE_AREAS: outside its area, or outside the box
    its area lies in) is no longer named in the caution: since 2026-10-20 the
    City of Mesa's is, so east Mesa reads APS's islands alone. */
+/* A utility the national territory layers leave OUT of part of its own
+   area. Read 2026-12-10: HIFLD's polygon for Indiana Michigan Power stops at
+   the Indiana line, so at Benton Harbor, St. Joseph and Buchanan both
+   national copies name only Midwest Energy Cooperative and the City of
+   Niles, and at Three Rivers nothing, while I&M's own hosting map has a cell
+   at each. Its map was therefore never asked in Michigan, the one state it
+   covers, and the co-op was named with confidence. Inside the box and the
+   state, the utility is added as a candidate to ask. It is never the
+   authority: what the layers name stays, so the door is confident only where
+   nothing else could be the wire. */
+var GAPS = [
+  { key: 'gap-im-michigan', state: 'MI', box: [41.7, -86.9, 42.4, -85.3],
+    label: 'Indiana Michigan Power in Michigan (left out of the national territory map; added 2026-12-10)',
+    utility: { eiaId: '9324', name: 'INDIANA MICHIGAN POWER CO', type: 'INVESTOR OWNED', state: 'MI' },
+    why: 'the national territory map leaves Indiana Michigan Power out of Michigan; its own hosting map covers this corner of the state' }
+];
 var ISLANDS = {
   '16572': { islands: [['803', 'Arizona Public Service'], ['12351', 'City of Mesa']],
              say: 'Salt River Project\'s boundary encloses {names} islands that the public territory maps cannot separate; confirm the utility with the customer\'s bill.' }
@@ -254,6 +276,7 @@ function titleCase(s) {
     .replace(/\b(Co|Llc|Inc|Emc|Ii|Iii)\b\.?/g, function (w) { return w.toUpperCase(); }).replace(/ - \((\w\w)\)$/i, '')
     .replace(/ (Of|And|The|For) /g, function (w) { return w.toLowerCase(); }).trim();
 }
+function answered0(nat, st) { return !!nat || st.some(function (x) { return !!x.rows; }); }
 function candidateOf(c, states) {
   var e = HS.forCandidate(c, states);
   var specific = e && e.type !== 'group';
@@ -335,6 +358,14 @@ function at(lat, lng, deps) {
       sources.push(nat.layer.label);
       nat.rows.forEach(function (a) { add(nat.layer.map(a), nat.layer, false); });
     }
+    /* a utility the national layers are known to leave out here (GAPS) */
+    if (answered0(nat, st)) GAPS.forEach(function (g) {
+      if (!inBox(g.box, lat, lng) || states.indexOf(g.state) < 0) return;
+      var had = !!byId['eia:' + g.utility.eiaId];
+      add(g.utility, { key: g.key }, false);
+      var c = byId['eia:' + g.utility.eiaId];
+      if (!had) { c.why = g.why; sources.push(g.label); }
+    });
     /* what is weak at this point */
     list.forEach(function (c) {
       var known = c.eiaId ? HS.byEia(c.eiaId) : null;
@@ -412,5 +443,5 @@ function at(lat, lng, deps) {
   });
 }
 
-module.exports = { at: at, NATIONAL: NATIONAL, STATE_LAYERS: STATE_LAYERS, SERVICE_AREAS: SERVICE_AREAS, PLACES: PLACES, COARSE: COARSE, ISLANDS: ISLANDS, TIMEOUT_MS: TIMEOUT_MS,
+module.exports = { at: at, GAPS: GAPS, NATIONAL: NATIONAL, STATE_LAYERS: STATE_LAYERS, SERVICE_AREAS: SERVICE_AREAS, PLACES: PLACES, COARSE: COARSE, ISLANDS: ISLANDS, TIMEOUT_MS: TIMEOUT_MS,
   _t: { mapNj: mapNj, mapCec: mapCec, mapGa: mapGa, mapMa: mapMa, mapFl2019: mapFl2019, mapLee: mapLee, pointUrl: pointUrl, areaUrl: areaUrl, titleCase: titleCase, cautionOf: cautionOf } };

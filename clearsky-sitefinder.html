@@ -1207,6 +1207,41 @@
   /* The circuit as its utility names it (r.feederId is the ledger's key, which carries the utility). */
   function circuitName(r) { var n = natOf(r); return n && n.id ? n.id : (r.feederId || ""); }
   function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
+  /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
+     are doing it in comEd verses what we are showing in the other states"). ComEd publishes
+     a battery figure of its own. Most utilities publish a generation figure and a load
+     figure, and the battery figure here is the smaller of the two; a few publish generation
+     only, and that figure says nothing about charging. The card said none of it, so 3,500 kW
+     on a generation-only map read like ComEd's battery number. Drawn from what the reading
+     keeps (basis and the three sides); computes nothing. No sentence names ComEd: nothing
+     on another utility's card does. */
+  function natSide(r) {
+    var n = natOf(r), c = r && r.comed;
+    if (!n || !c) return null;
+    function v(x) { var y = parseFloat(x); return isNaN(y) ? null : y; }
+    var pv = v(c.PV_HC_kW), ev = v(c.EV_HC_kW), own = n.basis === "storage" && !(pv != null && ev != null);
+    return { basis: n.basis || "", pv: pv, ev: ev, bess: v(c.BESS_HC), own: own,
+             genOnly: n.basis === "gen", loadOnly: n.basis === "load",
+             loadZero: n.basis === "storage" && ev === 0 && pv != null && pv > 0,
+             genZero: n.basis === "storage" && pv === 0 && ev != null && ev > 0 };
+  }
+  function natSideHtml(r) {
+    var s = natSide(r); if (!s) return "";
+    var u = esc(utilityName(r)), wire = esc(circuitName(r) || "this circuit");
+    if (s.genOnly) return '<p class="note warnb"><b>Generation side only.</b> ' + u + ' publishes what ' + wire +
+      ' can take from solar or a battery discharging' + (s.pv != null ? ' (' + fmt(s.pv) + ' kW)' : '') +
+      ', and no figure for load, so nothing here says whether a battery can charge. Treat this figure as export only and ask ' + u + ' about charging.</p>';
+    if (s.loadOnly) return '<p class="note warnb"><b>Load side only.</b> ' + u + ' publishes what ' + wire +
+      ' can serve as new load' + (s.ev != null ? ' (' + fmt(s.ev) + ' kW)' : '') + ', and no generation figure, so nothing here says whether a battery can export.</p>';
+    if (s.own) return '<p class="note">' + u + ' publishes a battery figure of its own for ' + wire + '.</p>';
+    if (s.loadZero) return '<p class="note warnb"><b>No load capacity, so no battery figure.</b> ' + u + ' publishes ' + fmt(s.pv) +
+      ' kW for generation and 0 kW for new load on ' + wire + '. A battery both charges and exports, so the smaller side sets its figure. Solar alone still has the ' + fmt(s.pv) + ' kW.</p>';
+    if (s.genZero) return '<p class="note warnb"><b>No generation capacity, so no battery figure.</b> ' + u + ' publishes 0 kW for generation and ' + fmt(s.ev) +
+      ' kW for new load on ' + wire + '. A battery both charges and exports, so the smaller side sets its figure. A load alone still has the ' + fmt(s.ev) + ' kW.</p>';
+    if (s.pv != null && s.ev != null) return '<p class="note">The battery figure is the smaller of the two sides ' + u + ' publishes for ' + wire +
+      ': generation ' + fmt(s.pv) + ' kW and load ' + fmt(s.ev) + ' kW. A battery both charges and exports, so the smaller side sets it.</p>';
+    return "";
+  }
   /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
      listing whose card read "No circuit is attributed to this site yet": "its on a circuit
      it should be on here"). The background pass had not reached it, and the card only told
@@ -4120,8 +4155,8 @@
     if (!r.feederId) {
       return '<div class="sec"><h4>Others on this circuit</h4><p class="note">' +
         'No circuit is attributed to this site, so there is nothing to compare ' +
-        'against. Zoom to 14+ so circuits resolve, or confirm the serving feeder ' +
-        'with ComEd.</p></div>';
+        'against. ' + (natOf(r) || offComed(r) ? 'Confirm the serving feeder with ' + esc(natOf(r) ? utilityName(r) : 'the utility') + '.'
+          : 'Zoom to 14+ so circuits resolve, or confirm the serving feeder with ComEd.') + '</p></div>';
     }
     var p = circuitPeers(r.feederId, r.id);
     var st = r.circ;
@@ -4262,7 +4297,8 @@
       g("Circuit", esc(circuitName(r))) +
       g("Substation", r.sub ? esc(r.sub) : "N/A") +
       productRowsHtml(r.comed) +
-      g(esc(utilityName(r)) + " queue on this feeder", nat && nat.queuedKw == null ? (nat.queueNetted ? "Already netted by the utility" : "Not published") : fmt(st.queue) + " kW") +
+      g(esc(utilityName(r)) + " queue on this feeder", nat && nat.queuedKw == null ? (nat.queueNetted ? "Already netted by the utility" : "Not published")
+        : nat && nat.queueNetted ? fmt(nat.queuedKw) + " kW \u00b7 already counted, not subtracted" : fmt(st.queue) + " kW") +
       g("Queue refreshed", r.queueRefreshed ? esc(String(r.queueRefreshed)) : "N/A") +
       g("Buffer distance", r.buffFt != null ? fmt(r.buffFt) + " ft" : "N/A") +
       g("Your team\u2019s firm claims", fmt(st.firm) + " kW") +
@@ -4276,6 +4312,7 @@
       g("Large load score", r.loadScore == null ? 'Pending' : '<b>' + r.loadScore + '</b> / 100') +
       '</div>';
 
+    h += natSideHtml(r);
     if (maxByLoad == null) {
       h += '<p class="note">No building load is known here, so both the size ' +
         'and the battery score reflect the CIRCUIT only. A real peak usually ' +
@@ -4426,8 +4463,8 @@
     var cls = held ? "partial" : !known ? "unknown" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
       : r.offTerritory ? "Utility not read yet"
-      : known ? (left > 0 ? fmt(left) + (long ? " kW available on " + (circuitName(r) || "the circuit") : " kW free")
-                          : (long ? "No capacity left on " + (circuitName(r) || "the circuit") : "No capacity"))
+      : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
+                          : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "No published circuit" : "Circuit not read yet";
@@ -7642,8 +7679,10 @@
     h.push(peersHtml(r));
     h.push('<div class="sec"><h4>Interconnection activity on this circuit</h4>');
     if (!live.length && !st.queue) {
-      h.push('<div class="note">Nothing filed and nothing held. The full ' +
-        (st.known ? fmt(st.sellable) + " kW" : "circuit") + ' is available.</div>');
+      /* "The full 0 kW is available." on a circuit with nothing left (2026-12-10) */
+      h.push('<div class="note">Nothing filed and nothing held. ' +
+        (st.known && !(st.sellable > 0) ? 'The utility publishes no capacity left on this circuit, so there is nothing to hold.'
+          : 'The full ' + (st.known ? fmt(st.sellable) + " kW" : "circuit") + ' is available.') + '</div>');
     } else {
       if (st.queue) h.push('<div class="note warnb"><b>' + fmt(st.queue) +
         ' kW</b> is already held by other developers\u2019 pending applications. That capacity is not ours ' +
@@ -7705,7 +7744,7 @@
         'address you typed \u2014 a hold placed on it would take capacity off ' +
         'a circuit the customer may not even be on, and leave the one they ' +
         'are on looking free. Drop a pin on the actual building, or confirm ' +
-        'the serving feeder with ComEd, then claim.' +
+        'the serving feeder with ' + esc(utilityName(r)) + ', then claim.' +
         '</div></div>');
     } else if (!r.feederId) {
       h.push('<div class="warn">' +

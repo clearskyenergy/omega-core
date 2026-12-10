@@ -79,7 +79,7 @@ const rows = [
             note:'Test Power publishes hosting capacity; this is its figure for the nearest feeder, 12 m from the point.',verify:{viewerUrl:'https://example.com/map',label:'Test Power\'s map'}},
           fields:{feederId:'test:F12',sub:'Sub A',nameplate:2600,queue:200,utility:{attempted:true,name:'Test Power',confident:true,others:0},
             published:{FEEDER:'F12',SS_N:'Sub A',BESS_HC:2600,PV_HC_kW:3100,Feeder_Q:200,BUFF_DIST:39},
-            circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
+            circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',basis:'storage',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
         if (cb.set==='voltus-oh'&&cb.bbox) areaAsks.push(cb);
         if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
         if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
@@ -312,6 +312,8 @@ const rows = [
     assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Net Load Capacity\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
     assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Buffer distance\s*39/);
     assert.match(utilityCard,/Battery · net load capacity\s*2,600 kW/);assert.match(utilityCard,/Solar · net generation\s*3,100 kW/);assert.match(utilityCard,/Large load · load side\s*N\/A/);
+    /* 2026-12-10: the card says which side a utility's figure is, so it can be set beside ComEd's battery figure */
+    assert.match(utilityCard,/Test Power publishes a battery figure of its own for F12\./);
     assert.match(utilityCard,/Test Power queue on this feeder\s*200 kW/);assert.match(utilityCard,/Queue refreshed\s*2026-11-30/);assert.match(utilityCard,/Buffer distance\s*39 ft/);
     assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
     assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
