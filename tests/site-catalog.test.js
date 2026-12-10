@@ -81,7 +81,7 @@ test('finish matching then moves each street match onto its own lot by the count
   assert.equal(again.parcels.attempted,0);assert.equal(asked.length,before,'no county is asked twice about the same row');assert.equal(again.done,true);
   var pins=H.pinsOf(await H.catalog(db,'example.com'));
   assert.equal(pins.onParcel,1);assert.equal(pins.atAddressPoint,0);
-  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',41.8011,-88.0994,0,null,0,0,1,1,0,0]),'[7] says the pin is on its lot; the circuit is not read yet');
+  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',41.8011,-88.0994,0,null,0,0,1,1,0,0,0,null]),'[7] says the pin is on its lot; the circuit is not read yet');
   assert.equal(pins.pins[1][7],0);
   var out=H.exportRows(await H.catalog(db,'example.com'),{});
   var loc=out.columns?out.columns.indexOf('Location'):-1;
@@ -268,12 +268,18 @@ test('pins: every placed listing as a bare dot with what is left on its circuit;
     {id:'crexi:4',fullAddress:'4 D St',lat:null,lon:null,listed:{forSale:true,url:'u'}}];
   var out=H.pinsOf({manifest:{version:'v'},rows:rows});
   assert.equal(out.total,4);assert.equal(out.placed,3);assert.equal(out.unplaced,1);
-  assert.equal(JSON.stringify(out.pins[0]),JSON.stringify(['crexi:1',41.8,-87.6,0,620,0,2,0,1,0,3]));
-  assert.equal(JSON.stringify(out.pins[1]),JSON.stringify(['crexi:lease-2',40.7,-89.6,1,null,1,0,0,1,0,0]));
-  assert.equal(JSON.stringify(out.pins[2]),JSON.stringify(['crexi:3',41.9,-87.7,0,null,0,1,0,1,0,0]),'asked, none published: no figure, never 0');
+  assert.equal(JSON.stringify(out.pins[0]),JSON.stringify(['crexi:1',41.8,-87.6,0,620,0,2,0,1,0,3,0,null]));
+  assert.equal(JSON.stringify(out.pins[1]),JSON.stringify(['crexi:lease-2',40.7,-89.6,1,null,1,0,0,1,0,0,0,null]));
+  assert.equal(JSON.stringify(out.pins[2]),JSON.stringify(['crexi:3',41.9,-87.7,0,null,0,1,0,1,0,0,0,null]),'asked, none published: no figure, never 0');
   /* on its parcel, and a circuit read at a block grain rather than at the address */
   var lot=H.pinsOf({manifest:{version:'v'},rows:[{id:'crexi:9',lat:41.97,lon:-88.74,geocode:{status:'matched',precision:'parcel'},circuit:{attempted:true,status:'attributed',layer:73,addressResolved:false},feederId:'B7570',nameplate:302.11,queue:0,listed:{forSale:true,url:'u'}}]});
-  assert.equal(JSON.stringify(lot.pins[0]),JSON.stringify(['crexi:9',41.97,-88.74,0,302,0,2,1,0,0,3]));assert.equal(lot.onParcel,1);
+  assert.equal(JSON.stringify(lot.pins[0]),JSON.stringify(['crexi:9',41.97,-88.74,0,302,0,2,1,0,0,3,1,null]),'[11]: a ComEd circuit read from the block, not at the address, is to verify');assert.equal(lot.onParcel,1);
+  /* [11] and [12] for another utility's reading (2026-12-10): to verify by the server's own rule, and a transmission station's MW where no circuit figure exists, never as kW */
+  var nat=H.pinsOf({manifest:{version:'v'},rows:[
+    {id:'crexi:20',lat:37.54,lon:-77.43,state:'VA',geocode:{status:'matched'},circuit:{attempted:true,national:true,status:'attributed',addressResolved:true,verify:['feeder','range']},feederId:'dominion:@37.54,-77.43',nameplate:4000,queue:0,listed:{forSale:true,url:'u'}},
+    {id:'crexi:21',lat:39.08,lon:-77.15,state:'MD',geocode:{status:'matched'},circuit:{attempted:true,national:true,status:'attributed',addressResolved:true,verify:[]},feederId:'pepco:14859',nameplate:3130,queue:0,listed:{forSale:true,url:'u'}},
+    {id:'crexi:22',lat:38.35,lon:-81.63,state:'WV',geocode:{status:'matched'},circuit:{attempted:true,national:true,status:'none',verify:['station'],station:{name:'EXAMPLE STREET',loadMw:81.4}},nameplate:null,listed:{forSale:true,url:'u'}}]});
+  assert.equal(JSON.stringify(nat.pins.map(function(p){return [p[6],p[4],p[11],p[12]];})),JSON.stringify([[2,4000,1,null],[2,3130,0,null],[1,null,1,81.4]]));
   assert.equal(JSON.stringify(out).indexOf('A St'),-1,'a pin carries no address');
   var one=H.select({manifest:null,rows:rows},{id:'crexi:lease-2'});assert.equal(one.total,1);assert.equal(one.rows[0].id,'crexi:lease-2');
   assert.throws(()=>H.pinsOf({manifest:null,rows:[]}),/No listing snapshot/);
