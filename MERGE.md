@@ -16,6 +16,58 @@ Tommy: "get it done and pushed". The three items left open by the section below,
   dropped the utility's figure. The line now carries it in every case.
 - Still not done: the hosting figure does not change any IRR arithmetic.
 
+## Grid Atlas asks the utility at the pin, and has Satellite on the map (2026-12-10)
+
+Tommy, of 3048 Valley Rd, Basking Ridge NJ, opened from the Site Finder: "grid
+atlas is also not findding it and also i need to be able to turn on the
+satelite for grid atlas here as well".
+
+- **Why nothing was read.** `hcEnsure` (#466) asks `OmegaGridVerdict.hosting`,
+  which needs a Firebase token; `grid-atlas.html` never started Firebase, so
+  the call was refused before it left the page on every host and the refusal
+  was drawn as nothing. The page now starts Firebase Auth only to read the
+  session already held on the host (`hcAuthStart`; no tenant runtime, no
+  sign-in card), the pin waits for it, and signed out says so.
+- **Verify.** A figure whose source is not resolved at the address
+  (`source.addressResolved !== true`: JCP&L's nearest transformer point, a
+  grid cell) is the utility's own figure and reads "not confirmed for this
+  address, verify", as the Site Finder's cards do.
+- **Satellite.** A Map / Satellite control on the map (`#mapBase`), over the
+  same `BASEMAPS` the Settings switcher uses; the choice is kept per browser.
+- **-999999 kV.** HIFLD's unknown voltage is read through `kvOf` as none.
+- `scripts/tests/tgridatlashosting.js` (33 checks): the wait on the session,
+  signed in and out, the Verify words, the voltage, the control.
+
+## Site Finder: an address goes where it says (2026-12-10)
+
+Tommy, of "3048 valley rd basking new jersey 07920" opening in Chicago under ComEd: "it should take me
+on the map to whatever site/ address i type". `clearsky-sitefinder.html`'s search ladder added ", IL, USA"
+to anything that did not say Illinois and took the first answer, so a New Jersey address became a Chicago
+point, the row read "IL", and ComEd's circuit was read for it.
+
+- `placeOf()` reads the state a person typed (its name, or its two letters at the end) and the state the
+  ZIP belongs to (`stateOfZip`, USPS prefixes); `stateOfMatch()` reads the state of a geocoder's match.
+- The ladder asks the address set out as street, town, ST ZIP and as street, ST ZIP (a town typed short
+  fails as a town), never adds a state to an address that carries one, and refuses a match in another
+  state. Illinois is added only to an address with no state and no ZIP.
+- An address with no state and no ZIP is looked for where the map is (the view, widened, is the
+  geocoder's preferred box); Illinois is added only while the map is over ComEd's territory.
+- The checked-address row carries the geocoder's state. Outside ComEd the card already asks the national
+  door for the point's own utility; that path is unchanged.
+- `geocodeOne(…, parts, state)`: a record being corrected uses its own state (or its ZIP's), and
+  `fixOnePin` refuses a match in another state.
+- **Census is asked by script callback.** It sends no cross-origin header, so the page's request to it had
+  always failed in a browser and every search fell to OpenStreetMap (3048 Valley Rd, Basking Ridge landed on
+  the town centre). `format=jsonp` is readable; checked live: Census returns the building for every form.
+- Held by the search pass at the end of `scripts/test-sitefinder-ui.js` (fails on the old page).
+
+- **The card names the utility and the address the pin is on** (same day, Tommy: "it is only saying PJM but not
+  saying on the card the utility servicing that site"): the serving utility is a chip beside the market tag
+  (`utilityChipHtml`), and "Verify with" names it. A searched address wears the geocoder's matched address (street,
+  town, state, ZIP), not what was typed. A utility that did not answer is said, with who was asked and Try again
+  (`r.natMiss`), never "Reading" for ever. A zero that is not confirmed at the address, or a range whose low end is
+  zero, is to verify (`softZero`): never "Not this one", never a red 0 kW pin.
+
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected
@@ -76,6 +128,11 @@ needs to let us know".
   reasons (`circuit.verify`) and the pill, the bubble, the dot, the card and
   the export say Verify and why. Pins gain `[11]` (to verify) and `[12]`
   (a station's MW).
+- **Registry `hosting-sources-2026-12-10.4`: who serves West Virginia.** Black
+  Diamond Power's and Hagerstown Light's national polygons are stand-ins
+  (`utility-territory.js COARSE`): they named the utility on 360 West
+  Virginia listings, Charleston and Martinsburg among them. Weak and last
+  now; listings with no figure are asked again. `docs/HOSTING-PJM.md`.
 - **Registry `hosting-sources-2026-12-10.3`: `STATIONS`.** AEP's public
   transmission capacity service is read beside an answer with no circuit
   figure, for AEP's companies with no circuit map (West Virginia, Kentucky,

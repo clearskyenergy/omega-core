@@ -142,6 +142,14 @@
   #ledgerPane{position:absolute;top:calc(var(--topH) + var(--filtH));left:0;right:0;bottom:0;
     display:none;overflow-y:auto;background:var(--bg);padding:18px}
   body.v-ledger #ledgerPane{display:block}
+  /* Portfolio & IRR and Grid Atlas open inside the Site Finder, each its own
+     page in a frame under the tabs: the tools stay separate, the workspace is one. */
+  #toolPane{position:absolute;top:var(--topH);left:0;right:0;bottom:0;display:none;background:var(--bg);z-index:900}
+  #toolPane iframe{width:100%;height:100%;border:0;display:none;background:#fff}
+  body.v-portfolio #toolPane,body.v-atlas #toolPane{display:block}
+  body.v-portfolio #toolPortfolio,body.v-atlas #toolAtlas{display:block}
+  body.v-portfolio #stage,body.v-atlas #stage,body.v-portfolio #filters,body.v-atlas #filters,
+  body.v-portfolio #legend,body.v-atlas #legend,body.v-portfolio #legendOpen,body.v-atlas #legendOpen{display:none}
   body.v-ledger #filters .mapOnly{display:none}
 
   /* ------------------------------------------------------------ results */
@@ -173,6 +181,12 @@
   .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .card.blocked{background:#fffaf9}
   .card .ph{height:132px;position:relative;background:var(--panel2);flex:none;overflow:hidden}
+  .card .ph .airPin{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+    background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+  /* no z-index: painted in document order, over the fallback before it and under the star and status after it */
+  .card .ph img.airImg{position:absolute;left:0;top:0}
+  .card .ph .airCap{position:absolute;bottom:5px;left:8px;background:rgba(255,255,255,.92);padding:2px 5px;font-size:10px;border-radius:3px}
+  .card .ph.noAir .airPin,.card .ph.noAir .airCap{display:none}
   .card .ph img,.card .ph svg{width:100%;height:100%;object-fit:cover;display:block}
   .card .ph .badge{position:absolute;left:9px;top:9px;background:rgba(255,255,255,.94);
     border-radius:6px;padding:3px 8px;font-size:10px;font-weight:700;color:var(--ink);
@@ -231,6 +245,8 @@
   .card .facts b{color:var(--dim);font-weight:600;white-space:nowrap}
   .pend{color:#8a94a0;font-style:italic}
   .cardLease,.cardProject,.cardCall{margin-left:6px}
+  .cardFeas{margin:6px 0 0;display:block;font-weight:700;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}
+  .cardFeas[disabled]{opacity:.6;cursor:progress}
   .callWho{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:12px;margin:8px 0}
   .callWho b{color:var(--dim);font-weight:600;white-space:nowrap}
   .callScript{width:100%;min-height:150px;font:12px/1.45 inherit;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical;box-sizing:border-box}
@@ -244,12 +260,25 @@
   .pipeLine .who.none{color:#a3372a}
   #pipeBar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:10px 16px 0}
   #pipeBar[hidden]{display:none}
+  /* the CRM's filters and view switch stay in reach while the list scrolls */
+  #pipeBar{position:sticky;top:0;z-index:6;background:var(--bg,#f4f6f8);padding-bottom:8px}
   #pipeBar .pvSwitch{margin-left:auto;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
   #pipeBar .pvSwitch button{border:0;border-radius:0;border-left:1px solid var(--line);padding:5px 12px}
   #pipeBar .pvSwitch button:first-child{border-left:0}
   #pipeBar .pipeErr{flex-basis:100%;font-size:12px;color:#a3372a}
   /* CRM views: the same starred sites as a board by stage, or as a sheet. */
-  body.v-saved #cards.pv-board,body.v-saved #cards.pv-table{display:block}
+  body.v-saved #cards.pv-board,body.v-saved #cards.pv-table,body.v-list #cards.pv-table{display:block}
+  .siteMetrics .dealTile.on{color:var(--accent);font-weight:700}
+  .siteMetrics .dealTile.on strong{color:var(--ink,#1c2630)}
+  #listBar{display:none;padding:10px 16px 8px;position:sticky;top:0;z-index:6;background:var(--bg,#f4f6f8)}
+  body.v-list #listBar{display:flex;justify-content:flex-end}
+  #listBar .pvSwitch{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  #listBar .pvSwitch button{border:0;border-radius:0;border-left:1px solid var(--line);padding:5px 12px}
+  #listBar .pvSwitch button:first-child{border-left:0}
+  #listBar .pvSwitch button.on{background:#1f2c3d;color:#fff}
+  .pvTable .deal{font-weight:700;color:var(--accent)}
+  .pvTable.ltTable{min-width:100%}
+  .pvTable .starCell{border:0;background:none;font-size:16px;cursor:pointer;color:#b8862b;padding:0 4px}
   .pvBoard{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
   .pvCol{flex:1 0 230px;max-width:320px;background:var(--panel2,#f3f5f7);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:120px}
   .pvCol.over{outline:2px dashed #27466f;outline-offset:-2px;background:#e8eef7}
@@ -524,7 +553,23 @@
   #legend{position:absolute;right:14px;bottom:16px;z-index:950;background:#fff;
     border:1px solid var(--line);border-radius:11px;padding:11px 13px;width:232px;
     box-shadow:0 6px 22px rgba(26,39,51,.15);font-size:12px}
-  body.v-list #legend,body.v-ledger #legend{display:none}
+  body.v-list #legend,body.v-ledger #legend,body.v-saved #legend,body.v-list #legendOpen,body.v-ledger #legendOpen,body.v-saved #legendOpen{display:none}
+  /* The panel can be dragged by its bar, folded to the bar, or closed and
+     reopened from the Map layers button (kept per browser). */
+  #legend{max-height:calc(100vh - 40px);overflow:auto}
+  #legend .lgBar{display:flex;align-items:center;gap:4px;margin:-6px -8px 6px;padding:2px 2px 4px 6px;cursor:move;
+    border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none;touch-action:none}
+  #legend .lgBar span{flex:1;font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  #legend .lgBar button{border:0;background:none;width:24px;height:24px;border-radius:6px;font-size:15px;line-height:1;
+    color:var(--muted);cursor:pointer;padding:0}
+  #legend .lgBar button:hover{background:var(--panel2,#eef1f4)}
+  #legend.min{width:auto;min-width:150px;overflow:hidden}
+  #legend.min > :not(.lgBar){display:none}
+  #legend.min .lgBar{margin-bottom:-6px;border-bottom:0}
+  #legend.closed{display:none}
+  #legendOpen{position:absolute;right:14px;bottom:16px;z-index:950;background:#fff;border:1px solid var(--line);
+    border-radius:9px;padding:7px 11px;font:600 12px var(--sans,inherit);box-shadow:0 4px 14px rgba(26,39,51,.15);cursor:pointer}
+  #legendOpen[hidden]{display:none}
   #legend .lgH{font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;
     color:var(--muted);margin-bottom:8px}
   #legend label{display:flex;align-items:center;gap:7px;padding:3px 0;cursor:pointer;font-size:12px}
@@ -745,6 +790,8 @@
     <button type="button" data-view="catalog">Crexi listings</button>
     <button type="button" data-view="saved" title="Your starred sites: stage, owner, next step">CRM <span id="savedN"></span></button>
     <button type="button" data-view="ledger">Circuit ledger</button>
+    <button type="button" data-view="portfolio" title="The portfolio register: screening, IRRs and approvals. A site approved there is tracked in the CRM here.">Portfolio &amp; IRR</button>
+    <button type="button" data-view="atlas" title="Grid Atlas, at the site you have open">Grid Atlas</button>
   </div>
   <div class="spacer"></div>
   <span class="srcTag" id="srcTag" role="status">Connecting ledger</span>
@@ -871,6 +918,8 @@
       </details>
     </div>
     <div id="pipeBar" hidden></div>
+    <div id="listBar"><span class="pvSwitch" role="group" aria-label="View as">
+      <button type="button" data-list-view="cards">Cards</button><button type="button" data-list-view="table">Table</button></span></div>
     <div id="cards"></div>
   </div>
   <div id="mapPane">
@@ -880,8 +929,13 @@
 </div>
 
 <div id="ledgerPane"></div>
+<div id="toolPane"><iframe id="toolPortfolio" title="Portfolio and IRR"></iframe><iframe id="toolAtlas" title="Grid Atlas"></iframe></div>
 
+<button type="button" id="legendOpen" hidden title="Show the basemap and map layers panel">Map layers</button>
 <div id="legend">
+  <div class="lgBar" id="legendBar" title="Drag to move"><span>Map layers</span>
+    <button type="button" id="legendMin" title="Minimize" aria-label="Minimize the map layers panel">&minus;</button>
+    <button type="button" id="legendClose" title="Close" aria-label="Close the map layers panel">&times;</button></div>
   <!-- Basemap first: it changes what the whole panel below is drawn over. -->
   <div class="lgH">Basemap</div>
   <div id="baseSwitch" class="baseSwitch"></div>
@@ -1301,9 +1355,9 @@
     return out;
   }
   function tagChipsHtml(r) {
-    var t = siteTags(r);
-    if (!t.length) return '';
-    return '<div class="tagRow">' + t.map(function (x) {
+    var t = siteTags(r), u = utilityChipHtml(r);
+    if (!t.length && !u) return '';
+    return '<div class="tagRow">' + u + t.map(function (x) {
       return '<span class="tagChip" title="' + (x === 'ComEd' ? 'In ComEd territory: ComEd\u2019s hosting map answers for this site' : 'The serving utility is in ' + esc(x)) + '">' + esc(x) + '</span>';
     }).join('') + '</div>';
   }
@@ -1337,7 +1391,25 @@
   /* NOT CONFIRMED SAYS VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say verify … if its not a
      direct feed from the utility it needs to let us know"). A listing whose utility gave no circuit figure for the
      point has nothing from the utility's own feed behind it, so its pill says to verify, never a bare blank. */
-  function natShort(r) { return natOf(r) ? "Verify with utility" : ""; }
+  function natShort(r) { var n = natOf(r); return n ? "Verify with " + (n.utility || "utility") : ""; }
+  /* THE CARD NAMES THE UTILITY (2026-12-10, Tommy: "it is only saying PJM but not saying on the card the utility
+     servicing that site"). The chip beside the market tag is the serving utility as the national door named it; where
+     the territory maps name more than one, it says so. A point whose utility did not answer names who was asked. */
+  function utilityChipHtml(r) {
+    var n = natOf(r), who = n && n.utility ? String(n.utility) : "";
+    if (!who) return "";
+    var unsure = n ? !!(r.utility && r.utility.confident === false) : true;
+    return '<span class="tagChip" title="' + (unsure ? "The territory maps name this utility here but do not settle it: confirm with a bill" : "The utility that serves this site") +
+      '">' + esc(who) + (unsure && n ? " \u00b7 confirm" : "") + '</span>';
+  }
+  /* A zero that is not confirmed at the address is to verify, never a hard no; a range whose low end is zero likewise. */
+  function softZero(r) {
+    var n = natOf(r), b = n && n.band;
+    if (!n || !r.circ || !r.circ.known || r.circ.sellable > 0 || r.circ.oversubscribed) return "";
+    if (b && !(b.lo > 0) && b.hi > 0) return utilityName(r) + " publishes a range here (under " + fmt(b.hi) + " kW), not one figure: verify it";
+    if (verifyList(r).length) return utilityName(r) + " publishes 0 kW on " + (circuitName(r) || "the nearest circuit") + ", which is not confirmed for this address: verify it";
+    return "";
+  }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
      are doing it in comEd verses what we are showing in the other states"). ComEd publishes
      a battery figure of its own. Most utilities publish a generation figure and a load
@@ -1427,11 +1499,13 @@
     var s = stationOf(r);
     if (!s) return "";
     var link = /^https:\/\/[^\s"'<>]+$/i.test(String(s.viewerUrl || "")) ? ' <a target="_blank" rel="noopener noreferrer" data-noselect="1" href="' + esc(s.viewerUrl) + '">Open ' + esc(s.viewerLabel || "the map") + '</a>' : "";
+    /* the card's own two-column rows (.grid2 .lab / .val), as every other block draws them */
+    function row(k, v) { return '<div class="lab">' + k + '</div><div class="val">' + v + '</div>'; }
     return '<div class="grid2" id="stationBox">' +
-      '<div><span>Nearest transmission station</span><b>' + esc(s.name) + (s.kv && s.kv.length ? ' \u00b7 ' + esc(s.kv.join("/")) + ' kV' : '') + '</b></div>' +
-      '<div><span>Load hosting limit</span><b>' + esc(Number(s.loadMw).toLocaleString()) + ' MW</b></div>' +
-      '<div><span>Distance</span><b>' + esc(String(s.miles)) + ' miles</b></div>' +
-      '<div><span>Source</span><b>' + esc(s.label || "") + (s.published ? ' \u00b7 ' + esc(s.published) : '') + '</b></div></div>' +
+      row('Nearest transmission station', esc(s.name) + (s.kv && s.kv.length ? ' \u00b7 ' + esc(s.kv.join("/")) + ' kV' : '')) +
+      row('Load hosting limit', esc(Number(s.loadMw).toLocaleString()) + ' MW') +
+      row('Distance', esc(String(s.miles)) + ' miles') +
+      row('Source', esc(s.label || "") + (s.published ? ' \u00b7 ' + esc(s.published) : '')) + '</div>' +
       '<p class="note warnb" id="verifyNote"><b>Verify with ' + esc(utilityName(r)) + '.</b> ' + esc(s.note || "") + link + '</p>';
   }
   /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
@@ -3807,14 +3881,15 @@
   /* Build a record from a lookup. Deliberately the SAME shape a harvested
      parcel has, so every downstream thing — scoring, the meter, the claim
      form, CSV export — works on it without a special case. */
+  function properCase(x) { return String(x || "").toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function recordFromLookup(v, lat, lon) {
     var near = nearestKnown(lat, lon);
     var r = near ? near.row : null;
     var p = v.parcel;
     var rec = {
       id: "site:" + lat.toFixed(5) + "," + lon.toFixed(5),
-      addr: (p && p.addr) || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
-      city: (p && p.city) || (r ? r.city : ""), state: LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL", zip: "",
+      addr: (p && p.addr) || v.geoAddr || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
+      city: (p && p.city) || v.geoCity || (v.geoState && v.geoState !== "IL" ? "" : (r ? r.city : "")), state: v.geoState || (LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL"), zip: v.geoZip || "",
       lat: lat, lon: lon,
       type: r ? r.type : "Site lookup",
       subtype: p ? (p.county + " parcel") : "Checked address",
@@ -4394,6 +4469,13 @@
     /* the list outside ComEd says what it is on every redraw (scores arriving redraw it) */
     if (ST.listNote && ST.view !== "saved" && ST.view !== "catalog" && ST.view !== "ledger") document.getElementById("resS").textContent += " " + ST.listNote;
 
+    paintListBar();
+    if (ST.view === "list" && ST.listView === "table") {
+      wrap.className = "pv-table";
+      wrap.innerHTML = listTableHtml(rows);
+      drawMarkers(rows);
+      return;
+    }
     if (ST.view === "saved" && ST.pipeView !== "cards" && window.OmegaSitePipeline) {
       wrap.className = "pv-" + ST.pipeView;
       wrap.innerHTML = ST.pipeView === "board" ? pipeBoardHtml(rows) : pipeTableHtml(rows);
@@ -4581,6 +4663,11 @@
         return lead + '<p class="note"><b>' + esc(utilityName(r)) + ' publishes no circuit at this address</b>, so there is nothing to size ' +
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
           'The address, the position and the listing are still real.</p>' + stationHtml(r) + '</div>';
+      }
+      if (r.natMiss) {
+        return lead + '<p class="note warnb"><b>' + esc(r.natMiss.who || "The utility") + ' did not answer for this address.</b> ' +
+          esc(r.natMiss.why || "") + ' Nothing here is from the utility\u2019s own feed yet. ' +
+          '<a href="#" id="natRetry" data-noselect="1">Try again</a></p></div>';
       }
       if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
@@ -4779,25 +4866,41 @@
     /* A RANGE THAT STARTS AT ZERO IS NOT "NO CAPACITY" (2026-12-10): Dominion's lowest range is "Up to 1 MW", and it
        draws no line at all where nothing is left. The card counts 0 kW (the low end), and says the range. */
     var nb = (natOf(r) || {}).band, under = !held && known && left <= 0 && nb && !(nb.lo > 0) && nb.hi > 0;
-    var cls = held ? "partial" : !known ? "unknown" : under ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
+    var soft0 = !held && !under && known && left <= 0 && !!softZero(r);
+    var cls = held ? "partial" : !known ? "unknown" : under || soft0 ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
-      : r.offTerritory ? "Utility not read yet"
+      : r.offTerritory && !(natOf(r) && known) ? (r.natMiss ? (r.natMiss.who ? "Verify with " + r.natMiss.who : "Utility did not answer") : "Utility not read yet")
       : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (circuitName(r) || "the circuit") : "")
+      : soft0 ? "0 kW published" + (long ? " on " + (circuitName(r) || "the nearest circuit") : "")
       : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : stationOf(r) ? "Station " + Number(stationOf(r).loadMw).toLocaleString() + " MW" + (long ? " load limit at " + stationOf(r).name + ", " + stationOf(r).miles + " mi" : "")
       : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "Verify with utility" : "Circuit not read yet";
-    var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
+    var why = /^Verify with /.test(txt) ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
     /* a figure that is not a feeder confirmed at the address, or a station where there is no circuit at all: it says so */
     var vfy = !held && !r.offTerritory && ((known && verifyList(r).length > 0) || (!known && !r.approx && !!stationOf(r)));
     if (vfy && !known) cls = "partial";
     return '<span class="kwPill ' + cls + '"' + why + '>' + esc(txt) + (vfy ? ' \u00b7 Verify' : '') + '</span>';
   }
+  /* Is it for sale or for lease, and at what (2026-12-10, Tommy: "it has that
+     there but it doesnt sale specifically sale or lease"). The listing's own
+     flags; an imported listing with a price and no flag is a sale, as the
+     export has always read it. '' when it is not on the market. */
+  function dealOf(r) {
+    var d = r.detail || {}, l = r.listed || {}, price = d.askPrice != null && d.askPrice !== '' ? Number(d.askPrice) : l.askPrice != null ? Number(l.askPrice) : null;
+    var sale = !!l.forSale || (r.src === 'crexi-import' && !l.forLease), lease = !!l.forLease;
+    if (!sale && !lease && price == null) return { label: '', price: '', sort: null };
+    var label = sale && lease ? 'Sale or lease' : lease ? 'For lease' : 'For sale';
+    var txt = price != null && isFinite(price) && !(lease && !sale && l.askRate) ? money(price)
+      : lease && l.askRate ? String(l.askRate) : price != null && isFinite(price) ? money(price) : d.unpriced ? 'Unpriced' : '';
+    if (sale && lease && l.askRate && price != null && isFinite(price)) txt = money(price) + ' · ' + l.askRate;
+    return { label: label, price: txt, sort: price != null && isFinite(price) ? price : null };
+  }
   /* Energy score · Battery · Asking: the phone app's three tiles. */
   function cardMetricsHtml(r) {
-    var d = r.detail || {}, l = r.listed || {}, pick = sizePick(r);
+    var d = r.detail || {}, l = r.listed || {}, pick = sizePick(r), deal = dealOf(r);
     var ask = d.askPrice != null && d.askPrice !== '' ? money(d.askPrice) : l.askPrice != null ? money(l.askPrice)
       : l.forLease && l.askRate ? esc(l.askRate) : d.unpriced ? 'Unpriced' : (l.forSale || l.forLease) ? '&mdash;' : 'Not listed';
     var basis = r.scoreState === 'error' ? (r.scoreError || 'Energy assessment unavailable')
@@ -4805,7 +4908,7 @@
     return '<div class="siteMetrics three">' +
       '<div title="' + esc(basis) + '">Energy score<strong>' + (r.score == null ? '&mdash;' : esc(String(r.score))) + '<small> /100</small></strong></div>' +
       '<div>Battery<strong>' + (pick.kw == null ? '&mdash;' : fmt(pick.kw) + ' kW') + '</strong></div>' +
-      '<div>Asking<strong>' + ask + '</strong></div></div>';
+      '<div class="dealTile' + (deal.label ? ' on' : '') + '">' + (deal.label ? esc(deal.label) : 'Asking') + '<strong>' + ask + '</strong></div></div>';
   }
 
   function cardHtml(r) {
@@ -4874,9 +4977,10 @@
            the sentence that misleads. Your own hold renames the pill. */
         '<span class="cst" style="background:' +
           (ownLive.length ? "#c98a2b"
-           : r.offTerritory ? "#8a94a0" : r.cst.color) + '">' +
+           : r.offTerritory ? "#8a94a0" : softZero(r) ? "#c98a2b" : r.cst.color) + '">' +
           esc(ownLive.length ? "You hold this"
-              : r.offTerritory ? "Utility not read yet"
+              : r.offTerritory ? (r.natMiss ? "Utility did not answer" : "Utility not read yet")
+              : softZero(r) ? "Verify capacity"
               : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
@@ -4893,7 +4997,7 @@
         })() + '</div>' +
         /* Every line below is switchable in Settings. Display only — nothing
            here changes a filter, a score or what was loaded. */
-        '<div class="mt">' + [r.city ? esc(r.city) : '',
+        '<div class="mt">' + [r.city ? esc(r.city) + (r.state && r.state !== 'IL' ? ', ' + esc(r.state) : '') : (r.state && r.state !== 'IL' ? esc(r.state) : ''),
             shows("type") ? esc(r.subtype || r.type || '') + (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '',
             shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : (r.lotAcres ? esc(String(r.lotAcres)) + " ac" : "")) : ''
           ].filter(Boolean).join(' &middot; ') + '</div>' + tagChipsHtml(r) + '</div>' +
@@ -4966,6 +5070,9 @@
             : '') +
           '<button class="cardCall" data-noselect="1" data-call-id="' + esc(r.id) + '" ' +
             'title="Who to call, what to say, and a place to log the call">Call</button>' +
+          '<button class="cardFeas" data-noselect="1" data-feas-id="' + esc(r.id) + '"' + (_feas[r.id] ? ' disabled' : '') + ' ' +
+            'title="Feasibility 1 study: power, parcel, permitting, fiber, water and costs read for this site, with a go or no-go for a battery and for compute, as a page to print or save as a PDF">' +
+            (_feas[r.id] ? 'Running the study\u2026' : 'Feasibility 1 study') + '</button>' +
           (_estimates[r.id]
             ? '<span class="cardCostVal" title="' +
               esc(_estimates[r.id].estimateClassPlain || _estimates[r.id].estimateClass) + '">'
@@ -5000,6 +5107,24 @@
     return out;
   }
 
+  /* The aerial under a site's point: Esri World Imagery, one export a card,
+     about 190 m across at 40° north. An approximate position says so and
+     is drawn wider, without a pin claiming a building. */
+  function aerialHtml(r) {
+    var lat = Number(r.lat), lon = Number(r.lon);
+    if (r.lat == null || r.lon == null || !isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) return '';
+    var approx = !!r.approx, half = approx ? 0.006 : 0.0011, k = Math.cos(lat * Math.PI / 180) || 1;
+    var dx = half / k * (320 / 132) , dy = half;
+    var box = [lon - dx, lat - dy, lon + dx, lat + dy].map(function (v) { return v.toFixed(6); }).join(',');
+    /* drawn OVER the words or the drawing, which show again if the image does not load */
+    return '<img class="airImg" loading="lazy" referrerpolicy="no-referrer" alt="Aerial view of ' + esc(r.addr) + '" ' +
+      'src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=' + box +
+      '&amp;bboxSR=4326&amp;imageSR=3857&amp;size=640,264&amp;format=jpg&amp;f=image" ' +
+      'onerror="this.parentNode.className+=\' noAir\';this.remove()">' +
+      (approx ? '' : '<i class="airPin" aria-hidden="true"></i>') +
+      '<span class="airCap">' + (approx ? 'Approximate location' : 'Aerial') + ' · Imagery © Esri</span>';
+  }
+
   /* Type-specific line art. Generated, not fetched: a listing source may
      return no photo at all, and an empty grey box on every card makes the
      whole list read as broken. */
@@ -5009,7 +5134,11 @@
     if (typeof photoUrl === 'string' && /^https:\/\//i.test(photoUrl)) {
       return '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(photoUrl) + '" alt="Property photo: ' + esc(r.addr) + '">';
     }
-    if (r.src === 'crexi-import') return '<div style="padding:24px;text-align:center;color:#53647a">Listing photo not supplied<br><small>Open the Crexi listing for photographs</small></div>';
+    /* No photograph: the place itself, from the air, with the pin on it
+       (2026-12-10, Tommy: "if a photo isnt supplied it should show the map
+       location"). A site with no position keeps the words or the drawing. */
+    var air = aerialHtml(r);
+    if (r.src === 'crexi-import') return '<div style="padding:24px;text-align:center;color:#53647a">Listing photo not supplied<br><small>Open the Crexi listing for photographs</small></div>' + air;
     var pal = { "Warehouse":["#e6ecf2","#b9c8d6","#8fa2b4"], "Industrial":["#e9eae6","#c2c7bf","#98a094"],
                 "Manufacturing":["#ece7e1","#cbc0b2","#a2947f"], "Cold Storage":["#e2eef4","#b4cfdd","#87aabf"],
                 "Flex":["#eae8ef","#c6c0d5","#9a92b3"], "Retail":["#f0e6e2","#d5bdb4","#b0938a"],
@@ -5095,7 +5224,7 @@
       '<rect width="320" height="132" fill="url(#sky' + esc(r.id) + ')"/>' +
       art +
       '<rect y="118" width="320" height="14" fill="' + dark + '" opacity=".28"/></svg>' +
-      '<span style="position:absolute;bottom:5px;left:8px;background:#fff;padding:2px 5px;font-size:10px">Illustration · property photo unavailable</span>';
+      '<span style="position:absolute;bottom:5px;left:8px;background:#fff;padding:2px 5px;font-size:10px">Illustration · property photo unavailable</span>' + air;
   }
 
   /* --------------------------------------------------------------- map */
@@ -5296,7 +5425,7 @@
      rooftop-accurate for US street addresses; Nominatim as the fallback.
      If both fail the record keeps its ZIP centroid AND keeps saying so.
      ══════════════════════════════════════════════════════════════════════ */
-  var GEO_CACHE = {}, geoBusy = 0;
+  var GEO_CACHE = {}, geoBusy = 0, GEO_NEAR = "", GEO_SEQ = 0;
 
   /* Geocode one query.
 
@@ -5331,6 +5460,82 @@
     setTimeout(fn, at - now);
   }
 
+  /* WHERE THE TYPED ADDRESS SAYS IT IS (2026-12-10, Tommy, of "3048 valley rd basking new
+     jersey 07920" landing in Chicago under ComEd: "it should take me on the map to whatever
+     site/ address i type"). The ladder added ", IL" to anything that did not say Illinois and
+     took the first answer, so a New Jersey address became a Chicago point and ComEd's circuit
+     was read for it. The state a person typed (its name, or its two letters at the end) and
+     the state the ZIP belongs to are read here; the ladder never adds another state to an
+     address that carries one, and a match in a different state is refused. */
+  var US_STATES = { "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC", "florida": "FL",
+    "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA", "kansas": "KS",
+    "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI",
+    "minnesota": "MN", "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+    "north dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI",
+    "south carolina": "SC", "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
+    "west virginia": "WV", "virginia": "VA", "washington": "WA", "wisconsin": "WI", "wyoming": "WY" };
+  var US_ABBR = {};
+  (function () { for (var k in US_STATES) if (US_STATES.hasOwnProperty(k)) US_ABBR[US_STATES[k]] = k; })();
+  /* The state a ZIP's first three digits belong to (USPS prefixes). */
+  var ZIP3 = [[5, 5, "NY"], [10, 27, "MA"], [28, 29, "RI"], [30, 38, "NH"], [39, 49, "ME"], [50, 54, "VT"], [55, 55, "MA"],
+    [56, 59, "VT"], [60, 69, "CT"], [70, 89, "NJ"], [100, 149, "NY"], [150, 196, "PA"], [197, 199, "DE"], [200, 200, "DC"],
+    [201, 201, "VA"], [202, 205, "DC"], [206, 219, "MD"], [220, 246, "VA"], [247, 268, "WV"], [270, 289, "NC"],
+    [290, 299, "SC"], [300, 319, "GA"], [320, 349, "FL"], [350, 369, "AL"], [370, 385, "TN"], [386, 397, "MS"],
+    [398, 399, "GA"], [400, 427, "KY"], [430, 459, "OH"], [460, 479, "IN"], [480, 499, "MI"], [500, 528, "IA"],
+    [530, 549, "WI"], [550, 567, "MN"], [570, 577, "SD"], [580, 588, "ND"], [590, 599, "MT"], [600, 629, "IL"],
+    [630, 658, "MO"], [660, 679, "KS"], [680, 693, "NE"], [700, 714, "LA"], [716, 729, "AR"], [730, 749, "OK"],
+    [750, 799, "TX"], [800, 816, "CO"], [820, 831, "WY"], [832, 838, "ID"], [840, 847, "UT"], [850, 865, "AZ"],
+    [870, 884, "NM"], [885, 885, "TX"], [889, 898, "NV"], [900, 961, "CA"], [967, 968, "HI"], [970, 979, "OR"],
+    [980, 994, "WA"], [995, 999, "AK"]];
+  function stateOfZip(zip) {
+    var n = parseInt(String(zip || "").slice(0, 3), 10), i;
+    if (!/^\d{5}/.test(String(zip || "")) || isNaN(n)) return "";
+    for (i = 0; i < ZIP3.length; i++) if (n >= ZIP3[i][0] && n <= ZIP3[i][1]) return ZIP3[i][2];
+    return "";
+  }
+  /* { state, typed, zip, street, city }: `typed` is true when the person named the state;
+     `street` and `city` are what is left once the state, the ZIP and "USA" are taken off. */
+  function placeOf(txt) {
+    var t = String(txt || "").replace(/\s+/g, " ").trim();
+    var out = { state: "", typed: false, zip: "", street: "", city: "" };
+    var z = t.match(/\b(\d{5})(-\d{4})?\b\s*(,?\s*(usa|us|united states))?\s*$/i), rest = t, m, k, names = [], i, re;
+    if (z) { out.zip = z[1]; rest = t.slice(0, z.index); }
+    rest = rest.replace(/[\s,]*\b(usa|united states)\s*$/i, "").replace(/[\s,]+$/, "");
+    for (k in US_STATES) if (US_STATES.hasOwnProperty(k)) names.push(k);
+    names.sort(function (a, b) { return b.length - a.length; });
+    for (i = 0; i < names.length && !out.state; i++) {
+      re = new RegExp("[\\s,]+" + names[i].replace(/ /g, "\\s+") + "$", "i");
+      m = rest.match(re);
+      if (m) { out.state = US_STATES[names[i]]; out.typed = true; rest = rest.slice(0, m.index); }
+    }
+    if (!out.state) {
+      m = rest.match(/[\s,]+([A-Za-z]{2})$/);
+      if (m && US_ABBR[m[1].toUpperCase()]) { out.state = m[1].toUpperCase(); out.typed = true; rest = rest.slice(0, m.index); }
+    }
+    if (!out.state && out.zip) out.state = stateOfZip(out.zip);
+    rest = rest.replace(/[\s,]+$/, "");
+    /* The street ends at its last street word; what follows it is the town. */
+    if (rest.indexOf(",") >= 0) {
+      out.street = rest.slice(0, rest.indexOf(",")).trim();
+      out.city = rest.slice(rest.indexOf(",") + 1).replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    } else {
+      m = rest.match(/^(\d+\s+.*\b(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|lane|ln|way|highway|hwy|parkway|pkwy|court|ct|place|pl|terrace|ter|circle|cir|trail|trl|pike|turnpike|tpke|plaza|square|sq|route\s+\d+|rte\s+\d+)\.?)(\s+.*)?$/i);
+      if (m) { out.street = m[1].trim(); out.city = (m[2] || "").trim(); }
+      else out.street = rest;
+    }
+    return out;
+  }
+  /* The state a geocoder's match is in: Census ends "…, TOWN, ST, ZIP"; Nominatim says it. */
+  function stateOfMatch(matched, ad) {
+    var iso = ad && (ad["ISO3166-2-lvl4"] || ""), m;
+    if (/^US-[A-Z]{2}$/.test(iso)) return iso.slice(3);
+    if (ad && ad.state && US_STATES[String(ad.state).toLowerCase()]) return US_STATES[String(ad.state).toLowerCase()];
+    m = String(matched || "").match(/,\s*([A-Z]{2}),\s*\d{5}(-\d{4})?\s*$/);
+    return m && US_ABBR[m[1]] ? m[1] : "";
+  }
+
   function houseNumberOf(s) {
     /* A house number is a number followed by a STREET. "60653, IL, USA"
        starts with five digits and is a postcode — reading that as a house
@@ -5338,33 +5543,43 @@
        because nothing will ever match house number 60653. */
     var m = String(s || "").trim().match(/^(\d+)\s+(.+)$/);
     if (!m) return null;
-    if (/^(il|illinois|usa|us)\b/i.test(m[2])) return null;
+    var what = m[2].replace(/[\s,]*\b(usa|us)\s*$/i, "").replace(/[\s,]+$/, "");
+    if (!what || US_ABBR[what.toUpperCase()] || US_STATES[what.toLowerCase()]) return null;
     return m[1];
   }
 
-  function geocodeOne(addr, city, zip, cb, parts) {
-    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" : "v")).toLowerCase();
+  function geocodeOne(addr, city, zip, cb, parts, state) {
+    /* A record being corrected says its own state; one with none is Illinois's, where the
+       harvested records come from. Its town is never assumed outside Illinois. */
+    var st = String(state || "").toUpperCase() || stateOfZip(zip) || "IL";
+    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" + st : "v" + (GEO_NEAR || ""))).toLowerCase();
+    /* Where the map is, for an address that names no state: the nearer match is the one meant. */
+    var near = parts ? "" : GEO_NEAR;
     if (GEO_CACHE[key] !== undefined) { cb(GEO_CACHE[key]); return; }
     if (!addr) { cb(null); return; }
 
     var q = parts
-      ? (addr + ", " + (city || "Chicago") + ", IL " + (zip || "")).replace(/\s+/g, " ").trim()
+      ? (addr + ", " + (city || (st === "IL" ? "Chicago" : "")) + ", " + st + " " + (zip || "")).replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim()
       : addr;
     var want = houseNumberOf(parts ? addr : q);
 
-    function accept(hit) { GEO_CACHE[key] = hit; cb(hit); }
+    function accept(hit, ad) { hit.state = stateOfMatch(hit.matched, ad); GEO_CACHE[key] = hit; cb(hit); }
     function reject() { GEO_CACHE[key] = null; cb(null); }
 
+    /* CENSUS IS ASKED BY SCRIPT, NOT BY REQUEST (2026-12-10, Tommy, of 3048 Valley Rd, Basking Ridge
+       landing on the town centre: "its not putting the right address"). The Census geocoder sends no
+       cross-origin header, so a browser's request to it always failed and every search fell through to
+       OpenStreetMap, which knows far fewer house numbers. It does answer a script callback, which a
+       browser may read. One answer or one timeout, never both. */
     var one = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress" +
       "?address=" + encodeURIComponent(q) +
-      "&benchmark=Public_AR_Current&format=json";
-    var x = new XMLHttpRequest();
-    try { x.open("GET", one, true); } catch (e) { nominatim(); return; }
-    x.timeout = 15000;
-    x.onreadystatechange = function () {
-      if (x.readyState !== 4) return;
-      var j = null;
-      try { j = JSON.parse(x.responseText); } catch (e) {}
+      "&benchmark=Public_AR_Current&format=jsonp";
+    var cbName = "__csGeo" + (++GEO_SEQ), tag = document.createElement("script"), settled = false;
+    function finish(j) {
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (tag.parentNode) tag.parentNode.removeChild(tag);
       var m = j && j.result && j.result.addressMatches && j.result.addressMatches[0];
       if (m && m.coordinates) {
         /* Census echoes what it matched. An exact number is best; a NEARBY
@@ -5385,9 +5600,12 @@
         return;
       }
       nominatim();
-    };
-    x.ontimeout = x.onerror = nominatim;
-    x.send();
+    }
+    window[cbName] = function (j) { finish(j); };
+    var timer = setTimeout(function () { finish(null); }, 15000);
+    tag.onerror = function () { finish(null); };
+    tag.src = one + "&callback=" + cbName;
+    document.head.appendChild(tag);
 
     function nominatim() {
       /* Serialised with a one-second gap. Nominatim's usage policy is one
@@ -5398,7 +5616,7 @@
     }
     function nominatimNow() {
       var u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1" +
-        "&countrycodes=us&limit=5&q=" + encodeURIComponent(q);
+        "&countrycodes=us&limit=5" + (near ? "&viewbox=" + near : "") + "&q=" + encodeURIComponent(q);
       var y = new XMLHttpRequest();
       try { y.open("GET", u, true); } catch (e) { reject(); return; }
       y.timeout = 15000;
@@ -5428,7 +5646,7 @@
           r = j[i]; ad = r.address || {};
           if (want && ad.house_number === want) {
             accept({ lat: +r.lat, lon: +r.lon, src: "nominatim",
-                     exact: true, matched: r.display_name || "" });
+                     exact: true, matched: r.display_name || "" }, ad);
             return;
           }
         }
@@ -5446,7 +5664,7 @@
                    src: "nominatim",
                    exact: !want,
                    interpolated: !!want,
-                   matched: interpolated.display_name || "" });
+                   matched: interpolated.display_name || "" }, interpolated.address);
           return;
         }
         /* LAST PASS: take the first result whatever it is, flagged as a
@@ -5459,7 +5677,7 @@
         accept({ lat: +r.lat, lon: +r.lon, src: "nominatim",
                  exact: !want, interpolated: !!want,
                  street: !!(want && r.class === "highway"),
-                 matched: r.display_name || "" });
+                 matched: r.display_name || "" }, r.address);
         return;
                 reject();
       };
@@ -5491,6 +5709,8 @@
     r.geoFixed = true;
     geocodeOne(r.addr, r.city, r.zip, function (hit) {
       if (!hit) { cb(false); return; }
+      /* A match in another state than the record's own is not this record. */
+      if (r.state && hit.state && hit.state !== String(r.state).toUpperCase()) { cb(false); return; }
       r.lat = hit.lat; r.lon = hit.lon;
       r.approx = false;
       r.geoSrc = hit.src;
@@ -5503,7 +5723,7 @@
       if (cap && cap.nameplate != null) { r.nameplate = cap.nameplate; r.queue = cap.queue || 0; }
       enrich(r);
       cb(true);
-    }, true);
+    }, true, r.state);
   }
 
   /* The number in the pill: the kW left on the circuit, written as the phone
@@ -5526,9 +5746,10 @@
     var wire = circuitName(r) || "the circuit";
     if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
       (natOf(r) ? " · no published circuit (" + esc(utilityName(r)) + ")" : r.offTerritory ? " · utility not read yet: open the card" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
-    return '<div class="mkb' + st + (kw <= 0 ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
-             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : "no capacity left on " + esc(wire)) + '">' +
-             esc(pinLabel(kw)) +
+    var soft = kw <= 0 ? softZero(r) : "";
+    return '<div class="mkb' + st + (kw <= 0 && !soft ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
+             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : soft ? esc(soft) : "no capacity left on " + esc(wire)) + '">' +
+             (soft ? "Verify" : esc(pinLabel(kw))) +
            '</div>';
   }
 
@@ -5797,17 +6018,32 @@
   /* The same verify-on-open for a site outside ComEd: one lookup of the utility that
      serves this point, for the one card being opened. The answer is laid onto the record,
      so the pill, the circuit block, the battery size and the list card all follow it. */
+  var natRetryRec = null;
+  document.addEventListener("click", function (e) {
+    var t = e.target, r = natRetryRec;
+    if (!t || t.id !== "natRetry" || !r) return;
+    e.preventDefault(); e.stopPropagation(); delete r.natMiss; natRetryRec = null;
+    var b = document.getElementById("dBody"); if (b) b.innerHTML = drawerHtml(r) + verifyBlock("busy", r, {});
+    wireDrawer(r); render(); verifyNational(r);
+  }, true);
   function verifyNational(r) {
     var live = {}, pending = 2, set = null;
     function shown() { return (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id; }
     function shape() { var l = natLive(r, live.answer, live.err || null); l.parcel = live.parcel; return l; }
     function done() {
       if (--pending) return;
-      var changed = !live.err && applyNational(r, live);
-      if (changed) { enrich(r); repaintListingPin(r, set); }
+      var changed = !live.err && applyNational(r, live), missed = false;
+      if (changed) { delete r.natMiss; enrich(r); repaintListingPin(r, set); }
+      else if (!natOf(r) && !r.feederId) {
+        /* nobody answered: say who was asked and why, never "reading" for ever */
+        var cands = (((live.answer || {}).territory || {}).candidates || []).filter(function (c) { return c && !c.unassigned && (c.display || c.name); })
+          .map(function (c) { return c.display || c.name; }).slice(0, 3);
+        r.natMiss = { who: cands.join(" or "), why: live.err ? String(live.err) : ((live.answer || {}).note || "") };
+        natRetryRec = r; missed = true;
+      }
       if (shown()) {
-        if (changed) {
-          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
+        if (changed || missed) {
+          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true) + tagChipsHtml(r);
           document.getElementById("dBody").innerHTML = drawerHtml(r) + verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
           wireDrawer(r);
         } else {
@@ -5815,7 +6051,7 @@
           if (el) el.outerHTML = verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
         }
       }
-      if (changed) render();
+      if (changed || missed) render();
       autoGrid(r);
     }
     askUtility(r, function (err, d, inSet) {
@@ -6555,7 +6791,9 @@
     var blockers = [], opens = [];
 
     var sellable = r.circ && r.circ.sellable;
-    if (r.circ && r.circ.known && !(sellable > 0)) {
+    if (softZero(r)) {
+      opens.push(softZero(r));
+    } else if (r.circ && r.circ.known && !(sellable > 0)) {
       blockers.push(r.circ.oversubscribed
         ? "the circuit is oversubscribed"
         : "no capacity left on this circuit");
@@ -7486,6 +7724,138 @@
     })["catch"](function (e) { if (org !== ORG) return; c[part] = { err: (e && e.message) || "no answer" }; drawContext(r); });
   }
 
+  /* THE FEASIBILITY 1 STUDY (2026-12-10, Tommy: "a button i press on the property card that
+     then prints out a pdf with the solela capital header on the top and a prepared for date
+     and tells us about the ahj and the permitting and the fiber and the water and the parcel
+     and costs"). The card sends what it holds; /api/site-catalog `feasibility` reads the
+     engines at the site's point and judges. This page only draws the answer: every decision,
+     reason and row below is the server's. The header is the workspace's own name. */
+  var _feas = {};
+  function showAlert(t) {
+    var n = document.getElementById('feasNote');
+    if (!n) { n = document.createElement('div'); n.id = 'feasNote'; n.setAttribute('role', 'status');
+      n.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9000;max-width:520px;background:#18222c;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25)';
+      document.body.appendChild(n); }
+    n.textContent = t; n.style.display = 'block';
+    clearTimeout(showAlert._t); showAlert._t = setTimeout(function () { n.style.display = 'none'; }, 7000);
+  }
+  function feasCard(r) {
+    var pick = sizePick(r), deal = dealOf(r), est = _estimates[r.id], d = r.detail || {}, costs = [];
+    if (deal.label || deal.price) costs.push({ label: deal.label || 'Listing price', value: deal.price || 'Not priced', note: 'The listing\u2019s own figure' });
+    if (est && est.total && est.total.base != null) costs.push({ label: 'Installed cost, battery (estimate)', value: '$' + fmt(Math.round(est.total.base)), note: est.estimateClassPlain || est.estimateClass || 'Screening estimate from Price this site' });
+    return { address: r.fullAddress || [r.addr, r.city, r.state, r.zip].filter(Boolean).join(', '), city: r.city || '', state: r.state || '', zip: r.zip || '', type: r.type || r.use || '',
+      sqft: r.sqft != null ? r.sqft : d.buildingSqft, lotAcres: r.lotAcres != null ? r.lotAcres : d.lotAcres, owner: (r.owner && r.owner.name) || (typeof r.owner === 'string' ? r.owner : '') || '', pin: r.pin || '',
+      utility: r.feederId ? utilityName(r) : (r.utility && r.utility.name) || '',
+      circuit: { id: circuitName(r), substation: r.sub || '', freeKw: r.nameplate != null ? Math.max(0, r.nameplate - (r.queue || 0)) : null },
+      size: pick.kw != null ? { kw: pick.kw, kwh: pick.kwh != null ? pick.kwh : null } : null, costs: costs };
+  }
+  function feasDoc(inner, title) {
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' +
+      '@page{size:letter;margin:.6in .65in .7in}' +
+      '*{box-sizing:border-box}body{font:12.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1b2733;margin:0;background:#e9edf1;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.bar{position:sticky;top:0;z-index:5;background:#14202b;color:#fff;padding:10px 20px;display:flex;gap:12px;align-items:center;font-size:13px}' +
+      '.bar button{font:inherit;font-weight:700;padding:7px 16px;border-radius:8px;border:0;cursor:pointer;background:#fff;color:#14202b}.bar small{opacity:.7}' +
+      '.pg{max-width:850px;margin:22px auto 40px;background:#fff;padding:44px 52px 36px;box-shadow:0 2px 18px rgba(20,32,43,.12);border-radius:4px}' +
+      '.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding-bottom:14px;border-bottom:3px solid #14202b}' +
+      '.hd img{max-height:46px;max-width:230px;display:block;margin-bottom:8px}.hd .br{font-size:25px;font-weight:800;letter-spacing:-.2px;line-height:1.1}' +
+      '.hd .mt{font-size:11.5px;color:#5a6978;display:grid;grid-template-columns:auto auto;gap:2px 12px;text-align:left;white-space:nowrap}.hd .mt b{color:#1b2733;font-weight:600}' +
+      '.ttl{margin:22px 0 0}.ttl .k{font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#5a6978}' +
+      'h1{font-size:25px;line-height:1.2;margin:3px 0 4px;letter-spacing:-.3px}.sub{color:#5a6978;margin:0}' +
+      '.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#dfe4e9;border:1px solid #dfe4e9;border-radius:10px;overflow:hidden;margin:18px 0 0}' +
+      '.facts div{background:#f7f9fa;padding:10px 13px}.facts span{display:block;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#6b7a87}.facts b{font-size:14.5px;font-weight:700}' +
+      '.dec{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.dc{border:1px solid #dfe4e9;border-top:5px solid #9aa7b3;border-radius:10px;padding:14px 16px 12px;break-inside:avoid}' +
+      '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc .k{font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#6b7a87}' +
+      '.dc .v{font-size:16.5px;font-weight:800;line-height:1.25;margin:2px 0 8px}.dc.conditions .v,.dc.go .v{color:#1f6b45}.dc.no-go .v{color:#a03c2a}.dc.unread .v{color:#4a5866}' +
+      '.dc h4{font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#6b7a87;margin:10px 0 3px}' +
+      'ul{margin:3px 0 0;padding:0 0 0 17px}li{margin:3px 0}' +
+      'h2{font-size:14.5px;margin:28px 0 0;padding:0 0 6px;border-bottom:2px solid #14202b;display:flex;align-items:baseline;gap:9px;break-after:avoid}h2 i{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:#14202b;border-radius:4px;padding:1px 6px}' +
+      'h3{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#4a5866;margin:16px 0 4px;break-after:avoid}' +
+      'table{width:100%;border-collapse:collapse}td{padding:6px 8px;border-bottom:1px solid #edf0f3;vertical-align:top}tr{break-inside:avoid}' +
+      '.kv td:first-child{width:32%;color:#5a6978}.kv td b{font-weight:600}.kv .nr b{color:#93a0ac;font-weight:500;font-style:italic}small,.nt{color:#6b7a87;font-size:11px;line-height:1.4}small{display:block;margin-top:1px}.nt{margin:7px 0 0}' +
+      '.ck td:first-child{width:40%;font-weight:500}.ck td:nth-child(2){width:112px;white-space:nowrap}' +
+      '.pill{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:#edf0f3;color:#5a6978}' +
+      '.pill.pass{background:#e0f0e7;color:#1f6b45}.pill.risk{background:#f7e1dc;color:#a03c2a}.pill.conditional{background:#f6ecd2;color:#80600f}.pill.open{background:#e7eef6;color:#345b85}' +
+      '.tally{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}.verd{margin:8px 0 0;color:#4a5866}' +
+      '[contenteditable]{outline:1px dashed #b8c2cc;outline-offset:2px;border-radius:3px;cursor:text}' +
+      '.ft{margin-top:30px;border-top:1px solid #dfe4e9;padding-top:10px;color:#6b7a87;font-size:10.5px;line-height:1.45}.ft b{color:#4a5866}' +
+      '.brk{break-before:page}.wait{padding:60px 0;text-align:center;color:#5a6978}.wait b{display:block;font-size:17px;color:#1b2733;margin-bottom:6px}' +
+      '@media (max-width:640px){.pg{padding:22px 18px;margin:0}.dec,.facts{grid-template-columns:1fr}.hd{flex-direction:column;align-items:flex-start}}' +
+      '@media print{body{background:#fff;font-size:11px}.bar{display:none}.pg{padding:0;margin:0;max-width:none;box-shadow:none}[contenteditable]{outline:0}h2{margin-top:20px}}' +
+      '</style></head><body>' + inner + '</body></html>';
+  }
+  function feasHtml(st, r) {
+    var t = (window.CLEARSKY_CONFIG && window.CLEARSKY_CONFIG.tenant) || {}, brand = brandName(), logo = (t.exportBrand && t.exportBrand.logoUrl) || t.logoUrl || '';
+    logo = /^https:\/\//.test(logo) ? logo : /^\/[^\/]/.test(logo) ? location.origin + logo : '';
+    var day = new Date(st.at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    var PILL = { pass: 'Pass', conditional: 'Conditional', risk: 'Risk', open: 'Evidence needed', unknown: 'Not read' };
+    function sec(key) { for (var i = 0; i < st.sections.length; i++) if (st.sections[i].key === key) return st.sections[i]; return { rows: [] }; }
+    function val(key, label) { var rr = sec(key).rows; for (var i = 0; i < rr.length; i++) if (rr[i].label === label) return rr[i].value; return 'Not read'; }
+    function rows(list) {
+      return '<table class="kv">' + list.map(function (x) {
+        return '<tr' + (x.value === 'Not read' ? ' class="nr"' : '') + '><td>' + esc(x.label) + '</td><td><b>' + esc(x.value) + '</b>' + (x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</td></tr>'; }).join('') + '</table>';
+    }
+    function decision(d) {
+      return '<div class="dc ' + esc(d.decision) + '"><div class="k">' + esc(d.title) + '</div><div class="v">' + esc(d.words) + '</div>' +
+        '<ul>' + d.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+        (d.conditions.length ? '<h4>Conditions to clear</h4><ul>' + d.conditions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+    }
+    function checklist(d, n) {
+      var c = d.checklist; if (!c) return '';
+      var ty = c.tally || {}, order = ['pass', 'conditional', 'risk', 'open', 'unknown'];
+      return '<h2 class="brk"><i>' + n + '</i>' + esc(d.title) + ': due-diligence checklist</h2>' +
+        '<div class="tally">' + order.filter(function (k) { return ty[k]; }).map(function (k) { return '<span class="pill ' + k + '">' + ty[k] + ' ' + PILL[k] + '</span>'; }).join('') + '</div>' +
+        '<p class="verd">' + esc(c.verdict) + '</p>' + c.sections.map(function (sc) {
+        return '<h3>' + esc(sc.name) + '</h3><table class="ck">' + sc.items.map(function (it) {
+          var shown = it.value && it.status !== 'open' && it.status !== 'unknown' ? it.value : '';
+          return '<tr><td>' + esc(it.label) + '</td><td><span class="pill ' + esc(it.status) + '">' + esc(PILL[it.status] || it.status) + '</span></td><td>' +
+            (shown ? '<b>' + esc(shown) + '</b>' : '') + (it.note ? '<small>' + esc(it.note.replace(/^Evidence needed:\s*/, '')) + '</small>' : '') + '</td></tr>'; }).join('') + '</table>'; }).join('');
+    }
+    var facts = [['Free for a battery', val('power', 'Free for a battery (storage)')], ['Free for new load', val('power', 'Free for new load')], ['Serving utility', val('power', 'Serving utility')],
+      ['Fiber outlook', val('fiber', 'Outlook')], ['FEMA flood zone', val('water', 'FEMA flood zone')], ['Lot', val('parcel', 'Lot')]];
+    var n = 0;
+    var body = '<div class="bar"><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span><button onclick="window.print()">Print or save as PDF</button></div><div class="pg">' +
+      '<div class="hd"><div>' + (logo ? '<img src="' + esc(logo) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '<div class="br">' + esc(brand) + '</div></div>' +
+        '<div class="mt"><span>Prepared for</span><b contenteditable="true" spellcheck="false">' + esc(brand) + '</b><span>Date</span><b>' + esc(day) + '</b>' + (ST.rep ? '<span>Prepared by</span><b>' + esc(ST.rep) + '</b>' : '') + '</div></div>' +
+      '<div class="ttl"><div class="k">' + esc(st.title) + '</div><h1>' + esc(st.site.address || r.addr || '') + '</h1>' +
+        '<p class="sub">' + [st.site.type, 'Battery storage and compute'].filter(Boolean).map(esc).join(' · ') + '</p></div>' +
+      '<div class="facts">' + facts.map(function (f) { return '<div><span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</div>' +
+      '<div class="dec">' + st.decisions.map(decision).join('') + '</div>' +
+      st.sections.map(function (sc) {
+        n++;
+        return '<h2><i>' + n + '</i>' + esc(sc.title) + '</h2>' + rows(sc.rows) +
+          (sc.list && sc.list.length ? '<h3>' + esc(sc.listTitle || '') + '</h3><ul>' + sc.list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+          (sc.note ? '<p class="nt">' + esc(sc.note) + '</p>' : ''); }).join('') +
+      (st.notRead.length ? '<h2><i>' + (++n) + '</i>Not read in this study</h2><ul>' + st.notRead.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+      st.decisions.map(function (d) { return checklist(d, ++n); }).join('') +
+      '<p class="ft"><b>' + esc(brand) + ' · ' + esc(st.title) + ' · ' + esc(day) + '.</b> ' + esc(st.disclaimer) + '</p></div>';
+    return feasDoc(body, st.title + ' · ' + (st.site.address || r.addr || ''));
+  }
+  function runFeasibility(r) {
+    if (_feas[r.id]) return;
+    if (r.lat == null || r.lon == null || r.approx) { showAlert('This pin is the centre of its area, not the address, so a study here would be of another property. Confirm the address first.'); return; }
+    var user = window.firebase && firebase.auth().currentUser, org = ORG;
+    if (!user) { showAlert('Sign in to run the study.'); return; }
+    /* the window is opened on the click itself (a browser blocks one opened a minute later) and shown the study when it lands */
+    function blob(doc) { return URL.createObjectURL(new Blob([doc], { type: 'text/html' })); }
+    var w = window.open(blob(feasDoc('<div class="pg"><div class="wait"><b>Feasibility 1 study</b>' + esc(r.addr || '') + '<br><br>Reading power, the parcel, fiber and water for this site\u2026 this takes up to a minute. Keep this tab open.</div></div>', 'Feasibility 1 study')), '_blank');
+    if (!w) { showAlert('The browser blocked the study\u2019s window. Allow pop-ups for this site and press the button again.'); return; }
+    _feas[r.id] = 1; render();
+    var set = r.listingSet != null ? r.listingSet : listingPins.setOf[r.id] != null ? listingPins.setOf[r.id] : catalogSet;
+    var body = { orgId: org, action: 'feasibility', lat: r.lat, lng: r.lon, card: feasCard(r) };
+    if (r.listed && !/^site:/.test(String(r.id))) { body.id = r.id; body.set = set; }
+    function end(doc) { delete _feas[r.id]; try { w.location.replace(blob(doc)); } catch (e) {} render(); }
+    user.getIdToken().then(function (token) {
+      return fetch('/api/site-catalog', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+    }).then(function (res) { return res.json()['catch'](function () { return {}; }).then(function (d) {
+      if (!res.ok || !d.study) throw new Error(d.error || ('the study returned ' + res.status));
+      _feasLast = { id: r.id, study: d.study };
+      end(feasHtml(d.study, r));
+    }); })['catch'](function (e) {
+      end(feasDoc('<div class="pg"><div class="wait"><b>The study did not run</b>' + esc((e && e.message) || 'no answer') + '<br><br>Close this tab and press the button again.</div></div>', 'Feasibility 1 study'));
+    });
+  }
+  var _feasLast = null;
+
   /* a listing another utility was asked about, with no circuit figure from its own feed */
   function noUtilityFeed(r) {
     var n = natOf(r);
@@ -8016,6 +8386,11 @@
     return rows.filter(function (r) { return ids[r.id]; });
   }
   function drawPipeBar(show) {
+    /* a site asked for by the link (#crm=<id>): opened once it is on the list */
+    if (ST.crmOpen && ST.view === "saved") setTimeout(function () {
+      var id = ST.crmOpen;
+      if (id && ST.byId[id]) { ST.crmOpen = ""; select(id); }
+    }, 0);
     var bar = document.getElementById("pipeBar"), P = window.OmegaSitePipeline;
     if (!bar) return;
     if (!show || !P) { bar.hidden = true; bar.innerHTML = ""; return; }
@@ -8078,6 +8453,59 @@
         if (msg && d && d.mailed) { msg.style.color = "#1e6b38"; msg.textContent = (name || "They") + " has been emailed."; }
       })['catch'](function () {});
     } catch (e) {}
+  }
+  /* THE LIST AS A SHEET (2026-12-10, Tommy: "view it in an excel type view as
+     well like we did in the crm"): the same rows the cards show, one a line,
+     sorted by a header. A row opens the site; the star keeps it. */
+  ST.listView = "cards"; ST.listSort = { k: "", dir: 1 };
+  try { if (window.localStorage.getItem("cs.listView") === "table") ST.listView = "table"; } catch (eLv) {}
+  function paintListBar() {
+    var b = document.querySelectorAll("#listBar [data-list-view]");
+    for (var i = 0; i < b.length; i++) b[i].className = b[i].getAttribute("data-list-view") === ST.listView ? "on" : "";
+  }
+  (function () {
+    var bar = document.getElementById("listBar");
+    if (bar) bar.onclick = function (e) {
+      var b = e.target.closest ? e.target.closest("[data-list-view]") : null;
+      if (!b) return;
+      ST.listView = b.getAttribute("data-list-view");
+      try { window.localStorage.setItem("cs.listView", ST.listView); } catch (er) {}
+      render();
+    };
+  })();
+  function listTableHtml(rows) {
+    var k = ST.listSort.k, dir = ST.listSort.dir;
+    var list = rows.map(function (r) { return { r: r, deal: dealOf(r), pick: sizePick(r) }; });
+    function key(x) {
+      var r = x.r;
+      return k === "site" ? String(r.addr || "").toLowerCase() : k === "city" ? String(r.city || "").toLowerCase()
+        : k === "type" ? String(r.type || "").toLowerCase() : k === "deal" ? x.deal.label
+        : k === "price" ? (x.deal.sort == null ? Infinity : x.deal.sort) : k === "score" ? (r.score == null ? -1 : r.score)
+        : k === "free" ? (r.circ && r.circ.known && r.circ.sellable != null ? r.circ.sellable : -1)
+        : k === "batt" ? (x.pick.kw == null ? -1 : x.pick.kw) : k === "sqft" ? (r.sqft || 0) : k === "lot" ? (r.lotAcres || 0) : 0;
+    }
+    if (k) list.sort(function (a, b) { var ka = key(a), kb = key(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * dir; });
+    function th(sort, label, cls) {
+      return '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-lt-sort="' + sort + '" title="Sort">' + label + (k === sort ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+    }
+    var h = '<div class="pvTableWrap"><table class="pvTable ltTable"><thead><tr><th></th>' + th("site", "Site", "site") + th("city", "City") + th("type", "Type") +
+      th("deal", "Sale or lease") + th("price", "Price") + th("score", "Energy score") + th("free", "Free kW") + th("batt", "Battery kW") +
+      '<th>Utility</th><th>Circuit</th>' + th("sqft", "Sq ft") + th("lot", "Lot ac") + '<th>Owner</th><th>Listing</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      var r = x.r, id = esc(r.id), on = isSaved(r.id), url = r.listed && /^https:\/\//.test(r.listed.url || '') ? r.listed.url : '';
+      h += '<tr data-open-id="' + id + '"><td class="c"><button type="button" class="starCell" data-star="' + id + '" title="' + (on ? 'Starred: click to remove' : 'Star this site') +
+        '" aria-label="' + (on ? 'Remove star' : 'Star this site') + '">' + (on ? '★' : '☆') + '</button></td>' +
+        '<td class="site" title="' + esc(r.addr || '') + '"><b>' + esc(r.addr || r.id) + '</b></td><td>' + esc(r.city || '') + '</td><td>' + esc(r.type || '') + '</td>' +
+        '<td class="deal">' + esc(x.deal.label) + '</td><td class="n">' + esc(x.deal.price) + '</td>' +
+        '<td class="n">' + (r.score == null ? '' : esc(String(r.score))) + '</td>' +
+        '<td class="n">' + (r.circ && r.circ.known && r.circ.sellable != null ? fmt(r.circ.sellable) : '') + '</td>' +
+        '<td class="n">' + (x.pick.kw == null ? '' : fmt(x.pick.kw)) + '</td>' +
+        '<td>' + esc(r.feederId ? utilityName(r) : r.utility && r.utility.name ? r.utility.name : '') + '</td><td>' + esc(circuitName(r)) + '</td>' +
+        '<td class="n">' + (r.sqft ? fmt(r.sqft) : '') + '</td><td class="n">' + (r.lotAcres ? esc(String(r.lotAcres)) : '') + '</td>' +
+        '<td>' + esc(r.owner && r.owner.name || '') + '</td>' +
+        '<td>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div>';
   }
   /* BOARD: one column a stage, in the pipeline's order. Drag a site to
      another column (or use its select, for a finger) to move its stage:
@@ -9055,6 +9483,8 @@
       if (pr) projectInPlace(pr);
       return;
     }
+    var fb = e.target.closest && e.target.closest("[data-feas-id]");
+    if (fb) { e.preventDefault(); e.stopPropagation(); var fr = ST.byId[fb.getAttribute("data-feas-id")]; if (fr) runFeasibility(fr); return; }
     var cb = e.target.closest && e.target.closest("[data-cost-id]");
     if (cb) {
       e.preventDefault(); e.stopPropagation();
@@ -9094,6 +9524,12 @@
     }
     /* The CRM's board and table: a sort, or a site opened from its card or
        row. A control inside one (a select, a tick) is not an open. */
+    var lsr = e.target.closest ? e.target.closest("[data-lt-sort]") : null;
+    if (lsr) {
+      var lk = lsr.getAttribute("data-lt-sort");
+      ST.listSort = { k: lk, dir: ST.listSort.k === lk ? -ST.listSort.dir : 1 };
+      render(); return;
+    }
     var srt = e.target.closest ? e.target.closest("[data-pt-sort]") : null;
     if (srt) {
       var sk = srt.getAttribute("data-pt-sort");
@@ -9140,6 +9576,20 @@
   document.getElementById("run").onclick = function () { run(true); };
   document.getElementById("mapNote").onclick = function () { run(true); };
 
+  /* A tool opened as a tab: loaded the first time it is asked for, and kept.
+     Grid Atlas opens at the site that is open (or was last opened) here. */
+  var _toolAtlasQ = null;
+  function openTool(name) {
+    var f = document.getElementById(name === "atlas" ? "toolAtlas" : "toolPortfolio");
+    if (!f) return;
+    if (name === "portfolio") { if (!f.getAttribute("src")) f.setAttribute("src", "/portfolio.html"); return; }
+    var r = ST.sel && ST.byId[ST.sel.id || ST.sel] || ST.current || null;
+    var q = r && r.addr ? [r.addr, r.city, r.state, r.zip].filter(function (x) { return x; }).join(", ") : "";
+    if (!f.getAttribute("src") || (q && q !== _toolAtlasQ)) {
+      _toolAtlasQ = q;
+      f.setAttribute("src", "/grid-atlas.html" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    }
+  }
   var views = document.querySelectorAll(".views button");
   for (var v = 0; v < views.length; v++) {
     views[v].onclick = function () {
@@ -9150,7 +9600,8 @@
       ST.view = name;
       document.getElementById('catalogBar').hidden = name !== 'catalog';
       if (name === 'catalog') loadCatalog(catalogPage);
-      if (name === "ledger") { closeDrawer(); renderLedger(); }
+      if (name === "portfolio" || name === "atlas") { closeDrawer(); openTool(name); }
+      else if (name === "ledger") { closeDrawer(); renderLedger(); }
       else {
         /* Starred is the list restricted to sites the rep kept. It reuses
            the same cards, so a starred site behaves identically — clicking
@@ -9160,6 +9611,65 @@
       }
     };
   }
+
+  /* THE MAP LAYERS PANEL: moved by its bar, folded, closed and reopened.
+     Where it was left is kept by this browser; a spot that no longer fits
+     the window is pulled back inside it. */
+  (function () {
+    var el = document.getElementById("legend"), bar = document.getElementById("legendBar"),
+        open = document.getElementById("legendOpen"), KEY = "cs.legendPanel", st = {};
+    if (!el || !bar || !open) return;
+    try { st = JSON.parse(window.localStorage.getItem(KEY) || "{}") || {}; } catch (e) { st = {}; }
+    function keep() { try { window.localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+    function place() {
+      if (typeof st.x !== "number" || typeof st.y !== "number") return;
+      var w = el.offsetWidth || 232, h = el.offsetHeight || 40;
+      var x = Math.max(4, Math.min(st.x, window.innerWidth - w - 4)),
+          y = Math.max(4, Math.min(st.y, window.innerHeight - h - 4));
+      el.style.left = x + "px"; el.style.top = y + "px"; el.style.right = "auto"; el.style.bottom = "auto";
+    }
+    function paint() {
+      el.className = (st.min ? "min" : "") + (st.closed ? " closed" : "");
+      open.hidden = !st.closed;
+      document.getElementById("legendMin").innerHTML = st.min ? "+" : "&minus;";
+      document.getElementById("legendMin").title = st.min ? "Expand" : "Minimize";
+      place();
+    }
+    document.getElementById("legendMin").onclick = function () { st.min = !st.min; keep(); paint(); };
+    document.getElementById("legendClose").onclick = function () { st.closed = true; keep(); paint(); };
+    open.onclick = function () { st.closed = false; st.min = false; keep(); paint(); };
+    var drag = null;
+    function down(e) {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      var r = el.getBoundingClientRect(), p = e.touches ? e.touches[0] : e;
+      drag = { dx: p.clientX - r.left, dy: p.clientY - r.top };
+      if (e.preventDefault) e.preventDefault();
+    }
+    function move(e) {
+      if (!drag) return;
+      var p = e.touches ? e.touches[0] : e;
+      st.x = p.clientX - drag.dx; st.y = p.clientY - drag.dy; place();
+      if (e.cancelable) e.preventDefault();
+    }
+    function up() { if (drag) { drag = null; keep(); } }
+    bar.addEventListener("mousedown", down); bar.addEventListener("touchstart", down, { passive: false });
+    document.addEventListener("mousemove", move); document.addEventListener("touchmove", move, { passive: false });
+    document.addEventListener("mouseup", up); document.addEventListener("touchend", up);
+    bar.ondblclick = function () { delete st.x; delete st.y; keep(); el.style.left = el.style.top = el.style.right = el.style.bottom = ""; };
+    window.addEventListener("resize", place);
+    paint();
+  })();
+
+  /* A link into the CRM: /clearsky-sitefinder.html#crm opens the tab, and
+     #crm=<siteId> opens that site once the saved sites have loaded (the
+     portfolio's "CRM" link, the workspace's CRM entry). */
+  (function () {
+    var m = /^#crm(?:=(.+))?$/.exec(window.location.hash || "");
+    if (!m) return;
+    try { ST.crmOpen = m[1] ? decodeURIComponent(m[1]) : ""; } catch (e) { ST.crmOpen = ""; }
+    var b = document.querySelector('.views button[data-view="saved"]');
+    if (b) b.onclick();
+  })();
 
   var fids = ["fKw", "fScore", "fHost", "fHostMax", "fEnergy", "fType", "fTerr", "fSqft", "fCirc", "fSort"];
   /* What each pill looks like when nobody has touched it. A pill only
@@ -9309,22 +9819,47 @@
         attempts.push({ q: [p0].concat(parts.slice(1)).join(", "), kind: "street only", approx: true });
       attempts.push({ q: parts.slice(1).join(", "), kind: "city and ZIP", approx: true });
     }
-    if (!/\b(il|illinois)\b/i.test(txt))
+    /* THE ADDRESS GOES WHERE IT SAYS. The state typed, else the state the ZIP belongs to,
+       is the state every rung must land in. Illinois is added only to an address that names
+       no state and no ZIP at all (the tool's home), never to one that says where it is. */
+    var place = placeOf(txt), wantState = place.state;
+    if (place.street && wantState && /^\d+\s/.test(place.street)) {
+      /* The same address in the form the Census geocoder reads: street, town, ST ZIP. A town
+         typed short ("basking" for Basking Ridge) fails as a town, so the street with its
+         state and ZIP is asked too. Both keep the house number: a hit is the building. */
+      var tail = wantState + (place.zip ? " " + place.zip : "");
+      var full = place.street + (place.city ? ", " + place.city : "") + ", " + tail;
+      if (full.toLowerCase() !== txt.toLowerCase()) attempts.splice(1, 0, { q: full, kind: "state and ZIP set out" });
+      if (place.city) attempts.splice(2, 0, { q: place.street + ", " + tail, kind: "street, state and ZIP" });
+    }
+    /* NO STATE AND NO ZIP: the address is looked for WHERE THE MAP IS (Tommy: "if im any state on
+       the map and i type in an address it takes me to comed/ illinois"). The view, widened to a
+       region, is handed to the geocoder as the place to prefer; Illinois is added only when the
+       map is over ComEd's own territory. */
+    var mc = map.getCenter(), mb = map.getBounds(), padLat = Math.max(1, (mb.getNorth() - mb.getSouth()) / 2), padLon = Math.max(1.5, (mb.getEast() - mb.getWest()) / 2);
+    var atHome = !(LAY.inTerritory && !LAY.inTerritory(mc.lat, mc.lng));
+    GEO_NEAR = wantState ? "" : [(mc.lng - padLon).toFixed(3), (mc.lat + padLat).toFixed(3), (mc.lng + padLon).toFixed(3), (mc.lat - padLat).toFixed(3)].join(",");
+    if (!wantState && atHome)
       attempts.push({ q: txt + ", IL, USA", kind: "state added" });
-    var zip = (txt.match(/\b\d{5}\b/) || [])[0];
-    if (zip) attempts.push({ q: zip + ", IL, USA", kind: "ZIP centroid", approx: true });
+    else if (!place.typed && place.street)
+      attempts.push({ q: txt.replace(/\s*\b\d{5}(-\d{4})?\b\s*$/, "").replace(/,\s*$/, "") + ", " + wantState + " " + place.zip, kind: "state added" });
+    var zip = place.zip || (txt.match(/\b\d{5}\b/) || [])[0];
+    if (zip) attempts.push({ q: zip + (stateOfZip(zip) ? ", " + stateOfZip(zip) : "") + ", USA", kind: "ZIP centroid", approx: true });
+    if (place.city && wantState) attempts.push({ q: place.city + ", " + wantState + ", USA", kind: "city and ZIP", approx: true });
 
     var ai = 0;
     (function rung() {
       if (ai >= attempts.length) {
         head("Not found",
-             "No match for \u201c" + raw + "\u201d after " + attempts.length +
-             " attempts. Try a cross street.");
+             "No match for \u201c" + raw + "\u201d" + (wantState ? " in " + wantState : "") + " after " + attempts.length +
+             " attempts. Try the town\u2019s full name, or a cross street.");
         return;
       }
       var a = attempts[ai++];
       geocodeOne(a.q, "", "", function (hit) {
         if (!hit) { rung(); return; }
+        /* A match in another state is another place: never taken, the next rung is asked. */
+        if (wantState && hit.state && hit.state !== wantState) { rung(); return; }
         landOn(hit.lat, hit.lon, raw, a, hit);
       }, false);
     })();
@@ -9346,6 +9881,7 @@
       }
       viabilityAt(lat, lon, label, function (v) {
         v.geoSrc = hit.src; v.approxPin = !!attempt.approx;
+        v.geoState = hit.state || wantState || "";
         /* WHICH fallback fired, not a guess at it. Three rungs are flagged
            approximate — street only, city and ZIP, and the ZIP centroid —
            and the Position line used to name the last one regardless. A rep
@@ -9356,6 +9892,10 @@
         v.geoInterp = !!hit.interpolated;
         v.geoStreet = !!hit.street;
         v.matched = hit.matched || "";
+        /* THE ADDRESS AS THE GEOCODER MATCHED IT ("3048 VALLEY RD, BASKING RIDGE, NJ, 07920"), not as it was typed:
+           the card then carries the town, the state and the ZIP of the building the pin is on. */
+        var gm = !attempt.approx && /^([^,]+),\s*([^,]+),\s*([A-Z]{2}),\s*(\d{5})$/.exec(v.matched);
+        if (gm) { v.geoAddr = properCase(gm[1]); v.geoCity = properCase(gm[2]); v.geoZip = gm[4]; }
         v.pinned = true;
         SRC.parcelAt(lat, lon, function (e, p) {
           v.parcel = p || null;

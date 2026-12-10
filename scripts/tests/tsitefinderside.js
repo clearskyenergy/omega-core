@@ -22,7 +22,7 @@ function cut(name) {
   return page.slice(i, j + 4);
 }
 var make = new Function('natOf', 'utilityName', 'circuitName', 'esc', 'fmt',
-  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('verifyList') + cut('stationOf') + cut('verifyWords') + cut('verifyHtml') + cut('stationHtml') + cut('kwPillHtml') +
+  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('verifyList') + cut('stationOf') + cut('verifyWords') + cut('verifyHtml') + cut('stationHtml') + cut('softZero') + cut('kwPillHtml') +
   '\nreturn { natSide: natSide, natSideHtml: natSideHtml, natRangeHtml: natRangeHtml, kwPillHtml: kwPillHtml, verifyList: verifyList, verifyHtml: verifyHtml, stationHtml: stationHtml, stationOf: stationOf };');
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 var P = make(natOf, function (r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; },
@@ -138,6 +138,7 @@ assert.equal(text(P.kwPillHtml(stn, false, true)), 'Station 81.4 MW load limit a
 assert.ok(/kwPill partial/.test(P.kwPillHtml(stn, false, false)), 'never the colour of an open circuit');
 var sh = text(P.stationHtml(stn));
 assert.match(sh, /Nearest transmission stationEXAMPLE STREET · 138 kVLoad hosting limit81\.4 MWDistance1\.5 miles/);
+assert.ok(P.stationHtml(stn).indexOf('<div class="lab">Load hosting limit</div><div class="val">81.4 MW</div><div class="lab">Distance</div><div class="val">1.5 miles</div>') > 0, 'the card\'s own label and value cells, so they do not run together');
 assert.match(sh, /Verify with Appalachian Power\. No circuit figure is published here\. The nearest AEP transmission station is EXAMPLE STREET \(138 kV\), about 1\.5 miles away: AEP publishes a load hosting limit of 81\.4 MW there \(2026-10-13\)\. This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it\. Verify with Appalachian Power\./);
 assert.match(P.stationHtml(stn), /href="https:\/\/www\.arcgis\.com\/apps\/mapviewer\/index\.html\?webmap=[0-9a-f]+"/, 'and links AEP\'s own map');
 assert.equal(P.stationHtml(two), '', 'a listing with a circuit shows no station');

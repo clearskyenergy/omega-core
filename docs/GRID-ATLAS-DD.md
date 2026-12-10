@@ -81,6 +81,23 @@ fiber filter panels (Tommy: "it needs to be easy to use"). Now:
   an address search zooms to a few blocks, so Power read "not measured"
   until somebody zoomed out. One fetch per pin now asks the grid sources for
   ~33 km around the point. A layer switched off is still not asked.
+- **The utility's figure is asked for, signed in** (2026-12-10, Tommy, of a
+  Basking Ridge pin: "grid atlas is also not findding it"). The national
+  hosting door wants a signed-in token and the page started no Firebase, so
+  no pin was ever asked. The page now reads the session this browser already
+  holds (no sign-in card, no tenant runtime, no hostname lock) and the pin
+  waits for it; signed out, the Power line and Available Power say "sign in
+  to read the utility's published hosting capacity". A figure the utility
+  does not tie to the address (its nearest transformer point, grid cell or
+  line section) reads "not confirmed for this address, verify".
+- **Map / Satellite is on the map** (same day: "i need to be able to turn on
+  the satelite for grid atlas here as well"). The full base switcher sits
+  under Settings; the two-button control at the map's top right switches to
+  the photo with place names and back, kept per browser
+  (`omegaGridAtlasBase`).
+- **An unknown voltage is no voltage.** HIFLD writes -999999 where it has
+  none; `kvOf` reads that as nothing, so the Power line never prints
+  "(-999999 kV)".
 
 ## Held by
 

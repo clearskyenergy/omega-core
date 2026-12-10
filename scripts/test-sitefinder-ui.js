@@ -35,6 +35,9 @@ const rows = [
     const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
+    const feasAsks=[];
+    let natCase=null;        /* what the utility answers for a searched point, when a case sets it */
+    const geoAsks=[];       /* what the address search asked the public geocoders */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -43,6 +46,23 @@ const rows = [
         const local = process.env.LEAFLET_DIR && path.join(process.env.LEAFLET_DIR, path.basename(url.pathname));
         if (local && fs.existsSync(local)) { await route.fulfill({ body: fs.readFileSync(local), contentType: local.endsWith('.css') ? 'text/css' : 'application/javascript' }); return; }
         await route.continue(); return;
+      }
+      /* The public geocoders, as the bug met them: nothing for the address as typed (the town is short), a
+         Chicago point for anything that says Illinois, the building once the state and ZIP are set out. */
+      if (url.hostname === 'geocoding.geo.census.gov') {
+        const q=url.searchParams.get('address')||''; geoAsks.push(q);
+        const hit=/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
+          :/^3048 valley rd, NJ 07920$/i.test(q)?{matchedAddress:'3048 VALLEY RD, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.5391,y:40.6925}}
+          :/^77 quiet ln, NJ 07920$/i.test(q)?{matchedAddress:'77 QUIET LN, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.55,y:40.7}}:null;
+        /* Census answers a browser only as a script callback (it sends no cross-origin header). */
+        const cbn=url.searchParams.get('callback'); assert.ok(cbn&&url.searchParams.get('format')==='jsonp','Census is asked by script callback');
+        await route.fulfill({contentType:'application/javascript',body:'/**/'+cbn+'('+JSON.stringify({result:{addressMatches:hit?[hit]:[]}})+')'}); return;
+      }
+      if (url.hostname === 'nominatim.openstreetmap.org') {
+        const q=url.searchParams.get('q')||''; geoAsks.push('osm:'+q);
+        if (/^500 broad st$/i.test(q)) { geoAsks.push('near:'+(url.searchParams.get('viewbox')||''));
+          await route.fulfill({json:[{lat:'40.7357',lon:'-74.1724',class:'building',display_name:'500 Broad St, Newark, New Jersey',address:{house_number:'500',state:'New Jersey','ISO3166-2-lvl4':'US-NJ'}}]}); return; }
+        await route.fulfill({json:/\bIL\b/.test(q)?[{lat:'41.6924',lon:'-87.5357',class:'place',display_name:'Chicago, Illinois',address:{state:'Illinois','ISO3166-2-lvl4':'US-IL'}}]:[]}); return;
       }
       if (url.hostname !== 'sitefinder.test') { await route.fulfill({ status: 200, body: '', contentType: 'application/javascript' }); return; }
       if (url.pathname === '/api/site-score') {
@@ -70,12 +90,20 @@ const rows = [
         if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        /* the Feasibility 1 study: the real composer, on fixed readings */
+        if (cb.action==='feasibility') { feasAsks.push(cb);
+          await route.fulfill({json:{study:require('../api/_lib/feasibility.js').compose({now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
+            screen:{power:{substation:'Test Sub',kv:138,distanceMi:1.1},utility:{name:'Test Power',basis:'territory'},market:{iso:'PJM',label:'PJM',words:'capacity market'},hosting:{coverage:'read',loadKw:900,storageKw:1200,circuit:'F12'},
+              fiber:{verdict:'likely',carriers:['Carrier A'],carriersRead:true,route:{operator:'Route Co',mi:0.4},lateralMi:0.4},errors:[]},
+            water:{system:{status:'read',name:'Test Water'},flood:{status:'read',zone:'X',sfha:false,words:'outside the mapped floodplain'},surface:{status:'read',name:'Test Creek',distanceM:900}},
+            parcel:{ok:true,apn:'010-1',acres:2.5,zoning:'M-1',county:'Test County',source:'county'}})}}); return; }
         if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
           await route.fulfill({json:cb.part==='water'
             ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
                 flood:{status:'read',zone:'X',words:'outside the mapped floodplain (minimal hazard)',sfha:false},surface:{status:'read',name:'Scioto River',kind:'stream or river',distanceM:1206,withinM:2000}}}
             : {part:'fiber',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',carriers:['AT&T','Spectrum'],carriersRead:true,carriersStatus:'read',symmetric1g:true,symmetricCount:1,
                 route:{operator:'Example Fiber',mi:0.42,status:'existing'},lateralMi:0.42,lateralTo:'published fiber layer (Example Fiber)',carrierHotel:'Cologix COL1',carrierHotelMi:3.1,verdict:'likely'}}}); return; }
+        if (cb.action==='circuit' && cb.lat!=null && natCase) { utilityAsks.push(cb); await route.fulfill({json:natCase}); return; }
         if (cb.action==='circuit') { utilityAsks.push(cb); await route.fulfill({json:{stored:true,reading:{},
           answer:{coverage:'read',utility:{key:'test',display:'Test Power',eiaId:1},source:{addressResolved:true},territory:{candidates:[{display:'Test Power',eiaId:1}],confident:true},
             circuits:[{id:'F12',substation:'Sub A',publishedKw:2600,queuedKw:200,queueNetted:false}],best:0,verdict:{circuit:{netKw:2400}},
@@ -153,6 +181,8 @@ const rows = [
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
     });
+    /* the tools the Site Finder frames are other pages with their own checks: a blank stands in for each here */
+    await page.route(/\/(portfolio|grid-atlas)\.html(\?.*)?$/, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>framed tool</title>' }));
     await page.goto('http://sitefinder.test/clearsky-sitefinder.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__siteTest);
     await page.evaluate(rows => {
@@ -204,7 +234,7 @@ const rows = [
     assert.match(await page.locator('.card[data-id="crexi:900"]').innerText(),/Pin is on the parcel · Test County record 12-34-567 · 140 m from the street match/);
     /* The card reads as the phone app's: the address, what is left on the circuit beside it, then three tiles. */
     assert.equal((await page.locator('.card[data-id="crexi:900"] .siteHead .kwPill').innerText()).trim(),'700 kW free');
-    assert.match((await page.locator('.card[data-id="crexi:900"] .siteMetrics.three').innerText()).replace(/\s+/g,' '),/Energy score (?:\d+|\u2014) ?\/100 Battery 700 kW Asking \$900,000/);
+    assert.match((await page.locator('.card[data-id="crexi:900"] .siteMetrics.three').innerText()).replace(/\s+/g,' '),/Energy score (?:\d+|\u2014) ?\/100 Battery 700 kW For sale \$900,000/);
     assert.equal(await page.locator('.card[data-id="crexi:900"] .energyLead').count(),0);
     await page.locator('#dClose').waitFor();
     assert.equal((await page.locator('#dPill .kwPill').innerText()).trim(),'700 kW available on L900','the drawer header says it the long way, as the app\'s site page does');
@@ -551,6 +581,62 @@ const rows = [
     await page.locator('.pvCard[data-open-id="fixture-a"] [data-pt-stage]').selectOption('dev');
     await page.locator('.pvCol[data-drop-stage="dev"] .pvCard[data-open-id="fixture-a"]').waitFor();
     assert.equal(await page.evaluate(()=>localStorage.getItem('cs.crmView')),'board','the view chosen is remembered by this browser');
+    /* A site sent from the portfolio has no circuit and was never a listing: it still lists, opens and tracks. */
+    await page.evaluate(()=>new Promise((res,rej)=>window.OmegaSiteSaves.save({id:'pf-s1',addr:'3203 Ogden Ave, Aurora, IL 60504',siteName:'Aurora Depot',city:'Aurora',state:'IL',lat:41.75,lon:-88.25},e=>e&&e.code!=='LOCAL_ONLY'?rej(e):res())));
+    await page.locator('#pipeBar [data-pipe-view="table"]').click();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"]').waitFor();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"] td.site').click(); await page.locator('#drawer.open #sitePipeline').waitFor(); await page.locator('#dClose').click();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"] [data-pt-step="ownerContacted"]').check();
+    await page.waitForFunction(()=>{const r=window.OmegaSiteSaves.get('pf-s1');return r.crm&&r.crm.steps&&r.crm.steps.ownerContacted;});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('legend')).display),'none','the map layers panel is not drawn over the CRM');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('pipeBar')).position),'sticky','the CRM bar stays in reach');
+    await page.evaluate(()=>window.OmegaSiteSaves.remove&&new Promise(res=>window.OmegaSiteSaves.remove('pf-s1',()=>res())));
+    /* The map layers panel: moved by its bar, folded, closed and reopened; kept by this browser. */
+    await page.locator('[data-view="split"]').click(); await page.locator('#legend').waitFor();
+    const lg0=await page.locator('#legend').boundingBox();
+    await page.mouse.move(lg0.x+40,lg0.y+12); await page.mouse.down(); await page.mouse.move(lg0.x-260,lg0.y-90,{steps:4}); await page.mouse.up();
+    const lg1=await page.locator('#legend').boundingBox();
+    assert.ok(Math.abs(lg1.x-(lg0.x-300))<3&&Math.abs(lg1.y-(lg0.y-102))<3,'the panel moves with its bar: '+JSON.stringify([lg0.x,lg0.y,lg1.x,lg1.y]));
+    await page.locator('#legendMin').click();
+    assert.ok((await page.locator('#legend').boundingBox()).height<50,'folded to its bar'); assert.equal(await page.locator('#baseSwitch').isVisible(),false);
+    await page.locator('#legendMin').click(); assert.equal(await page.locator('#baseSwitch').isVisible(),true,'unfolded');
+    await page.locator('#legendClose').click(); assert.equal(await page.locator('#legend').isVisible(),false,'closed');
+    await page.locator('#legendOpen').click(); assert.equal(await page.locator('#legend').isVisible(),true,'reopened'); assert.equal(await page.locator('#legendOpen').isVisible(),false);
+    assert.ok(/"x":/.test(await page.evaluate(()=>localStorage.getItem('cs.legendPanel'))),'where it was left is kept');
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'legend-moved.png')});
+    await page.locator('#legendBar').dblclick({position:{x:40,y:8}});
+    /* The list as a sheet, sale or lease said, the place from the air where there is no photo, and the tools as tabs. */
+    await page.locator('[data-view="list"]').click();
+    assert.ok(await page.locator('.card .ph img[alt^="Aerial"], .card .ph.noAir').count()>0,'a card with no photo shows where it is');
+    await page.locator('#listBar [data-list-view="table"]').click(); await page.locator('.ltTable tbody tr').first().waitFor();
+    assert.equal(await page.locator('.ltTable thead th').count(),15);
+    assert.ok((await page.locator('.ltTable td.deal').allInnerTexts()).some(t=>/^(For sale|For lease|Sale or lease)$/.test(t)),'the sheet says sale or lease');
+    await page.locator('.ltTable th[data-lt-sort="price"]').click(); await page.locator('.ltTable th[data-lt-sort="price"]:has-text("\u25b2")').waitFor();
+    await page.locator('.ltTable tbody tr td.site').first().click(); await page.locator('#drawer.open').waitFor(); await page.locator('#dClose').click();
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-table.png')});
+    await page.locator('#listBar [data-list-view="cards"]').click(); await page.locator('.card').first().waitFor();
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-cards.png')});
+    /* the Feasibility 1 study: a button on the card, a page to print with the workspace's name on top */
+    const feasBtn=page.locator('.card [data-feas-id]').first(); assert.match(await feasBtn.innerText(),/Feasibility 1 study/);
+    const [study]=await Promise.all([page.context().waitForEvent('page'),feasBtn.click()]);
+    await study.locator('.dec').waitFor({timeout:15000});
+    const studyText=await study.locator('body').innerText();
+    assert.match(studyText,/Feasibility 1 study/i); assert.match(studyText,/Prepared for/i); assert.match(studyText,/December 10, 2026/);
+    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/i); assert.match(studyText,/Compute[\s\S]*500 kW of IT/i);
+    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.toLowerCase().includes(h.toLowerCase()),'the study has '+h);
+    assert.match(studyText,/Test Water/); assert.match(studyText,/Carrier A/); assert.match(studyText,/\$900,000/);
+    assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
+    assert.ok((await study.locator('.hd .br').innerText()).trim().length>0,'the header carries the workspace\'s own name');
+    assert.equal(await study.locator('.facts div').count(),6); assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the study does not scroll sideways');
+    if(process.env.SITEFINDER_SHOTS){ await study.setViewportSize({width:980,height:1100}); await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility-top.png')}); await study.pdf({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.pdf'),format:'Letter',printBackground:true}).catch(()=>{}); }
+    await study.close(); await page.locator('.card [data-feas-id]:not([disabled])').first().waitFor();
+    await page.locator('[data-view="portfolio"]').click();
+    assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
+    assert.equal(await page.locator('#stage').isVisible(),false);
+    await page.locator('[data-view="atlas"]').click();
+    assert.match(await page.locator('#toolAtlas').getAttribute('src'),/^\/grid-atlas\.html(\?q=.+)?$/); assert.equal(await page.locator('#toolAtlas').isVisible(),true,'Grid Atlas opens inside the Site Finder');
+    await page.locator('[data-view="split"]').click(); assert.equal(await page.locator('#stage').isVisible(),true); assert.equal(await page.locator('#toolPane').isVisible(),false);
+    await page.locator('[data-view="saved"]').click(); await page.locator('#pipeBar [data-pipe-view="board"]').click();
     await page.locator('#pipeBar [data-pipe-view="cards"]').click();
     await page.locator('.card[data-id="fixture-a"]').click(); await page.locator('#sitePipeline').waitFor();
     await page.locator('#dClose').click();
@@ -560,6 +646,70 @@ const rows = [
     const brokerCall=await page.locator('#siteCall').innerText();
     assert.match(brokerCall,/Listing broker\s+Alex Geanakos, JLL number masked/); assert.match(brokerCall,/Mohsin Mirza, JLL · \(312\) 555-0142/);
     assert.match(await page.locator('#callScript').inputValue(),/Hi Alex,[\s\S]*I know the property is listed/,'a broker gets the broker version of the script');
+    await page.locator('#dClose').click();
+    /* AN ADDRESS GOES WHERE IT SAYS (2026-12-10: a New Jersey address landed in Chicago under ComEd because the
+       search added ", IL" to it). The map goes to New Jersey, the row says NJ, and the utility is the point's own. */
+    await page.locator('[data-view="split"]').click();
+    await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=(lat,lon,cb)=>cb(null,{rows:[],errors:[],tried:[]}); });
+    const njBefore=utilityAsks.length;
+    await page.fill('#q','3048 valley rd basking new jersey 07920'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:40.69250,-74.53910"]').waitFor();
+    assert.ok(geoAsks.length>0,'the geocoders were asked');
+    assert.ok(geoAsks.every(q=>!/\bIL\b|Illinois/i.test(q)),'Illinois is never added to an address that names another state: '+geoAsks.join(' | '));
+    assert.ok(geoAsks.includes('3048 valley rd, NJ 07920'),'the street with its own state and ZIP is asked');
+    await page.waitForFunction(n=>document.querySelector('#drawer')&&/Test Power/.test(document.querySelector('#drawer').innerText),njBefore);
+    const njAsk=utilityAsks.slice(njBefore).find(a=>a.lat!=null);
+    assert.ok(njAsk&&Math.abs(njAsk.lat-40.6925)<1e-4&&Math.abs(njAsk.lng+74.5391)<1e-4,'the utility is asked for the New Jersey point');
+    const njDrawer=(await page.locator('#drawer').innerText()).replace(/\s+/g,' '), njCard=(await page.locator('.card[data-id="site:40.69250,-74.53910"]').innerText()).replace(/\s+/g,' ');
+    assert.match(njDrawer,/NJ 07920 · Checked address/); assert.doesNotMatch(njDrawer,/IL[ 0-9]*· Checked address/);
+    assert.match(njDrawer,/Utility Test Power/); assert.doesNotMatch(njCard,/ComEd/,'the card does not wear ComEd outside ComEd');
+    assert.doesNotMatch(njDrawer,/Utility ComEd/);
+    /* THE CARD NAMES THE UTILITY AND THE ADDRESS THE PIN IS ON (2026-12-10: "it is only saying PJM but not saying on
+       the card the utility"; the card wore what was typed). */
+    assert.match(njCard,/3048 Valley Rd/); assert.match(njCard,/Basking Ridge, NJ/,'the card carries the matched town and state');
+    assert.match(njDrawer,/Basking Ridge, NJ 07920/);
+    assert.equal(await page.locator('.card[data-id="site:40.69250,-74.53910"] .tagChip').first().innerText(),'Test Power','the card names the serving utility');
+    /* A zero the utility publishes on the nearest point, not confirmed at the address, is to verify: never "Not this one". */
+    const natU={attempted:true,name:'Test Power',confident:true,others:0};
+    natCase={stored:false,reading:{},answer:{coverage:'read',utility:{key:'test',display:'Test Power'},source:{addressResolved:false},territory:{candidates:[{display:'Test Power'}],confident:true},
+        circuits:[{name:'nearest transformer point',publishedKw:0}],best:0,verdict:{circuit:{netKw:0}},note:''},
+      fields:{feederId:'test:tp1',sub:'',nameplate:0,queue:0,utility:natU,published:null,
+        circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',id:'',name:'nearest transformer point',addressResolved:false,basis:'storage',queuedKw:null,queueNetted:false,verify:['feeder']}}};
+    await page.locator('#dClose').click();
+    await page.fill('#q','3048 Valley Rd, Basking Ridge, NJ 07920'); await page.locator('#qGo').click();
+    await page.waitForFunction(()=>/0 kW published/.test((document.querySelector('.card[data-id="site:40.69250,-74.53910"]')||{}).innerText||''));
+    const zeroCard=(await page.locator('.card[data-id="site:40.69250,-74.53910"]').innerText()).replace(/\s+/g,' ');
+    assert.match(zeroCard,/Verify capacity/); assert.match(zeroCard,/Test Power/); assert.doesNotMatch(zeroCard,/Not this one|No capacity/,'an unconfirmed zero is not a hard no');
+    assert.match((await page.locator('#dPill').innerText()).replace(/\s+/g,' '),/0 kW published on nearest transformer point · Verify/);
+    /* The utility's map did not answer: the card says who was asked and offers to try again, never "reading" for ever. */
+    natCase={stored:false,reading:{},fields:null,answer:{coverage:'unreachable',utility:{key:'a',display:'Alpha Power'},territory:{candidates:[{display:'Alpha Power'},{display:'Beta Electric'}],confident:false},
+      circuits:[],best:null,note:'Alpha Power\'s hosting capacity service did not answer.'}};
+    await page.locator('#dClose').click();
+    await page.fill('#q','77 quiet ln, NJ 07920'); await page.locator('#qGo').click();
+    await page.waitForFunction(()=>/did not answer for this address/.test((document.querySelector('#drawer')||{}).innerText||''));
+    const missDrawer=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
+    assert.match(missDrawer,/Verify with Alpha Power or Beta Electric/); assert.match(missDrawer,/Try again/); assert.doesNotMatch(missDrawer,/Reading the utility at this address now/);
+    natCase=null; const retryBefore=utilityAsks.length;
+    await page.locator('#natRetry').click();
+    await page.waitForFunction(()=>/Utility Test Power/.test(((document.querySelector('#drawer')||{}).innerText||'').replace(/\s+/g,' ')));
+    assert.ok(utilityAsks.length>retryBefore,'Try again asks the utility again');
+    const njView=await page.evaluate(()=>{ const m=window.__sitefinderMap||null; return m?[m.getCenter().lat,m.getCenter().lng]:null; });
+    if(njView) assert.ok(Math.abs(njView[0]-40.6925)<0.05&&Math.abs(njView[1]+74.5391)<0.05,'the map is in New Jersey');
+    /* No state and no ZIP, with the map in New Jersey: looked for where the map is, never in Illinois. */
+    geoAsks.length=0; await page.fill('#q','500 broad st'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:40.73570,-74.17240"]').waitFor();
+    assert.ok(geoAsks.every(q=>!/\bIL\b/.test(q)),'Illinois is not added while the map is in another state: '+geoAsks.join(' | '));
+    const nearBox=(geoAsks.find(q=>/^near:/.test(q))||'').slice(5).split(',').map(Number);
+    assert.ok(nearBox.length===4&&nearBox[0]<-74.5&&nearBox[2]>-74.5&&nearBox[3]<40.69&&nearBox[1]>40.69,'the geocoder is told where the map is');
+    await page.waitForFunction(()=>/NJ · Checked address/.test(document.querySelector('#drawer').innerText));
+    await page.evaluate(()=>{ document.querySelector('#fFollow').checked=false; });
+    /* An address with no state and no ZIP is still looked for at home. */
+    await page.fill('#q','233 S Wacker Dr, Chicago, IL 60606'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:41.69240,-87.53570"]').waitFor();
+    geoAsks.length=0; await page.fill('#q','3048 E 112th St'); await page.locator('#qGo').click();
+    await page.locator('.card[data-id="site:41.69240,-87.53570"]').waitFor();
+    for(let t=0;t<50&&!geoAsks.includes('3048 E 112th St, IL, USA');t++) await page.waitForTimeout(100);
+    assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'),'at home, Illinois is still the default: '+geoAsks.join(' | '));
     await page.locator('#dClose').click();
     assert.deepEqual(errors, []);
     console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal.');
