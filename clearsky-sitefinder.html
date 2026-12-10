@@ -1260,7 +1260,10 @@
   /* Where a utility names no feeder (BGE's grid block, PECO's quad, a Dominion line), the
      reading's own name for what the figure is drawn from stands in for it. */
   function circuitName(r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ""); }
-  function natShort(r) { return natOf(r) ? "No published circuit" : ""; }
+  /* NOT CONFIRMED SAYS VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say verify … if its not a
+     direct feed from the utility it needs to let us know"). A listing whose utility gave no circuit figure for the
+     point has nothing from the utility's own feed behind it, so its pill says to verify, never a bare blank. */
+  function natShort(r) { return natOf(r) ? "Verify with utility" : ""; }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
      are doing it in comEd verses what we are showing in the other states"). ComEd publishes
      a battery figure of its own. Most utilities publish a generation figure and a load
@@ -1941,7 +1944,7 @@
     var kw = listingHasKw(p)
       ? Math.round(p[4]).toLocaleString() + " kW left on the circuit, from " + (p[9] ? "its utility's published hosting capacity" : "ComEd's hosting capacity map") +
         (p[8] === 0 ? " (the best circuit in this block; no feeder is mapped within reach of the address)" : "")
-      : p[6] === 1 ? (p[9] ? "Its utility publishes no circuit at this point" : "No ComEd circuit is published here") : "Circuit not read yet";
+      : p[6] === 1 ? (p[9] ? "Its utility publishes no circuit at this point: verify with the utility" : "No ComEd circuit is published here: verify with ComEd") : "Circuit not read yet";
     var where = p[7] === 1 ? "Pin is on the parcel, by the county's record of this address"
       : p[7] === 2 ? "Pin is the county's address point for this address"
       : p[7] === 3 ? "Pin is between the two neighbouring lots on the county's record; no record carries this number"
@@ -4635,8 +4638,9 @@
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : natOf(r) ? natShort(r)
-      : r.circuit && r.circuit.attempted ? "No published circuit" : "Circuit not read yet";
-    return '<span class="kwPill ' + cls + '">' + esc(txt) + '</span>';
+      : r.circuit && r.circuit.attempted ? "Verify with utility" : "Circuit not read yet";
+    var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
+    return '<span class="kwPill ' + cls + '"' + why + '>' + esc(txt) + '</span>';
   }
   /* Energy score · Battery · Asking: the phone app's three tiles. */
   function cardMetricsHtml(r) {
@@ -5523,6 +5527,9 @@
     /* A redraw (a score landing) keeps what the utility said. */
     if (r && r.hosting && !live.who) { var kept = natLive(r, r.hosting, null); kept.parcel = live.parcel; live = kept; }
     var rows = [], warn = [], who = live.who || "ComEd", nat = !!live.national;
+    /* "Verified against source" is said only when the utility's own feed confirmed the circuit. Anything less
+       (no answer, no circuit at the point, a different circuit) is headed Verify, and says it is not a direct feed. */
+    var confirmed = !live.circuitErr && !!live.feederId && String(live.feederId) === String(circuitName(r));
 
     /* --- circuit ---------------------------------------------------- */
     if (live.circuitErr) {
@@ -5534,6 +5541,7 @@
         : " The card\u2019s circuit came from the surrounding viewport and should be " +
           "confirmed with the utility."));
       if (live.serves) rows.push("<small>" + live.serves.join("<br>") + "</small>");
+      rows.push("<b>Verify with " + esc(who) + ".</b> Nothing on this card about the circuit comes from the utility\u2019s own feed.");
     } else if (String(live.feederId) !== String(circuitName(r))) {
       warn.push("CIRCUIT DIFFERS. The card says <b>" + esc(circuitName(r)) +
         "</b>; " + esc(who) + " says <b>" + esc(live.feederId) + "</b>" +
@@ -5586,7 +5594,7 @@
       }
     }
 
-    return '<div class="sec" id="dVerify"><h4>Verified against source</h4>' +
+    return '<div class="sec" id="dVerify"><h4>' + (confirmed ? 'Verified against source' : (live.feederId && !live.circuitErr) ? 'Checked against source: the circuit differs' : 'Verify with the utility: not a direct feed') + '</h4>' +
       (warn.length ? '<p class="note" style="color:var(--red)"><b>' +
         warn.join('</b></p><p class="note" style="color:var(--red)"><b>') +
         '</b></p>' : '') +
