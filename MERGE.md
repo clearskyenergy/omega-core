@@ -41,6 +41,36 @@ we use the grid atlas, this data is all very important".
   beside the sizing as a flag and a line to verify; the engines size on the
   site's own service and peak, as before.
 
+## Site Finder: the read that never finished, Verify, and AEP's stations (2026-12-10)
+
+Tommy: "i dont see the wv data yet, also if the sites are not confirmd it
+should say verify for instance if its not a direct feed from the utility it
+needs to let us know".
+
+- **The readings store dropped what it kept.** `listing-circuit.js shard()`
+  multiplied in a JavaScript number and lost the hash's low bits, so four of
+  a set's sixteen documents took most of its listings and hit the 1,800 cap.
+  Ohio never finished (4,832 unread whatever the pass did) and Pennsylvania,
+  Tennessee, Virginia and West Virginia, behind it in the walk, were never
+  read. Now `Math.imul`; a document is also bounded by bytes (960,000) and
+  the count is 1,500. No data moves: an old placement is still read.
+- **Verify.** `listing-circuit.js verifyOf` is the ONE rule for "is this a
+  direct utility feed": a named feeder resolved at the address, the utility
+  certain, one figure, a map under a year old. Otherwise the row carries the
+  reasons (`circuit.verify`) and the pill, the bubble, the dot, the card and
+  the export say Verify and why. Pins gain `[11]` (to verify) and `[12]`
+  (a station's MW).
+- **Registry `hosting-sources-2026-12-10.3`: `STATIONS`.** AEP's public
+  transmission capacity service is read beside an answer with no circuit
+  figure, for AEP's companies with no circuit map (West Virginia, Kentucky,
+  Kingsport, Appalachian Virginia, I&M's Indiana). Never a circuit, never a
+  kW, always Verify. `terms: 'review'`: the item states none.
+- Design and what is still unread: `docs/HOSTING-PJM.md` (*Sixth pass*).
+- It sits on the entry below (#464, the same day): a listing with NO figure
+  reads "Verify with utility"; this adds the mark to a figure that is not a
+  confirmed feeder, and corrects that entry's last line: West Virginia was
+  empty because it had never been read, not only for want of a map.
+
 ## Site Finder: a listing that is not confirmed says Verify (2026-12-10)
 
 Tommy: "if the sites are not confirmd it should say verify for instance if

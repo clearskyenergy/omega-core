@@ -1626,6 +1626,61 @@ tests.push(function () {
   });
 });
 
+/* A TRANSMISSION STATION WHERE NO CIRCUIT MAP EXISTS (2026-12-10, Tommy: "i dont see the wv data yet ... if its not a direct
+   feed from the utility it needs to let us know"). AEP's public transmission service carries a load hosting limit per bus;
+   the door reads the nearest station BESIDE an answer that has no circuit figure. Made-up rows in AEP's field names. */
+var TX = /Transmission_Capacity_Data\/FeatureServer\/0\/query/;
+function bus(name, kv, mw, lat, lng, st, lt) { return { attributes: { Station_Name: name, Bus_KV: kv, Station_Load_Hosting_Limit__MW_: mw, Limit_Type: lt || 'Thermal', STATE: st || 'WV', Lat: lat, Long: lng } }; }
+tests.push(function () {
+  var S = HS.STATIONS['aep-tx'], P = [38.3498, -81.6326];
+  ok(S && /^https:\/\/services\.arcgis\.com\//.test(S.url) && S.termsNote && S.terms === 'review' && S.verifiedAt === '2026-12-10' && /^https:\/\//.test(S.viewerUrl));
+  HS.ENTRIES.forEach(function (e) { if (e.station) { ok(HS.STATIONS[e.station], e.key + ' names a station source the registry holds'); eq(e.holding, 'AEP', e.key + ': only AEP\'s companies read AEP\'s stations'); } });
+  deq(HS.ENTRIES.filter(function (e) { return e.station; }).map(function (e) { return e.key; }).sort(), ['appalachian', 'im', 'kentucky-power', 'kingsport-power', 'wheeling-power']);
+  ok(!HS.byKey('mon-power').station && !HS.byKey('aep-ohio').station, 'Mon Power is FirstEnergy\'s; AEP Ohio has its own circuit map');
+  var q = HS.stationQuery(S, P[0], P[1]);
+  ok(/geometry=-81\.6326%2C38\.3498/.test(q) && /distance=40&units=esriSRUnit_Kilometer/.test(q) && /returnGeometry=false/.test(q) && /outSR=4326/.test(q), 'one point lookup, the stations in reach, never the whole layer: ' + q);
+  /* buses are grouped by station; the nearest station answers; a row with no position or no figure is not a station */
+  var body = { features: [bus('FAR', 138, 300, 38.60, -81.63), bus('NEAR', 138, 81.44, 38.36, -81.63), bus('NEAR', 345, 81.44, 38.36, -81.63, 'WV', 'Low Voltage'), bus('NOWHERE', 138, 50, null, null), bus('NOFIG', 138, null, 38.35, -81.63)] };
+  var st = HS.stationsFrom(S, body, P[0], P[1]);
+  eq(st.name, 'NEAR'); deq(st.kv, [138, 345]); eq(st.loadMw, 81.4); eq(st.limitType, 'Thermal, Low Voltage'); eq(st.count, 2); eq(st.state, 'WV'); ok(st.km > 1 && st.km < 1.3, String(st.km)); eq(st.published, '2026-10-13');
+  eq(HS.stationsFrom(S, { features: [] }, P[0], P[1]), null); eq(HS.stationsFrom(S, null, P[0], P[1]), null);
+  eq(HS.stationsFrom(S, { features: [bus('BEYOND', 138, 10, 39.5, -81.63)] }, P[0], P[1]), null, 'past its reach is no station');
+  eq(HS.stationWords(S, st, 'Appalachian Power'), 'No circuit figure is published here. The nearest AEP transmission station is NEAR (138/345 kV), about 0.7 miles away: AEP publishes a load hosting limit of 81.4 MW there (2026-10-13). This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it. Verify with Appalachian Power.');
+  /* the door: Charleston, West Virginia */
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])], [TX, body]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'no-public-map', 'the answer is still "no circuit map": a station is never a circuit'); eq(r.circuits.length, 0); eq(r.best, null);
+    eq(r.station.name, 'NEAR'); eq(r.station.loadMw, 81.4); eq(r.station.utility, 'AEP'); eq(r.station.servingUtility, 'Appalachian Power'); ok(/^https:\/\//.test(r.station.viewerUrl));
+    ok(/Verify with Appalachian Power\.$/.test(r.station.note), r.station.note);
+    ok(r.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'station'; }), 'and the request log says it was asked');
+    eq(n.calls.filter(function (c) { return TX.test(c.url); }).length, 1, 'once');
+  });
+});
+/* the station service down, or nothing in reach: the answer stands without it and says what happened */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])], [TX, { error: { code: 400, message: 'Cannot perform query.' } }]]);
+  return H.run({ lat: 38.3498, lng: -81.6326, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'no-public-map'); eq(r.station, undefined); ok(r.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'service error'; }));
+    var n2 = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])]]);
+    return H.run({ lat: 38.3498, lng: -81.6326, unit: UNIT }, deps(n2)).then(function (r2) {
+      eq(r2.station, undefined); ok(r2.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'none in reach'; }));
+    });
+  });
+});
+/* never asked where a circuit figure was read (PECO), nor for a utility that is not AEP's (Nashville) */
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/1\/query/, { features: [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(P[0], P[1], 60))] }], [TX, { features: [bus('X', 138, 10, P[0], P[1])] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.station, undefined); ok(!n.calls.some(function (c) { return TX.test(c.url); }), 'a circuit was read: no station is asked');
+    var n2 = net([[/Electricity_Rates_H3_Res5/, Esri([['13216', 'NASHVILLE ELECTRIC SERVICE', 'MUNICIPAL', 'TN', 430000, 2e9]])], [/tigerweb/, Places(['Nashville-Davidson'])], [TX, { features: [bus('X', 138, 10, 36.1627, -86.7816, 'TN')] }]]);
+    return H.run({ lat: 36.1627, lng: -86.7816, unit: UNIT }, deps(n2)).then(function (r2) {
+      eq(r2.station, undefined); ok(!n2.calls.some(function (c) { return TX.test(c.url); }), 'Nashville is not AEP\'s: its stations are not asked');
+    });
+  });
+});
+
 /* run in order */
 tests.reduce(function (p, t) { return p.then(t); }, Promise.resolve()).then(function () {
   console.log('thostingsources: ' + count + ' assertions passed');

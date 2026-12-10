@@ -503,7 +503,11 @@ function pinsOf(data){
     pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
       r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1,r.circuit&&r.circuit.national?1:0,
       /* [10] territory tags as bits: 1 ComEd, 2 PJM. */
-      (function(t){return (t.indexOf('ComEd')>=0?1:0)+(t.indexOf('PJM')>=0?2:0);})(tagsOf(r))]);
+      (function(t){return (t.indexOf('ComEd')>=0?1:0)+(t.indexOf('PJM')>=0?2:0);})(tagsOf(r)),
+      /* [11] 1 = the figure is to VERIFY (listing-circuit.js verifyOf; ComEd's own: a circuit not resolved at the address).
+         [12] where there is no circuit figure, the nearest transmission station's load limit, MW (never a circuit's kW). */
+      r.circuit&&r.circuit.national?((r.circuit.verify&&r.circuit.verify.length)?1:0):(has&&r.circuit.addressResolved===false?1:0),
+      !has&&r.circuit&&r.circuit.station&&typeof r.circuit.station.loadMw==='number'?r.circuit.station.loadMw:null]);
   });
   return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,listingPosition:listingPosition,pins:pins};
 }
@@ -544,6 +548,10 @@ function exportRows(data,b){
     var l=r.listed||{},a=avail(r),has=!!(r.circuit&&r.circuit.status==='attributed');
     var where=r.lat==null?'not placed':(r.geocode&&r.geocode.precision==='parcel'?'on the parcel ('+(r.geocode.county||'county')+' record'+(r.geocode.pin?' '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='address'?'county address point ('+(r.geocode.county||'county')+(r.geocode.pin?', parcel '+r.geocode.pin:'')+')':r.geocode&&r.geocode.precision==='between'?'between the neighbouring lots ('+(r.geocode.county||'county')+' records '+(r.geocode.pin||'')+')':r.geocode&&r.geocode.status==='matched'?(r.geocode.source===importer.LISTING_PIN?'listing position':'street match, not the parcel'):'area centre, not the parcel');
     var grain=has?(r.circuit.addressResolved===false?r.circuit.grain||'block':'at the address'):'';
+    /* another utility's reading: confirmed at the address, or to VERIFY and why (listing-circuit.js verifyOf); a transmission station is named as one, never as kW */
+    if(r.circuit&&r.circuit.national){var vf=r.circuit.verify||[],sn=r.circuit.station;
+      if(has)grain=vf.length?'VERIFY with the utility: '+LC.verifyText(vf):'at the address, direct from the utility';
+      else if(sn)grain='VERIFY: no circuit is published; nearest '+sn.utility+' transmission station '+sn.name+', '+sn.loadMw+' MW load limit, '+sn.miles+' mi (not this site\'s circuit)';}
     return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
       l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
       has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',grain,
