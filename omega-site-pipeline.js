@@ -67,6 +67,7 @@
   ];
 
   var LOG_MAX = 500, NOTE_MAX = 600;
+  P.LOG_MAX = LOG_MAX;   /* the server writers of a log row (crm-link.js) keep the same cap */
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function str(v) { return v == null ? "" : String(v); }

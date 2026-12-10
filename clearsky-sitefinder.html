@@ -142,6 +142,14 @@
   #ledgerPane{position:absolute;top:calc(var(--topH) + var(--filtH));left:0;right:0;bottom:0;
     display:none;overflow-y:auto;background:var(--bg);padding:18px}
   body.v-ledger #ledgerPane{display:block}
+  /* Portfolio & IRR and Grid Atlas open inside the Site Finder, each its own
+     page in a frame under the tabs: the tools stay separate, the workspace is one. */
+  #toolPane{position:absolute;top:var(--topH);left:0;right:0;bottom:0;display:none;background:var(--bg);z-index:900}
+  #toolPane iframe{width:100%;height:100%;border:0;display:none;background:#fff}
+  body.v-portfolio #toolPane,body.v-atlas #toolPane{display:block}
+  body.v-portfolio #toolPortfolio,body.v-atlas #toolAtlas{display:block}
+  body.v-portfolio #stage,body.v-atlas #stage,body.v-portfolio #filters,body.v-atlas #filters,
+  body.v-portfolio #legend,body.v-atlas #legend,body.v-portfolio #legendOpen,body.v-atlas #legendOpen{display:none}
   body.v-ledger #filters .mapOnly{display:none}
 
   /* ------------------------------------------------------------ results */
@@ -173,6 +181,12 @@
   .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .card.blocked{background:#fffaf9}
   .card .ph{height:132px;position:relative;background:var(--panel2);flex:none;overflow:hidden}
+  .card .ph .airPin{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+    background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+  /* no z-index: painted in document order, over the fallback before it and under the star and status after it */
+  .card .ph img.airImg{position:absolute;left:0;top:0}
+  .card .ph .airCap{position:absolute;bottom:5px;left:8px;background:rgba(255,255,255,.92);padding:2px 5px;font-size:10px;border-radius:3px}
+  .card .ph.noAir .airPin,.card .ph.noAir .airCap{display:none}
   .card .ph img,.card .ph svg{width:100%;height:100%;object-fit:cover;display:block}
   .card .ph .badge{position:absolute;left:9px;top:9px;background:rgba(255,255,255,.94);
     border-radius:6px;padding:3px 8px;font-size:10px;font-weight:700;color:var(--ink);
@@ -244,12 +258,25 @@
   .pipeLine .who.none{color:#a3372a}
   #pipeBar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:10px 16px 0}
   #pipeBar[hidden]{display:none}
+  /* the CRM's filters and view switch stay in reach while the list scrolls */
+  #pipeBar{position:sticky;top:0;z-index:6;background:var(--bg,#f4f6f8);padding-bottom:8px}
   #pipeBar .pvSwitch{margin-left:auto;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
   #pipeBar .pvSwitch button{border:0;border-radius:0;border-left:1px solid var(--line);padding:5px 12px}
   #pipeBar .pvSwitch button:first-child{border-left:0}
   #pipeBar .pipeErr{flex-basis:100%;font-size:12px;color:#a3372a}
   /* CRM views: the same starred sites as a board by stage, or as a sheet. */
-  body.v-saved #cards.pv-board,body.v-saved #cards.pv-table{display:block}
+  body.v-saved #cards.pv-board,body.v-saved #cards.pv-table,body.v-list #cards.pv-table{display:block}
+  .siteMetrics .dealTile.on{color:var(--accent);font-weight:700}
+  .siteMetrics .dealTile.on strong{color:var(--ink,#1c2630)}
+  #listBar{display:none;padding:10px 16px 8px;position:sticky;top:0;z-index:6;background:var(--bg,#f4f6f8)}
+  body.v-list #listBar{display:flex;justify-content:flex-end}
+  #listBar .pvSwitch{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  #listBar .pvSwitch button{border:0;border-radius:0;border-left:1px solid var(--line);padding:5px 12px}
+  #listBar .pvSwitch button:first-child{border-left:0}
+  #listBar .pvSwitch button.on{background:#1f2c3d;color:#fff}
+  .pvTable .deal{font-weight:700;color:var(--accent)}
+  .pvTable.ltTable{min-width:100%}
+  .pvTable .starCell{border:0;background:none;font-size:16px;cursor:pointer;color:#b8862b;padding:0 4px}
   .pvBoard{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
   .pvCol{flex:1 0 230px;max-width:320px;background:var(--panel2,#f3f5f7);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:120px}
   .pvCol.over{outline:2px dashed #27466f;outline-offset:-2px;background:#e8eef7}
@@ -519,7 +546,23 @@
   #legend{position:absolute;right:14px;bottom:16px;z-index:950;background:#fff;
     border:1px solid var(--line);border-radius:11px;padding:11px 13px;width:232px;
     box-shadow:0 6px 22px rgba(26,39,51,.15);font-size:12px}
-  body.v-list #legend,body.v-ledger #legend{display:none}
+  body.v-list #legend,body.v-ledger #legend,body.v-saved #legend,body.v-list #legendOpen,body.v-ledger #legendOpen,body.v-saved #legendOpen{display:none}
+  /* The panel can be dragged by its bar, folded to the bar, or closed and
+     reopened from the Map layers button (kept per browser). */
+  #legend{max-height:calc(100vh - 40px);overflow:auto}
+  #legend .lgBar{display:flex;align-items:center;gap:4px;margin:-6px -8px 6px;padding:2px 2px 4px 6px;cursor:move;
+    border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none;touch-action:none}
+  #legend .lgBar span{flex:1;font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  #legend .lgBar button{border:0;background:none;width:24px;height:24px;border-radius:6px;font-size:15px;line-height:1;
+    color:var(--muted);cursor:pointer;padding:0}
+  #legend .lgBar button:hover{background:var(--panel2,#eef1f4)}
+  #legend.min{width:auto;min-width:150px;overflow:hidden}
+  #legend.min > :not(.lgBar){display:none}
+  #legend.min .lgBar{margin-bottom:-6px;border-bottom:0}
+  #legend.closed{display:none}
+  #legendOpen{position:absolute;right:14px;bottom:16px;z-index:950;background:#fff;border:1px solid var(--line);
+    border-radius:9px;padding:7px 11px;font:600 12px var(--sans,inherit);box-shadow:0 4px 14px rgba(26,39,51,.15);cursor:pointer}
+  #legendOpen[hidden]{display:none}
   #legend .lgH{font:700 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;
     color:var(--muted);margin-bottom:8px}
   #legend label{display:flex;align-items:center;gap:7px;padding:3px 0;cursor:pointer;font-size:12px}
@@ -740,6 +783,8 @@
     <button type="button" data-view="catalog">Crexi listings</button>
     <button type="button" data-view="saved" title="Your starred sites: stage, owner, next step">CRM <span id="savedN"></span></button>
     <button type="button" data-view="ledger">Circuit ledger</button>
+    <button type="button" data-view="portfolio" title="The portfolio register: screening, IRRs and approvals. A site approved there is tracked in the CRM here.">Portfolio &amp; IRR</button>
+    <button type="button" data-view="atlas" title="Grid Atlas, at the site you have open">Grid Atlas</button>
   </div>
   <div class="spacer"></div>
   <span class="srcTag" id="srcTag" role="status">Connecting ledger</span>
@@ -866,6 +911,8 @@
       </details>
     </div>
     <div id="pipeBar" hidden></div>
+    <div id="listBar"><span class="pvSwitch" role="group" aria-label="View as">
+      <button type="button" data-list-view="cards">Cards</button><button type="button" data-list-view="table">Table</button></span></div>
     <div id="cards"></div>
   </div>
   <div id="mapPane">
@@ -875,8 +922,13 @@
 </div>
 
 <div id="ledgerPane"></div>
+<div id="toolPane"><iframe id="toolPortfolio" title="Portfolio and IRR"></iframe><iframe id="toolAtlas" title="Grid Atlas"></iframe></div>
 
+<button type="button" id="legendOpen" hidden title="Show the basemap and map layers panel">Map layers</button>
 <div id="legend">
+  <div class="lgBar" id="legendBar" title="Drag to move"><span>Map layers</span>
+    <button type="button" id="legendMin" title="Minimize" aria-label="Minimize the map layers panel">&minus;</button>
+    <button type="button" id="legendClose" title="Close" aria-label="Close the map layers panel">&times;</button></div>
   <!-- Basemap first: it changes what the whole panel below is drawn over. -->
   <div class="lgH">Basemap</div>
   <div id="baseSwitch" class="baseSwitch"></div>
@@ -4331,6 +4383,13 @@
     /* the list outside ComEd says what it is on every redraw (scores arriving redraw it) */
     if (ST.listNote && ST.view !== "saved" && ST.view !== "catalog" && ST.view !== "ledger") document.getElementById("resS").textContent += " " + ST.listNote;
 
+    paintListBar();
+    if (ST.view === "list" && ST.listView === "table") {
+      wrap.className = "pv-table";
+      wrap.innerHTML = listTableHtml(rows);
+      drawMarkers(rows);
+      return;
+    }
     if (ST.view === "saved" && ST.pipeView !== "cards" && window.OmegaSitePipeline) {
       wrap.className = "pv-" + ST.pipeView;
       wrap.innerHTML = ST.pipeView === "board" ? pipeBoardHtml(rows) : pipeTableHtml(rows);
@@ -4728,9 +4787,23 @@
     var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
     return '<span class="kwPill ' + cls + '"' + why + '>' + esc(txt) + '</span>';
   }
+  /* Is it for sale or for lease, and at what (2026-12-10, Tommy: "it has that
+     there but it doesnt sale specifically sale or lease"). The listing's own
+     flags; an imported listing with a price and no flag is a sale, as the
+     export has always read it. '' when it is not on the market. */
+  function dealOf(r) {
+    var d = r.detail || {}, l = r.listed || {}, price = d.askPrice != null && d.askPrice !== '' ? Number(d.askPrice) : l.askPrice != null ? Number(l.askPrice) : null;
+    var sale = !!l.forSale || (r.src === 'crexi-import' && !l.forLease), lease = !!l.forLease;
+    if (!sale && !lease && price == null) return { label: '', price: '', sort: null };
+    var label = sale && lease ? 'Sale or lease' : lease ? 'For lease' : 'For sale';
+    var txt = price != null && isFinite(price) && !(lease && !sale && l.askRate) ? money(price)
+      : lease && l.askRate ? String(l.askRate) : price != null && isFinite(price) ? money(price) : d.unpriced ? 'Unpriced' : '';
+    if (sale && lease && l.askRate && price != null && isFinite(price)) txt = money(price) + ' · ' + l.askRate;
+    return { label: label, price: txt, sort: price != null && isFinite(price) ? price : null };
+  }
   /* Energy score · Battery · Asking: the phone app's three tiles. */
   function cardMetricsHtml(r) {
-    var d = r.detail || {}, l = r.listed || {}, pick = sizePick(r);
+    var d = r.detail || {}, l = r.listed || {}, pick = sizePick(r), deal = dealOf(r);
     var ask = d.askPrice != null && d.askPrice !== '' ? money(d.askPrice) : l.askPrice != null ? money(l.askPrice)
       : l.forLease && l.askRate ? esc(l.askRate) : d.unpriced ? 'Unpriced' : (l.forSale || l.forLease) ? '&mdash;' : 'Not listed';
     var basis = r.scoreState === 'error' ? (r.scoreError || 'Energy assessment unavailable')
@@ -4738,7 +4811,7 @@
     return '<div class="siteMetrics three">' +
       '<div title="' + esc(basis) + '">Energy score<strong>' + (r.score == null ? '&mdash;' : esc(String(r.score))) + '<small> /100</small></strong></div>' +
       '<div>Battery<strong>' + (pick.kw == null ? '&mdash;' : fmt(pick.kw) + ' kW') + '</strong></div>' +
-      '<div>Asking<strong>' + ask + '</strong></div></div>';
+      '<div class="dealTile' + (deal.label ? ' on' : '') + '">' + (deal.label ? esc(deal.label) : 'Asking') + '<strong>' + ask + '</strong></div></div>';
   }
 
   function cardHtml(r) {
@@ -4933,6 +5006,24 @@
     return out;
   }
 
+  /* The aerial under a site's point: Esri World Imagery, one export a card,
+     about 190 m across at 40° north. An approximate position says so and
+     is drawn wider, without a pin claiming a building. */
+  function aerialHtml(r) {
+    var lat = Number(r.lat), lon = Number(r.lon);
+    if (r.lat == null || r.lon == null || !isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) return '';
+    var approx = !!r.approx, half = approx ? 0.006 : 0.0011, k = Math.cos(lat * Math.PI / 180) || 1;
+    var dx = half / k * (320 / 132) , dy = half;
+    var box = [lon - dx, lat - dy, lon + dx, lat + dy].map(function (v) { return v.toFixed(6); }).join(',');
+    /* drawn OVER the words or the drawing, which show again if the image does not load */
+    return '<img class="airImg" loading="lazy" referrerpolicy="no-referrer" alt="Aerial view of ' + esc(r.addr) + '" ' +
+      'src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=' + box +
+      '&amp;bboxSR=4326&amp;imageSR=3857&amp;size=640,264&amp;format=jpg&amp;f=image" ' +
+      'onerror="this.parentNode.className+=\' noAir\';this.remove()">' +
+      (approx ? '' : '<i class="airPin" aria-hidden="true"></i>') +
+      '<span class="airCap">' + (approx ? 'Approximate location' : 'Aerial') + ' · Imagery © Esri</span>';
+  }
+
   /* Type-specific line art. Generated, not fetched: a listing source may
      return no photo at all, and an empty grey box on every card makes the
      whole list read as broken. */
@@ -4942,7 +5033,11 @@
     if (typeof photoUrl === 'string' && /^https:\/\//i.test(photoUrl)) {
       return '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(photoUrl) + '" alt="Property photo: ' + esc(r.addr) + '">';
     }
-    if (r.src === 'crexi-import') return '<div style="padding:24px;text-align:center;color:#53647a">Listing photo not supplied<br><small>Open the Crexi listing for photographs</small></div>';
+    /* No photograph: the place itself, from the air, with the pin on it
+       (2026-12-10, Tommy: "if a photo isnt supplied it should show the map
+       location"). A site with no position keeps the words or the drawing. */
+    var air = aerialHtml(r);
+    if (r.src === 'crexi-import') return '<div style="padding:24px;text-align:center;color:#53647a">Listing photo not supplied<br><small>Open the Crexi listing for photographs</small></div>' + air;
     var pal = { "Warehouse":["#e6ecf2","#b9c8d6","#8fa2b4"], "Industrial":["#e9eae6","#c2c7bf","#98a094"],
                 "Manufacturing":["#ece7e1","#cbc0b2","#a2947f"], "Cold Storage":["#e2eef4","#b4cfdd","#87aabf"],
                 "Flex":["#eae8ef","#c6c0d5","#9a92b3"], "Retail":["#f0e6e2","#d5bdb4","#b0938a"],
@@ -5028,7 +5123,7 @@
       '<rect width="320" height="132" fill="url(#sky' + esc(r.id) + ')"/>' +
       art +
       '<rect y="118" width="320" height="14" fill="' + dark + '" opacity=".28"/></svg>' +
-      '<span style="position:absolute;bottom:5px;left:8px;background:#fff;padding:2px 5px;font-size:10px">Illustration · property photo unavailable</span>';
+      '<span style="position:absolute;bottom:5px;left:8px;background:#fff;padding:2px 5px;font-size:10px">Illustration · property photo unavailable</span>' + air;
   }
 
   /* --------------------------------------------------------------- map */
@@ -7924,6 +8019,11 @@
     return rows.filter(function (r) { return ids[r.id]; });
   }
   function drawPipeBar(show) {
+    /* a site asked for by the link (#crm=<id>): opened once it is on the list */
+    if (ST.crmOpen && ST.view === "saved") setTimeout(function () {
+      var id = ST.crmOpen;
+      if (id && ST.byId[id]) { ST.crmOpen = ""; select(id); }
+    }, 0);
     var bar = document.getElementById("pipeBar"), P = window.OmegaSitePipeline;
     if (!bar) return;
     if (!show || !P) { bar.hidden = true; bar.innerHTML = ""; return; }
@@ -7986,6 +8086,59 @@
         if (msg && d && d.mailed) { msg.style.color = "#1e6b38"; msg.textContent = (name || "They") + " has been emailed."; }
       })['catch'](function () {});
     } catch (e) {}
+  }
+  /* THE LIST AS A SHEET (2026-12-10, Tommy: "view it in an excel type view as
+     well like we did in the crm"): the same rows the cards show, one a line,
+     sorted by a header. A row opens the site; the star keeps it. */
+  ST.listView = "cards"; ST.listSort = { k: "", dir: 1 };
+  try { if (window.localStorage.getItem("cs.listView") === "table") ST.listView = "table"; } catch (eLv) {}
+  function paintListBar() {
+    var b = document.querySelectorAll("#listBar [data-list-view]");
+    for (var i = 0; i < b.length; i++) b[i].className = b[i].getAttribute("data-list-view") === ST.listView ? "on" : "";
+  }
+  (function () {
+    var bar = document.getElementById("listBar");
+    if (bar) bar.onclick = function (e) {
+      var b = e.target.closest ? e.target.closest("[data-list-view]") : null;
+      if (!b) return;
+      ST.listView = b.getAttribute("data-list-view");
+      try { window.localStorage.setItem("cs.listView", ST.listView); } catch (er) {}
+      render();
+    };
+  })();
+  function listTableHtml(rows) {
+    var k = ST.listSort.k, dir = ST.listSort.dir;
+    var list = rows.map(function (r) { return { r: r, deal: dealOf(r), pick: sizePick(r) }; });
+    function key(x) {
+      var r = x.r;
+      return k === "site" ? String(r.addr || "").toLowerCase() : k === "city" ? String(r.city || "").toLowerCase()
+        : k === "type" ? String(r.type || "").toLowerCase() : k === "deal" ? x.deal.label
+        : k === "price" ? (x.deal.sort == null ? Infinity : x.deal.sort) : k === "score" ? (r.score == null ? -1 : r.score)
+        : k === "free" ? (r.circ && r.circ.known && r.circ.sellable != null ? r.circ.sellable : -1)
+        : k === "batt" ? (x.pick.kw == null ? -1 : x.pick.kw) : k === "sqft" ? (r.sqft || 0) : k === "lot" ? (r.lotAcres || 0) : 0;
+    }
+    if (k) list.sort(function (a, b) { var ka = key(a), kb = key(b); return (ka < kb ? -1 : ka > kb ? 1 : 0) * dir; });
+    function th(sort, label, cls) {
+      return '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-lt-sort="' + sort + '" title="Sort">' + label + (k === sort ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+    }
+    var h = '<div class="pvTableWrap"><table class="pvTable ltTable"><thead><tr><th></th>' + th("site", "Site", "site") + th("city", "City") + th("type", "Type") +
+      th("deal", "Sale or lease") + th("price", "Price") + th("score", "Energy score") + th("free", "Free kW") + th("batt", "Battery kW") +
+      '<th>Utility</th><th>Circuit</th>' + th("sqft", "Sq ft") + th("lot", "Lot ac") + '<th>Owner</th><th>Listing</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      var r = x.r, id = esc(r.id), on = isSaved(r.id), url = r.listed && /^https:\/\//.test(r.listed.url || '') ? r.listed.url : '';
+      h += '<tr data-open-id="' + id + '"><td class="c"><button type="button" class="starCell" data-star="' + id + '" title="' + (on ? 'Starred: click to remove' : 'Star this site') +
+        '" aria-label="' + (on ? 'Remove star' : 'Star this site') + '">' + (on ? '★' : '☆') + '</button></td>' +
+        '<td class="site" title="' + esc(r.addr || '') + '"><b>' + esc(r.addr || r.id) + '</b></td><td>' + esc(r.city || '') + '</td><td>' + esc(r.type || '') + '</td>' +
+        '<td class="deal">' + esc(x.deal.label) + '</td><td class="n">' + esc(x.deal.price) + '</td>' +
+        '<td class="n">' + (r.score == null ? '' : esc(String(r.score))) + '</td>' +
+        '<td class="n">' + (r.circ && r.circ.known && r.circ.sellable != null ? fmt(r.circ.sellable) : '') + '</td>' +
+        '<td class="n">' + (x.pick.kw == null ? '' : fmt(x.pick.kw)) + '</td>' +
+        '<td>' + esc(r.feederId ? utilityName(r) : r.utility && r.utility.name ? r.utility.name : '') + '</td><td>' + esc(circuitName(r)) + '</td>' +
+        '<td class="n">' + (r.sqft ? fmt(r.sqft) : '') + '</td><td class="n">' + (r.lotAcres ? esc(String(r.lotAcres)) : '') + '</td>' +
+        '<td>' + esc(r.owner && r.owner.name || '') + '</td>' +
+        '<td>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open ↗</a>' : '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div>';
   }
   /* BOARD: one column a stage, in the pipeline's order. Drag a site to
      another column (or use its select, for a finger) to move its stage:
@@ -9002,6 +9155,12 @@
     }
     /* The CRM's board and table: a sort, or a site opened from its card or
        row. A control inside one (a select, a tick) is not an open. */
+    var lsr = e.target.closest ? e.target.closest("[data-lt-sort]") : null;
+    if (lsr) {
+      var lk = lsr.getAttribute("data-lt-sort");
+      ST.listSort = { k: lk, dir: ST.listSort.k === lk ? -ST.listSort.dir : 1 };
+      render(); return;
+    }
     var srt = e.target.closest ? e.target.closest("[data-pt-sort]") : null;
     if (srt) {
       var sk = srt.getAttribute("data-pt-sort");
@@ -9048,6 +9207,20 @@
   document.getElementById("run").onclick = function () { run(true); };
   document.getElementById("mapNote").onclick = function () { run(true); };
 
+  /* A tool opened as a tab: loaded the first time it is asked for, and kept.
+     Grid Atlas opens at the site that is open (or was last opened) here. */
+  var _toolAtlasQ = null;
+  function openTool(name) {
+    var f = document.getElementById(name === "atlas" ? "toolAtlas" : "toolPortfolio");
+    if (!f) return;
+    if (name === "portfolio") { if (!f.getAttribute("src")) f.setAttribute("src", "/portfolio.html"); return; }
+    var r = ST.sel && ST.byId[ST.sel.id || ST.sel] || ST.current || null;
+    var q = r && r.addr ? [r.addr, r.city, r.state, r.zip].filter(function (x) { return x; }).join(", ") : "";
+    if (!f.getAttribute("src") || (q && q !== _toolAtlasQ)) {
+      _toolAtlasQ = q;
+      f.setAttribute("src", "/grid-atlas.html" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    }
+  }
   var views = document.querySelectorAll(".views button");
   for (var v = 0; v < views.length; v++) {
     views[v].onclick = function () {
@@ -9058,7 +9231,8 @@
       ST.view = name;
       document.getElementById('catalogBar').hidden = name !== 'catalog';
       if (name === 'catalog') loadCatalog(catalogPage);
-      if (name === "ledger") { closeDrawer(); renderLedger(); }
+      if (name === "portfolio" || name === "atlas") { closeDrawer(); openTool(name); }
+      else if (name === "ledger") { closeDrawer(); renderLedger(); }
       else {
         /* Starred is the list restricted to sites the rep kept. It reuses
            the same cards, so a starred site behaves identically — clicking
@@ -9068,6 +9242,65 @@
       }
     };
   }
+
+  /* THE MAP LAYERS PANEL: moved by its bar, folded, closed and reopened.
+     Where it was left is kept by this browser; a spot that no longer fits
+     the window is pulled back inside it. */
+  (function () {
+    var el = document.getElementById("legend"), bar = document.getElementById("legendBar"),
+        open = document.getElementById("legendOpen"), KEY = "cs.legendPanel", st = {};
+    if (!el || !bar || !open) return;
+    try { st = JSON.parse(window.localStorage.getItem(KEY) || "{}") || {}; } catch (e) { st = {}; }
+    function keep() { try { window.localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+    function place() {
+      if (typeof st.x !== "number" || typeof st.y !== "number") return;
+      var w = el.offsetWidth || 232, h = el.offsetHeight || 40;
+      var x = Math.max(4, Math.min(st.x, window.innerWidth - w - 4)),
+          y = Math.max(4, Math.min(st.y, window.innerHeight - h - 4));
+      el.style.left = x + "px"; el.style.top = y + "px"; el.style.right = "auto"; el.style.bottom = "auto";
+    }
+    function paint() {
+      el.className = (st.min ? "min" : "") + (st.closed ? " closed" : "");
+      open.hidden = !st.closed;
+      document.getElementById("legendMin").innerHTML = st.min ? "+" : "&minus;";
+      document.getElementById("legendMin").title = st.min ? "Expand" : "Minimize";
+      place();
+    }
+    document.getElementById("legendMin").onclick = function () { st.min = !st.min; keep(); paint(); };
+    document.getElementById("legendClose").onclick = function () { st.closed = true; keep(); paint(); };
+    open.onclick = function () { st.closed = false; st.min = false; keep(); paint(); };
+    var drag = null;
+    function down(e) {
+      if (e.target && e.target.closest && e.target.closest("button")) return;
+      var r = el.getBoundingClientRect(), p = e.touches ? e.touches[0] : e;
+      drag = { dx: p.clientX - r.left, dy: p.clientY - r.top };
+      if (e.preventDefault) e.preventDefault();
+    }
+    function move(e) {
+      if (!drag) return;
+      var p = e.touches ? e.touches[0] : e;
+      st.x = p.clientX - drag.dx; st.y = p.clientY - drag.dy; place();
+      if (e.cancelable) e.preventDefault();
+    }
+    function up() { if (drag) { drag = null; keep(); } }
+    bar.addEventListener("mousedown", down); bar.addEventListener("touchstart", down, { passive: false });
+    document.addEventListener("mousemove", move); document.addEventListener("touchmove", move, { passive: false });
+    document.addEventListener("mouseup", up); document.addEventListener("touchend", up);
+    bar.ondblclick = function () { delete st.x; delete st.y; keep(); el.style.left = el.style.top = el.style.right = el.style.bottom = ""; };
+    window.addEventListener("resize", place);
+    paint();
+  })();
+
+  /* A link into the CRM: /clearsky-sitefinder.html#crm opens the tab, and
+     #crm=<siteId> opens that site once the saved sites have loaded (the
+     portfolio's "CRM" link, the workspace's CRM entry). */
+  (function () {
+    var m = /^#crm(?:=(.+))?$/.exec(window.location.hash || "");
+    if (!m) return;
+    try { ST.crmOpen = m[1] ? decodeURIComponent(m[1]) : ""; } catch (e) { ST.crmOpen = ""; }
+    var b = document.querySelector('.views button[data-view="saved"]');
+    if (b) b.onclick();
+  })();
 
   var fids = ["fKw", "fScore", "fHost", "fHostMax", "fEnergy", "fType", "fTerr", "fSqft", "fCirc", "fSort"];
   /* What each pill looks like when nobody has touched it. A pill only

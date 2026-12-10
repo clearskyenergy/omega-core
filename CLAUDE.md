@@ -2201,6 +2201,32 @@ a site a day. **The log is append-only in the rules** (`pipelineOk()` on
 `sites` update): a write leaves `activity[]` as it was or adds ONE row at
 the end under the writer's own address, and `crm` / `assignedTo` never
 change without that row; a write that touches none of them needs nothing.
+**A portfolio site is sent to the CRM** (2026-12-10, Tommy: "send sites from
+the irr and screeing area i.e the portfolio tool to the CRM and that it all
+gets tracked in the crm on sites we approve"): `api/_lib/portfolio/crm-link.js`
+makes ONE CRM record for a portfolio site, `sites/{org}__pf-{id}` in the
+saves module's shape, at Pre-development with a first log row, and leaves
+`crmLink` on the portfolio site; a second send or a later approval adds a
+row, never a second record, and never moves a stage a person set. `POST
+/api/site-crm` `send-to-crm` (an editor's; the register's Send to CRM) and
+the assessment's approval (`assess-approve`, after it commits; a withdrawal
+adds a row; a CRM failure never fails the approval) both go through it. The
+register links each such site to `/clearsky-sitefinder.html#crm=<siteId>`,
+which opens the CRM tab on it (`#crm` alone opens the tab).
+`scripts/tests/tcrmlink.js`. The map layers panel is dragged by its bar,
+folded, closed and reopened (kept per browser) and is never drawn over the
+CRM.
+**The Site Finder is the workspace the others open in** (2026-12-10, Tommy:
+"this site finder tool is the master workspace"): its tab bar carries
+Portfolio & IRR and Grid Atlas, each the tool's own page in a same-origin
+frame under the tabs (`openTool`; loaded when first asked for; Grid Atlas at
+the site that is open), never a second copy of either. A card with no
+photograph shows the place from the air (`aerialHtml`: one Esri World
+Imagery export, credited, drawn over the words or the illustration, which
+show again if it does not load; an approximate position says so and carries
+no pin). `dealOf(r)` is the ONE reading of For sale / For lease / Sale or
+lease and its price, on the card's third tile and the list's Table view
+(`listTableHtml`, the List tab's Cards / Table switch, `cs.listView`).
 The rules engine refuses an empty slice, so a site's first row is its own
 case: `scripts/test-sites-rules.js` runs the client's own writes against
 the rule in the emulator (run it after any change to either; rules deploy
