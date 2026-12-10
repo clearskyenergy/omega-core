@@ -157,6 +157,8 @@
       score: res.score == null ? null : res.score,
       nearestSubKm: nearest && nearest.distanceKm != null ? nearest.distanceKm : null,
       nearestSubName: nearest ? (nearest.name || nearest.NAME || '') : '',
+      /* the nearest substation's own voltage (null: not published), beside the highest seen nearby */
+      nearestSubKv: nearest ? kvOf(nearest) : null,
       maxKv: maxKv,
       substations: subs.length,
       lines: lines.length,

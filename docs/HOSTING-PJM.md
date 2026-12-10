@@ -673,7 +673,14 @@ reading is owed. The three are not alike. BGE's and PECO's terms limit the use
 of the map to identifying sites, which is the use here. **Dominion's are
 wider**: its tool is offered "TO AUTHORIZED USERS ONLY" and bars "disclosure,
 copying, publication or distribution of the contents or results"; that is more
-than a bar on resale, and the Site Finder is part of a paid product. This is
+than a bar on resale. **The Site Finder is not a paid product** (corrected
+2026-12-10, Tommy: "site finder is not a paid product, it is now only for the
+use of solela which is my company we are not engaging with other organizations
+on this proprietary ip"): it is used inside Solela only, and these utilities'
+figures are not sold, published or passed to another organization. An earlier
+version of this page said it was part of a paid product; that was wrong.
+Internal use narrows the question and does not answer it: Dominion's wording
+covers the results of using its tool, whoever reads them. This is
 recorded, not resolved. None of the three utilities' figures is printed in
 this repository (it is public); the tests use made-up rows in each utility's
 field names.

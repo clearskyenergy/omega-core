@@ -118,15 +118,65 @@ function fromNetwork(r) {
     verdict: b.fiber && b.fiber.verdict ? str(b.fiber.verdict, 20) : null },
     sources: { fcc: read ? 'FCC broadband data (BDC)' : null, peeringdb: fac.status === 'ok' || hotel ? 'PeeringDB' : null } };
 }
+/* THE UTILITY'S ANSWER AT THE POINT. The door (api/hosting-capacity.js
+   compose) answers { coverage, utility, source, circuits[], best: <an INDEX
+   into circuits>, body, verdict, verify, note, territory }. Until 2026-12-10
+   this read `best` as the circuit itself, which only a test fixture ever
+   was: on the real door the figure was never taken, so a screened site
+   never carried its utility's hosting capacity into the assessment or the
+   report (Tommy, 2026-12-10: "i want to make sure this data all gets
+   reflected into the IRR tool for solela when we run reports and screening
+   ... this data is all very important").
+   Every side the utility publishes is kept (load, generation, storage), a
+   range as the utility's own range, its restrictions as notes, and whether
+   the figure is the utility's own feed at this point. Where no figure is
+   read the record says so and says to verify with the utility: a utility
+   named off a territory map is not a feed. Nothing is estimated. */
+function bestOf(b) {
+  if (b.best && typeof b.best === 'object') return b.best;
+  var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
+  return i != null && cc[i] && typeof cc[i] === 'object' ? cc[i] : null;
+}
 function fromHosting(r) {
   var b = r && r.body || {};
   if (!(r && r.status === 200)) return { ok: false, error: b.error ? str(b.error, 200) : 'the hosting check did not answer (' + (r ? r.status : 'no reply') + ')' };
-  var u = b.utility || null, best = b.best || null, read = b.coverage === 'read' && !!best && num(best.loadKw) != null;
+  var u = b.utility || null, c = bestOf(b), src = b.source || {}, t = b.territory || {}, vf = b.verify || null;
+  var loadKw = c ? num(c.loadKw) : null, genKw = c ? num(c.genKw) : null, storageKw = c ? num(c.storageKw) : null, pub = c ? num(c.publishedKw) : null;
+  /* a one-sided source says which side its figure is (basis) */
+  if (c && pub != null) {
+    if (loadKw == null && c.basis === 'load') loadKw = pub;
+    if (genKw == null && c.basis === 'gen') genKw = pub;
+    if (storageKw == null && c.basis === 'storage') storageKw = pub;
+  }
+  var read = b.coverage === 'read' && !!c && (loadKw != null || genKw != null || storageKw != null || pub != null);
+  var link = vf && /^https:\/\/[^\s"'<>]+$/i.test(String(vf.viewerUrl || '')) ? { url: String(vf.viewerUrl).slice(0, 300), label: str(vf.label, 120) } : null;
+  var confident = t.confident === true;
+  var others = (Array.isArray(t.candidates) ? t.candidates : []).filter(function (x) { return x && !x.weak && !x.unassigned && (x.display || x.name) && !(u && (x.display || x.name) === u.display); })
+    .map(function (x) { return str(x.display || x.name, 80); }).slice(0, 4);
+  var hosting;
+  if (read) {
+    var band = c.band && (num(c.band.minKw) != null || num(c.band.maxKw) != null) ? { loKw: num(c.band.minKw), hiKw: num(c.band.maxKw), text: str(c.band.text, 80) } : null;
+    hosting = { coverage: 'read', loadKw: loadKw, genKw: genKw, storageKw: storageKw, publishedKw: pub, side: str(c.basis, 20), queuedKw: num(c.queuedKw), queueNetted: c.queueNetted === true,
+      band: band, circuit: str(c.id || c.name, 80), substation: str(c.substation, 120), kv: num(c.kv), distanceM: num(src.distanceM != null ? src.distanceM : c.distanceM),
+      addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
+      notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
+      source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
+      /* the utility's own feed, but a figure is not a will-serve letter; where
+         the territory maps name more than one utility here the bill settles it */
+      verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };
+  } else {
+    var who = u && (u.display || u.key) ? str(u.display || u.key, 120) : null;
+    hosting = { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300), direct: false, confident: confident, others: others, link: link,
+      verify: 'Verify with ' + (who || 'the utility') + ': no hosting capacity figure was read from the utility’s own feed at this point.' };
+  }
   return { ok: true,
     utility: u && (u.display || u.key) ? { name: str(u.display || u.key, 120), key: str(u.key, 40), eiaId: str(u.eiaId, 12), basis: 'territory' } : null,
-    hosting: read ? { coverage: 'read', loadKw: num(best.loadKw), storageKw: num(best.storageKw), circuit: str(best.id || best.name, 80), substation: str(best.substation, 120), kv: num(best.kv),
-      basis: str(best.basis, 160), refreshed: str(best.refreshed, 40), source: b.source && b.source.label ? str(b.source.label, 160) : null } : { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300) } };
+    hosting: hosting };
 }
+/* A screen taken before 2026-12-10 kept no hosting figure even where the
+   utility publishes one (the reader above was wrong), so it is not fresh:
+   the next run reads it again. */
+function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || typeof h.direct === 'boolean'; }
 /* the utility by ZIP, only when the rate book truly knows the ZIP */
 function utilityByZip(zip) {
   var z = String(zip || '').replace(/\D/g, '').slice(0, 5);
@@ -207,5 +257,5 @@ function run(site, deps, opts) {
   return step(site, null, deps, opts).then(function (a) { return a.done ? a.screen : step(site, a.screen, deps, opts).then(function (b) { return b.screen; }); });
 }
 
-module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting,
+module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingCurrent: hostingCurrent,
   utilityByZip: utilityByZip, step: step, run: run, finish: finish };

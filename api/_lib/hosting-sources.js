@@ -902,6 +902,11 @@ var AES_OH_FIELDS = ['si_circuit_id', 'si_substation', 'si_volt_class', 'ic_max'
 var DTE = 'https://services.arcgis.com/jVbCQRNRZvxyQyrx/arcgis/rest/services/';
 var DOMINION_HC = 'https://services.arcgis.com/DmE6Z8jKWf8lv84J/arcgis/rest/services/Primary_Hosting_Capacity_Available_EB/FeatureServer';
 var OWNER_WIRED_AT = '2026-12-10';   /* BGE, PECO, Dominion: read live and wired that day */
+/* WHO READS THESE FIGURES (2026-12-10, Tommy: "site finder is not a paid product, it is now
+   only for the use of solela which is my company we are not engaging with other
+   organizations on this proprietary ip"). The Site Finder is internal to Solela: these
+   utilities' figures are not sold, published or passed to another organization. A note
+   that once called it part of a paid product was wrong (docs/HOSTING-PJM.md). */
 var OWNER_WIRED = ' Wired 2026-12-10 on the owner\'s decision (Tommy: "this is public infomration and should b accesible they are jsut preventing the resale of this data and we are not selling it"): one point lookup per site, for siting, shown with attribution and the utility\'s own map linked, never sold or handed on as data. Legal sign-off on that reading is still owed.';
 /* A state's co-ops and municipal systems, where none was found publishing. */
 function coopsOf(st, name, extraTypes) {

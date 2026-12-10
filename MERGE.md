@@ -1,5 +1,46 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
+
+Tommy: "get it all done also i want to make sure this data all gets reflected
+into the IRR tool for solela when we run reports and screening and also when
+we use the grid atlas, this data is all very important".
+
+- **A bug, fixed: the portfolio screen never took the utility's figure.**
+  `api/_lib/portfolio/grid-screen.js fromHosting` read the national door's
+  `best` as the circuit itself. The door (`api/hosting-capacity.js compose`)
+  answers `best` as an INDEX into `circuits[]`; only the test fixture had the
+  other shape, so on the real door every screened site kept `coverage: 'read'`
+  with no figure. It now reads the door's own shape and
+  `scripts/tests/tgridscreen.js` G04 runs the real `compose` into it.
+- **What a screened site now carries** (`screen.hosting`): every side the
+  utility publishes (load, generation, storage), its range, queue, restrictions
+  as notes, the circuit and substation, the source, whether it is the utility's
+  own feed at the point (`direct`), and `verify`: "Verify with <utility>: no
+  hosting capacity figure was read from the utility's own feed at this point"
+  where none is, or "confirm the serving utility with a bill" where more than
+  one utility is mapped. `diligence.js cleanScreen` keeps it; `assess.js
+  powerOf` puts it on the assessment (`power.hosting`, or `power.hostingVerify`
+  with a line under what to verify) and flags a size above the utility's load
+  figure and above its storage or generation figure; the card and the printed
+  diligence report (`omega-portfolio-assess.js hostingWords`) print it.
+- **Old screens are read again.** A screen kept before this had no figure, so
+  `G.hostingCurrent` makes it not fresh; the next Run re-screens it.
+- **Grid Atlas** (`grid-atlas.html`) asks the same door once a pin
+  (`omega-grid-verdict.js`) and draws the answer in Available Power, the At a
+  glance line and the battery checklist's hosting item (`grid-atlas-dd.js
+  ckHosting`: a published figure is conditional, never a pass; no feed is
+  "Verify", still open). `scripts/tests/tgridatlashosting.js`.
+- **Site Finder, no utility feed** (West Virginia): the card reads the nearest
+  substation and its voltage from the federal public data Grid Atlas serves, by
+  itself, under "Not from the utility … Verify with <utility>". It is never
+  hosting capacity. The phone app does not draw this block yet.
+- **The record corrected**: the Site Finder is internal to Solela, not a paid
+  product (`docs/HOSTING-PJM.md`, the registry's comment).
+- Not done: the hosting figure does not change any IRR arithmetic. It rides
+  beside the sizing as a flag and a line to verify; the engines size on the
+  site's own service and peak, as before.
+
 ## Site Finder: the read that never finished, Verify, and AEP's stations (2026-12-10)
 
 Tommy: "i dont see the wv data yet, also if the sites are not confirmd it

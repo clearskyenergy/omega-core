@@ -133,3 +133,29 @@ assert.match(sh, /Verify with Appalachian Power\. No circuit figure is published
 assert.match(P.stationHtml(stn), /href="https:\/\/www\.arcgis\.com\/apps\/mapviewer\/index\.html\?webmap=[0-9a-f]+"/, 'and links AEP\'s own map');
 assert.equal(P.stationHtml(two), '', 'a listing with a circuit shows no station');
 console.log('tsitefinderside: ok');
+
+/* NO FIGURE FROM THE UTILITY'S OWN FEED (2026-12-10; West Virginia): the nearest substation
+   and its voltage from federal public data, said to be not the utility's, with Verify. */
+(function () {
+  var _ga = {};
+  var mk = new Function('natOf', 'utilityName', 'esc', 'fmt', 'g', '_ga', 'utilityMapLink', 'offComed',
+    cut('noUtilityFeed') + cut('gridAtlasHtml') + '\nreturn { noUtilityFeed: noUtilityFeed, gridAtlasHtml: gridAtlasHtml };');
+  var Q = mk(natOf, function (r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; },
+    function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); },
+    function (n) { return n == null ? '—' : Math.round(n).toLocaleString('en-US'); },
+    function (a, b) { return '<g>' + a + ': ' + b + '</g>'; }, _ga, function () { return ''; }, function () { return true; });
+  var wv = { id: 'w1', lat: 38.35, lon: -81.63, circuit: { national: true, attempted: true, status: 'none', coverage: 'no-public-map', utility: 'Appalachian Power' } };
+  var read = { id: 'p1', lat: 39.9, lon: -75.5, circuit: { national: true, status: 'attributed', utility: 'Pepco' } };
+  assert.equal(Q.noUtilityFeed(wv), true); assert.equal(Q.noUtilityFeed(read), false);
+  assert.equal(Q.noUtilityFeed({ id: 'c', lat: 41.9, lon: -87.6 }), false, 'a ComEd row is not this case');
+  assert.equal(Q.noUtilityFeed(Object.assign({}, wv, { approx: true })), false, 'an area-centre pin is never read');
+  _ga.w1 = { sum: { nearestSubKm: 2.4, nearestSubName: 'Kanawha', nearestSubKv: 138, maxKv: 345, substations: 3, lines: 2, findings: [] } };
+  var h = text(Q.gridAtlasHtml(wv));
+  assert.ok(/Nearest substation · federal public data/.test(h), h);
+  assert.ok(/Not from the utility\. Appalachian Power publishes no figure for this point.*federal public data\. Verify with Appalachian Power\./.test(h), h);
+  assert.ok(/Nearest substation: 2\.4 km/.test(h) && /Its voltage: 138 kV/.test(h) && /Nearest is Kanawha/.test(h), h);
+  assert.ok(/Transmission proximity, not feeder capacity/.test(h), 'never read as capacity');
+  _ga.p1 = _ga.w1;
+  assert.ok(!/Not from the utility/.test(text(Q.gridAtlasHtml(read))), 'a listing its utility answered keeps the plain block');
+  console.log('tsitefinderside: the no-feed block ok');
+})();

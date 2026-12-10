@@ -76,6 +76,22 @@
     if (ev.mwLow >= needMw) return pass(v, 'Nearby voltage class plausibly carries ~' + needMw + ' MW. NOT confirmed capacity — the real number is the utility’s hosting-capacity map or a study.');
     return conditional(v, 'Mapped voltage class is light for ~' + needMw + ' MW; expect a feeder upgrade conversation. Confirm with the serving utility.');
   }
+  /* THE UTILITY'S OWN PUBLISHED HOSTING CAPACITY AT THE PIN (2026-12-10,
+     Tommy: "i want to make sure this data all gets reflected ... when we use
+     the grid atlas, this data is all very important"). ev.hosting is the
+     national door's answer, summarised by the page: undefined = never asked
+     (the item stays evidence a person produces), { read: true, kw, words }
+     = the utility's figure, { read: false, words } = no figure from the
+     utility's own feed, which says Verify. A published figure is never a
+     pass: it is not a will-serve letter or a study. */
+  var HOST_EVIDENCE = 'read the serving utility’s hosting-capacity map at the feeder (portal link above) and save the screenshot with date — mapped voltage is not capacity';
+  function ckHosting(ev) {
+    var h = ev.hosting;
+    if (!h) return open(HOST_EVIDENCE);
+    if (!h.read) { var o = open(HOST_EVIDENCE); o.value = 'Verify'; o.note = (h.words || 'No hosting capacity figure was read from the utility’s own feed at this point.') + ' ' + o.note; return o; }
+    if (measured(h.kw) && h.kw <= 0) return risk(h.words, 'The utility publishes no remaining capacity here. Its figure, not a study result: ask the utility what an upgrade takes.');
+    return conditional(h.words, 'The utility’s own published figure at this point' + (h.unsure ? '; more than one utility is mapped here, so confirm the serving utility with a bill' : '') + '. NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.');
+  }
   function ckUtility(ev) {
     if (!ev.utilityMeasured) return unknown('Enable Utility Territory to resolve the serving utility.');
     if (ev.utility) return pass(ev.utility, 'Serving utility resolved — its hosting-capacity / interconnection portal is the authoritative next step (link in Available Power Estimate above).');
@@ -201,7 +217,7 @@
             return risk(v, 'Long gen-tie — distribution interconnection is likelier the real path here.');
           } },
         { id: 'bs-cap',  label: 'Capacity band vs project MW', auto: function (ev) { return ckCapacityBand(ev, measured(ev.targetMw) ? ev.targetMw : 10); } },
-        { id: 'bs-host', label: 'Hosting capacity / feeder headroom', evidence: 'read the serving utility’s hosting-capacity map at the feeder (portal link above) and save the screenshot with date — mapped voltage is not capacity' },
+        { id: 'bs-host', label: 'Hosting capacity / feeder headroom', auto: ckHosting },
         { id: 'bs-queue', label: 'Interconnection application & queue', evidence: 'application filed with the utility or ISO; queue position, study phase and cluster timing on record' }
       ]},
       { key: 'market', name: 'Market & revenue', items: [

@@ -29,6 +29,21 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function n0(n) { return Math.round(n).toLocaleString('en-US'); }
   function money(n) { if (n == null || !isFinite(n)) return null; var a = Math.abs(n), s = a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'k' : String(Math.round(a)); return (n < 0 ? '−$' : '$') + s; }
+  /* the utility's own published hosting capacity at the point, every side it
+     publishes; with no figure from the utility's own feed: Verify (2026-12-10) */
+  function hostingWords(p) {
+    var h = p.hosting, v = p.hostingVerify, parts = [];
+    if (h) {
+      if (h.loadKw != null) parts.push(esc(n0(h.loadKw)) + ' kW load');
+      if (h.genKw != null) parts.push(esc(n0(h.genKw)) + ' kW generation');
+      if (h.storageKw != null && h.storageKw !== h.genKw) parts.push(esc(n0(h.storageKw)) + ' kW storage');
+      return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (h.circuit ? ' on ' + esc(h.circuit) : '') + (h.substation ? ', ' + esc(h.substation) : '') +
+        (h.source ? ' · ' + esc(h.source) : '') + (h.refreshed ? ', ' + esc(h.refreshed) : '') + (h.verify ? ' · <b>Verify:</b> ' + esc(h.verify) : '') +
+        (h.notes && h.notes.length ? ' · ' + h.notes.map(esc).join('; ') : '');
+    }
+    if (v) return '<b>Verify.</b> ' + esc(v.words) + (v.note ? ' ' + esc(v.note) : '');
+    return null;
+  }
   function kwWord(kw) { return kw >= 1000 ? (Math.round(kw / 10) / 100) + ' MW' : n0(kw) + ' kW'; }
   function kwhWord(kwh) { return kwh >= 1000 ? (Math.round(kwh / 10) / 100) + ' MWh' : n0(kwh) + ' kWh'; }
   /* the chosen unit as words: by chip where the workspace sizes the maker's pod by the chip racked in it */
@@ -209,6 +224,7 @@
     h += '<div class="pa-pow"><b>' + (p.availableKw != null ? esc(kwWord(p.availableKw)) + ' ' + esc(b ? b[0] : '') : 'Power not on file') + (b ? ' <span class="pa-pill ' + b[1] + '">' + esc(b[2]) + '</span>' : '') + '</b>' + esc(p.words || '') +
       '<div>Transformer: <b style="display:inline;font-size:13px">' + (p.transformerKva ? esc(n0(p.transformerKva)) + ' kVA' : 'kVA not on file') + '</b>' +
       (p.substation && p.substation.name ? ' · Substation: ' + esc(p.substation.name) + (p.substation.kv ? ', ' + esc(p.substation.kv) + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + esc(p.substation.distanceMi) + ' mi' : '') : '') + (p.utility ? ' · ' + esc(p.utility) : '') + '</div>' +
+      (hostingWords(p) ? '<div>Utility hosting capacity: ' + hostingWords(p) + '</div>' : '') +
       /* the wholesale market the site is in: the server's resolution
          (assess.js on omega-iso-market.js); a split is said, never guessed
          over, and no market resolved is said too */
@@ -445,7 +461,7 @@
     /* power */
     h += '<h2>Power and grid</h2>' + kv([['Free power', p.availableKw != null ? '<b>' + esc(kwWord(p.availableKw)) + '</b> (' + esc(p.basis || '') + ')' : 'Not on file'], ['How it is read', esc(p.words || '')], ['Transformer', p.transformerKva ? esc(n0(p.transformerKva)) + ' kVA' : 'kVA not on file'], ['Service', p.serviceCapacityKw ? esc(n0(p.serviceCapacityKw)) + ' kW' : null],
       ['Site peak', p.peakKw != null ? esc(n0(p.peakKw)) + ' kW (' + esc(p.peakBasis || '') + ')' : 'Not on file'], ['Utility', p.utility ? esc(p.utility) : null], ['Nearest substation', p.substation && p.substation.name ? esc(p.substation.name) + (p.substation.kv ? ', ' + esc(p.substation.kv) + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + esc(p.substation.distanceMi) + ' mi' : '') : null],
-      ['Published load hosting', p.hosting ? esc(n0(p.hosting.loadKw)) + ' kW' + (p.hosting.circuit ? ' on ' + esc(p.hosting.circuit) : '') : null], ['Utility-side upgrade', up ? esc(up.words) + (up.compute ? ' With it: ' + esc(up.compute.label) + ' of IT' + (up.compute.irrPct != null ? ', ' + esc(pct(up.compute.irrPct)) : '') + '.' : '') : res.upgradeAdvice ? esc(res.upgradeAdvice.words) + (res.upgradeAdvice.compute && res.upgradeAdvice.compute.irrPct != null ? ' With the ' + esc(res.upgradeAdvice.label) + ': ' + esc(pct(res.upgradeAdvice.compute.irrPct)) + '.' : '') : null]]) +
+      ['Utility hosting capacity', hostingWords(p)], ['Utility-side upgrade', up ? esc(up.words) + (up.compute ? ' With it: ' + esc(up.compute.label) + ' of IT' + (up.compute.irrPct != null ? ', ' + esc(pct(up.compute.irrPct)) : '') + '.' : '') : res.upgradeAdvice ? esc(res.upgradeAdvice.words) + (res.upgradeAdvice.compute && res.upgradeAdvice.compute.irrPct != null ? ' With the ' + esc(res.upgradeAdvice.label) + ': ' + esc(pct(res.upgradeAdvice.compute.irrPct)) + '.' : '') : null]]) +
       (p.flags && p.flags.length ? '<ul class="flag">' + p.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '');
     /* the wholesale market and its rules: the stored RESOLUTION (res.market)
        plus the market's structure read LIVE from omega-iso-market.js, so the
