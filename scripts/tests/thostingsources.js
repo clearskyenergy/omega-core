@@ -119,7 +119,31 @@ eq(HS.byKey('georgia-power').status, 'account'); eq(HS.byKey('unitil-ma').status
   eq(e.status, 'verified', k + ' verified'); eq(e.verifiedAt, HS.PJM_VERIFIED_AT); eq(e.geometry, 'polygon', k + ' is a grid or an area, asked as one');
   eq(e.terms, 'review', k + ': the terms are not cleared, and say so'); ok(e.termsNote && e.termsNote.length > 60, k + ' says what the utility\'s terms say');
 });
-['dominion', 'bge', 'peco', 'smeco', 'choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
+['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); });
+['dominion', 'bge', 'peco', 'choptank'].forEach(function (k) { ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
+/* PJM third pass, 2026-12-09: the four published maps that are not wired, read again.
+   BGE, PECO and Dominion are held back by their own terms, each quoted; none is 'public', and if one is ever allowed nothing of it is kept. */
+[['bge', /You will not reproduce or use in any other medium, distribute, or otherwise use the tool or its information for any purpose other than the identification of potential sites/],
+  ['peco', /You shall not reproduce, use in any other medium, distribute, or otherwise utilize the tool or its information for any purpose other than the identification of potential sites for additional load/],
+  ['dominion', /Any disclosure, copying, publication or distribution of the contents or results of the use of this Tool is prohibited/]].forEach(function (x) {
+  var e = HS.byKey(x[0]);
+  eq(e.terms, 'review', x[0] + ': the terms are not cleared'); ok(x[1].test(e.termsNote), x[0] + ' quotes the sentence that governs');
+  ok(/read (again )?2026-12-09/.test(e.termsNote), x[0] + ': read that day'); eq(e.cache, false, x[0] + ': were it ever allowed, nothing is stored');
+  ok(/not wired/.test(e.note), x[0] + ' says it is not wired');
+});
+ok(/AUTHORIZED USERS ONLY/.test(HS.byKey('dominion').termsNote), 'Dominion\'s tool is for authorized users');
+ok(/ceiling, not room/.test(HS.byKey('dominion').note) && !/cannot be asked about one point/.test(HS.byKey('dominion').note), 'Dominion: a band\'s top is never room, and the point can be asked (the terms are what bar it)');
+ok(/for LOAD only/.test(HS.byKey('peco').note) && /No generation or storage figure/.test(HS.byKey('peco').note), 'PECO\'s figure is load, and is said to be');
+/* SMECO: proven by point in the third pass and switched on the same day on the owner's word ("Yes, switch SMECO on"), in one change with
+   its place on the Site Finder's background allowlist (a wired Maryland utility off that list would take Maryland out of the background pass). */
+var sm = HS.byKey('smeco');
+eq(sm.status, 'verified'); ok(require('../../api/_lib/listing-circuit').BULK.indexOf('smeco') >= 0, 'and it is on the background allowlist, so Maryland is still read');
+ok(require('../../api/_lib/listing-circuit').bulkStates().indexOf('MD') >= 0, 'Maryland is still a state the background pass reads'); eq(sm.verifiedAt, HS.PJM_VERIFIED_AT); eq(sm.terms, 'review'); ok(/indemnify and hold SMECO/.test(sm.termsNote), 'SMECO\'s indemnity is quoted for review');
+eq(sm.kind, 'arcgis'); eq(sm.grain, 'line-section'); eq(sm.geometry, 'line'); deq(sm.radii, [60, 150, 400]); eq(sm.units, 'MW'); eq(sm.queue, 'context');
+deq(sm.publishes, { gen: true, load: false, storage: false }, 'SMECO publishes solar (generation) only'); deq(sm.test, [38.2912, -76.6355]); ok(Array.isArray(sm.bbox) && /^https:\/\//.test(sm.viewerUrl));
+eq(sm.layers.length, 1); ok(/SMECO_2024_CIRCUITS_101024\/FeatureServer$/.test(sm.layers[0].url)); deq(sm.layers[0].ids, [1]);
+deq(sm.layers[0].outFields, ['SubId', 'FeederId', 'SectId', 'MaxCapacity']); deq(sm.layers[0].for, ['storage', 'export'], 'never asked for a load figure');
+ok(/Generation \(solar\) only/.test(sm.note) && !/not switched on/.test(sm.note) && /10 MW is the highest value/.test(sm.note) && /October 2024/.test(sm.note), 'SMECO\'s note says what the figure is and how old its map is');
 ['appalachian', 'mon-power', 'wheeling-power', 'kentucky-power', 'kingsport-power', 'duke-indiana', 'duke-kentucky', 'aes-indiana', 'nipsco', 'centerpoint-in', 'lge', 'ku', 'tn-lpcs',
   'ppl', 'duquesne', 'met-ed', 'penelec', 'penn-power', 'west-penn', 'ugi-pa'].forEach(function (k) { eq(HS.byKey(k).status, 'none', k + ' publishes nothing for a site\'s circuit'); });
 ok(/Terms of Use/.test(HS.byKey('bge').termsNote) && HS.byKey('bge').terms === 'review', 'BGE\'s Terms of Use forbid reuse in another medium: said, and not wired');
@@ -527,6 +551,33 @@ var dteX = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P
 eq(dteX[0].band.minKw, 1000); eq(dteX[0].band.maxKw, null); ok(/1,000 kW or more/.test(dteX[0].band.text), 'DTE maps under 1 MW: 1,000 kW is the top of the map, never a measured limit');
 var dte4 = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P_1: 35, Hosting__1: 400, Date_of_La: 1791331200000 }, CELL)]]], { mode: 'export' });
 eq(dte4[0].publishedKw, 400); eq(dte4[0].band, null); eq(dte4[0].queuedKw, null); eq(dte4[0].upstream.feederQueuedKw, 35, 'DER in progress rides beside the figure');
+
+/* ── PJM third pass (2026-12-09): SMECO, rows recorded from the live answer at Leonardtown and Hughesville ──
+   MW by line section; generation (solar) only; the section nearest the point is its feeder's reading */
+var sme = norm('smeco', [[0, [F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LAT, LNG, 10)),
+  F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5123', SectId: '124.1721910.1C19', MaxCapacity: 1.1 }, line(LAT, LNG, 64))]]], { mode: 'export' });
+eq(sme.length, 2); eq(sme[0].id, 'LEONARDTOWN 5122', 'the nearer feeder leads'); eq(sme[0].substation, 'LEONARDTOWN #2'); eq(sme[0].name, 'section 125.22320C18');
+eq(sme[0].publishedKw, 3500, 'Leonardtown 5122: 3.5 MW is 3,500 kW'); eq(sme[0].genKw, 3500); eq(sme[0].basis, 'gen'); eq(sme[0].band, null, 'a figure, as SMECO\'s popup prints it');
+eq(sme[0].loadKw, null, 'no load side is published'); eq(sme[0].storageKw, null); eq(sme[0].queuedKw, null, 'no queue is published'); eq(sme[0].queueNetted, false);
+eq(sme[0].kv, null, 'no voltage is a field, and none is invented'); eq(sme[0].refreshed, '2024-10-29', 'the dated service\'s own date: SMECO\'s October 2024 map'); eq(sme[0].distanceM, 10);
+eq(sme[1].id, 'LEONARDTOWN 5123'); eq(sme[1].publishedKw, 1100);
+/* a battery asks the same generation figure, and it is still said to be generation */
+var smeB = norm('smeco', [[0, [F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LAT, LNG, 10))]]]);
+eq(smeB[0].publishedKw, 3500); eq(smeB[0].basis, 'gen', 'never a storage figure'); eq(smeB[0].storageKw, null);
+/* one feeder, several sections: the NEAREST section's figure, never the feeder's best or worst */
+var smeS = norm('smeco', [[0, [F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.A', MaxCapacity: 0.7 }, line(LAT, LNG, 140)),
+  F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.14331C18', MaxCapacity: 9.8 }, line(LAT, LNG, 12)),
+  F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.B', MaxCapacity: 10 }, line(LAT, LNG, 90))]]], { mode: 'export' });
+eq(smeS.length, 1); eq(smeS[0].publishedKw, 9800, 'the section 12 m away, not the 0.7 or the 10 further along the feeder'); eq(smeS[0].name, 'section 125.14331C18'); eq(smeS[0].distanceM, 12);
+deq(smeS[0].notes, ['SMECO\'s October 2024 map, on its system as of June 2024: solar connected since then is not in it'], 'the map\'s age rides with the reading, once'); deq(sme[0].notes, smeS[0].notes);
+/* 10 MW, the highest value on the map, is the figure SMECO prints: no "or more" is read into it; a zero is a real zero */
+var smeT = norm('smeco', [[0, [F({ SubId: 'HUGHESVILLE #2', FeederId: 'HUGHESVILLE 3024', SectId: '124.641159C19', MaxCapacity: 10 }, line(LAT, LNG, 26))]]], { mode: 'export' });
+eq(smeT[0].publishedKw, 10000); eq(smeT[0].band, null);
+var smeZ = norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: 0 }, line(LAT, LNG, 20))]]], { mode: 'export' });
+eq(smeZ[0].publishedKw, 0, 'a section at 0 reads 0');
+var smeN = norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: null }, line(LAT, LNG, 20))]]], { mode: 'export' });
+ok(!smeN.length || smeN[0].publishedKw == null, 'a section with no value is never a zero');
+eq(norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: 4.2 }, line(LAT, LNG, 20))]]], { mode: 'load' }).filter(function (c) { return c.loadKw != null; }).length, 0, 'no load figure is ever made of a solar figure');
 
 /* Rockland (Montvale): section MW; charge and discharge separate; New York rows dropped */
 var rc = norm('reco', [[0, [F({ CIRCUIT: '29-9-13', SUBSTATION: '29A', LOCAL_VOLTAGE: 13.2, PV_SECTION: 2.3, QUEUED_DER: 0, HC_REFESH_DATE: 1790899200000 }, line(LAT, LNG, 30))]],
@@ -1390,6 +1441,38 @@ tests.push(function () {
   return H.run({ lat: 37.5407, lng: -77.4360, unit: UNIT }, deps(n)).then(function (r) {
     eq(r.utility.key, 'dominion'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0); ok(/BANDS/.test(r.note), r.note);
     ok(!n.calls.some(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); }), 'Dominion\'s layers are never asked');
+  });
+});
+/* ── PJM third pass at the door (2026-12-09) ── */
+/* A candidate's layer is never asked: SMECO switched off in memory (as it was committed in the third pass) names it and asks nothing */
+var LEO = [38.2912, -76.6355];
+function smecoNet() {
+  return net([[/Electricity_Rates_H3_Res5/, Esri([['17637', 'SOUTHERN MARYLAND ELEC COOP INC', 'COOPERATIVE', 'MD', 175000, 6e9]])], [/tigerweb/, Places(['Leonardtown'])],
+    [/SMECO_2024_CIRCUITS_101024\/FeatureServer\/1\/query/, { features: [
+      F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LEO[0], LEO[1], 10)),
+      F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5123', SectId: '124.1721910.1C19', MaxCapacity: 1.1 }, line(LEO[0], LEO[1], 55))] }]]);
+}
+tests.push(function () {
+  var e = HS.byKey('smeco'), n = smecoNet();
+  function on() { e.status = 'verified'; }
+  e.status = 'candidate';
+  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
+    on();
+    eq(r.utility.key, 'smeco'); eq(r.coverage, 'not-wired'); eq(r.circuits.length, 0);
+    ok(!n.calls.some(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); }), 'a candidate\'s layer is never asked');
+  }, function (x) { on(); throw x; });
+});
+/* SMECO as it stands, switched on: a generation figure, said to be one; never a storage figure, never a load figure, no queue
+   subtracted, the utility's own map linked */
+tests.push(function () {
+  var n = smecoNet();
+  return H.run({ lat: LEO[0], lng: LEO[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'smeco'); eq(r.coverage, 'read'); eq(r.circuits[0].id, 'LEONARDTOWN 5122'); eq(r.circuits[0].publishedKw, 3500, 'Leonardtown 5122, the section 10 m away: 3.5 MW');
+    eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].band, null); eq(r.circuits[0].queuedKw, null); eq(r.circuits[0].storageKw, null); eq(r.circuits[0].loadKw, null);
+    eq(r.circuits[0].refreshed, '2024-10-29'); eq(r.circuits[1].id, 'LEONARDTOWN 5123'); eq(r.circuits[1].publishedKw, 1100);
+    ok(/generation \(export\) only/.test(r.note), r.note);
+    var asked = n.calls.filter(function (c) { return /x1bcT7boxsEGsJym/.test(c.url); });
+    eq(asked.length, 1, 'one point lookup, at the first radius'); ok(/FeatureServer\/1\/query/.test(asked[0].url) && /outFields=SubId%2CFeederId%2CSectId%2CMaxCapacity/.test(asked[0].url), asked[0].url);
   });
 });
 tests.push(function () {

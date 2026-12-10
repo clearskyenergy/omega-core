@@ -72,6 +72,17 @@ test('the background pass reads only states whose wired utilities are all on the
   var fresh=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),old=LC.reading(read(39.084,-77.153),'2026-10-01T00:00:00.000Z');
   var reads={g:fresh,h:old,i:LC.missed(39.084,-77.153,'2026-12-09T06:00:00.000Z'),j:LC.missed(39.084,-77.153,'2026-12-07T06:00:00.000Z')};
   assert.deepEqual(LC.due(rows,reads,now).map(function(x){return x.id;}),['a','h','j'],'California and Illinois are not its states; an area centre is not an address; a fresh reading and this morning\'s miss wait');
+  /* `cache: false` bars keeping what a utility's map said, not an answer that only names a utility whose map is not wired */
+  assert.equal(LC.storable({coverage:'not-wired',utility:{key:'bge'},territory:{}}),true,'BGE named, nothing taken from its map: kept, so the dot can say so');
+  assert.equal(LC.storable({coverage:'read',utility:{key:'bge'},circuits:[{}],territory:{}}),false,'a figure from a map whose terms bar keeping it is never kept');
+  assert.equal(LC.storable({coverage:'none-here',utility:{key:'sdge'},source:{key:'sdge'},territory:{}}),false,'nor anything a wired map that may not be kept answered');
+  /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */
+  var blank=LC.reading(none(39.084,-77.153),'2026-12-09T08:00:00.000Z'),stale=Object.assign({},blank,{hs:'2026-12-09.2'}),untagged=Object.assign({},blank);delete untagged.hs;
+  assert.equal(blank.hs,LC.REG);assert.ok(LC.REG&&HS.VERSION.indexOf(LC.REG)>=0,'a reading carries the registry it was taken under');
+  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','PA'),r('o','MD')];
+  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:Object.assign({},fresh,{hs:'2026-12-09.2'})},now).map(function(x){return x.id;}),['l','m'],
+    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in Pennsylvania, where none is; a figure is kept its thirty days');
+  assert.ok(LC.signature().indexOf(LC.REG)>=0,'and a finished set is walked again when the registry changes');
 });
 
 test('readings are kept in their own small documents, per set, and a foreign or forged document is ignored',async function(){
@@ -84,6 +95,17 @@ test('readings are kept in their own small documents, per set, and a foreign or 
   db.docs.set('toolData/example.com/tools/'+LC.docId('',0),{kind:LC.KIND,orgId:'other.com',set:'',reads:{'crexi:9':a}});
   db.docs.set('toolData/example.com/tools/'+LC.docId('',1),{kind:'something-else',orgId:'example.com',set:'',reads:{'crexi:9':a}});
   assert.deepEqual(Object.keys(await LC.load(db,'example.com','')),[]);
+  /* the store has more documents than it had: a reading kept under the old count is still read, and the newer copy wins */
+  assert.equal(LC.SHARDS,16);assert.ok(LC.SHARDS*LC.MAX_PER_SHARD>15160,'Ohio\'s 15,160 listings fit a set');
+  var mover=null;for(var q=0;q<400&&!mover;q++){if(LC.shard('m'+q)>=8)mover='m'+q;}
+  var oldDoc='toolData/example.com/tools/'+LC.docId('grown',LC.shard(mover)-8),was=LC.reading(read(39.084,-77.153),'2026-12-01T00:00:00.000Z'),o1={};o1[mover]=was;
+  db.docs.set(oldDoc,{kind:LC.KIND,orgId:'example.com',set:'grown',reads:o1});
+  assert.equal((await LC.load(db,'example.com','grown'))[mover].at,'2026-12-01T00:00:00.000Z','kept where the old count put it, and still read');
+  await LC.save(db,'example.com','grown',mover,LC.reading(read(39.084,-77.153),'2026-12-09T00:00:00.000Z'));
+  assert.equal((await LC.load(db,'example.com','grown'))[mover].at,'2026-12-09T00:00:00.000Z','the newer copy wins');
+  /* a reading is kept as one packed value (two indexed leaves, not twenty-six: Firestore allows a document 40,000 index entries) */
+  var packed=db.docs.get('toolData/example.com/tools/'+LC.docId('grown',LC.shard(mover))).reads[mover];
+  assert.deepEqual(Object.keys(packed).sort(),['at','j']);assert.equal(packed.at,'2026-12-09T00:00:00.000Z');assert.equal(JSON.parse(packed.j).circuit.publishedKw,(await LC.load(db,'example.com','grown'))[mover].circuit.publishedKw);
   /* past the cap the oldest go */
   var many={},n=LC.MAX_PER_SHARD+5,first=null;
   for(var i=0,k=0;k<n;i++){var id='x'+i;if(LC.shard(id)!==0)continue;if(!first)first=id;many[id]=LC.reading(read(39.084,-77.153),new Date(Date.UTC(2026,0,1)+k*60000).toISOString());k++;}
@@ -331,6 +353,21 @@ test('the worker reads capacity first: a rotation with a first choice a tick, a 
   var h3=endpoint(db,function(lat,lng){return lng===-75.5?down(lat,lng):read(lat,lng);}),past=await h3.H.readNextCatalogue(db,20000);
   assert.equal(past.set,'voltus-nj','Delaware\'s map is down: New Jersey is read in the same call');assert.equal(past.read,1);
   assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-aa').readsDone,undefined,'and Delaware is still to do');
+  assert.ok(past.walked.some(function(w){return /^voltus-aa \d+\/0$/.test(w);}),'the pass says which sets it walked, asked and kept: '+past.walked);
+  /* a pass that keeps nothing says why; a set whose read throws is named and does not hold the others */
+  var again=await h3.H.readNextCatalogue(db,20000);
+  assert.equal(again.set,'voltus-aa');assert.equal(again.kept,0);assert.equal(again.stopped,true);assert.ok(again.why.unreachable>=6,'why it kept nothing: '+JSON.stringify(again.why));
+  var regDoc='toolData/example.com/tools/sitefinderCatalogSets',reg=db.docs.get(regDoc);
+  db.docs.set(regDoc,Object.assign({},reg,{sets:Object.assign({'voltus-0bad':{label:'Aaa broken',network:'N',count:1}},reg.sets)}));
+  db.docs.set('toolData/example.com/tools/sitefinderCatalog__voltus-0bad',{kind:'sitefinder-catalog',orgId:'example.com',set:'voltus-0bad',version:'not-a-version',pages:1,count:1});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'N'},rows:[row(50,'OH',40.0,-83.0)]});
+  var around=await h3.H.readNextCatalogue(db,20000);
+  assert.ok(around.broke&&/^voltus-0bad: .*Invalid listing catalog/.test(around.broke[0]),'the broken set is named: '+JSON.stringify(around.broke));
+  assert.equal(around.set,'voltus-oh','and Ohio behind it is read in the same call');assert.equal(around.read,1);
+  var odd=endpoint(db,function(lat,lng){var a=read(lat,lng);if(lat===41.1)Object.defineProperty(a,'territory',{get:function(){throw Error('odd answer');}});return a;});
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'mi',set:'voltus-mi',label:'Michigan',network:'N'},rows:[row(60,'MI',41.1,-84.0),row(61,'MI',41.2,-84.0)]});
+  var one=await odd.H.readListings(db,'example.com',{set:'voltus-mi',budgetMs:8000});
+  assert.equal(one.read,1,'an answer the reading cannot be made of fails alone; the listing beside it is read');assert.equal(one.failed,1);assert.ok(Object.keys(one.why).some(function(k){return /^reading threw: odd answer/.test(k);}),JSON.stringify(one.why));
   /* the lease: a second pass stands down while one is working, and works again once it is given back or has lapsed */
   var Module=require('module'),path=require.resolve('../api/logic-worker');delete require.cache[path];
   var oldLoad=Module._load;Module._load=function(n){if(n==='./_lib/admin')return {handler:function(f){return f;},httpError:function(s,m){return Object.assign(Error(m),{status:s});},db:function(){return db;}};
@@ -354,5 +391,6 @@ test('the worker reads capacity first: a rotation with a first choice a tick, a 
   var crons=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).crons.filter(function(c){return /^\/api\/logic-worker/.test(c.path);});
   assert.deepEqual(crons,[{path:'/api/logic-worker',schedule:'*/5 * * * *'},{path:'/api/logic-worker?catalogue=1',schedule:'* * * * *'},{path:'/api/logic-worker?catalogue=read',schedule:'* * * * *'}]);
   var src=fs.readFileSync(require.resolve('../api/logic-worker'),'utf8');assert.match(src,/minute % 5 === 0\) return \{ ok: true, catalogue: null, standDown: true \}/,'the minute tick stands down when the five-minute tick runs');
-  assert.match(src,/if \(which === 'read'\) return \{ ok: true, catalogue: await cataloguePass\(minute, null, 'read'\) \};/,'the read lane never stands down');
+  assert.match(src,/if \(which === 'read'\) return \{ ok: true, catalogue: said\('read', await cataloguePass\(minute, null, 'read'\)\) \};/,'the read lane never stands down');
+  assert.match(src,/console\.log\('\[catalogue ' \+ lane \+ '\]', JSON\.stringify\(r\)\.slice\(0, 900\)\)/,'and each tick says in the log what it did');
 });
