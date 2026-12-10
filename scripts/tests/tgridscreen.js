@@ -33,7 +33,9 @@ function networkRead() {
 }
 function hostingRead() {
   return { status: 200, body: { utility: { key: 'comed', display: 'ComEd', eiaId: '4110' }, coverage: 'read', source: { key: 'comed', label: 'ComEd hosting capacity (feeder)' },
-    best: { id: 'D553', name: 'D553', substation: 'TSS 55', kv: 12.5, genKw: 900, loadKw: 2400, storageKw: 1500, basis: 'published', refreshed: '2026-09' }, circuits: [] } };
+    /* the door's real shape: `best` is an INDEX into circuits (api/hosting-capacity.js compose) */
+    best: 0, circuits: [{ id: 'D553', name: 'D553', substation: 'TSS 55', kv: 12.5, genKw: 900, loadKw: 2400, storageKw: 1500, publishedKw: 2400, basis: 'load', refreshed: '2026-09', notes: [] }],
+    territory: { confident: true, candidates: [{ display: 'ComEd' }] }, verify: { viewerUrl: 'https://example.com/map', label: 'ComEd’s map' } } };
 }
 function stubs(over) {
   var calls = { atlas: [], network: [], hosting: [] };
@@ -101,8 +103,22 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   var h = G.fromHosting(hostingRead());
   assert.deepEqual(h.utility, { name: 'ComEd', key: 'comed', eiaId: '4110', basis: 'territory' });
   assert.equal(h.hosting.coverage, 'read'); assert.equal(h.hosting.loadKw, 2400); assert.equal(h.hosting.circuit, 'D553'); assert.equal(h.hosting.source, 'ComEd hosting capacity (feeder)');
+  assert.equal(h.hosting.genKw, 900); assert.equal(h.hosting.storageKw, 1500); assert.equal(h.hosting.direct, true); assert.equal(h.hosting.verify, null); assert.equal(h.hosting.link.url, 'https://example.com/map');
   var none = G.fromHosting({ status: 200, body: { utility: { key: 'midamerican', display: 'MidAmerican Energy' }, coverage: 'none', note: 'not published' } });
   assert.equal(none.hosting.coverage, 'none'); assert.equal(none.hosting.loadKw, undefined); assert.equal(none.utility.name, 'MidAmerican Energy');
+  /* no figure from the utility's own feed: said, with the utility named, never a number */
+  assert.equal(none.hosting.direct, false); assert.ok(/^Verify with MidAmerican Energy: no hosting capacity figure was read from the utility’s own feed/.test(none.hosting.verify));
+  /* THE REAL DOOR: compose() answers `best` as an index, and the figure is taken (it never was before 2026-12-10) */
+  var HC = require('../../api/hosting-capacity.js')._helpers, HS = require('../../api/_lib/hosting-sources'), e = HS.byKey('pepco');
+  var ans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'pepco', display: e.display, eiaId: e.eiaIds[0] }, { registryKey: 'smeco', display: 'A second utility' }], states: ['MD'], confident: false, source: 't' },
+    [{ entry: e, r: { outcome: 'features', circuits: [{ id: '15001', name: '', substation: 'Sub 1', kv: 13, genKw: 700, loadKw: null, storageKw: null, basis: 'gen', publishedKw: 700, queuedKw: null, queueNetted: false, band: { minKw: 0, maxKw: 700, text: 'Up to 700 kW' }, upstream: {}, distanceM: 12, refreshed: '2026-10', notes: ['restricted feeder nearby'] }],
+      source: { key: 'pepco', label: 'Pepco hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 12 } } }], [], 38.9, -77);
+  assert.equal(typeof ans.best, 'number');
+  var real = G.fromHosting({ status: 200, body: ans }).hosting;
+  assert.equal(real.coverage, 'read'); assert.equal(real.genKw, 700); assert.equal(real.loadKw, null, 'a generation-only map gives no load figure, never a zero'); assert.equal(real.circuit, '15001');
+  assert.equal(real.band.text, 'Up to 700 kW'); assert.deepEqual(real.notes, ['restricted feeder nearby']); assert.equal(real.confident, false); assert.ok(/confirm the serving utility with a bill/.test(real.verify));
+  /* a screen kept before the fix is read again */
+  assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */
   assert.equal(G.utilityByZip('60601').key, 'comed'); assert.equal(G.utilityByZip('00000'), null); assert.equal(G.utilityByZip('90012'), null, 'a state default (PG&E for Los Angeles) is not the ZIP’s utility');
   assert.equal(G.utilityByZip('12'), null);
