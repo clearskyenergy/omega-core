@@ -100,6 +100,9 @@ test('the door: every source asked, a map that did not answer is said and the re
 test('the page: the Site Finder loads the layer and the function is deployed', function () {
   var root = path.join(__dirname, '..'), page = fs.readFileSync(path.join(root, 'clearsky-sitefinder.html'), 'utf8'), js = fs.readFileSync(path.join(root, 'omega-hosting-layers.js'), 'utf8');
   assert.match(page, /<script src="omega-comed-layers\.js"><\/script>\s*<script src="omega-hosting-layers\.js"><\/script>/);
+  var app = fs.readFileSync(path.join(root, 'portals/sitefinder-app/index.html'), 'utf8');
+  assert.match(app, /<script src="\/omega-comed-layers\.js"><\/script>\s*<script src="\/omega-hosting-layers\.js"><\/script>/, 'the phone app loads the layer too');
+  assert.doesNotMatch(app, /arcgis\.com\/[A-Za-z0-9]+\/arcgis\/rest|FeatureServer|MapServer\/\d/, 'the phone app names no utility service');
   assert.match(page, /natShow\(true\)/); assert.match(page, /id="lgNat"/);
   assert.doesNotMatch(js, /arcgis|FeatureServer|=>|\bconst\b|\blet\b/, 'no service named in the browser, and ES5');
   assert.ok(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).functions['api/hosting-layer.js']);

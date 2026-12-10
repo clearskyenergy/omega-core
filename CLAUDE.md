@@ -1968,7 +1968,8 @@ showing up"): `GET /api/hosting-layer` (`api/_lib/hosting-layer.js`, the
 national door's gate) answers a map view with the shapes each `BULK` utility
 publishes and the kW the registry's own reader takes from each, and
 `omega-hosting-layers.js` draws them under the Site Finder's pins from the
-same checkbox as ComEd's layer. The generation side as published, joins not
+same checkbox as ComEd's layer (the phone app `portals/sitefinder-app` from
+its Capacity switch). The generation side as published, joins not
 applied: the picture is context, the card is the answer. Never a service or a
 field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
 says which utilities are in PJM.

@@ -4693,5 +4693,9 @@ place a service or a field is named. `docs/HOSTING-PJM.md` (*The maps, drawn*)
 has the design, the live reads and which utilities are in PJM.
 `tests/hosting-layer.test.js` (in `test:sitecatalog`),
 `scripts/test-sitefinder-ui.js` (run here, Chromium, with a local Leaflet).
-Not done: the phone app (`portals/sitefinder-app`) still draws ComEd only; BGE,
-PECO and Dominion stay unwired for the reasons in the doc.
+The phone app (`portals/sitefinder-app`) draws them too, since the same day
+(Tommy: "now do the phone app"): its Capacity switch turns both layers on and
+off, the map note counts both and names the other utilities as the server
+does, and ComEd's "nothing here" is not said over a drawn map
+(`scripts/test-sitefinder-app.js`). Not done: BGE, PECO and Dominion stay
+unwired for the reasons in the doc.
