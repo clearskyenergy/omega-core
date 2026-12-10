@@ -52,7 +52,9 @@ const rows = [
         const q=url.searchParams.get('address')||''; geoAsks.push(q);
         const hit=/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
           :/^3048 valley rd, NJ 07920$/i.test(q)?{matchedAddress:'3048 VALLEY RD, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.5391,y:40.6925}}:null;
-        await route.fulfill({json:{result:{addressMatches:hit?[hit]:[]}}}); return;
+        /* Census answers a browser only as a script callback (it sends no cross-origin header). */
+        const cbn=url.searchParams.get('callback'); assert.ok(cbn&&url.searchParams.get('format')==='jsonp','Census is asked by script callback');
+        await route.fulfill({contentType:'application/javascript',body:'/**/'+cbn+'('+JSON.stringify({result:{addressMatches:hit?[hit]:[]}})+')'}); return;
       }
       if (url.hostname === 'nominatim.openstreetmap.org') {
         const q=url.searchParams.get('q')||''; geoAsks.push('osm:'+q);

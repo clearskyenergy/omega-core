@@ -18,8 +18,10 @@ point, the row read "IL", and ComEd's circuit was read for it.
   door for the point's own utility; that path is unchanged.
 - `geocodeOne(…, parts, state)`: a record being corrected uses its own state (or its ZIP's), and
   `fixOnePin` refuses a match in another state.
+- **Census is asked by script callback.** It sends no cross-origin header, so the page's request to it had
+  always failed in a browser and every search fell to OpenStreetMap (3048 Valley Rd, Basking Ridge landed on
+  the town centre). `format=jsonp` is readable; checked live: Census returns the building for every form.
 - Held by the search pass at the end of `scripts/test-sitefinder-ui.js` (fails on the old page).
-- Not checked against the live Census and OpenStreetMap geocoders from the build container (blocked).
 
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 

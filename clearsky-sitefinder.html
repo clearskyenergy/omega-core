@@ -5398,7 +5398,7 @@
      rooftop-accurate for US street addresses; Nominatim as the fallback.
      If both fail the record keeps its ZIP centroid AND keeps saying so.
      ══════════════════════════════════════════════════════════════════════ */
-  var GEO_CACHE = {}, geoBusy = 0, GEO_NEAR = "";
+  var GEO_CACHE = {}, geoBusy = 0, GEO_NEAR = "", GEO_SEQ = 0;
 
   /* Geocode one query.
 
@@ -5539,16 +5539,20 @@
     function accept(hit, ad) { hit.state = stateOfMatch(hit.matched, ad); GEO_CACHE[key] = hit; cb(hit); }
     function reject() { GEO_CACHE[key] = null; cb(null); }
 
+    /* CENSUS IS ASKED BY SCRIPT, NOT BY REQUEST (2026-12-10, Tommy, of 3048 Valley Rd, Basking Ridge
+       landing on the town centre: "its not putting the right address"). The Census geocoder sends no
+       cross-origin header, so a browser's request to it always failed and every search fell through to
+       OpenStreetMap, which knows far fewer house numbers. It does answer a script callback, which a
+       browser may read. One answer or one timeout, never both. */
     var one = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress" +
       "?address=" + encodeURIComponent(q) +
-      "&benchmark=Public_AR_Current&format=json";
-    var x = new XMLHttpRequest();
-    try { x.open("GET", one, true); } catch (e) { nominatim(); return; }
-    x.timeout = 15000;
-    x.onreadystatechange = function () {
-      if (x.readyState !== 4) return;
-      var j = null;
-      try { j = JSON.parse(x.responseText); } catch (e) {}
+      "&benchmark=Public_AR_Current&format=jsonp";
+    var cbName = "__csGeo" + (++GEO_SEQ), tag = document.createElement("script"), settled = false;
+    function finish(j) {
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (tag.parentNode) tag.parentNode.removeChild(tag);
       var m = j && j.result && j.result.addressMatches && j.result.addressMatches[0];
       if (m && m.coordinates) {
         /* Census echoes what it matched. An exact number is best; a NEARBY
@@ -5569,9 +5573,12 @@
         return;
       }
       nominatim();
-    };
-    x.ontimeout = x.onerror = nominatim;
-    x.send();
+    }
+    window[cbName] = function (j) { finish(j); };
+    var timer = setTimeout(function () { finish(null); }, 15000);
+    tag.onerror = function () { finish(null); };
+    tag.src = one + "&callback=" + cbName;
+    document.head.appendChild(tag);
 
     function nominatim() {
       /* Serialised with a one-second gap. Nominatim's usage policy is one
