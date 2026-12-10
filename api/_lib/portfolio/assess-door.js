@@ -233,7 +233,7 @@ function make(deps) {
     snaps.forEach(function (s) {
       if (!s.exists) throw fail(404, 'Not in this workspace’s register: ' + s.id);
       var sc = (s.data().assessment || {}).screen;
-      if (sc && sc.complete && sc.located && sc.at && sc.at > cutoff && c.b.force !== true) { fresh.push(s.id); return; }
+      if (sc && sc.complete && sc.located && sc.at && sc.at > cutoff && G.hostingCurrent(sc) && c.b.force !== true) { fresh.push(s.id); return; }
       items[s.id] = { status: 'pending' };
     });
     var keys = Object.keys(items), jid = 'ascr_' + day(deps.now()).replace(/-/g, '') + '_' + hash(keys.sort().join(',') + '|' + c.by), jref = c.root.collection('site_jobs').doc(jid), ex = await jref.get();

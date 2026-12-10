@@ -673,7 +673,14 @@ reading is owed. The three are not alike. BGE's and PECO's terms limit the use
 of the map to identifying sites, which is the use here. **Dominion's are
 wider**: its tool is offered "TO AUTHORIZED USERS ONLY" and bars "disclosure,
 copying, publication or distribution of the contents or results"; that is more
-than a bar on resale, and the Site Finder is part of a paid product. This is
+than a bar on resale. **The Site Finder is not a paid product** (corrected
+2026-12-10, Tommy: "site finder is not a paid product, it is now only for the
+use of solela which is my company we are not engaging with other organizations
+on this proprietary ip"): it is used inside Solela only, and these utilities'
+figures are not sold, published or passed to another organization. An earlier
+version of this page said it was part of a paid product; that was wrong.
+Internal use narrows the question and does not answer it: Dominion's wording
+covers the results of using its tool, whoever reads them. This is
 recorded, not resolved. None of the three utilities' figures is printed in
 this repository (it is public); the tests use made-up rows in each utility's
 field names.
@@ -729,6 +736,95 @@ point with every field it reads. `scripts/tests/thostingsources.js`,
 **Still nothing to read** (no published figure): PPL, Duquesne Light and
 FirstEnergy's Pennsylvania companies; West Virginia; Indiana outside I&M's
 Michigan map; Kentucky; Tennessee.
+
+## Sixth pass (2026-12-10): the read that never finished, Verify, and AEP's stations
+
+Tommy: "i dont see the wv data yet, also if the sites are not confirmd it
+should say verify for instance if its not a direct feed from the utility it
+needs to let us know, but also you honestly should find a way around that".
+
+### Why West Virginia was empty: the readings store, not the utilities
+
+Pennsylvania (12,099 listings), Tennessee (466), Virginia (7,618) and West
+Virginia (1,272) had never been read at all, and Ohio sat at 4,832 unread
+whatever the pass did. The cause was in `api/_lib/listing-circuit.js`:
+
+- The store keeps a set's readings in 16 documents, chosen by a hash of the
+  listing id. The hash multiplied in a JavaScript number
+  (`(h * 16777619) >>> 0`); the product passes 2^53 and loses its low bits,
+  so `% 16` put about a third of every set in document 0, a third in
+  document 8 and most of the rest in 4 and 12.
+- A document held 1,800 readings. Ohio put 3,414, 2,404, 3,327 and 2,429
+  listings in those four documents: exactly 1,614 + 604 + 1,527 + 629 = 4,374
+  of its 4,832 unread listings were readings dropped as fast as they were
+  kept (read in production, 2026-12-10 17:04 UTC).
+- The pass walks the sets in order and comes back to a set until it is done.
+  Ohio was never done, so the four sets after it were never reached.
+
+The hash is now `Math.imul` (exact): 15,161 listings are about 950 a
+document. A document is also kept under 960,000 bytes of readings whatever the
+count (1,800 full readings are just over the 1 MiB a Firestore document
+holds; the count is 1,500 now), because one refused write would stop a set
+for good. A reading kept under the old hash is still read (load reads every
+document, the newer copy wins) and moves to its own document the next time
+it is kept. `tests/listing-circuit.test.js` holds the spread and the byte
+bound.
+
+### Verify: what is a direct utility feed and what is not
+
+`listing-circuit.js verifyOf` is the one rule. A figure is a **direct utility
+feed** only when the utility names a feeder, that feeder is resolved at the
+address, the utility itself is not in doubt, and it is one figure from a map
+not over a year old. Anything else carries its reasons on the row
+(`circuit.verify`), and the pill, the map bubble, the dot's ring, the card
+and the export's *Capacity read* column all say **Verify** and why:
+
+| code | what it means | who it marks today |
+|---|---|---|
+| `feeder` | no feeder is named: a grid block, a quad, a line section | BGE, PECO, Dominion, AEP Ohio's and I&M's grid, Consumers, Duke's blocks |
+| `address` | a feeder is named but it is the nearest one, not resolved at the address | any nearest-line reading; ComEd's block-grain rows |
+| `range` | the utility publishes a range; the figure is its low end | Dominion, BGE, grid-block sources |
+| `utility` | more than one utility may serve the point | overlaps |
+| `old` | the map is over a year old | SMECO (October 2024) |
+| `station` | no circuit figure at all: a transmission station's figure | the AEP companies below |
+
+"The smaller of the two published sides" is not a reason: both sides are the
+utility's own figures.
+
+### AEP's transmission stations, where AEP publishes no circuit map
+
+No West Virginia utility publishes distribution hosting capacity (read live
+2026-12-10: AEP's distribution grid service carries Michigan and Ohio only;
+FirstEnergy's public services carry New Jersey; Mon Power and Potomac
+Edison's West Virginia side publish nothing). AEP does publish
+**transmission** capacity: the public service behind its "Ohio Transmission
+Capacity" dashboard (`Transmission_Capacity_Data`, edited 2026-10-13) carries
+a load hosting limit in MW for each transmission bus of every AEP company:
+Ohio, West Virginia, Virginia, Indiana, Michigan, Kentucky and Tennessee.
+AEP presents a dashboard for Ohio only; the other states are in the same
+public service, with no description and no terms on the item.
+
+`hosting-sources.js STATIONS['aep-tx']` reads it, one point lookup per site
+(the stations within 40 km; AEP's service refuses a distance query with no
+`outSR`), for a point whose utility is an AEP company with no circuit map
+(Appalachian Power, Wheeling Power, Kentucky Power, Kingsport Power, and
+Indiana Michigan Power outside its Michigan map) and **only where no circuit
+figure was read**. It rides beside the answer (`answer.station`): the
+nearest station by straight line, the voltages of its buses, its load limit
+and the distance.
+
+What it is not, and every surface says so:
+
+- not a circuit: never a listing's kW, never in a filter, a size, a hold or
+  "available"; the pin carries it as MW in its own field and its own colour;
+- not a battery figure: it is a load limit on the transmission system;
+- not this site's supply: nothing says the site is served from that station;
+- always marked Verify, with AEP's own map linked.
+
+Still nothing to read, checked the same day: Mon Power and Potomac Edison in
+West Virginia, PPL, Duquesne, FirstEnergy's Pennsylvania companies, UGI,
+Indiana outside I&M, Kentucky outside Kentucky Power, and Tennessee's local
+power companies. A map behind a sign-in or a bot check is not read.
 
 ## Terms
 

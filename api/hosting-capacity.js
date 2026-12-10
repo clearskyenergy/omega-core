@@ -447,8 +447,36 @@ function run(input, deps) {
           return probeFallback(p.entry, p.r, lat, lng, mode, deps, deadline, tried).then(function (f) { p.r = f; });
         })).then(function () { return probes; });
       })
-      .then(function (probes) { return compose(input, mode, terr, probes, tried, lat, lng); });
+      .then(function (probes) { return compose(input, mode, terr, probes, tried, lat, lng); })
+      .then(function (ans) { return withStation(ans, terr, lat, lng, deps, deadline); });
   });
+}
+/* WHERE NO CIRCUIT FIGURE IS READ, the nearest transmission station a utility of the point
+   publishes (hosting-sources.js STATIONS: AEP's, for its companies with no circuit map). It
+   rides beside the answer as `station`, in the registry's own words, and is never a circuit.
+   One point lookup; a station source that does not answer is said in `tried` and the answer
+   stands without it. */
+function withStation(ans, terr, lat, lng, deps, deadline) {
+  if (!ans || (ans.circuits && ans.circuits.length)) return ans;
+  var strong = (terr.candidates || []).filter(function (c) { return !c.weak; }), src = null, who = null;
+  (strong.length ? strong : (terr.candidates || [])).forEach(function (c) {
+    var e = c.registryKey ? HS.byKey(c.registryKey) : null;
+    if (!src && e && e.station && HS.STATIONS[e.station]) { src = HS.STATIONS[e.station]; who = e; }
+  });
+  if (!src) return ans;
+  var s0 = deps.now();
+  return within(deps, { until: Math.min(deadline, s0 + SOURCE_MS) }, HS.stationQuery(src, lat, lng)).then(function (j) {
+    if (!j || typeof j !== 'object' || j.error) { ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: 'service error' }); return ans; }
+    var st = HS.stationsFrom(src, j, lat, lng);
+    ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: st ? 'station' : 'none in reach' });
+    if (st) {
+      st.utility = src.display; st.label = src.label; st.servingUtility = who.display;
+      st.viewerUrl = src.viewerUrl; st.viewerLabel = src.viewerLabel;
+      st.note = HS.stationWords(src, st, who.display);
+      ans.station = st;
+    }
+    return ans;
+  }, function (err) { ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: outcomeOf(err) }); return ans; });
 }
 function compose(input, mode, terr, probes, tried, lat, lng) {
   var strong = terr.candidates.filter(function (c) { return !c.weak; }), strongKey = {};
@@ -555,6 +583,6 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   };
 }
 
-module.exports._helpers = { run: run, compose: compose, probe: probe, probeFallback: probeFallback, territory: territory, modeOf: modeOf, cacheId: cacheId, noteFor: noteFor,
+module.exports._helpers = { run: run, compose: compose, withStation: withStation, probe: probe, probeFallback: probeFallback, territory: territory, modeOf: modeOf, cacheId: cacheId, noteFor: noteFor,
   liveFetchJson: liveFetchJson, MODULES: MODULES, TERRITORY_MS: TERRITORY_MS, VERSION: VERSION, SOURCE_MS: SOURCE_MS, TOTAL_MS: TOTAL_MS, CACHE: CACHE,
   HIT_TTL_MS: HIT_TTL_MS, EMPTY_TTL_MS: EMPTY_TTL_MS, STALE_TTL_MS: STALE_TTL_MS, PER_MINUTE: PER_MINUTE };

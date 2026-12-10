@@ -524,6 +524,11 @@
   .mkb.seen:after{border-top-color:#6FA9A6}
   .mkb.blocked{background:#8a94a0;text-decoration:line-through;text-decoration-thickness:1.5px}
   .mkb.blocked:after{border-top-color:#8a94a0}
+  /* TO VERIFY: the figure is not a feeder confirmed at the address (a range, a grid cell, a nearest circuit). */
+  .mkb .vf{font-style:normal;font-size:8.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-left:5px;padding:1px 4px;border-radius:99px;background:#fff;color:#B8741A}
+  /* A TRANSMISSION STATION's figure, where no circuit is published: never the colour of a circuit. */
+  .mkb.stn{background:#6B4FA8}
+  .mkb.stn:after{border-top-color:#6B4FA8}
   /* NO FIGURE, NO PILL. A site whose circuit is not read yet, or that has none
      published, is a quiet dot on the point. A pill that says "—" three hundred
      times is a white map and reads as a broken one; the dot says a site is
@@ -953,6 +958,8 @@
     <span><i style="background:#F2B705"></i>501–1000 kW</span>
     <span><i style="background:#C9CDD2"></i>0–500 kW</span>
     <span><i style="background:#3B6FB6"></i>no circuit read yet, or none published</span>
+    <span><i style="background:#6B4FA8"></i>no circuit published: a transmission station&rsquo;s load limit, to verify</span>
+    <span><i style="background:#fff;border:2px solid #B8741A;box-sizing:border-box"></i>amber ring or &ldquo;Verify&rdquo;: not a feeder confirmed at the address</span>
     <span>Zoom in and each listing shows its kW. Click one for its card.</span>
   </div>
   <label><input type="checkbox" id="lyILS"><span>Illinois Shines solar <b id="cILS">–</b></span></label>
@@ -1142,8 +1149,7 @@
 <script src="/omega-site-lease.js"></script>
 <script src="/omega-project-cost.js"></script>
 <script>
-/* ==========================================================================
-   Site Finder — application layer
+/* ===================================================================   Site Finder — application layer
    ========================================================================== */
 (function () {
   "use strict";
@@ -1432,6 +1438,53 @@
         ? 'Its low end is 0 kW, so this card counts no capacity here; what is really there is somewhere up to ' + fmt(b.hi) + ' kW, and only the utility can say how much.'
         : 'The number on this card is the low end of that range' + (b.hi != null ? '; the top is ' + fmt(b.hi) + ' kW' : '') + '.') + '</p>';
   }
+  /* CONFIRMED, OR TO VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say
+     verify for instance if its not a direct feed from the utility it needs to let us know").
+     The server says why (listing-circuit.js verifyOf: codes on circuit.verify); this words
+     them. A figure is a DIRECT UTILITY FEED only when the utility names a feeder and that
+     feeder is resolved at the address. ComEd's own rows: a circuit read from the block, not
+     resolved at the address, is to verify too. Computes nothing. */
+  function verifyList(r) {
+    var n = natOf(r);
+    if (n) return n.verify && n.verify.length ? n.verify : [];
+    return r && r.feederId && r.circ && r.circ.known && r.addressResolved === false ? ["address"] : [];
+  }
+  function stationOf(r) {
+    var n = natOf(r);
+    return n && n.station && typeof n.station.loadMw === "number" ? n.station : null;
+  }
+  function verifyWords(r, code) {
+    var u = utilityName(r), n = natOf(r) || {};
+    return code === "feeder" ? u + " names no feeder here: the figure is for " + (circuitName(r) || "a grid cell or a line") + ", not for a circuit confirmed at this address"
+      : code === "address" ? "the circuit is the nearest one " + u + " publishes, not one resolved at this address"
+      : code === "range" ? u + " publishes a range, and the figure is its low end"
+      : code === "utility" ? "more than one utility may serve this point, and " + u + " is the one whose map answered"
+      : code === "old" ? u + "\u2019s map is over a year old" + (n.refreshed ? " (" + n.refreshed + ")" : "")
+      : code === "station" ? "no circuit figure is published here; what is shown is a transmission station\u2019s load limit, not this site\u2019s circuit"
+      : "";
+  }
+  function verifyHtml(r) {
+    var v = verifyList(r), out = [], i, w;
+    if (!v.length) {
+      return r && r.feederId && r.circ && r.circ.known
+        ? '<p class="note"><b>Direct utility feed.</b> ' + esc(utilityName(r)) + '\u2019s own published figure for ' + esc(circuitName(r) || "this circuit") + ', resolved at this address.</p>'
+        : "";
+    }
+    for (i = 0; i < v.length; i++) { w = verifyWords(r, v[i]); if (w) out.push(w); }
+    return '<p class="note warnb" id="verifyNote"><b>Verify with ' + esc(utilityName(r)) + '.</b> This figure is not confirmed for this address: ' + esc(out.join("; ")) + '.</p>';
+  }
+  /* The nearest transmission station, where no circuit figure exists. In the server's words. */
+  function stationHtml(r) {
+    var s = stationOf(r);
+    if (!s) return "";
+    var link = /^https:\/\/[^\s"'<>]+$/i.test(String(s.viewerUrl || "")) ? ' <a target="_blank" rel="noopener noreferrer" data-noselect="1" href="' + esc(s.viewerUrl) + '">Open ' + esc(s.viewerLabel || "the map") + '</a>' : "";
+    return '<div class="grid2" id="stationBox">' +
+      '<div><span>Nearest transmission station</span><b>' + esc(s.name) + (s.kv && s.kv.length ? ' \u00b7 ' + esc(s.kv.join("/")) + ' kV' : '') + '</b></div>' +
+      '<div><span>Load hosting limit</span><b>' + esc(Number(s.loadMw).toLocaleString()) + ' MW</b></div>' +
+      '<div><span>Distance</span><b>' + esc(String(s.miles)) + ' miles</b></div>' +
+      '<div><span>Source</span><b>' + esc(s.label || "") + (s.published ? ' \u00b7 ' + esc(s.published) : '') + '</b></div></div>' +
+      '<p class="note warnb" id="verifyNote"><b>Verify with ' + esc(utilityName(r)) + '.</b> ' + esc(s.note || "") + link + '</p>';
+  }
   /* A LISTING WITH NO CIRCUIT YET, INSIDE COMED TOO (2026-12-09, Tommy, of a Schaumburg
      listing whose card read "No circuit is attributed to this site yet": "its on a circuit
      it should be on here"). The background pass had not reached it, and the card only told
@@ -1503,6 +1556,7 @@
       p[6] = r.circuit && r.circuit.status === "attributed" ? 2 : 1;
       p[4] = p[6] === 2 && r.nameplate != null ? Math.max(0, Math.round(r.nameplate - (r.queue || 0))) : null;
       p[8] = 1; p[9] = 1; p[10] = tagBits(siteTags(r));
+      p[11] = p[6] === 2 && verifyList(r).length ? 1 : 0; p[12] = p[6] !== 2 && stationOf(r) ? stationOf(r).loadMw : null;
       composeListingPins();
       return;
     }
@@ -2055,7 +2109,9 @@
     return [''].concat(catalogSets.map(function (x) { return x.key; }));
   }
   function listingHasKw(p) { return p[6] === 2 && p[4] != null; }
+  function listingStation(p) { return p[6] !== 2 && p[12] != null; }
   function listingColor(p) {
+    if (listingStation(p)) return "#6B4FA8";
     if (!listingHasKw(p)) return "#3B6FB6";
     return p[4] > 1000 ? "#E8590C" : p[4] > 500 ? "#F2B705" : "#C9CDD2";
   }
@@ -2065,7 +2121,9 @@
     var kw = listingHasKw(p)
       ? Math.round(p[4]).toLocaleString() + " kW left on the circuit, from " + (p[9] ? "its utility's published hosting capacity" : "ComEd's hosting capacity map") +
         (p[8] === 0 ? " (the best circuit in this block; no feeder is mapped within reach of the address)" : "")
+      : listingStation(p) ? "Its utility publishes no circuit here. Nearest transmission station: " + Number(p[12]).toLocaleString() + " MW load limit, a station figure and not this site's circuit. VERIFY with the utility"
       : p[6] === 1 ? (p[9] ? "Its utility publishes no circuit at this point: verify with the utility" : "No ComEd circuit is published here: verify with ComEd") : "Circuit not read yet";
+    if (listingHasKw(p) && p[11]) kw += ". VERIFY: not a feeder confirmed at this address (open the card for why)";
     var where = p[7] === 1 ? "Pin is on the parcel, by the county's record of this address"
       : p[7] === 2 ? "Pin is the county's address point for this address"
       : p[7] === 3 ? "Pin is between the two neighbouring lots on the county's record; no record carries this number"
@@ -2077,7 +2135,9 @@
   function listingTabIcon(p) {
     return window.L.divIcon({ className: "csPin", iconSize: null, iconAnchor: [0, 0],
       html: listingHasKw(p)
-        ? '<div class="mkb' + (SEEN[p[0]] ? " seen" : "") + (p[4] <= 0 ? " blocked" : "") + '" title="' + esc(listingTitle(p)) + '">' + esc(pinLabel(p[4])) + '</div>'
+        ? '<div class="mkb' + (SEEN[p[0]] ? " seen" : "") + (p[4] <= 0 ? " blocked" : "") + '" title="' + esc(listingTitle(p)) + '">' + esc(pinLabel(p[4])) + (p[11] ? '<i class="vf">Verify</i>' : '') + '</div>'
+        : listingStation(p)
+        ? '<div class="mkb stn' + (SEEN[p[0]] ? " seen" : "") + '" title="' + esc(listingTitle(p)) + '">' + esc(Number(p[12]).toLocaleString()) + ' MW stn<i class="vf">Verify</i></div>'
         : '<div class="mkd' + (p[5] ? " area" : "") + (SEEN[p[0]] ? " seen" : "") + '" title="' + esc(listingTitle(p)) + '"></div>' });
   }
   function drawListingPins(pins) {
@@ -2087,7 +2147,7 @@
       if (!pinInTerritory(listingPins.pins[i])) continue;
       (function (p) {
         var m = window.L.circleMarker([p[1], p[2]], { pane: "listingPane", bubblingMouseEvents: false,
-          radius: 4, weight: 1, color: "#1c2430",
+          radius: 4, weight: (p[11] && listingHasKw(p)) || listingStation(p) ? 1.6 : 1, color: (p[11] && listingHasKw(p)) || listingStation(p) ? "#B8741A" : "#1c2430",
           fillColor: listingColor(p), fillOpacity: p[5] ? 0.3 : 0.9, dashArray: p[5] ? "2 2" : null });
         m.on("click", function () { openListing(p[0]); });
         m.addTo(listingLayer);
@@ -4578,7 +4638,7 @@
       if (nat) {
         return lead + '<p class="note"><b>' + esc(utilityName(r)) + ' publishes no circuit at this address</b>, so there is nothing to size ' +
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
-          'The address, the position and the listing are still real.</p></div>';
+          'The address, the position and the listing are still real.</p>' + stationHtml(r) + '</div>';
       }
       if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
@@ -4626,7 +4686,7 @@
       g("Large load score", r.loadScore == null ? 'Pending' : '<b>' + r.loadScore + '</b> / 100') +
       '</div>';
 
-    h += natSideHtml(r) + natRangeHtml(r);
+    h += verifyHtml(r) + natSideHtml(r) + natRangeHtml(r);
     if (maxByLoad == null) {
       h += '<p class="note">No building load is known here, so both the size ' +
         'and the battery score reflect the CIRCUIT only. A real peak usually ' +
@@ -4784,10 +4844,14 @@
       : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
+      : stationOf(r) ? "Station " + Number(stationOf(r).loadMw).toLocaleString() + " MW" + (long ? " load limit at " + stationOf(r).name + ", " + stationOf(r).miles + " mi" : "")
       : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "Verify with utility" : "Circuit not read yet";
     var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
-    return '<span class="kwPill ' + cls + '"' + why + '>' + esc(txt) + '</span>';
+    /* a figure that is not a feeder confirmed at the address, or a station where there is no circuit at all: it says so */
+    var vfy = !held && !r.offTerritory && ((known && verifyList(r).length > 0) || (!known && !r.approx && !!stationOf(r)));
+    if (vfy && !known) cls = "partial";
+    return '<span class="kwPill ' + cls + '"' + why + '>' + esc(txt) + (vfy ? ' \u00b7 Verify' : '') + '</span>';
   }
   /* Is it for sale or for lease, and at what (2026-12-10, Tommy: "it has that
      there but it doesnt sale specifically sale or lease"). The listing's own
@@ -5849,6 +5913,7 @@
         }
       }
       if (changed) render();
+      autoGrid(r);
     }
     askUtility(r, function (err, d, inSet) {
       if (err) live.err = err.message || "no answer";
@@ -7346,7 +7411,15 @@
   }
   function gridAtlasHtml(r) {
     var st = _ga[r.id];
-    var head = '<div class="sec"><h4>Grid Atlas \u00b7 transmission near this point</h4>';
+    /* NO FIGURE FROM THE UTILITY'S OWN FEED (2026-12-10, Tommy: "if its not a direct feed
+       from the utility it needs to let us know"; West Virginia, where no utility publishes a
+       map). The nearest substation and its voltage are read by themselves from federal public
+       data (the national substation and transmission records Grid Atlas serves) and said to
+       be exactly that: not the utility's, not hosting capacity, verify with the utility. */
+    var nofeed = noUtilityFeed(r);
+    var fed = nofeed ? '<p class="note"><b>Not from the utility.</b> ' + esc(utilityName(r)) + ' publishes no figure for this point, so this is the nearest substation ' +
+      'and voltage from federal public data. <b>Verify with ' + esc(utilityName(r)) + '.</b></p>' : '';
+    var head = '<div class="sec" id="gaSec"><h4>' + (nofeed ? 'Nearest substation \u00b7 federal public data' : 'Grid Atlas \u00b7 transmission near this point') + '</h4>' + fed;
     if (!st) {
       return head +
         '<div class="setKeyRow">' +
@@ -7388,6 +7461,7 @@
         g("Nearest substation", sum.nearestSubKm == null ? "\u2014"
             : (sum.nearestSubKm < 10 ? sum.nearestSubKm.toFixed(1)
                                      : Math.round(sum.nearestSubKm)) + " km") +
+        g("Its voltage", sum.nearestSubKm == null ? "\u2014" : sum.nearestSubKv ? fmt(sum.nearestSubKv) + " kV" : "not published") +
         g("Highest voltage nearby", sum.maxKv ? fmt(sum.maxKv) + " kV" : "not published") +
         g("Substations found", String(sum.substations)) +
         g("Transmission lines", String(sum.lines)) +
@@ -7641,27 +7715,43 @@
   }
   var _feasLast = null;
 
+=======
+  /* a listing another utility was asked about, with no circuit figure from its own feed */
+  function noUtilityFeed(r) {
+    var n = natOf(r);
+    return !!n && n.status !== "attributed" && r.lat != null && r.lon != null && !r.approx;
+  }
+  /* read the federal data by itself for such a listing, once, when its card is open */
+  function autoGrid(r) {
+    if (noUtilityFeed(r) && !_ga[r.id] && (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id) runGridAtlas(r);
+  }
+  /* the block in place: a whole-card redraw would drop the live source check and the parcel under it */
+  function drawGa(r) {
+    var el = document.getElementById("gaSec");
+    if (el && (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id) { el.outerHTML = gridAtlasHtml(r); return; }
+    redrawDrawer(r);
+  }
   function runGridAtlas(r) {
     if (!root_OmegaGridAtlas()) {
       _ga[r.id] = { err: 'The Grid Atlas client did not load on this page.' };
-      redrawDrawer(r); return;
+      drawGa(r); return;
     }
     if (r.lat == null || r.lon == null) {
       _ga[r.id] = { err: 'This site has no coordinates to look up.' };
-      redrawDrawer(r); return;
+      drawGa(r); return;
     }
     _ga[r.id] = { busy: true };
-    redrawDrawer(r);
+    drawGa(r);
     var pick = sizePick(r);
     window.OmegaGridAtlas.run({
       lat: r.lat, lng: r.lon, address: r.addr || '',
       sizeMw: pick.kw ? pick.kw / 1000 : 0
     }).then(function (res) {
       _ga[r.id] = { sum: window.OmegaGridAtlas.summarise(res), raw: res };
-      redrawDrawer(r);
+      drawGa(r);
     })['catch'](function (e) {
       _ga[r.id] = { err: (e && e.message) || 'Grid Atlas could not be reached.' };
-      redrawDrawer(r);
+      drawGa(r);
     });
   }
   function root_OmegaGridAtlas(){ return typeof window.OmegaGridAtlas !== 'undefined'; }

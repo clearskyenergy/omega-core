@@ -720,7 +720,16 @@ function cleanScreen(x) {
       lateralMi: sNum(fb.lateralMi, 1000), lateralTo: sStr(fb.lateralTo, 160), carrierHotel: sStr(fb.carrierHotel, 120), carrierHotelMi: sNum(fb.carrierHotelMi, 1000), verdict: sStr(fb.verdict, 20),
       route: fb.route ? { operator: sStr(fb.route.operator, 80), mi: sNum(fb.route.mi, 1000), status: sStr(fb.route.status, 60) } : null, routesIn25km: sNum(fb.routesIn25km, 100000) } : null,
     hosting: ho ? { coverage: sStr(ho.coverage, 40), loadKw: sNum(ho.loadKw, 1e7), storageKw: sNum(ho.storageKw, 1e7), circuit: sStr(ho.circuit, 80), substation: sStr(ho.substation, 120), kv: sNum(ho.kv, 2000),
-      basis: sStr(ho.basis, 160), refreshed: sStr(ho.refreshed, 40), source: sStr(ho.source, 160), note: sStr(ho.note, 300) } : null,
+      basis: sStr(ho.basis, 160), refreshed: sStr(ho.refreshed, 40), source: sStr(ho.source, 160), note: sStr(ho.note, 300),
+      /* every side the utility publishes, its range and restrictions, and whether the figure is the
+         utility's own feed at this point (grid-screen.js fromHosting; 2026-12-10) */
+      genKw: sNum(ho.genKw, 1e7), publishedKw: sNum(ho.publishedKw, 1e7), side: sStr(ho.side, 20), queuedKw: sNum(ho.queuedKw, 1e7), queueNetted: ho.queueNetted === true,
+      band: ho.band && typeof ho.band === 'object' ? { loKw: sNum(ho.band.loKw, 1e7), hiKw: sNum(ho.band.hiKw, 1e7), text: sStr(ho.band.text, 80) } : null,
+      distanceM: sNum(ho.distanceM, 1e6), addressResolved: ho.addressResolved === true, grain: sStr(ho.grain, 60),
+      notes: (Array.isArray(ho.notes) ? ho.notes : []).map(function (n) { return sStr(n, 240); }).filter(Boolean).slice(0, 4),
+      direct: ho.direct === true, confident: ho.confident === true, verify: sStr(ho.verify, 300),
+      others: (Array.isArray(ho.others) ? ho.others : []).map(function (n) { return sStr(n, 80); }).filter(Boolean).slice(0, 4),
+      link: ho.link && /^https:\/\/[^\s"'<>]+$/i.test(String(ho.link.url || '')) ? { url: String(ho.link.url).slice(0, 300), label: sStr(ho.link.label, 120) } : null } : null,
     utility: ut ? { name: sStr(ut.name, 120), key: sStr(ut.key, 40), eiaId: sStr(ut.eiaId, 12), basis: ut.basis === 'territory' ? 'territory' : 'zip' } : null,
     sources: { substations: sStr(src.substations, 160), fcc: sStr(src.fcc, 80), peeringdb: sStr(src.peeringdb, 80), hosting: sStr(src.hosting, 160), utility: sStr(src.utility, 80) },
     notes: (Array.isArray(x.notes) ? x.notes : []).map(function (n) { return sStr(n, 300); }).filter(Boolean).slice(0, 10),
@@ -1172,7 +1181,17 @@ function linesOf(v, d, site, cfg, files) {
   else if (ix.state === 'working') i.push('Will-serve requested' + (iv.studyStatus && iv.studyStatus !== 'none' ? ' · study ' + iv.studyStatus : '') + (iv.utility ? ' · ' + iv.utility : ''));
   else if (ix.state === 'fails') i.push('Fails: ' + (iv.reason || ''));
   else i.push('Will-serve not requested');
-  if (hosting && ix.state !== 'confirmed') { i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hosting.loadKw != null ? fmt(hosting.loadKw) + ' kW of load hosting' : 'no load figure') + (hosting.circuit ? ' on ' + hosting.circuit : '') + (hosting.substation ? ' (' + hosting.substation + ')' : '')); isrc.push(hosting.source || 'Hosting capacity map'); }
+  if (hosting && ix.state !== 'confirmed') {
+    var hparts = [];
+    if (hosting.loadKw != null) hparts.push(fmt(hosting.loadKw) + ' kW of load hosting');
+    if (hosting.genKw != null) hparts.push(fmt(hosting.genKw) + ' kW of generation hosting');
+    if (hosting.storageKw != null && hosting.storageKw !== hosting.genKw) hparts.push(fmt(hosting.storageKw) + ' kW for storage');
+    i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hparts.length ? hparts.join(', ') : 'no figure') + (hosting.loadKw == null && hparts.length ? ' (no load figure published)' : '') + (hosting.circuit ? ' on ' + hosting.circuit : '') + (hosting.substation ? ' (' + hosting.substation + ')' : ''));
+    if (hosting.verify) i.push(hosting.verify);
+    isrc.push(hosting.source || 'Hosting capacity map');
+  }
+  /* no figure from the utility's own feed: named, and said to be verified with the utility */
+  else if (sc && sc.hosting && sc.hosting.verify && ix.state !== 'confirmed') i.push((util ? (utilBasis === 'zip' ? 'utility found from the ZIP: ' + util : util + ' serves the point') + ' · ' : '') + sc.hosting.verify);
   else if (util && ix.state !== 'confirmed') i.push(utilBasis === 'zip' ? 'utility found from the ZIP: ' + util : util + ' serves the point');
   else if (!util && ix.state === 'open') i.push('utility not found yet');
   if (ix.evidenceFileId) isrc.push(fileName(files, ix.evidenceFileId) || 'document on file');

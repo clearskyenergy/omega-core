@@ -26,6 +26,35 @@ function none(lat,lng){return {version:'t',point:{lat:lat,lng:lng},territory:{ca
   utility:{key:'de-munis',display:'Town of Smyrna',eiaId:1},coverage:'no-public-map',source:null,circuits:[],best:null,body:null,verdict:{verdict:{key:'study'},circuit:{}},note:'No Delaware municipal utility publishes hosting capacity.',verify:{viewerUrl:'https://www.demecinc.net/contact/',label:'x'}};}
 function down(lat,lng){return {version:'t',point:{lat:lat,lng:lng},territory:{candidates:[{display:'Pepco',eiaId:15270}],confident:true},utility:{key:'pepco',display:'Pepco'},coverage:'unreachable',source:null,circuits:[],best:null,body:null,verdict:{verdict:{},circuit:{}},note:'Pepco\'s map did not answer.'};}
 
+/* CONFIRMED, OR TO VERIFY, and a transmission station beside an answer with no circuit (2026-12-10, Tommy: "i dont see the wv
+   data yet, also if the sites are not confirmd it should say verify for instance if its not a direct feed from the utility
+   it needs to let us know"). */
+test('verify: a figure is a direct feed only when a named feeder is resolved at the address; a station is never a circuit',function(){
+  var at='2026-12-10T10:00:00.000Z',row={id:'crexi:1',lat:39.084,lon:-77.153,state:'MD'};
+  function laid(o,edit){var a=read(39.084,-77.153,o||{});if(edit)edit(a);return LC.applyTo(row,LC.reading(a,at)).circuit;}
+  assert.deepEqual(laid().verify,[],'Pepco names the feeder and resolves it at the address');
+  assert.deepEqual(laid({},function(a){a.source.addressResolved=false;}).verify,['address'],'the nearest circuit, not one resolved at the address');
+  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].name='BGE grid block T1';a.circuits[0].ledgerId='bge:T1';}).verify,['feeder'],'a grid block names no feeder');
+  assert.deepEqual(laid({},function(a){a.circuits[0].band={minKw:1000,maxKw:4000,text:'Up to 4 MW'};}).verify,['range']);
+  assert.deepEqual(laid({},function(a){a.territory.confident=false;}).verify,['utility'],'more than one utility may serve the point');
+  assert.deepEqual(laid({},function(a){a.source.refreshed='2024-10-01';}).verify,['old'],'a map over a year old');
+  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].ledgerId='dominion:@1,2';a.circuits[0].band={minKw:0,maxKw:1000,text:'Up to 1 MW'};a.territory.confident=false;}).verify,['feeder','range','utility'],'every reason is said');
+  /* West Virginia: no circuit, AEP's station beside the answer. Made-up station. */
+  var a=none(38.35,-81.63);a.utility={key:'appalachian',display:'Appalachian Power',eiaId:733};a.territory={candidates:[{display:'Appalachian Power',eiaId:733,registryKey:'appalachian'}],confident:true};
+  a.station={key:'aep-tx',name:'EXAMPLE STREET',state:'WV',kv:[138,345],loadMw:81.44,limitType:'Thermal',km:2.44,count:12,withinKm:40,published:'2026-10-13',utility:'AEP',note:'x',viewerUrl:'https://example.com'};
+  var rd=LC.reading(a,at);
+  assert.deepEqual(rd.station,{k:'aep-tx',n:'EXAMPLE STREET',st:'WV',kv:[138,345],mw:81.4,km:2.4,on:'2026-10-13'});assert.equal(rd.circuit,null);assert.ok(LC.valid(rd));
+  assert.ok(JSON.stringify(rd).length<420,'a station costs a reading under a hundred bytes');
+  var w=LC.applyTo({id:'crexi:w',lat:38.35,lon:-81.63,state:'WV'},rd);
+  assert.equal(w.nameplate,null,'never a listing\'s kW');assert.equal(w.feederId,'');assert.equal(w.circuit.status,'none');assert.deepEqual(w.circuit.verify,['station']);
+  assert.equal(w.circuit.station.name,'EXAMPLE STREET');assert.equal(w.circuit.station.loadMw,81.4);assert.equal(w.circuit.station.miles,1.5);assert.equal(w.circuit.station.utility,'AEP');
+  assert.match(w.circuit.station.note,/^No circuit figure is published here\. The nearest AEP transmission station is EXAMPLE STREET \(138\/345 kV\), about 1\.5 miles away: AEP publishes a load hosting limit of 81\.4 MW there \(2026-10-13\)\..*Verify with Appalachian Power\.$/);
+  assert.match(w.circuit.station.viewerUrl,/^https:\/\/www\.arcgis\.com\//,'the link is the registry\'s, never one a stored reading carries');
+  /* a station on an answer that HAS a circuit is not kept; a station from a source the registry does not hold is not laid */
+  var both=read(39.084,-77.153);both.station=a.station;assert.equal(LC.reading(both,at).station,undefined);
+  var forged=Object.assign({},rd,{station:Object.assign({},rd.station,{k:'someone-else'})});assert.equal(LC.applyTo({id:'crexi:w',lat:38.35,lon:-81.63},forged).circuit.station,undefined);
+  assert.deepEqual(LC.applyTo({id:'crexi:w',lat:38.35,lon:-81.63},Object.assign({},rd,{station:undefined})).circuit.verify,[],'no figure and no station: nothing to verify, the card says nothing is published');
+});
 test('a reading: what is kept, what it lays on a row, and what is never kept or applied',function(){
   var rd=LC.reading(read(39.084,-77.153,{kw:3130,net:2900,queued:230}),'2026-12-09T10:00:00.000Z');
   assert.equal(LC.valid(rd),true);assert.equal(rd.utility,'Pepco');assert.equal(rd.circuit.publishedKw,3130);assert.equal(rd.circuit.netKw,2900);assert.equal(rd.circuit.queuedKw,230);
@@ -92,12 +121,12 @@ test('the background pass reads only states whose wired utilities are all on the
   /* an answer with no figure is only as good as the registry that gave it: where maps are wired it is asked again when the registry changes */
   var blank=LC.reading(none(39.084,-77.153),'2026-12-09T08:00:00.000Z'),stale=Object.assign({},blank,{hs:'2026-12-09.2'}),untagged=Object.assign({},blank);delete untagged.hs;
   assert.equal(blank.hs,LC.REG);assert.ok(LC.REG&&HS.VERSION.indexOf(LC.REG)>=0,'a reading carries the registry it was taken under');
-  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','WV'),r('o','MD'),r('p','MD'),r('q','MD')];
+  var rows2=[r('k','MD'),r('l','MD'),r('m','MD'),r('n','GA'),r('o','MD'),r('p','MD'),r('q','MD'),r('w','WV')];
   /* 2026-12-10: a figure worked out by a rule the registry has since corrected (HS.REREAD: Pepco, Delmarva and ACE, whose queue came off the wrong side) is asked again; any other figure is kept its thirty days */
   var figure=Object.assign({},fresh),old=function(key,hs){return Object.assign({},figure,{utilityKey:key,hs:hs});};
   assert.ok(HS.REREAD.pepco&&HS.REREAD.delmarva&&HS.REREAD.ace&&!HS.REREAD.comed&&!HS.REREAD['potomac-edison']);
-  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:old('potomac-edison','2026-12-09.2'),p:old('pepco','2026-12-09.4'),q:old('pepco',HS.REREAD.pepco)},now).map(function(x){return x.id;}),['l','m','p'],
-    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired; not in West Virginia, where none is; a figure is kept its thirty days, unless its rule was corrected since');
+  assert.deepEqual(LC.due(rows2,{k:blank,l:stale,m:untagged,n:stale,o:old('potomac-edison','2026-12-09.2'),p:old('pepco','2026-12-09.4'),q:old('pepco',HS.REREAD.pepco),w:stale},now).map(function(x){return x.id;}),['l','m','p','w'],
+    'this registry\'s answer waits; an older registry\'s is asked again in Maryland, where maps are wired, and in West Virginia, where a transmission station is read beside the answer (2026-12-10); not in Georgia, where nothing is; a figure is kept its thirty days, unless its rule was corrected since');
   assert.ok(LC.signature().indexOf(LC.REG)>=0,'and a finished set is walked again when the registry changes');
 });
 
@@ -128,6 +157,21 @@ test('readings are kept in their own small documents, per set, and a foreign or 
   await LC.saveMany(db,'example.com','big',many);
   var held=db.docs.get('toolData/example.com/tools/'+LC.docId('big',0)).reads;
   assert.equal(Object.keys(held).length,LC.MAX_PER_SHARD);assert.equal(held[first],undefined,'the oldest reading went');
+  /* THE HASH IS EVEN (2026-12-10). It lost its low bits in a floating-point product: a third of every set went to document 0
+     and a third to document 8, Ohio's 15,161 listings put 3,414 in a document of 1,800, the set never finished and the sets
+     behind it (Pennsylvania, Tennessee, Virginia, West Virginia) were never read. */
+  var spread=[],big=0,small=1e9;for(var s0=0;s0<LC.SHARDS;s0++)spread.push(0);
+  for(var c0=0;c0<15161;c0++)spread[LC.shard((c0%3?'crexi:':'crexi:lease-')+(1200000+c0*53))]++;
+  spread.forEach(function(x){if(x>big)big=x;if(x<small)small=x;});
+  assert.ok(big<1150&&small>750,'15,161 listings are about 950 a document, every document: '+spread.join(','));
+  assert.ok(big<LC.MAX_PER_SHARD,'so Ohio fits, and its pass finishes');
+  /* and a document is kept under what Firestore holds, whatever the count: a refused write would stop the set for good */
+  var fat={},pad=new Array(2400).join('x');
+  for(var f0=0,g0=0;g0<600;f0++){var fid='f'+f0;if(LC.shard(fid)!==1)continue;var fr=LC.reading(read(39.084,-77.153),new Date(Date.UTC(2026,1,1)+g0*60000).toISOString());fr.circuit.sub=pad;fat[fid]=fr;g0++;}
+  await LC.saveMany(db,'example.com','fat',fat);
+  var fheld=db.docs.get('toolData/example.com/tools/'+LC.docId('fat',1)).reads,fbytes=0;
+  Object.keys(fheld).forEach(function(k){fbytes+=k.length+fheld[k].at.length+fheld[k].j.length+8;});
+  assert.ok(fbytes<1000000&&Object.keys(fheld).length<600&&Object.keys(fheld).length>300,'the oldest went until the document fits: '+Object.keys(fheld).length+' readings, '+fbytes+' bytes');
 });
 
 /* api/site-catalog.js with the door replaced. */
@@ -168,22 +212,24 @@ test('opening a listing asks its own utility once, under the door\'s gate, and t
   var db=fakeDB();await seed(db);
   var h=endpoint(db,function(lat,lng){return lat===39.2?none(lat,lng):read(lat,lng,{kw:3130,net:2900,queued:230});});
   /* before: a dot with no circuit, a row with none */
-  var before=await h.post({action:'pins',set:'voltus-md'});assert.equal(JSON.stringify(before.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,null,0,0,4,1,0,0]));
+  var before=await h.post({action:'pins',set:'voltus-md'});assert.equal(JSON.stringify(before.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,null,0,0,4,1,0,0,0,null]));
   var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
   assert.deepEqual(h.asked,[[39.084,-77.153,'storage']],'one lookup, at the listing\'s own point');
   assert.deepEqual(h.gate.limited,[['hosting:u1',30]],'the person\'s own thirty a minute at the door');
   assert.equal(d.stored,true);assert.equal(d.answer.coverage,'read');assert.equal(d.fields.feederId,'pepco:14859');assert.equal(d.fields.nameplate,3130);assert.equal(d.fields.queue,230);assert.equal(d.fields.circuit.utility,'Pepco');assert.equal(d.fields.published.FEEDER,'14859');assert.equal(d.fields.published.BESS_HC,3130);
   var pins=await h.post({action:'pins',set:'voltus-md'});
-  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1,2]),'the dot carries what is left, that its own utility said so, and the market that utility is in (Pepco: PJM)');
+  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1,2,0,null]),'the dot carries what is left, that its own utility said so, and the market that utility is in (Pepco: PJM)');
   var one=(await h.post({set:'voltus-md',id:'crexi:1'})).rows[0];assert.equal(one.feederId,'pepco:14859');assert.equal(one.published.FEEDER,'14859');assert.equal(one.circuit.national,true);assert.equal(one.utility.name,'Pepco');
   assert.equal((await h.post({set:'voltus-md',minKw:2000})).total,1,'the minimum-kW filter finds it');
   var sheet=await h.post({action:'export',set:'voltus-md'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
   assert.equal(col('Utility'),'Pepco');assert.equal(col('Circuit'),'pepco:14859');assert.equal(col('Published hosting capacity kW'),3130);assert.equal(col('Available kW'),2900);
+  assert.equal(col('Capacity read'),'at the address, direct from the utility','the export says a confirmed figure is one (2026-12-10)');
+  assert.equal(LC.verifyText(['feeder','range']),'no feeder named (a grid cell or a line); the low end of a published range');assert.equal(LC.verifyText([]),'');
   /* the catalogue itself was never rewritten */
   assert.equal((await h.H.catalog(db,'example.com','voltus-md')).rows[0].feederId,'','a reading is laid over the rows, never published into them');
   /* a utility that publishes nothing: named, kept, no figure */
   var n=await h.post({action:'circuit',set:'voltus-md',id:'crexi:2'});assert.equal(n.stored,true);assert.equal(n.fields.circuit.status,'none');assert.equal(n.fields.utility.name,'Town of Smyrna');
-  assert.equal(JSON.stringify((await h.post({action:'pins',set:'voltus-md'})).pins[1]),JSON.stringify(['crexi:2',39.2,-77.2,0,null,0,1,4,1,1,0]),'asked, none published: no figure, never 0');
+  assert.equal(JSON.stringify((await h.post({action:'pins',set:'voltus-md'})).pins[1]),JSON.stringify(['crexi:2',39.2,-77.2,0,null,0,1,4,1,1,0,0,null]),'asked, none published: no figure, never 0');
   /* refusals */
   await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:3'}),{status:409},'an area-centre pin is somebody else\'s circuit');
   await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:4'}),{status:409},'no location, no point to ask about');

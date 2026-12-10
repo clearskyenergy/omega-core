@@ -1952,6 +1952,20 @@ stand-in copy read after the primary failed; never an error, a timeout or a
 partial reading (a layer, join or season that did not answer); SDG&E is
 never cached.
 `scripts/tests/thostingsources.js`; `npm run check:hosting` is the live check.
+**The figure reaches the screen, the assessment and Grid Atlas** (2026-12-10, Tommy:
+"make sure this data all gets reflected into the IRR tool for solela when we
+run reports and screening and also when we use the grid atlas"): the door
+answers `best` as an INDEX into `circuits[]`, and `grid-screen.js fromHosting`
+reads that shape (it once read `best` as the circuit, so no screened site ever
+kept a figure; `tgridscreen.js` G04 runs the real `compose` into it). A screen
+keeps every side the utility publishes, its range, queue and restrictions,
+`direct` and `verify`; with no figure from the utility's own feed it says
+"Verify with <utility>", never a number (`assess.js` `power.hosting` /
+`power.hostingVerify`, the card and the report's `hostingWords`). Grid Atlas
+asks the door once a pin (`hcEnsure`, `hcBlock`; `grid-atlas-dd.js ckHosting`
+is conditional on a published figure, never a pass; `tgridatlashosting.js`).
+The Site Finder is internal to Solela, never a paid product; a listing with no
+utility feed shows the nearest substation from federal data, said to be so.
 **A Site Finder listing carries its own utility's answer** (2026-12-09, Tommy:
 "the software needs to take the information and merge it together like it did
 for the other sites"): `api/site-catalog.js` `action: 'circuit'` asks this door
