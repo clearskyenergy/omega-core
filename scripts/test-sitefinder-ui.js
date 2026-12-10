@@ -35,6 +35,7 @@ const rows = [
     const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
+    const feasAsks=[];
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -70,6 +71,13 @@ const rows = [
         if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        /* the Feasibility 1 study: the real composer, on fixed readings */
+        if (cb.action==='feasibility') { feasAsks.push(cb);
+          await route.fulfill({json:{study:require('../api/_lib/feasibility.js').compose({now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
+            screen:{power:{substation:'Test Sub',kv:138,distanceMi:1.1},utility:{name:'Test Power',basis:'territory'},market:{iso:'PJM',label:'PJM',words:'capacity market'},hosting:{coverage:'read',loadKw:900,storageKw:1200,circuit:'F12'},
+              fiber:{verdict:'likely',carriers:['Carrier A'],carriersRead:true,route:{operator:'Route Co',mi:0.4},lateralMi:0.4},errors:[]},
+            water:{system:{status:'read',name:'Test Water'},flood:{status:'read',zone:'X',sfha:false,words:'outside the mapped floodplain'},surface:{status:'read',name:'Test Creek',distanceM:900}},
+            parcel:{ok:true,apn:'010-1',acres:2.5,zoning:'M-1',county:'Test County',source:'county'}})}}); return; }
         if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
           await route.fulfill({json:cb.part==='water'
             ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
@@ -588,6 +596,19 @@ const rows = [
     if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-table.png')});
     await page.locator('#listBar [data-list-view="cards"]').click(); await page.locator('.card').first().waitFor();
     if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-cards.png')});
+    /* the Feasibility 1 study: a button on the card, a page to print with the workspace's name on top */
+    const feasBtn=page.locator('.card [data-feas-id]').first(); assert.match(await feasBtn.innerText(),/Feasibility 1 study/);
+    const [study]=await Promise.all([page.context().waitForEvent('page'),feasBtn.click()]);
+    await study.locator('.dec').waitFor({timeout:15000});
+    const studyText=await study.locator('body').innerText();
+    assert.match(studyText,/Feasibility 1 study/); assert.match(studyText,/Prepared for/); assert.match(studyText,/December 10, 2026/);
+    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/); assert.match(studyText,/Compute[\s\S]*500 kW of IT/);
+    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.includes(h),'the study has '+h);
+    assert.match(studyText,/Test Water/); assert.match(studyText,/Carrier A/); assert.match(studyText,/\$900,000/);
+    assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
+    assert.ok((await study.locator('.hd .br').innerText()).trim().length>0,'the header carries the workspace\'s own name');
+    if(process.env.SITEFINDER_SHOTS) await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.png'),fullPage:true});
+    await study.close(); await page.locator('.card [data-feas-id]:not([disabled])').first().waitFor();
     await page.locator('[data-view="portfolio"]').click();
     assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
     assert.equal(await page.locator('#stage').isVisible(),false);

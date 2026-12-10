@@ -2227,6 +2227,23 @@ show again if it does not load; an approximate position says so and carries
 no pin). `dealOf(r)` is the ONE reading of For sale / For lease / Sale or
 lease and its price, on the card's third tile and the list's Table view
 (`listTableHtml`, the List tab's Cards / Table switch, `cs.listView`).
+**The Feasibility 1 study** (2026-12-10, Tommy: "a button i press on the
+property card that then prints out a pdf with the solela capital header on
+the top and a prepared for date … a section for bess and a section for
+compute"): the card's button posts what the card holds to `/api/site-catalog`
+`feasibility`, which reads the engines at the site's point at once and
+in-process, each under its own gate (Grid Atlas, the national hosting door,
+fiber and water through `readContext`, the parcel; a part that fails is said
+and never fails the study; nothing is stored), and `api/_lib/feasibility.js`
+(pure) judges: a decision for a battery and one for compute (Go to
+Feasibility 2, with conditions · No-go · Not enough read; never a plain Go,
+a no-go only on a figure that was read and is under `FLOOR`), then power,
+parcel, AHJ and permitting (the zoning tracker, the checklists' open
+permits), fiber, water, costs, and the two `grid-atlas-dd.js` checklists.
+The page only draws it, in a window opened on the click, under the
+workspace's own name (`brandName()`, never a literal) with an editable
+Prepared for and the date; the browser's print makes the PDF.
+`scripts/tests/tfeasibility.js`.
 The rules engine refuses an empty slice, so a site's first row is its own
 case: `scripts/test-sites-rules.js` runs the client's own writes against
 the rule in the emulator (run it after any change to either; rules deploy
