@@ -1,5 +1,34 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: an address goes where it says (2026-12-10)
+
+Tommy, of "3048 valley rd basking new jersey 07920" opening in Chicago under ComEd: "it should take me
+on the map to whatever site/ address i type". `clearsky-sitefinder.html`'s search ladder added ", IL, USA"
+to anything that did not say Illinois and took the first answer, so a New Jersey address became a Chicago
+point, the row read "IL", and ComEd's circuit was read for it.
+
+- `placeOf()` reads the state a person typed (its name, or its two letters at the end) and the state the
+  ZIP belongs to (`stateOfZip`, USPS prefixes); `stateOfMatch()` reads the state of a geocoder's match.
+- The ladder asks the address set out as street, town, ST ZIP and as street, ST ZIP (a town typed short
+  fails as a town), never adds a state to an address that carries one, and refuses a match in another
+  state. Illinois is added only to an address with no state and no ZIP.
+- An address with no state and no ZIP is looked for where the map is (the view, widened, is the
+  geocoder's preferred box); Illinois is added only while the map is over ComEd's territory.
+- The checked-address row carries the geocoder's state. Outside ComEd the card already asks the national
+  door for the point's own utility; that path is unchanged.
+- `geocodeOne(…, parts, state)`: a record being corrected uses its own state (or its ZIP's), and
+  `fixOnePin` refuses a match in another state.
+- **Census is asked by script callback.** It sends no cross-origin header, so the page's request to it had
+  always failed in a browser and every search fell to OpenStreetMap (3048 Valley Rd, Basking Ridge landed on
+  the town centre). `format=jsonp` is readable; checked live: Census returns the building for every form.
+- Held by the search pass at the end of `scripts/test-sitefinder-ui.js` (fails on the old page).
+
+- **The card names the utility and the address the pin is on** (same day, Tommy: "it is only saying PJM but not
+  saying on the card the utility servicing that site"): the serving utility is a chip beside the market tag
+  (`utilityChipHtml`), and "Verify with" names it. A searched address wears the geocoder's matched address (street,
+  town, state, ZIP), not what was typed. A utility that did not answer is said, with who was asked and Try again
+  (`r.natMiss`), never "Reading" for ever. A zero that is not confirmed at the address, or a range whose low end is
+  zero, is to verify (`softZero`): never "Not this one", never a red 0 kW pin.
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected

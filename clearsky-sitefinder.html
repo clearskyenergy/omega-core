@@ -1355,9 +1355,9 @@
     return out;
   }
   function tagChipsHtml(r) {
-    var t = siteTags(r);
-    if (!t.length) return '';
-    return '<div class="tagRow">' + t.map(function (x) {
+    var t = siteTags(r), u = utilityChipHtml(r);
+    if (!t.length && !u) return '';
+    return '<div class="tagRow">' + u + t.map(function (x) {
       return '<span class="tagChip" title="' + (x === 'ComEd' ? 'In ComEd territory: ComEd\u2019s hosting map answers for this site' : 'The serving utility is in ' + esc(x)) + '">' + esc(x) + '</span>';
     }).join('') + '</div>';
   }
@@ -1391,7 +1391,25 @@
   /* NOT CONFIRMED SAYS VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say verify … if its not a
      direct feed from the utility it needs to let us know"). A listing whose utility gave no circuit figure for the
      point has nothing from the utility's own feed behind it, so its pill says to verify, never a bare blank. */
-  function natShort(r) { return natOf(r) ? "Verify with utility" : ""; }
+  function natShort(r) { var n = natOf(r); return n ? "Verify with " + (n.utility || "utility") : ""; }
+  /* THE CARD NAMES THE UTILITY (2026-12-10, Tommy: "it is only saying PJM but not saying on the card the utility
+     servicing that site"). The chip beside the market tag is the serving utility as the national door named it; where
+     the territory maps name more than one, it says so. A point whose utility did not answer names who was asked. */
+  function utilityChipHtml(r) {
+    var n = natOf(r), who = n && n.utility ? String(n.utility) : "";
+    if (!who) return "";
+    var unsure = n ? !!(r.utility && r.utility.confident === false) : true;
+    return '<span class="tagChip" title="' + (unsure ? "The territory maps name this utility here but do not settle it: confirm with a bill" : "The utility that serves this site") +
+      '">' + esc(who) + (unsure && n ? " \u00b7 confirm" : "") + '</span>';
+  }
+  /* A zero that is not confirmed at the address is to verify, never a hard no; a range whose low end is zero likewise. */
+  function softZero(r) {
+    var n = natOf(r), b = n && n.band;
+    if (!n || !r.circ || !r.circ.known || r.circ.sellable > 0 || r.circ.oversubscribed) return "";
+    if (b && !(b.lo > 0) && b.hi > 0) return utilityName(r) + " publishes a range here (under " + fmt(b.hi) + " kW), not one figure: verify it";
+    if (verifyList(r).length) return utilityName(r) + " publishes 0 kW on " + (circuitName(r) || "the nearest circuit") + ", which is not confirmed for this address: verify it";
+    return "";
+  }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
      are doing it in comEd verses what we are showing in the other states"). ComEd publishes
      a battery figure of its own. Most utilities publish a generation figure and a load
@@ -3863,14 +3881,15 @@
   /* Build a record from a lookup. Deliberately the SAME shape a harvested
      parcel has, so every downstream thing — scoring, the meter, the claim
      form, CSV export — works on it without a special case. */
+  function properCase(x) { return String(x || "").toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function recordFromLookup(v, lat, lon) {
     var near = nearestKnown(lat, lon);
     var r = near ? near.row : null;
     var p = v.parcel;
     var rec = {
       id: "site:" + lat.toFixed(5) + "," + lon.toFixed(5),
-      addr: (p && p.addr) || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
-      city: (p && p.city) || (r ? r.city : ""), state: LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL", zip: "",
+      addr: (p && p.addr) || v.geoAddr || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
+      city: (p && p.city) || v.geoCity || (v.geoState && v.geoState !== "IL" ? "" : (r ? r.city : "")), state: v.geoState || (LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL"), zip: v.geoZip || "",
       lat: lat, lon: lon,
       type: r ? r.type : "Site lookup",
       subtype: p ? (p.county + " parcel") : "Checked address",
@@ -4645,6 +4664,11 @@
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
           'The address, the position and the listing are still real.</p>' + stationHtml(r) + '</div>';
       }
+      if (r.natMiss) {
+        return lead + '<p class="note warnb"><b>' + esc(r.natMiss.who || "The utility") + ' did not answer for this address.</b> ' +
+          esc(r.natMiss.why || "") + ' Nothing here is from the utility\u2019s own feed yet. ' +
+          '<a href="#" id="natRetry" data-noselect="1">Try again</a></p></div>';
+      }
       if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
           '<b>Reading the utility at this address now\u2026</b> Whose wire it is, the ' +
@@ -4842,17 +4866,19 @@
     /* A RANGE THAT STARTS AT ZERO IS NOT "NO CAPACITY" (2026-12-10): Dominion's lowest range is "Up to 1 MW", and it
        draws no line at all where nothing is left. The card counts 0 kW (the low end), and says the range. */
     var nb = (natOf(r) || {}).band, under = !held && known && left <= 0 && nb && !(nb.lo > 0) && nb.hi > 0;
-    var cls = held ? "partial" : !known ? "unknown" : under ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
+    var soft0 = !held && !under && known && left <= 0 && !!softZero(r);
+    var cls = held ? "partial" : !known ? "unknown" : under || soft0 ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
-      : r.offTerritory ? "Utility not read yet"
+      : r.offTerritory && !(natOf(r) && known) ? (r.natMiss ? (r.natMiss.who ? "Verify with " + r.natMiss.who : "Utility did not answer") : "Utility not read yet")
       : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (circuitName(r) || "the circuit") : "")
+      : soft0 ? "0 kW published" + (long ? " on " + (circuitName(r) || "the nearest circuit") : "")
       : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : stationOf(r) ? "Station " + Number(stationOf(r).loadMw).toLocaleString() + " MW" + (long ? " load limit at " + stationOf(r).name + ", " + stationOf(r).miles + " mi" : "")
       : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "Verify with utility" : "Circuit not read yet";
-    var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
+    var why = /^Verify with /.test(txt) ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
     /* a figure that is not a feeder confirmed at the address, or a station where there is no circuit at all: it says so */
     var vfy = !held && !r.offTerritory && ((known && verifyList(r).length > 0) || (!known && !r.approx && !!stationOf(r)));
     if (vfy && !known) cls = "partial";
@@ -4951,9 +4977,10 @@
            the sentence that misleads. Your own hold renames the pill. */
         '<span class="cst" style="background:' +
           (ownLive.length ? "#c98a2b"
-           : r.offTerritory ? "#8a94a0" : r.cst.color) + '">' +
+           : r.offTerritory ? "#8a94a0" : softZero(r) ? "#c98a2b" : r.cst.color) + '">' +
           esc(ownLive.length ? "You hold this"
-              : r.offTerritory ? "Utility not read yet"
+              : r.offTerritory ? (r.natMiss ? "Utility did not answer" : "Utility not read yet")
+              : softZero(r) ? "Verify capacity"
               : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
@@ -4970,7 +4997,7 @@
         })() + '</div>' +
         /* Every line below is switchable in Settings. Display only — nothing
            here changes a filter, a score or what was loaded. */
-        '<div class="mt">' + [r.city ? esc(r.city) : '',
+        '<div class="mt">' + [r.city ? esc(r.city) + (r.state && r.state !== 'IL' ? ', ' + esc(r.state) : '') : (r.state && r.state !== 'IL' ? esc(r.state) : ''),
             shows("type") ? esc(r.subtype || r.type || '') + (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '',
             shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : (r.lotAcres ? esc(String(r.lotAcres)) + " ac" : "")) : ''
           ].filter(Boolean).join(' &middot; ') + '</div>' + tagChipsHtml(r) + '</div>' +
@@ -5398,7 +5425,7 @@
      rooftop-accurate for US street addresses; Nominatim as the fallback.
      If both fail the record keeps its ZIP centroid AND keeps saying so.
      ══════════════════════════════════════════════════════════════════════ */
-  var GEO_CACHE = {}, geoBusy = 0;
+  var GEO_CACHE = {}, geoBusy = 0, GEO_NEAR = "", GEO_SEQ = 0;
 
   /* Geocode one query.
 
@@ -5433,6 +5460,82 @@
     setTimeout(fn, at - now);
   }
 
+  /* WHERE THE TYPED ADDRESS SAYS IT IS (2026-12-10, Tommy, of "3048 valley rd basking new
+     jersey 07920" landing in Chicago under ComEd: "it should take me on the map to whatever
+     site/ address i type"). The ladder added ", IL" to anything that did not say Illinois and
+     took the first answer, so a New Jersey address became a Chicago point and ComEd's circuit
+     was read for it. The state a person typed (its name, or its two letters at the end) and
+     the state the ZIP belongs to are read here; the ladder never adds another state to an
+     address that carries one, and a match in a different state is refused. */
+  var US_STATES = { "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC", "florida": "FL",
+    "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL", "indiana": "IN", "iowa": "IA", "kansas": "KS",
+    "kentucky": "KY", "louisiana": "LA", "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI",
+    "minnesota": "MN", "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+    "north dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI",
+    "south carolina": "SC", "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
+    "west virginia": "WV", "virginia": "VA", "washington": "WA", "wisconsin": "WI", "wyoming": "WY" };
+  var US_ABBR = {};
+  (function () { for (var k in US_STATES) if (US_STATES.hasOwnProperty(k)) US_ABBR[US_STATES[k]] = k; })();
+  /* The state a ZIP's first three digits belong to (USPS prefixes). */
+  var ZIP3 = [[5, 5, "NY"], [10, 27, "MA"], [28, 29, "RI"], [30, 38, "NH"], [39, 49, "ME"], [50, 54, "VT"], [55, 55, "MA"],
+    [56, 59, "VT"], [60, 69, "CT"], [70, 89, "NJ"], [100, 149, "NY"], [150, 196, "PA"], [197, 199, "DE"], [200, 200, "DC"],
+    [201, 201, "VA"], [202, 205, "DC"], [206, 219, "MD"], [220, 246, "VA"], [247, 268, "WV"], [270, 289, "NC"],
+    [290, 299, "SC"], [300, 319, "GA"], [320, 349, "FL"], [350, 369, "AL"], [370, 385, "TN"], [386, 397, "MS"],
+    [398, 399, "GA"], [400, 427, "KY"], [430, 459, "OH"], [460, 479, "IN"], [480, 499, "MI"], [500, 528, "IA"],
+    [530, 549, "WI"], [550, 567, "MN"], [570, 577, "SD"], [580, 588, "ND"], [590, 599, "MT"], [600, 629, "IL"],
+    [630, 658, "MO"], [660, 679, "KS"], [680, 693, "NE"], [700, 714, "LA"], [716, 729, "AR"], [730, 749, "OK"],
+    [750, 799, "TX"], [800, 816, "CO"], [820, 831, "WY"], [832, 838, "ID"], [840, 847, "UT"], [850, 865, "AZ"],
+    [870, 884, "NM"], [885, 885, "TX"], [889, 898, "NV"], [900, 961, "CA"], [967, 968, "HI"], [970, 979, "OR"],
+    [980, 994, "WA"], [995, 999, "AK"]];
+  function stateOfZip(zip) {
+    var n = parseInt(String(zip || "").slice(0, 3), 10), i;
+    if (!/^\d{5}/.test(String(zip || "")) || isNaN(n)) return "";
+    for (i = 0; i < ZIP3.length; i++) if (n >= ZIP3[i][0] && n <= ZIP3[i][1]) return ZIP3[i][2];
+    return "";
+  }
+  /* { state, typed, zip, street, city }: `typed` is true when the person named the state;
+     `street` and `city` are what is left once the state, the ZIP and "USA" are taken off. */
+  function placeOf(txt) {
+    var t = String(txt || "").replace(/\s+/g, " ").trim();
+    var out = { state: "", typed: false, zip: "", street: "", city: "" };
+    var z = t.match(/\b(\d{5})(-\d{4})?\b\s*(,?\s*(usa|us|united states))?\s*$/i), rest = t, m, k, names = [], i, re;
+    if (z) { out.zip = z[1]; rest = t.slice(0, z.index); }
+    rest = rest.replace(/[\s,]*\b(usa|united states)\s*$/i, "").replace(/[\s,]+$/, "");
+    for (k in US_STATES) if (US_STATES.hasOwnProperty(k)) names.push(k);
+    names.sort(function (a, b) { return b.length - a.length; });
+    for (i = 0; i < names.length && !out.state; i++) {
+      re = new RegExp("[\\s,]+" + names[i].replace(/ /g, "\\s+") + "$", "i");
+      m = rest.match(re);
+      if (m) { out.state = US_STATES[names[i]]; out.typed = true; rest = rest.slice(0, m.index); }
+    }
+    if (!out.state) {
+      m = rest.match(/[\s,]+([A-Za-z]{2})$/);
+      if (m && US_ABBR[m[1].toUpperCase()]) { out.state = m[1].toUpperCase(); out.typed = true; rest = rest.slice(0, m.index); }
+    }
+    if (!out.state && out.zip) out.state = stateOfZip(out.zip);
+    rest = rest.replace(/[\s,]+$/, "");
+    /* The street ends at its last street word; what follows it is the town. */
+    if (rest.indexOf(",") >= 0) {
+      out.street = rest.slice(0, rest.indexOf(",")).trim();
+      out.city = rest.slice(rest.indexOf(",") + 1).replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    } else {
+      m = rest.match(/^(\d+\s+.*\b(?:road|rd|street|st|avenue|ave|av|boulevard|blvd|drive|dr|lane|ln|way|highway|hwy|parkway|pkwy|court|ct|place|pl|terrace|ter|circle|cir|trail|trl|pike|turnpike|tpke|plaza|square|sq|route\s+\d+|rte\s+\d+)\.?)(\s+.*)?$/i);
+      if (m) { out.street = m[1].trim(); out.city = (m[2] || "").trim(); }
+      else out.street = rest;
+    }
+    return out;
+  }
+  /* The state a geocoder's match is in: Census ends "…, TOWN, ST, ZIP"; Nominatim says it. */
+  function stateOfMatch(matched, ad) {
+    var iso = ad && (ad["ISO3166-2-lvl4"] || ""), m;
+    if (/^US-[A-Z]{2}$/.test(iso)) return iso.slice(3);
+    if (ad && ad.state && US_STATES[String(ad.state).toLowerCase()]) return US_STATES[String(ad.state).toLowerCase()];
+    m = String(matched || "").match(/,\s*([A-Z]{2}),\s*\d{5}(-\d{4})?\s*$/);
+    return m && US_ABBR[m[1]] ? m[1] : "";
+  }
+
   function houseNumberOf(s) {
     /* A house number is a number followed by a STREET. "60653, IL, USA"
        starts with five digits and is a postcode — reading that as a house
@@ -5440,33 +5543,43 @@
        because nothing will ever match house number 60653. */
     var m = String(s || "").trim().match(/^(\d+)\s+(.+)$/);
     if (!m) return null;
-    if (/^(il|illinois|usa|us)\b/i.test(m[2])) return null;
+    var what = m[2].replace(/[\s,]*\b(usa|us)\s*$/i, "").replace(/[\s,]+$/, "");
+    if (!what || US_ABBR[what.toUpperCase()] || US_STATES[what.toLowerCase()]) return null;
     return m[1];
   }
 
-  function geocodeOne(addr, city, zip, cb, parts) {
-    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" : "v")).toLowerCase();
+  function geocodeOne(addr, city, zip, cb, parts, state) {
+    /* A record being corrected says its own state; one with none is Illinois's, where the
+       harvested records come from. Its town is never assumed outside Illinois. */
+    var st = String(state || "").toUpperCase() || stateOfZip(zip) || "IL";
+    var key = (addr + "|" + city + "|" + zip + "|" + (parts ? "p" + st : "v" + (GEO_NEAR || ""))).toLowerCase();
+    /* Where the map is, for an address that names no state: the nearer match is the one meant. */
+    var near = parts ? "" : GEO_NEAR;
     if (GEO_CACHE[key] !== undefined) { cb(GEO_CACHE[key]); return; }
     if (!addr) { cb(null); return; }
 
     var q = parts
-      ? (addr + ", " + (city || "Chicago") + ", IL " + (zip || "")).replace(/\s+/g, " ").trim()
+      ? (addr + ", " + (city || (st === "IL" ? "Chicago" : "")) + ", " + st + " " + (zip || "")).replace(/,\s*,/g, ",").replace(/\s+/g, " ").trim()
       : addr;
     var want = houseNumberOf(parts ? addr : q);
 
-    function accept(hit) { GEO_CACHE[key] = hit; cb(hit); }
+    function accept(hit, ad) { hit.state = stateOfMatch(hit.matched, ad); GEO_CACHE[key] = hit; cb(hit); }
     function reject() { GEO_CACHE[key] = null; cb(null); }
 
+    /* CENSUS IS ASKED BY SCRIPT, NOT BY REQUEST (2026-12-10, Tommy, of 3048 Valley Rd, Basking Ridge
+       landing on the town centre: "its not putting the right address"). The Census geocoder sends no
+       cross-origin header, so a browser's request to it always failed and every search fell through to
+       OpenStreetMap, which knows far fewer house numbers. It does answer a script callback, which a
+       browser may read. One answer or one timeout, never both. */
     var one = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress" +
       "?address=" + encodeURIComponent(q) +
-      "&benchmark=Public_AR_Current&format=json";
-    var x = new XMLHttpRequest();
-    try { x.open("GET", one, true); } catch (e) { nominatim(); return; }
-    x.timeout = 15000;
-    x.onreadystatechange = function () {
-      if (x.readyState !== 4) return;
-      var j = null;
-      try { j = JSON.parse(x.responseText); } catch (e) {}
+      "&benchmark=Public_AR_Current&format=jsonp";
+    var cbName = "__csGeo" + (++GEO_SEQ), tag = document.createElement("script"), settled = false;
+    function finish(j) {
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      if (tag.parentNode) tag.parentNode.removeChild(tag);
       var m = j && j.result && j.result.addressMatches && j.result.addressMatches[0];
       if (m && m.coordinates) {
         /* Census echoes what it matched. An exact number is best; a NEARBY
@@ -5487,9 +5600,12 @@
         return;
       }
       nominatim();
-    };
-    x.ontimeout = x.onerror = nominatim;
-    x.send();
+    }
+    window[cbName] = function (j) { finish(j); };
+    var timer = setTimeout(function () { finish(null); }, 15000);
+    tag.onerror = function () { finish(null); };
+    tag.src = one + "&callback=" + cbName;
+    document.head.appendChild(tag);
 
     function nominatim() {
       /* Serialised with a one-second gap. Nominatim's usage policy is one
@@ -5500,7 +5616,7 @@
     }
     function nominatimNow() {
       var u = "https://nominatim.openstreetmap.org/search?format=json&addressdetails=1" +
-        "&countrycodes=us&limit=5&q=" + encodeURIComponent(q);
+        "&countrycodes=us&limit=5" + (near ? "&viewbox=" + near : "") + "&q=" + encodeURIComponent(q);
       var y = new XMLHttpRequest();
       try { y.open("GET", u, true); } catch (e) { reject(); return; }
       y.timeout = 15000;
@@ -5530,7 +5646,7 @@
           r = j[i]; ad = r.address || {};
           if (want && ad.house_number === want) {
             accept({ lat: +r.lat, lon: +r.lon, src: "nominatim",
-                     exact: true, matched: r.display_name || "" });
+                     exact: true, matched: r.display_name || "" }, ad);
             return;
           }
         }
@@ -5548,7 +5664,7 @@
                    src: "nominatim",
                    exact: !want,
                    interpolated: !!want,
-                   matched: interpolated.display_name || "" });
+                   matched: interpolated.display_name || "" }, interpolated.address);
           return;
         }
         /* LAST PASS: take the first result whatever it is, flagged as a
@@ -5561,7 +5677,7 @@
         accept({ lat: +r.lat, lon: +r.lon, src: "nominatim",
                  exact: !want, interpolated: !!want,
                  street: !!(want && r.class === "highway"),
-                 matched: r.display_name || "" });
+                 matched: r.display_name || "" }, r.address);
         return;
                 reject();
       };
@@ -5593,6 +5709,8 @@
     r.geoFixed = true;
     geocodeOne(r.addr, r.city, r.zip, function (hit) {
       if (!hit) { cb(false); return; }
+      /* A match in another state than the record's own is not this record. */
+      if (r.state && hit.state && hit.state !== String(r.state).toUpperCase()) { cb(false); return; }
       r.lat = hit.lat; r.lon = hit.lon;
       r.approx = false;
       r.geoSrc = hit.src;
@@ -5605,7 +5723,7 @@
       if (cap && cap.nameplate != null) { r.nameplate = cap.nameplate; r.queue = cap.queue || 0; }
       enrich(r);
       cb(true);
-    }, true);
+    }, true, r.state);
   }
 
   /* The number in the pill: the kW left on the circuit, written as the phone
@@ -5628,9 +5746,10 @@
     var wire = circuitName(r) || "the circuit";
     if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
       (natOf(r) ? " · no published circuit (" + esc(utilityName(r)) + ")" : r.offTerritory ? " · utility not read yet: open the card" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
-    return '<div class="mkb' + st + (kw <= 0 ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
-             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : "no capacity left on " + esc(wire)) + '">' +
-             esc(pinLabel(kw)) +
+    var soft = kw <= 0 ? softZero(r) : "";
+    return '<div class="mkb' + st + (kw <= 0 && !soft ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
+             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : soft ? esc(soft) : "no capacity left on " + esc(wire)) + '">' +
+             (soft ? "Verify" : esc(pinLabel(kw))) +
            '</div>';
   }
 
@@ -5899,17 +6018,32 @@
   /* The same verify-on-open for a site outside ComEd: one lookup of the utility that
      serves this point, for the one card being opened. The answer is laid onto the record,
      so the pill, the circuit block, the battery size and the list card all follow it. */
+  var natRetryRec = null;
+  document.addEventListener("click", function (e) {
+    var t = e.target, r = natRetryRec;
+    if (!t || t.id !== "natRetry" || !r) return;
+    e.preventDefault(); e.stopPropagation(); delete r.natMiss; natRetryRec = null;
+    var b = document.getElementById("dBody"); if (b) b.innerHTML = drawerHtml(r) + verifyBlock("busy", r, {});
+    wireDrawer(r); render(); verifyNational(r);
+  }, true);
   function verifyNational(r) {
     var live = {}, pending = 2, set = null;
     function shown() { return (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id; }
     function shape() { var l = natLive(r, live.answer, live.err || null); l.parcel = live.parcel; return l; }
     function done() {
       if (--pending) return;
-      var changed = !live.err && applyNational(r, live);
-      if (changed) { enrich(r); repaintListingPin(r, set); }
+      var changed = !live.err && applyNational(r, live), missed = false;
+      if (changed) { delete r.natMiss; enrich(r); repaintListingPin(r, set); }
+      else if (!natOf(r) && !r.feederId) {
+        /* nobody answered: say who was asked and why, never "reading" for ever */
+        var cands = (((live.answer || {}).territory || {}).candidates || []).filter(function (c) { return c && !c.unassigned && (c.display || c.name); })
+          .map(function (c) { return c.display || c.name; }).slice(0, 3);
+        r.natMiss = { who: cands.join(" or "), why: live.err ? String(live.err) : ((live.answer || {}).note || "") };
+        natRetryRec = r; missed = true;
+      }
       if (shown()) {
-        if (changed) {
-          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
+        if (changed || missed) {
+          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true) + tagChipsHtml(r);
           document.getElementById("dBody").innerHTML = drawerHtml(r) + verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
           wireDrawer(r);
         } else {
@@ -5917,7 +6051,7 @@
           if (el) el.outerHTML = verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
         }
       }
-      if (changed) render();
+      if (changed || missed) render();
       autoGrid(r);
     }
     askUtility(r, function (err, d, inSet) {
@@ -6657,7 +6791,9 @@
     var blockers = [], opens = [];
 
     var sellable = r.circ && r.circ.sellable;
-    if (r.circ && r.circ.known && !(sellable > 0)) {
+    if (softZero(r)) {
+      opens.push(softZero(r));
+    } else if (r.circ && r.circ.known && !(sellable > 0)) {
       blockers.push(r.circ.oversubscribed
         ? "the circuit is oversubscribed"
         : "no capacity left on this circuit");
@@ -9683,22 +9819,47 @@
         attempts.push({ q: [p0].concat(parts.slice(1)).join(", "), kind: "street only", approx: true });
       attempts.push({ q: parts.slice(1).join(", "), kind: "city and ZIP", approx: true });
     }
-    if (!/\b(il|illinois)\b/i.test(txt))
+    /* THE ADDRESS GOES WHERE IT SAYS. The state typed, else the state the ZIP belongs to,
+       is the state every rung must land in. Illinois is added only to an address that names
+       no state and no ZIP at all (the tool's home), never to one that says where it is. */
+    var place = placeOf(txt), wantState = place.state;
+    if (place.street && wantState && /^\d+\s/.test(place.street)) {
+      /* The same address in the form the Census geocoder reads: street, town, ST ZIP. A town
+         typed short ("basking" for Basking Ridge) fails as a town, so the street with its
+         state and ZIP is asked too. Both keep the house number: a hit is the building. */
+      var tail = wantState + (place.zip ? " " + place.zip : "");
+      var full = place.street + (place.city ? ", " + place.city : "") + ", " + tail;
+      if (full.toLowerCase() !== txt.toLowerCase()) attempts.splice(1, 0, { q: full, kind: "state and ZIP set out" });
+      if (place.city) attempts.splice(2, 0, { q: place.street + ", " + tail, kind: "street, state and ZIP" });
+    }
+    /* NO STATE AND NO ZIP: the address is looked for WHERE THE MAP IS (Tommy: "if im any state on
+       the map and i type in an address it takes me to comed/ illinois"). The view, widened to a
+       region, is handed to the geocoder as the place to prefer; Illinois is added only when the
+       map is over ComEd's own territory. */
+    var mc = map.getCenter(), mb = map.getBounds(), padLat = Math.max(1, (mb.getNorth() - mb.getSouth()) / 2), padLon = Math.max(1.5, (mb.getEast() - mb.getWest()) / 2);
+    var atHome = !(LAY.inTerritory && !LAY.inTerritory(mc.lat, mc.lng));
+    GEO_NEAR = wantState ? "" : [(mc.lng - padLon).toFixed(3), (mc.lat + padLat).toFixed(3), (mc.lng + padLon).toFixed(3), (mc.lat - padLat).toFixed(3)].join(",");
+    if (!wantState && atHome)
       attempts.push({ q: txt + ", IL, USA", kind: "state added" });
-    var zip = (txt.match(/\b\d{5}\b/) || [])[0];
-    if (zip) attempts.push({ q: zip + ", IL, USA", kind: "ZIP centroid", approx: true });
+    else if (!place.typed && place.street)
+      attempts.push({ q: txt.replace(/\s*\b\d{5}(-\d{4})?\b\s*$/, "").replace(/,\s*$/, "") + ", " + wantState + " " + place.zip, kind: "state added" });
+    var zip = place.zip || (txt.match(/\b\d{5}\b/) || [])[0];
+    if (zip) attempts.push({ q: zip + (stateOfZip(zip) ? ", " + stateOfZip(zip) : "") + ", USA", kind: "ZIP centroid", approx: true });
+    if (place.city && wantState) attempts.push({ q: place.city + ", " + wantState + ", USA", kind: "city and ZIP", approx: true });
 
     var ai = 0;
     (function rung() {
       if (ai >= attempts.length) {
         head("Not found",
-             "No match for \u201c" + raw + "\u201d after " + attempts.length +
-             " attempts. Try a cross street.");
+             "No match for \u201c" + raw + "\u201d" + (wantState ? " in " + wantState : "") + " after " + attempts.length +
+             " attempts. Try the town\u2019s full name, or a cross street.");
         return;
       }
       var a = attempts[ai++];
       geocodeOne(a.q, "", "", function (hit) {
         if (!hit) { rung(); return; }
+        /* A match in another state is another place: never taken, the next rung is asked. */
+        if (wantState && hit.state && hit.state !== wantState) { rung(); return; }
         landOn(hit.lat, hit.lon, raw, a, hit);
       }, false);
     })();
@@ -9720,6 +9881,7 @@
       }
       viabilityAt(lat, lon, label, function (v) {
         v.geoSrc = hit.src; v.approxPin = !!attempt.approx;
+        v.geoState = hit.state || wantState || "";
         /* WHICH fallback fired, not a guess at it. Three rungs are flagged
            approximate — street only, city and ZIP, and the ZIP centroid —
            and the Position line used to name the last one regardless. A rep
@@ -9730,6 +9892,10 @@
         v.geoInterp = !!hit.interpolated;
         v.geoStreet = !!hit.street;
         v.matched = hit.matched || "";
+        /* THE ADDRESS AS THE GEOCODER MATCHED IT ("3048 VALLEY RD, BASKING RIDGE, NJ, 07920"), not as it was typed:
+           the card then carries the town, the state and the ZIP of the building the pin is on. */
+        var gm = !attempt.approx && /^([^,]+),\s*([^,]+),\s*([A-Z]{2}),\s*(\d{5})$/.exec(v.matched);
+        if (gm) { v.geoAddr = properCase(gm[1]); v.geoCity = properCase(gm[2]); v.geoZip = gm[4]; }
         v.pinned = true;
         SRC.parcelAt(lat, lon, function (e, p) {
           v.parcel = p || null;

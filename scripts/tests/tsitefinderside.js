@@ -22,7 +22,7 @@ function cut(name) {
   return page.slice(i, j + 4);
 }
 var make = new Function('natOf', 'utilityName', 'circuitName', 'esc', 'fmt',
-  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('verifyList') + cut('stationOf') + cut('verifyWords') + cut('verifyHtml') + cut('stationHtml') + cut('kwPillHtml') +
+  cut('natSide') + cut('natSideHtml') + cut('natRangeHtml') + cut('verifyList') + cut('stationOf') + cut('verifyWords') + cut('verifyHtml') + cut('stationHtml') + cut('softZero') + cut('kwPillHtml') +
   '\nreturn { natSide: natSide, natSideHtml: natSideHtml, natRangeHtml: natRangeHtml, kwPillHtml: kwPillHtml, verifyList: verifyList, verifyHtml: verifyHtml, stationHtml: stationHtml, stationOf: stationOf };');
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 var P = make(natOf, function (r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; },
