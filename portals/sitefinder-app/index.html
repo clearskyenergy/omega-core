@@ -402,7 +402,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
   function switchOrg(v) {
     v = String(v || "").trim().toLowerCase();
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) return;
-    setPref("sfapp.org", v); ST.org = v; $("topOrg").textContent = v;
+    setPref("sfapp.org", v); ST.org = v; $("topOrg").textContent = topLabel();
     ST.rows = []; ST.byId = {}; ST.leases = {}; ST.projects = {}; ST.epoch++;
     if (window.OmegaSiteScore) window.OmegaSiteScore.reset();
     if (SAVES) SAVES.init(v, ST.user, function () {}, ST.db);
@@ -702,6 +702,11 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
   function openProposal(r, result) {
     window.OmegaSiteLease.openProposal(result, { host: (r.owner && r.owner.name) || "", rep: repName(), address: r.addr });
   }
+  /* The header's second line. ClearSky staff read ClearSky's own name there
+     (Tommy, 2026-12-09: "make it not say chileasing and say ClearSky Energy
+     Solutions"); the client workspace they are working in stays on Account.
+     A client's own people still read their workspace. */
+  function topLabel() { return ST.staff ? "ClearSky Energy Solutions" : ST.org; }
   function repName() { return (ST.user && (ST.user.displayName || ST.user.email)) || ""; }
   function orgName() { var t = window.CLEARSKY_CONFIG && window.CLEARSKY_CONFIG.tenant; return (t && (t.name || t.brand)) || ST.org; }
 
@@ -888,7 +893,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       if (!u) { $("topWho").textContent = ""; $("topOrg").textContent = "ClearSky-OMEGA"; show("signin"); return; }
       ST.org = orgFor(u);
       $("topWho").textContent = u.displayName || u.email || "";
-      $("topOrg").textContent = ST.org;
+      $("topOrg").textContent = topLabel();
       if (SAVES) { SAVES.init(ST.org, u, function () { if (ST.view === "saved") renderSaved(); if (ST.view === "site" && ST.sel && ST.byId[ST.sel]) renderSite(ST.byId[ST.sel]); }, ST.db); SAVES.onChange(function () { ST.confirmed = {}; if (ST.view === "saved") renderSaved(); if (ST.view === "site" && ST.sel && ST.byId[ST.sel]) renderSite(ST.byId[ST.sel]); }); }
       if (L.setIdentity) L.setIdentity(u.uid, u.email || "");
       L.attach(ST.db, ST.org, function () {});

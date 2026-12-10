@@ -28,6 +28,10 @@ const rows = [
       window.firebase = { auth: () => ({ currentUser: window._currentUser }) };
       localStorage.setItem('cs.repName', 'Test Rep');
     });
+    const opened=[];   /* listing ids asked of the Ohio set by a dot on the map */
+    const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
+    const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
+    const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/leaflet/')) {
@@ -51,8 +55,31 @@ const rows = [
       }
       if (url.pathname === '/api/site-catalog') {
         const cb=route.request().postDataJSON()||{};
+        const sets=[{key:'voltus-oh',label:'Ohio',network:'Voltus Battery Network',count:2}];
+        /* The Ohio set's own pins: positions the listings give, read by no circuit (ComEd is Illinois only). */
+        if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
+          ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
+        /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
+          await route.fulfill({json:cb.part==='water'
+            ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
+                flood:{status:'read',zone:'X',words:'outside the mapped floodplain (minimal hazard)',sfha:false},surface:{status:'read',name:'Scioto River',kind:'stream or river',distanceM:1206,withinM:2000}}}
+            : {part:'fiber',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',carriers:['AT&T','Spectrum'],carriersRead:true,carriersStatus:'read',symmetric1g:true,symmetricCount:1,
+                route:{operator:'Example Fiber',mi:0.42,status:'existing'},lateralMi:0.42,lateralTo:'published fiber layer (Example Fiber)',carrierHotel:'Cologix COL1',carrierHotelMi:3.1,verdict:'likely'}}}); return; }
+        if (cb.action==='circuit') { utilityAsks.push(cb); await route.fulfill({json:{stored:true,reading:{},
+          answer:{coverage:'read',utility:{key:'test',display:'Test Power',eiaId:1},source:{addressResolved:true},territory:{candidates:[{display:'Test Power',eiaId:1}],confident:true},
+            circuits:[{id:'F12',substation:'Sub A',publishedKw:2600,queuedKw:200,queueNetted:false}],best:0,verdict:{circuit:{netKw:2400}},
+            note:'Test Power publishes hosting capacity; this is its figure for the nearest feeder, 12 m from the point.',verify:{viewerUrl:'https://example.com/map',label:'Test Power\'s map'}},
+          fields:{feederId:'test:F12',sub:'Sub A',nameplate:2600,queue:200,utility:{attempted:true,name:'Test Power',confident:true,others:0},
+            published:{FEEDER:'F12',SS_N:'Sub A',BESS_HC:2600,PV_HC_kW:3100,Feeder_Q:200,BUFF_DIST:39},
+            circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
+        if (cb.set==='voltus-oh'&&cb.bbox) areaAsks.push(cb);
+        if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
+        if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
+          {id:'crexi:9901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/9901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
+          {id:'crexi:lease-9902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/9902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
         /* The whole snapshot as bare pins: one on its parcel with a circuit at the address, one street match rated from its block, one ZIP centre with no circuit. */
-        if (cb.action==='pins') { await route.fulfill({json:{version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
+        if (cb.action==='pins') { await route.fulfill({json:{sets,set:'',version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
           ['crexi:900',41.8504,-87.7092,0,700,0,2,1,1],['crexi:901',41.8516,-87.7128,1,302,0,2,0,0],['crexi:902',41.8492,-87.7118,0,null,1,1,0,1]]}}); return; }
         if (cb.id==='crexi:900'||cb.id==='crexi:901') { const lot=cb.id==='crexi:900'; await route.fulfill({json:{total:1,hasMore:false,manifest:{count:5,located:4},rows:[
           {id:cb.id,addr:lot?'900 Parcel Placed Way':'901 Street Match Road',city:'Chicago',state:'IL',zip:'60623',type:'Industrial',sqft:40000,lat:lot?41.8504:41.8516,lon:lot?-87.7092:-87.7128,src:'crexi-import',
@@ -62,7 +89,7 @@ const rows = [
               :{status:'matched',source:'US Census',accuracy:'street-interpolated, not rooftop',precision:'street',parcelTried:true},
             circuit:lot?{attempted:true,status:'attributed',ladder:2,layer:75,addressResolved:true,grain:'the buffered circuit, within 46 m',service:'Hosting_Capacity_TEST'}
               :{attempted:true,status:'attributed',ladder:2,layer:73,addressResolved:false,grain:'quarter-section block, best circuit in the block',service:'Hosting_Capacity_TEST'}}]}}); return; }
-        await route.fulfill({json:{total:4,hasMore:false,manifest:{count:4,located:3,approximate:1,unmatched:1,detailed:1},rows:[
+        await route.fulfill({json:{sets,total:4,hasMore:false,manifest:{count:4,located:3,approximate:1,unmatched:1,detailed:1},rows:[
           {id:'crexi:123',addr:'1 Listed Warehouse',city:'Chicago',state:'IL',zip:'60601',type:'Industrial',sqft:50000,lat:41.8,lon:-87.7,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/123/test',askPrice:100000},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[]},
           {id:'crexi:126',addr:'5730 W Dempster St',city:'Morton Grove',state:'IL',zip:'60053',type:'Industrial',subtype:'Retail | Pharmacy/Drug',sqft:44000,lat:42.04,lon:-87.78,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/126/test',askPrice:null},geocode:{status:'matched',accuracy:'street-interpolated'},photos:[],
             detail:{unpriced:true,daysOnMarket:1,updated:'Updated 1 day ago',headline:'Walgreens - Morton Grove, IL',noi:375435,occupancy:100,leaseType:'NN',leaseExpiration:'07/31/2028',yearBuilt:2001,listedBy:'JLL',brokers:[{name:'Alex Geanakos',firm:'JLL'},{name:'Mohsin Mirza',firm:'JLL',phone:'(312) 555-0142'}],capturedAt:'2026-09-22T12:00:00Z',src:'crexi-page'}},
@@ -103,7 +130,7 @@ const rows = [
       if (url.pathname === '/clearsky-sitefinder.html') {
         body = body.toString().replace('  connect();', '').replace('  setTimeout(function () { run(true); }, 200);', '')
           .replace(/\}\)\(\);\s*<\/script>\s*<script src="\/omega-grid-atlas-client.js">/,
-            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
+            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView,map:map};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
     });
@@ -237,6 +264,80 @@ const rows = [
     assert.match(walgreens,/Alex Geanakos, JLL\nMohsin Mirza, JLL · \(312\) 555-0142/,'brokers from the captured page are the contact');
     assert.equal((walgreens.match(/pending API integration/g)||[]).length,3,'value, last sale and owner still say why they are missing');
     assert.match(await page.locator('#catalogStatus').innerText(),/2 of 4 have Census street positions, 1 sit at the centre of their ZIP, 1 still need a location/);
+    /* Listing sets: the server's list is the picker; choosing one reads that set and nothing else. */
+    assert.equal(await page.locator('#catalogSetBox').isVisible(),true,'the picker shows once the workspace holds a listing set');
+    assert.equal(await page.locator('#catalogSet optgroup').getAttribute('label'),'Voltus Battery Network');
+    assert.equal(await page.locator('#catalogSet optgroup option').innerText(),'Ohio (2)');
+    await page.selectOption('#catalogSet','voltus-oh');
+    await page.waitForFunction(()=>/Voltus Battery Network · Ohio: 2 listings/.test(document.getElementById('catalogStatus').textContent));
+    assert.match(await page.locator('#catalogStatus').innerText(),/2 of 2 sit at the position their listing gives\. Every listing is on the map\./);
+    assert.match(await page.locator('#cards').innerText(),/9 Ohio Warehouse/);
+    assert.doesNotMatch(await page.locator('#cards').innerText(),/1 Listed Warehouse/,'the first catalogue is not mixed into a set');
+    await page.selectOption('#catalogSet','');
+    await page.waitForFunction(()=>/^4 listings/.test(document.getElementById('catalogStatus').textContent));
+    /* The map draws every listing set at once (Tommy, 2026-12-09: "i want the map to show everything … the crexi
+       listing tab is just a way to filter"): the workspace's three placed listings and Ohio's two, whichever set the tab is on. */
+    assert.equal(await page.locator('#legendSetBox').isVisible(),true,'the map has its own picker');
+    assert.equal(await page.locator('#legendSet').inputValue(),'*','and it starts on every listing set');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
+    assert.match(await page.locator('#cListings').getAttribute('title'),/5 of 7 listings are on the map; 2 have no location yet\..* From 2 listing sets\./);
+    assert.equal(await page.locator('#catalogSet').inputValue(),'','the tab is on the workspace\'s listings and Ohio is still drawn');
+    /* Narrowing the map to one set draws only it and goes there; the tab's set is not changed. */
+    await page.selectOption('#legendSet','voltus-oh');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='2');
+    await page.waitForFunction(()=>{const c=window.__siteTest.map.getCenter();return Math.abs(c.lat-39.86)<0.3&&Math.abs(c.lng+83.59)<0.8;});
+    assert.equal(await page.locator('#catalogSet').inputValue(),'','narrowing the map leaves the tab where it was');
+    /* A dot is opened from the set that holds it, not from the set the tab is on. */
+    const ohioDot=page.locator('.mkd[title*="Pin is the position the listing itself gives (Crexi)"]').first();
+    await ohioDot.waitFor();
+    await ohioDot.dispatchEvent('click');
+    await page.waitForFunction(()=>document.getElementById('dAddr').textContent==='9 Ohio Warehouse');
+    assert.deepEqual(opened,['crexi:9901'],'the Ohio listing was asked of the Ohio set, and its page opened');
+    /* Ohio is not ComEd's: the card asks the listing's own utility, once, and everything on it follows the answer. */
+    await page.waitForFunction(()=>/confirmed by Test Power/.test(document.getElementById('dBody').innerText));
+    assert.equal(utilityAsks.length,1);assert.equal(utilityAsks[0].id,'crexi:9901');assert.equal(utilityAsks[0].set,'voltus-oh','asked by its id in its own set, so the server keeps the answer with the listing');
+    /* ONE FORM: the Ohio card is drawn by the blocks a ComEd card is drawn by, with the utility's name where ComEd's would be. */
+    assert.match(await page.locator('#dPill').innerText(),/2,400 kW available on F12/,'the pill, as a ComEd card says it');
+    const utilityCard=await page.locator('#dBody').innerText();
+    assert.match(utilityCard,/VERIFIED AGAINST SOURCE/i);assert.match(utilityCard,/Circuit F12 confirmed by Test Power, address-resolved\./);
+    assert.match(utilityCard,/CIRCUIT F12 · SUB A/i,'the circuit block names the circuit as its utility does');
+    assert.match(utilityCard,/Hosting capacity\s*2,600 kW/);assert.match(utilityCard,/Other developers in queue\s*200 kW/);assert.match(utilityCard,/Left to sell\s*2,400 kW/);
+    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Net Load Capacity\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
+    assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Buffer distance\s*39/);
+    assert.match(utilityCard,/Battery · net load capacity\s*2,600 kW/);assert.match(utilityCard,/Solar · net generation\s*3,100 kW/);assert.match(utilityCard,/Large load · load side\s*N\/A/);
+    assert.match(utilityCard,/Test Power queue on this feeder\s*200 kW/);assert.match(utilityCard,/Queue refreshed\s*2026-11-30/);assert.match(utilityCard,/Buffer distance\s*39 ft/);
+    assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
+    assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
+    await page.locator('.mkb[title*="9 Ohio Warehouse · 2,400 kW available on F12"]').first().waitFor({state:'attached'});
+    /* Fiber and water on the same card: asked a part at a time, by the listing's id, drawn as the server said it. */
+    await page.waitForFunction(()=>/Scioto River/.test(document.getElementById('siteContext').innerText)&&/Example Fiber/.test(document.getElementById('siteContext').innerText));
+    assert.ok(contextAsks.includes('water:crexi:9901')&&contextAsks.includes('fiber:crexi:9901'));
+    const ctxCard=await page.locator('#siteContext').innerText();
+    assert.match(ctxCard,/Fiber outlook\s*Likely/);assert.match(ctxCard,/Carriers reporting fiber here\s*AT&T, Spectrum/);assert.match(ctxCard,/1 Gbps symmetric\s*Reported by 1 carrier/);
+    assert.match(ctxCard,/Nearest mapped fiber route\s*Example Fiber · 0\.42 mi \(existing\)/);assert.match(ctxCard,/Nearest carrier hotel\s*Cologix COL1 · 3\.1 mi/);
+    assert.match(ctxCard,/Water supplier\s*Columbus Public Water System\s*OH2504412/);assert.match(ctxCard,/It serves\s*1,305,946 people · 284,610 connections/);
+    assert.match(ctxCard,/Flood zone\s*X · outside the mapped floodplain/);assert.match(ctxCard,/Nearest surface water\s*Scioto River · 0\.7 mi/);assert.match(ctxCard,/Reported and mapped, not confirmed/);
+    assert.equal(await page.locator('#siteContext a[href^="https://echo.epa.gov/"]').count(),1);
+    assert.match(await page.locator('#siteContext a.btnLink').getAttribute('href'),/^\/grid-atlas\.html\?q=9%20Ohio%20Warehouse/);
+    const before=contextAsks.length;await page.locator('#ctxRefresh').click();
+    await page.waitForTimeout(400);
+    assert.equal(contextAsks.length,before+2,'Read again asks both parts again');
+    if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteContext').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT.replace(/\.png$/,'-context.png')}); }
+    if (process.env.SITEFINDER_UTILITY_SHOT) { await page.locator('#siteCircuit').scrollIntoViewIfNeeded(); await page.locator('#drawer').screenshot({path:process.env.SITEFINDER_UTILITY_SHOT}); }
+    /* Outside ComEd the list is the workspace's listings in view, most capacity first: never "Search failed" over a map of dots. */
+    await page.locator('#dClose').click();
+    await page.locator('[data-view="split"]').click();
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>/Your listings in this view/.test(document.getElementById('resS').textContent));
+    assert.ok(areaAsks.some(a=>a.sort==='capacity'&&a.page===0&&a.bbox&&a.bbox.n>a.bbox.s&&a.bbox.e>a.bbox.w),'the Ohio set was asked for the listings inside the view');
+    assert.doesNotMatch(await page.locator('#resN').innerText(),/Search failed/);
+    await page.locator('.card[data-id="crexi:9901"]').waitFor();
+    assert.match(await page.locator('.card[data-id="crexi:9901"]').innerText(),/9 Ohio Warehouse/);
+    await page.locator('[data-view="catalog"]').click();
+    await page.locator('.card[data-id="crexi:124"]').waitFor();
+    assert.equal(await page.locator('#lyListingsName').innerText(),'PJM Listings','the workspace\'s own word for its listings');
+    await page.selectOption('#legendSet','*');
+    await page.waitForFunction(()=>document.getElementById('cListings').textContent==='5');
     await page.evaluate(()=>{const d=document.getElementById('catalogDetails');d.hidden=false;d.open=true;});
     assert.match(await page.locator('#captureBookmarklet').getAttribute('href'),/^javascript:\(function crexiCaptureBookmarklet\(\)/,'the bookmarklet is built from the page\'s own function');
     assert.doesNotMatch(await page.locator('#captureBookmarklet').getAttribute('href'),/\/\/ /,'no line comments inside a javascript: URL');
@@ -254,6 +355,13 @@ const rows = [
     await page.locator('.card[data-id="crexi:124"] .siteMetrics').click();
     assert.equal(await page.locator('#rSave').count(),0,'unplaced listings cannot hold capacity');
     assert.match(await page.locator('#dVerify').innerText(),/Location not verified/i);
+    await page.locator('#dClose').click();
+    /* An Illinois listing no circuit has been read for asks on open too (it only said to zoom or search): by its id, so the listing keeps the answer. */
+    const asksBefore=utilityAsks.length;
+    await page.locator('.card[data-id="crexi:123"] .siteMetrics').click();
+    await page.waitForFunction(()=>/2,400 kW available on F12/.test(document.getElementById('dPill').innerText));
+    assert.equal(utilityAsks.length,asksBefore+1);assert.equal(utilityAsks[utilityAsks.length-1].id,'crexi:123','the Illinois listing was asked by its id');
+    assert.doesNotMatch(await page.locator('#dBody').innerText(),/No circuit is attributed to this site yet/);
     await page.locator('#dClose').click();
     /* The host lease offer, from the sized fixture: priced server-side, opened as a document. */
     await page.locator('[data-view="saved"]').click();

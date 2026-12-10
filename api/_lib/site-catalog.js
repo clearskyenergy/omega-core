@@ -14,6 +14,21 @@ var GROUP=40;
 /* A listing's page on Crexi: for sale /properties/<n>/…, for lease /lease/properties/<n>/….
    The two number their listings apart, so a lease row's id says so (crexi:lease-<n>). */
 var LISTING_URL=/^https:\/\/www\.crexi\.com\/(lease\/)?properties\/(\d+)\//;
+/* A workspace's catalogue is one snapshot of at most MAX_ROWS; a second market is a second
+   snapshot beside it, a LISTING SET (a state of a battery network, say): its own manifest
+   and pages under its own key, read, placed and exported exactly as the first is. The
+   set is named by the prepared file's own manifest (`set`, with a `label` and the
+   `network` it belongs to); a file that names none is the workspace's first catalogue,
+   as before. `sitefinderCatalogSets` lists a workspace's sets for the picker and the worker. */
+var SET=/^[a-z0-9][a-z0-9-]{0,23}$/;
+function setOf(v){if(v===undefined||v===null||v==='')return '';if(typeof v!=='string'||!SET.test(v))throw Error('Invalid listing set');return v;}
+function docId(set){return set?'sitefinderCatalog__'+set:'sitefinderCatalog';}
+function word(v,n){return String(v==null?'':v).replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);}
+/* What a re-publish carries from the manifest it read: the set and its names. */
+function carry(m,source){var o={orgId:m.orgId,source:source===undefined?m.source:source};if(m.set){o.set=m.set;o.label=m.label;o.network=m.network;}return o;}
+/* A position the listing itself published (the map pin on its Crexi page). It is a street
+   position, said to be the listing's and never Census's. */
+var LISTING_PIN='Crexi listing';
 function listingOf(url){var m=LISTING_URL.exec(String(url||''));return m?{lease:!!m[1],n:m[2],id:'crexi:'+(m[1]?'lease-':'')+m[2]}:null;}
 /* `opts.keepCircuits`: a server pass (circuit attribution, a re-publish after
    geocoding or a captured page) carries each row's attributed circuit through;
@@ -57,8 +72,12 @@ function validate(data,org,opts){
     if(L.lease){out.listed.forLease=true;if(typeof r.listed.askRate==='string'&&r.listed.askRate.trim())out.listed.askRate=r.listed.askRate.trim().slice(0,40);}
     if(Buffer.byteLength(JSON.stringify(out))>20000)throw Error('Listing too large');return out;
   });
+  var set=setOf(data.manifest.set),named={};
+  if(set){named.set=set;named.label=word(data.manifest.label,60)||set;named.network=word(data.manifest.network,60);}
+  var pins=rows.filter(function(r){return r.lat!==null&&r.geocode.status==='matched'&&r.geocode.source===LISTING_PIN;}).length;
+  if(pins)named.listingPins=pins;
   return {rows:rows,version:crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0,20),
-    manifest:{orgId:org,count:rows.length,located:rows.filter(function(r){return r.lat!==null;}).length,
+    manifest:Object.assign({orgId:org,count:rows.length,located:rows.filter(function(r){return r.lat!==null;}).length,
       approximate:rows.filter(function(r){return r.lat!==null&&r.geocode.status==='approximate';}).length,
       /* On its own parcel by the county's record (api/_lib/parcel-locate.js), and how many that pass has asked about. */
       parcel:rows.filter(function(r){return r.lat!==null&&r.geocode.precision==='parcel';}).length,
@@ -69,17 +88,17 @@ function validate(data,org,opts){
       unmatched:rows.filter(function(r){return r.lat===null;}).length,
       circuits:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed');}).length,
       circuitsTried:rows.filter(function(r){return !!(r.circuit&&r.circuit.attempted);}).length,
-      source:String(data.manifest.source||'Imported Crexi snapshot').slice(0,200),snapshot:true}};
+      source:String(data.manifest.source||'Imported Crexi snapshot').slice(0,200),snapshot:true},named)};
 }
 async function publish(db,org,input,opts){
-  var data=validate(input,org,opts),root=db.collection('toolData').doc(org).collection('tools'),ref=root.doc('sitefinderCatalog'),old=await ref.get();
+  var data=validate(input,org,opts),set=data.manifest.set||'',base=docId(set),root=db.collection('toolData').doc(org).collection('tools'),ref=root.doc(base),old=await ref.get();
   if(old.exists&&old.data().kind!=='sitefinder-catalog')throw Error('Existing unrelated document');
   /* Pages are read and written a group at a time, never one by one: a state's catalogue
      is 200+ page documents, and reading each in turn (once to check, once to read back)
      took the import past the function's 60 seconds. Each group's writes are their own
      batch, well inside Firestore's 10 MB a commit. */
   var pages=Math.ceil(data.rows.length/PAGE_ROWS),verified=0;
-  function pageRefOf(i){return root.doc('sitefinderCatalog_'+data.version+'_'+i);}
+  function pageRefOf(i){return root.doc(base+'_'+data.version+'_'+i);}
   function rowsOf(i){return data.rows.slice(i*PAGE_ROWS,(i+1)*PAGE_ROWS);}
   for(var g=0;g<pages;g+=GROUP){
     var idx=[];for(var i=g;i<Math.min(pages,g+GROUP);i++)idx.push(i);
@@ -93,8 +112,16 @@ async function publish(db,org,input,opts){
     back.forEach(function(s){verified+=s.exists&&Array.isArray(s.data().rows)?s.data().rows.length:0;});
   }
   if(verified!==data.rows.length)throw Error('Catalog read-back failed');
-  var m=Object.assign({},data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
+  /* A server pass that rewrites the rows (ComEd's circuits, the utility's name) keeps the
+     capacity read's own marks: the readings live beside the catalogue and are not touched
+     by it. Without this every such write sent the read back over the whole set, and it
+     never reached the next one (2026-12-09: Maryland stopped at 1,950 of 3,375 while
+     ComEd's pass was writing Illinois). A staff import carries nothing. */
+  var kept={};if(opts&&opts.keepCircuits&&old.exists)['readsDone','readsAt','readsWaiting','readsFor'].forEach(function(k){var v=old.data()[k];if(v!==undefined)kept[k]=v;});
+  var m=Object.assign({},kept,data.manifest,{kind:'sitefinder-catalog',version:data.version,pages:pages,detailed:data.rows.filter(function(r){return !!r.detail;}).length,importedAt:new Date().toISOString(),previousVersion:old.exists?old.data().version:null});
   await db.runTransaction(async function(t){var now=await t.get(ref);if(now.exists!==old.exists||(now.exists&&now.updateTime.toMillis()!==old.updateTime.toMillis()))throw Error('Catalog changed; retry');t.set(ref,m);});
+  if(set){var entry={};entry[set]={label:m.label,network:m.network||'',count:m.count,importedAt:m.importedAt};
+    await root.doc('sitefinderCatalogSets').set({kind:'sitefinder-catalog-sets',orgId:org,sets:entry},{merge:true});}
   return {imported:verified,manifest:m,starredSitesModified:false};
 }
 /* Captured listing pages onto their rows. `captures` is what the bookmarklet
@@ -132,4 +159,4 @@ function merge(existing,incoming){
   (incoming||[]).forEach(function(r){if(r&&!have[r.id]){have[r.id]=1;out.push(r);added++;}});
   return {rows:out,added:added,kept:out.length-added};
 }
-module.exports={validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS,GROUP:GROUP};
+module.exports={setOf:setOf,docId:docId,carry:carry,LISTING_PIN:LISTING_PIN,validate:validate,publish:publish,applyCaptures:applyCaptures,merge:merge,listingOf:listingOf,PAGE_ROWS:PAGE_ROWS,MAX_ROWS:MAX_ROWS,GROUP:GROUP};

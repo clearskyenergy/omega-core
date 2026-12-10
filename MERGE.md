@@ -1,5 +1,379 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: the rest of PJM works as ComEd territory does (2026-12-09)
+
+Tommy, over an Angola, Indiana listing reading "Circuit not read yet" beside a
+list that said "Search failed": "please get the utility capacity information
+into the map or the hosting so this tool works just like it does in comed
+territoy for the rest of the pjm", and "all of pjm should have that hosting
+capacity map information so that the energy cards are active and accurate".
+
+- **The capacity read has its own lane** (`api/logic-worker.js`
+  `?catalogue=read`, a third schedule, every minute, its own lease
+  `worker_leases/catalogue-read`; `api/site-catalog.js runNextPass(…, 'read')`).
+  Sharing one turn a minute with ComEd, names and parcels it read about 66
+  listings a minute. It now runs every minute, eight listings at a time for
+  44 s. ComEd, the utility's name, and places and parcels keep the rotation
+  (`?catalogue=1`), ComEd first on three ticks in six. The lanes never write
+  the same thing: the read lane writes its readings and its own marks on the
+  manifest (a merge), the rotation writes the rows.
+- **Every PJM state is read** (`listing-circuit.js bulkStates`): a state where
+  no utility's map is wired (Pennsylvania, Virginia, West Virginia, Kentucky,
+  Tennessee) is now walked too. The door reads no utility's map there; it
+  names who serves the point off the public territory layers and says that
+  utility publishes nothing, so the dot and the card say that instead of "not
+  read yet" until somebody opens it. A state with a wired utility that is not
+  on `BULK` stays out, so wiring a new utility takes its state out of the
+  background pass until the owner puts that utility on the list.
+- **The list outside ComEd is the workspace's listings in view**
+  (`clearsky-sitefinder.html listingsInView`): the parcel search is ComEd's
+  and Cook County's, and anywhere else it answered "Search failed … No
+  industrial parcels or listings in this view" over a map of dots. The list
+  now asks the sets whose dots are in the view for their listings inside the
+  bounds, most capacity left first (the server's existing `bbox` and
+  `sort: 'capacity'`; four sets and a hundred listings a set at most), each
+  with its stored reading laid on, so the cards, the score and the hosting
+  filter work as on a ComEd parcel. The header says what the list is and when
+  there are more than it shows.
+- **Why Maryland stopped at 1,950 of 3,375, and Ohio never started** (found on
+  the live site the same hour). Every server write of a set's rows replaced
+  its manifest, and with it the read's `readsDone` mark, so while ComEd's
+  pass was writing the two Illinois sets the read walked them again every
+  tick and never reached the next set. And Ohio, Michigan, North Carolina
+  and Indiana had been marked "nothing to read" an hour before their
+  utilities joined the list, so they would have waited thirty days.
+  `site-catalog.js publish` now carries the read's marks through a server
+  pass (a staff import carries nothing); a mark says which states it was
+  read for (`readsFor`, `listing-circuit.js signature()`), and a set marked
+  for other states is walked again; a parcel pass that moved a pin sends the
+  read back for it; and a set whose maps answer nothing at all no longer
+  holds the sets after it.
+- Not here: wiring Dominion, PECO and SMECO (bands, not figures) is the hosting
+  scout's draft PR; BGE's terms still bar it.
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
+## Site Finder: Ohio, Michigan and North Carolina in the background, and an Illinois listing asks on open (2026-12-09)
+
+Tommy, told that Ohio, Michigan and North Carolina were read only when a card
+opened (none of those maps states a rule on automated reads, each is
+`terms: 'review'` in the registry, Duke's website terms forbid robots): "add
+it all, and also match the circuits this is a site in illinois and its not
+showing the circuit read its on a circuit it should be on here" (1015 E State
+Parkway, Schaumburg: "No circuit is attributed to this site yet ... Zoom to
+14+ ... or search the address").
+
+- `api/_lib/listing-circuit.js BULK` now carries Ohio's six utilities,
+  Michigan's three and North Carolina's two. I&M's entry covers Michigan and
+  Indiana, so Indiana's listings are asked too and read "no published
+  circuit" (I&M maps Michigan only). The registry's `terms: 'review'` on each
+  entry is unchanged: the owner's decision is recorded beside the list, the
+  legal review is still owed.
+- `clearsky-sitefinder.html unreadListing(r)`: a listing with a real address
+  and no circuit asks the server's `circuit` action when its card opens,
+  inside ComEd as well. The door reads ComEd through ComEd's own service and
+  keys the circuit as ComEd's pass does; the listing keeps the answer, and
+  the pill, the card and the dot follow it. Checked live at the Schaumburg
+  address: ComEd E5323, substation S0549, 283 kW published, all of it queued.
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
+## Site Finder: the worker reads capacity first, every minute (2026-12-09)
+
+Tommy: "we need the hosting capacity information from the utilities in the
+tool please asap". Thirty minutes after #450 went live nothing had been read
+in the background: not one listing outside Illinois, and none of the 13,363
+Voltus Illinois listings.
+
+- **Why.** `api/logic-worker.js` ran the four catalogue passes as ONE chain,
+  places and parcels first. A parcel is asked for every placed listing, so
+  with fourteen state sets loaded (86,000 listings) every tick went to
+  parcels and no capacity would be read for weeks. The capacity read also
+  waited for ComEd's pass to mark each set (`circuitsDone`), which put every
+  other state behind Illinois.
+- **Now** (`api/site-catalog.js runNextPass`, `passOrder`): each tick has a
+  first choice, in a rotation of six: the other utilities' maps, ComEd, the
+  other utilities' maps, ComEd, the utility's name, places and parcels. A
+  pass with nothing to do gives its turn to the next in its order, so nothing
+  waits on anything and nothing starves. Still one pass a tick.
+- `toRead` no longer waits for `circuitsDone` (`due()` already leaves out a
+  listing ComEd answered, and Illinois is not a state this pass reads). The
+  read and ComEd passes mark a set with nothing for them and move on in the
+  SAME call; a call that only marked empty sets gives up its turn.
+- **Every minute.** A second cron, `/api/logic-worker?catalogue=1`, runs the
+  catalogue's pass alone (no order, no billing: their five-minute cadence is
+  unchanged) and stands down on the minutes the five-minute tick runs. A
+  lease (`worker_leases/catalogue`, Admin SDK only: no rule opens it, so it
+  is closed) keeps two passes from working at once; it is given back when a
+  pass ends and lapses by itself after 58 s. The read pass asks four listings
+  at a time for 36 s.
+- **Water** (`api/_lib/site-water.js`): on the live site USGS answered the
+  same waterway question in 0.3 s or in 22 s, and FEMA dropped a request
+  once. Each service is now asked again on a timeout, a dropped request or
+  an error body: 5 s, 6 s, 8 s, three asks at most.
+- The card's waiting text for a listing outside ComEd says the utility is
+  being read now (it read as if nothing was happening).
+- Not changed: which utilities the background pass may read
+  (`listing-circuit.js BULK`). Ohio, Michigan and North Carolina are read
+  when a card opens.
+- Held by `tests/listing-circuit.test.js`.
+
+## Site Finder: fiber and water on the property card (2026-12-09)
+
+Tommy: "i also want you to build an API integration from the system that
+pulls fiber details from grid atlas, and water details, so we can see that
+detail in the property card".
+
+- `api/site-catalog.js` `action: 'context'`, `part: 'fiber' | 'water'`, for a
+  listing (`{id, set}`) or a point. The card asks for each part when it
+  opens: water answers in a second, fiber in up to forty.
+- **Fiber is Grid Atlas's own service**, `api/network-proximity.js`, run
+  in-process with the caller's token, so ITS plan gate decides (a workspace
+  without Grid Atlas is told so), reduced by the portfolio screen's one
+  reader (`grid-screen.js fromNetwork`): carriers reporting fiber at the
+  address (FCC), 1 Gbps symmetric, the nearest mapped route, the lateral, the
+  nearest carrier hotel, the outlook. `vercel.json` carries that service's
+  data files with `api/site-catalog.js`, and the require is a literal (the
+  2026-11-09 lesson, `tscreenbundle.js`).
+- **Water is `api/_lib/site-water.js`** (new, server only): the supplier from
+  EPA's Community Water System service areas (name, PWSID, people and
+  connections served, EPA's own record linked), FEMA's flood zone at the
+  point, and the nearest open water within 2 km from USGS's hydrography (the
+  two layers Grid Atlas draws). A service that did not answer is "not read",
+  never "none"; "none" says what it does not mean. No capacity figure exists
+  in a public record and none is invented.
+- `api/_lib/listing-context.js` keeps each part thirty days beside the
+  listing (`sitefinderContext…`, the readings' sharded store made reusable as
+  `listing-circuit.js storeOf`, parts merged in the transaction), so the next
+  person sees it at once and the metered FCC lookup is not spent twice. A
+  part that did not answer is never kept; a bare point keeps nothing; an
+  area-centre pin is refused. "Read again" reads again.
+- `clearsky-sitefinder.html`: a "Fiber · water" block under Grid Atlas on
+  every card with an address pin, in the card's own row form, with Open in
+  Grid Atlas at the address. The page judges nothing.
+- Not built: fiber and water in the export, on the dots or as filters; a
+  background pass (the FCC lookup is metered); sewer or wastewater (no
+  national public record); water capacity (the supplier's will-serve).
+- Held by `tests/listing-circuit.test.js` and `scripts/test-sitefinder-ui.js`.
+
+## Site Finder: every listing carries its own utility's hosting capacity (2026-12-09)
+
+Tommy, from Solela, over the Voltus sets outside Illinois: "the listings are
+great but not without the energy data to create value on that property … the
+pin is associated to an address on the map which has the crexi information,
+but then also has the information from the utility on that address and the
+software needs to take the information and merge it together like it did for
+the other sites"; of the blue dots: "that needs to be fixed … to reflect the
+real time data"; and of the legend: "for imported listings i want it to say
+'PJM Listings'".
+
+- `api/_lib/listing-circuit.js` (new): the national door's answer for one
+  listing, kept small (`reading`), in `toolData/{org}/tools/sitefinderReads…`
+  (eight shards a set, oldest dropped past 1,800 a shard), and LAID OVER the
+  catalogue rows at read time (`overlay`): `feederId`, `sub`, `nameplate`,
+  `queue`, `circuit{national:true…}`, `utility{}`: the shape ComEd's pass
+  writes, so the pins, the minimum-kW filter, the card and the export need no
+  second rule. The catalogue is never republished for a reading (a publish
+  rewrites a whole set; two opens would race). Never kept: a map that did not
+  answer, a guessed utility, a half-answered read, SDG&E's figures. ComEd's
+  own answer on a row always stands, and a reading taken where the pin no
+  longer is does not apply.
+- `api/site-catalog.js` `action: 'circuit'`: opening a listing outside ComEd
+  asks `hosting-capacity._helpers.run` in-process for that ONE point, behind
+  the door's own plan gate and the person's own thirty a minute; `{id, set}`
+  keeps the answer with the listing, `{lat, lng}` (a searched address, a map
+  click) answers and keeps nothing; an area-centre pin is refused (its
+  circuit would be somebody else's).
+- **The background pass** (`readListings`, the scheduled worker after ComEd's
+  pass and before the utility-name pass): the same one-point question for
+  each listing not yet read, three at a time, in states whose wired utilities
+  are ALL on `LC.BULK` (Pepco, Delmarva, Potomac Edison, PSE&G, JCP&L, ACE,
+  Rockland: DC, DE, MD, NJ). A reading stands thirty days; a map that did not
+  answer is asked again after a day and is never shown as an answer; six
+  misses in a row stop the pass. **This is a decision, not a default**: the
+  PJM handoff said "No bulk reads of utility maps. One point lookup per
+  question." Tommy then asked for every listing to carry its capacity. The
+  pass is point lookups, one listing at a time, about twenty to forty a
+  five-minute tick, never a layer harvest; Ameren (whose terms forbid bots),
+  ComEd (its own pass), SCE and SDG&E are not on the list, and a utility is
+  added to `BULK` only after its `termsNote` is read. Legal sign-off on each
+  `termsNote` still stands as the registry says.
+- `api/_lib/utility-attribution.js` v2: a listing outside Illinois is named
+  by the territory pass without waiting for ComEd's attempt (it never had
+  one), and a set finished under v1 is walked again (`utilitiesLadder`).
+- **One form for every utility** (Tommy, the same day: "i want all the
+  utility details to be uniform to how comed did it so if you have to
+  translate that please do but this tool must be consistent and easy to
+  use"). The server translates a utility's figures into the field names
+  ComEd publishes (`listing-circuit.js comedShape` → the row's `published`:
+  FEEDER, SS_N, BESS_HC, PV_HC_kW, EV_HC_kW, Feeder_Q, BUFF_DIST; a side the
+  utility does not publish is left out, never zero), and
+  `clearsky-sitefinder.html` draws it with the blocks a ComEd card is drawn
+  by: "Verified against source" ("Circuit F12 confirmed by Pepco,
+  address-resolved"), the Circuit block, "Pepco's published record", the
+  report card's Battery / Solar / Large load rows, "Pepco queue on this
+  feeder", Queue refreshed, Buffer distance, "Open the Pepco map here". One
+  helper names the utility (`utilityName`), one names the circuit as its
+  utility does (`circuitName`; `feederId` stays the ledger's key). Nothing on
+  such a card speaks of ComEd; who may serve the point is listed only where
+  no circuit is published.
+  The legend's name for listings is the workspace's (`action: 'label'`, an
+  owner or administrator; `listingsLabel` on the sets document), never a
+  tenant's word in core.
+- Found while checking live: PSE&G's generation service now answers "Token
+  Required", so its points read half-answered and are not kept until the
+  registry is corrected (the hosting scout's second pass has it).
+- Capacity is read only where a utility's map is wired. Ohio, Pennsylvania,
+  Virginia, West Virginia, Indiana, Kentucky, Michigan, North Carolina and
+  Tennessee listings get the utility's NAME now and a figure when the
+  registry gains their maps.
+- Held by `tests/listing-circuit.test.js` (in `test:sitecatalog`) and
+  `scripts/test-sitefinder-ui.js`.
+
+## Site Finder: the map draws every listing set (2026-12-09)
+
+Tommy, from Solela, after the 14 Voltus Battery Network sets were imported
+and only Illinois dots showed: "i want the map to show everything … the map
+should show every listing as we go to those areas … a pin on the map that we
+can click on … the crexi listing tab is just a way to filter".
+
+- `clearsky-sitefinder.html`: the map's listing dots are no longer the one
+  set the listings tab is on. `mapSet` is `'*'` (every set the workspace
+  holds: its own listings and each named set) unless the legend's new picker
+  (`#legendSet`, under Imported listings, in every view with a map) narrows
+  it to one. Each set's pins are asked for separately, four at a time
+  (`askListingPins` / `pumpListingPins`), kept per set and composed into one
+  layer (`composeListingPins`): a listing held in two sets (the workspace's
+  Illinois catalogue and the network's Illinois set) is drawn once, and each
+  dot remembers its set, so `openListing` asks the set that holds it (it
+  asked the first catalogue, and a dot from a state's set "could not be
+  opened"). Choosing a set in either picker moves the map to that set's
+  listings (the middle 96% of its pins); the tab's picker never hides a dot.
+  76,941 dots draw in about 0.4 s on the canvas pane and pan in about 0.1 s.
+- `api/site-catalog.js`: the pins answer (`pinsAnswer`) names the workspace's
+  listing sets, which is how the map learns them without the listings tab
+  being opened; a workspace whose listings are all in sets gets an empty
+  answer with the sets named, never a 404.
+- Tests: `tests/site-catalog.test.js` (the pins answer), and
+  `scripts/test-sitefinder-ui.js` (five dots from two sets, the legend
+  picker narrowing and moving the map, an Ohio dot asked of the Ohio set).
+- Not here: a hosting-capacity layer, circuit reads and parcels outside
+  ComEd. Outside Illinois a dot is the listing's own position and reads
+  "Circuit not read yet".
+
+## PJM hosting capacity, second pass: PSE&G re-wired, and eight more states (2026-12-09)
+
+`api/_lib/hosting-sources.js` is `hosting-sources-2026-12-09.2` (cached
+rows re-read): `STATES` and `PJM_STATES` gain OH, VA, WV, IN, KY, MI, NC and
+TN, with 63 entries under `PJM_VERIFIED_AT`. `docs/HOSTING-PJM.md` has the
+dated table of every utility checked and the point read that proves it.
+
+- **PSE&G re-wired.** `NM_HCM_ServicePoints` now asks for a token; PSE&G
+  republished on 2026-11-30 as `NM_HCM_GenerationCapacity` and
+  `NM_HCM_LOAD_EVCapacity` (both kW, service points, no circuit or station
+  named). Readers, fields, units, test point (New Brunswick) and fixtures
+  follow; the queue stays netted.
+- **PHI restrictions moved.** ACE and Delmarva join
+  `PHI_Restrictions_10_23_26`, the service PHI's own restrictions map reads;
+  the June service stays with the June stand-in (`ACE_CAP_JUNE`).
+- **Verified, new:** Ohio Edison, The Illuminating Company and Toledo Edison
+  (FirstEnergy's Ohio grid: battery, generation and load, each from its own
+  map), AEP Ohio and Indiana Michigan Power in Michigan (AEP's grid,
+  filtered by state), Duke Energy Ohio, AES Ohio, Consumers Energy, DTE
+  Electric, Duke Energy Carolinas and Duke Energy Progress.
+- **Candidate:** Dominion (bands on state-wide lines, and an EV-only load
+  map). BGE stays a candidate and its terms are corrected: its Terms of Use
+  forbid reuse in another medium.
+- **None:** Appalachian Power, Mon Power, Wheeling Power, Kentucky Power,
+  Kingsport Power, Duke Energy Indiana and Kentucky, AES Indiana, NIPSCO,
+  CenterPoint Indiana, LG&E and KU (a transmission bus map only), TVA's
+  local power companies, and each state's co-op and municipal groups.
+- One EIA id in two states is ONE entry naming both (I&M IN+MI, Dominion
+  VA+NC, Appalachian VA+WV, KU KY+VA); where the map covers one of them,
+  the other finds no cell and the note says so. Potomac Edison stays
+  `states: ['MD']` (the Site Finder's background pass reads a state where
+  every wired utility is on its allowlist, and West Virginia is not mapped);
+  West Virginia's row is `potomac-edison-wv`.
+- New reader shapes, all small: `cellRange` (a cell's lowest and highest
+  figure as a band), `aepDate`, a JSON parse of Consumers' per-feeder column
+  for the feeder's name only, `coopsOf` / `munisOf`.
+- Tests: `thostingsources.js` accepts the PJM date for `pseg` and `ace`,
+  maps "co-ops" per state, expects Felton in `['NJ', 'DE', 'MD', 'VA']` and
+  Chicago in `['IL', 'MI']` (Michigan's rectangle reaches the Upper
+  Peninsula), and holds recorded rows and door runs for every new source.
+- Not here: the verdict engine, the door, the cache rules and
+  `utility-territory.js` are untouched. Dominion and BGE need a band or
+  block reader and their terms cleared first.
+
+## PJM hosting capacity, first pass: Delaware, DC, Maryland, Pennsylvania (2026-12-09)
+
+`api/_lib/hosting-sources.js` gains DE, DC, MD and PA: a `STATE_BOX` each,
+then `STATES`, and 22 entries under their own date, `PJM_VERIFIED_AT`
+(`2026-12-09`, exported with `PJM_STATES`; `thostingsources.js` accepts
+it only for an entry in those states). Every layer, field and test point
+was read live that day; `docs/HOSTING-PJM.md` is the record.
+
+- **Verified:** Pepco (PHI layers 0–1) and Delmarva (2–3) are ACE's data
+  and reader (`readAceGen`, the PHI web map's `resolve`, the June
+  publication as the stale stand-in, EV load). Delmarva joins PHI's DER
+  restriction as a required layer; Pepco has none, because PHI's
+  restriction service carries no Pepco feeder, and its note says so.
+  Potomac Edison's Maryland side reads FirstEnergy's
+  `Hosting_Capacity_MD_WFL1` layer 1 (`readPeMd`: feeder grid, MW, the
+  limiting factor, queue subtracted; generation only).
+- **Candidate:** BGE (grid-block min/max, no feeder), PECO (a load map in
+  MVA bands), SMECO (2024 MW bands), Choptank (a restriction map).
+- **None:** Delaware Electric Co-op (a tier map with no figure), PPL,
+  Duquesne, Met-Ed, Penelec, Penn Power, West Penn, UGI, Citizens',
+  Wellsborough, and the DE/MD/PA municipal and co-op groups.
+  `pjm(none(...))` stamps each with the PJM date.
+- Tests: Felton now sits in `['NJ', 'DE', 'MD']` and the door names
+  Delaware Electric Co-op by its own entry (it was "not wired"); door
+  tests at Rockville, Wilmington (a 0 kW restriction reads 0) and
+  Frederick. The existing 99 entries are unchanged.
+- Not here: Ohio, Virginia, West Virginia (second pass); BGE and PECO
+  readers; moving ACE and Delmarva to the newer `PHI_Restrictions_10_23_26`.
+
+## Site Finder: listing sets, the Voltus Battery Network picker (2026-12-08)
+
+Tommy, from Solela: "the same lists for each state in the PJM territory that
+we can put to site finder and have a filter for VOLTUS BATTERY NETWORK which
+will basically be these crexi sites". A workspace's catalogue was ONE
+snapshot of at most 20,000 rows, read whole by every request; the PJM
+footprint is 66,000 listings across 13 states and DC. So a workspace now
+holds LISTING SETS beside its first catalogue:
+
+- A prepared file names its set in its own manifest (`set`, a slug; `label`;
+  `network`). No `set` is the workspace's first catalogue, exactly as before.
+  `api/_lib/site-catalog.js` `setOf` / `docId` / `carry`: a set's manifest is
+  `sitefinderCatalog__<set>`, its pages `sitefinderCatalog__<set>_<version>_<i>`,
+  each set its own 20,000 rows; `sitefinderCatalogSets` lists a workspace's
+  sets for the picker and the worker.
+- `api/site-catalog.js` takes `set` on every action (search, pins, export,
+  import and append, details, geocode, circuits, utilities), caches per set,
+  and returns `sets` with a search. An import lands in the set the FILE names;
+  a request may repeat it, never contradict it. The scheduled worker walks
+  each workspace's first catalogue and then its sets (`eachCatalogue`).
+- A row may carry the position its own listing publishes: `geocode.source`
+  `Crexi listing`, status `matched`. It is counted apart (`listingPins`), the
+  panel says "sit at the position their listing gives" and the export says
+  "listing position", never Census.
+- ComEd's map is asked only about a listing in Illinois
+  (`circuit-attribution.js inState`); a set in another state is finished in
+  one worker tick, unmarked, and the utility-naming pass has nothing to do
+  there. Naming the utility for a whole state is a bulk pass that is NOT
+  built; a rep reads one site through the hosting-capacity door.
+- `clearsky-sitefinder.html`: a **Listing set** picker on the Crexi listings
+  panel, grouped by network; the list, the map's listing dots, the export and
+  the staff controls follow it. The import takes several files at once and
+  sends a large file a part at a time (about 3 MB each; the first part
+  imports, the rest append), so one file a state is one import.
+
+Not built: one search across every set of a network; utility names and
+hosting capacity for sets outside Illinois; removing a set; cleaning the
+page documents of superseded versions (as before).
+Held by `tests/site-catalog.test.js` (a set beside the first catalogue, the
+picker's list, the worker, the listing position) and
+`scripts/test-sitefinder-ui.js` (the picker, a set's own list and coverage).
+
 ## Who serves this point, on all three surfaces (2026-10-20)
 
 Prime's Circuit step lists who may serve a point and what each utility
@@ -4245,3 +4619,14 @@ street zoom or when its card is opened (imported listings carry theirs from
 the server at any zoom), and pills may overlap where sites are close, as in
 the app. `scripts/test-sitefinder-ui.js` (run here, Chromium).
 
+
+## Site Finder app: staff read ClearSky's name in the header (2026-12-09)
+
+Tommy, of the phone app's header reading "chileasing.com" under Site Finder:
+"make it not say chileasing and say ClearSky Energy Solutions on the top
+there". `portals/sitefinder-app/index.html` `topLabel()` is the header's
+second line: ClearSky staff read "ClearSky Energy Solutions"; a client's own
+people still read their workspace. Paint only: `ST.org`, the workspace every
+request carries, is unchanged, and Account still names the client workspace
+staff are working in. Not run here: `scripts/test-sitefinder-app.js` (needs
+Chromium); its rep is a client's, so its header assertion is unchanged.

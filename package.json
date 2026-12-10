@@ -49,7 +49,7 @@
     "test:nextnrg": "node scripts/tests/tnextnrg.js",
     "test:padpanel": "node scripts/tests/tpadpanel.js",
     "test:sitescreen": "node scripts/tests/tositescreen.js",
-    "test:sitecatalog": "node --test tests/site-catalog.test.js tests/geocode-listings.test.js tests/listing-detail.test.js tests/comed-service.test.js tests/circuit-attribution.test.js tests/parcel-locate.test.js tests/project-cost.test.js",
+    "test:sitecatalog": "node --test tests/site-catalog.test.js tests/geocode-listings.test.js tests/listing-detail.test.js tests/comed-service.test.js tests/circuit-attribution.test.js tests/listing-circuit.test.js tests/parcel-locate.test.js tests/project-cost.test.js",
     "test:catalogfit": "node scripts/test-catalog-fit.js",
     "test:sitelease": "node scripts/test-site-lease.js",
     "test:sitefinder-ui": "node scripts/test-sitefinder-ui.js && node scripts/test-crexi-capture.js && node scripts/test-sitefinder-app.js",
