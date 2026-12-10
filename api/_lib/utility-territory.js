@@ -144,7 +144,17 @@ var COARSE = ['30518', '15048', '15049', '5729', '8700', '25866', '12351', '1454
      Dearborn and Livonia, twenty miles off. It was named as the utility at
      every Wayne County point DTE's map had no section beside, and kept DTE's
      own answers from being confident. Inside Wyandotte it stays a candidate. */
-  '21048'];
+  '21048',
+  /* Black Diamond Power (read 2026-12-10): a few thousand customers in pockets
+     of southern West Virginia, whose national polygon is whole counties. It was
+     named first at Kanawha Boulevard in Charleston, the state capital, and in
+     downtown Beckley, both Appalachian Power's, and on 313 of the catalogue's
+     1,272 West Virginia listings. It stays in the list, last, to confirm. */
+  '1764',
+  /* Hagerstown Light Department (read 2026-12-10): one Maryland city's own
+     utility, named first in Martinsburg, West Virginia, twenty miles away and
+     in another state (47 listings). Inside Hagerstown it stays a candidate. */
+  '7908'];
 
 /* A utility's OWN published service area, where one is public and a point
    may be asked of it (checked 2026-10-20; docs/HOSTING-ARIZONA.md). It

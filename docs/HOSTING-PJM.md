@@ -831,6 +831,21 @@ West Virginia, PPL, Duquesne, FirstEnergy's Pennsylvania companies, UGI,
 Indiana outside I&M, Kentucky outside Kentucky Power, and Tennessee's local
 power companies. A map behind a sign-in or a bot check is not read.
 
+### Who serves West Virginia (2026-12-10, the same day)
+
+Read on the live page once the stations were out: the national territory
+layer named **Black Diamond Power** first at Kanawha Boulevard in Charleston
+and in downtown Beckley (313 of the catalogue's 1,272 West Virginia
+listings), and **Hagerstown Light Department**, a Maryland city's utility, in
+Martinsburg (47). Both polygons are stand-ins far wider than the utility.
+Both are on `utility-territory.js COARSE` now: weak and last outside their
+own city, so Charleston and Beckley read Appalachian Power and Martinsburg
+reads Potomac Edison. Registry `hosting-sources-2026-12-10.4`, so every
+listing with no figure is asked again and takes the corrected name.
+Black Diamond's real pockets (parts of Clay, Raleigh and Wyoming counties)
+now read Appalachian Power with Black Diamond listed to confirm: the public
+layers cannot draw them.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services
