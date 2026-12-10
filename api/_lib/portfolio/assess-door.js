@@ -124,6 +124,8 @@ function parcelOf(r, now, space) {
 
 function make(deps) {
   var A = deps.A;
+  /* an approved site is tracked in the CRM (crm-link.js): its clock is the CRM's, milliseconds */
+  var CL = require('./crm-link').make({ A: A, now: deps.nowMs || function () { return Date.now(); } });
   function fail(s, m) { return A.httpError ? A.httpError(s, m) : Object.assign(new Error(m), { status: s }); }
   async function billingOf(root) { var b = await root.collection('billing').doc('current').get(); return b.exists ? b.data() || {} : {}; }
   function flat(id, data) { return BR.flatten(BR.normalize(id, data || {})); }
@@ -351,8 +353,17 @@ function make(deps) {
     }
     if (n) await batch.commit();
     var words = dec.status === 'approved' ? done.length + ' site' + (done.length === 1 ? '' : 's') + ' approved for pre-development: ' + dec.label + '.' : 'Approval withdrawn on ' + done.length + ' site' + (done.length === 1 ? '' : 's') + '.';
+    /* The CRM follows the approval (2026-12-10, Tommy: "it all gets tracked in the crm on sites we approve"): one CRM
+       record a site at Pre-development, or a log row on the one it has. Never a reason to fail an approval already made. */
+    var crm = null;
+    if (done.length) {
+      try {
+        if (dec.status === 'approved') { crm = await CL.send(c, done, 'Approved for pre-development in the portfolio: ' + dec.label); words += ' Tracked in the CRM.'; }
+        else await CL.note(c, done, 'Pre-development approval withdrawn in the portfolio');
+      } catch (e) { crm = { error: String(e && e.message || e).slice(0, 200) }; words += ' The CRM was not updated (' + crm.error + '): use Send to CRM.'; }
+    }
     if (notFitting.length) words += ' Note: the assessment does not show ' + notFitting.slice(0, 3).map(function (x) { return x.use + ' fitting ' + x.name; }).join('; ') + (notFitting.length > 3 ? ' and ' + (notFitting.length - 3) + ' more' : '') + '.';
-    return { ok: true, status: dec.status, uses: dec.uses, label: dec.label, count: done.length, ids: done, missing: missing, notFitting: notFitting, note: words };
+    return { ok: true, status: dec.status, uses: dec.uses, label: dec.label, count: done.length, ids: done, missing: missing, notFitting: notFitting, crm: crm, note: words };
   }
 
   /* ── one transaction a site: read, change by the library's rule, assess again where the answer moves ── */

@@ -135,6 +135,54 @@ async function readContext(db,org,set,b,caller,req,deps){
   if(row&&keep)stored=await LX.save(db,org,set,id,LX.record(lat,lng,part,keep));
   return {part:part,cached:false,stored:stored,value:value,error:error||undefined};
 }
+/* THE FEASIBILITY 1 STUDY OF ONE SITE (2026-12-10, Tommy: "a button i press on the property
+   card that then prints out a pdf … connect to the grid atlas api's and the other engines
+   needed to make a go no go decison"). Everything is read at the site's own point, at once
+   and in-process, each engine under its own plan gate with the caller's own token: Grid
+   Atlas (the substation), the national hosting-capacity door (whose wire, what is free),
+   fiber and water (readContext above, so a listing's kept parts are not read twice), and
+   the parcel. A part that does not answer is said in the study and never fails it.
+   api/_lib/feasibility.js judges; nothing is stored. */
+async function readFeasibility(db,org,set,b,caller,req,deps){
+  deps=deps||{};
+  var F=require('./_lib/feasibility'),G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{},card=b.card&&typeof b.card==='object'?b.card:{};
+  var id=b.id!=null?String(b.id).slice(0,40):'',row=null,lat,lng;
+  if(id){
+    var data=await catalog(db,org,set);row=data.manifest?data.rows.filter(function(r){return r.id===id;})[0]:null;
+    if(row&&!(row.lat!=null&&row.lon!=null&&row.geocode&&row.geocode.status==='matched'))throw A.httpError(409,'This listing is pinned to the centre of its area, not to its address; a study there would be of another property');
+    if(row){lat=row.lat;lng=row.lon;}
+  }
+  if(!row){
+    id='';lat=b.lat===null||b.lat===undefined||b.lat===''?NaN:Number(b.lat);lng=b.lng===null||b.lng===undefined||b.lng===''?NaN:Number(b.lng);
+    if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw A.httpError(400,'A listing id, or lat and lng, is required');
+  }
+  require('./_lib/embed').rateLimit('feasibility:'+(caller.uid||caller.email||caller.orgId),6);
+  function call(load,body,timeout){return G.invoke(load(),{method:'POST',headers:headers,body:body,query:{}},timeout);}
+  function quiet(p){return Promise.resolve().then(p).then(function(v){return {v:v};},function(e){return {err:String(e&&e.message||e).slice(0,200)};});}
+  var pt={lat:lat,lng:lng},ctx=id?{part:'',id:id,set:set}:{part:'',lat:lat,lng:lng};
+  /* each handler in a LITERAL require: the deploy bundles a function from the requires it can read (scripts/tests/tscreenbundle.js) */
+  var rr=await Promise.all([
+    quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
+    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});}),
+    quiet(function(){return (deps.parcel||function(x){return call(function(){return require('./parcel');},x,25000);})({lat:lat,lng:lng,near:true});}),
+    quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
+    quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);})]);
+  var now=new Date().toISOString(),s={v:G.VERSION,phase:'done',at:now,startedAt:now,notes:[],errors:[],sources:{}};
+  var a=rr[0].err?{ok:false,error:rr[0].err}:G.fromAtlas(rr[0].v);
+  if(a.ok){s.located=a.located;s.power=a.power;s.sources.substations=a.source;}else s.errors.push({source:'grid-atlas',message:a.error});
+  var h=rr[1].err?{ok:false,error:rr[1].err}:G.fromHosting(rr[1].v);
+  if(h.ok){s.hosting=h.hosting;if(h.utility)s.utility=h.utility;}else s.errors.push({source:'hosting-capacity',message:h.error});
+  var fv=rr[3].v&&rr[3].v.value||null;
+  if(fv)s.fiber=fv;else s.errors.push({source:'fiber',message:rr[3].err||(rr[3].v&&rr[3].v.error)||'the fiber check did not answer'});
+  var wv=rr[4].v&&rr[4].v.value||null;
+  if(!wv)s.errors.push({source:'water',message:rr[4].err||'the water record did not answer'});
+  var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
+  var state=String(row&&row.state||card.state||'').slice(0,2).toUpperCase(),zip=String(row&&row.zip||card.zip||'').slice(0,10);
+  var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
+  var study=F.compose({now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,
+    card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
+  return {study:study};
+}
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
 function avail(r){return r.nameplate==null?null:Math.max(0,r.nameplate-(r.queue||0));}
@@ -228,6 +276,7 @@ module.exports=A.handler(async function(req,res){
   }
   if(b.action==='circuit')return readCircuit(A.db(),org,set,b,caller);
   if(b.action==='context')return readContext(A.db(),org,set,b,caller,req);
+  if(b.action==='feasibility')return readFeasibility(A.db(),org,set,b,caller,req);
   if(b.action==='label'){
     if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may name the listings');
     var word=typeof b.label==='string'?b.label.trim():null;
@@ -560,5 +609,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
 }
-module.exports._helpers={readCircuit:readCircuit,readContext:readContext,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};

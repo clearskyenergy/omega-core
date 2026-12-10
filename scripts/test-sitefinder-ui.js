@@ -35,6 +35,7 @@ const rows = [
     const areaAsks=[];      /* the list outside ComEd: the listings in view, asked a set at a time */
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
+    const feasAsks=[];
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     await page.route('**/*', async route => {
       const url = new URL(route.request().url());
@@ -70,6 +71,13 @@ const rows = [
         if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
+        /* the Feasibility 1 study: the real composer, on fixed readings */
+        if (cb.action==='feasibility') { feasAsks.push(cb);
+          await route.fulfill({json:{study:require('../api/_lib/feasibility.js').compose({now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
+            screen:{power:{substation:'Test Sub',kv:138,distanceMi:1.1},utility:{name:'Test Power',basis:'territory'},market:{iso:'PJM',label:'PJM',words:'capacity market'},hosting:{coverage:'read',loadKw:900,storageKw:1200,circuit:'F12'},
+              fiber:{verdict:'likely',carriers:['Carrier A'],carriersRead:true,route:{operator:'Route Co',mi:0.4},lateralMi:0.4},errors:[]},
+            water:{system:{status:'read',name:'Test Water'},flood:{status:'read',zone:'X',sfha:false,words:'outside the mapped floodplain'},surface:{status:'read',name:'Test Creek',distanceM:900}},
+            parcel:{ok:true,apn:'010-1',acres:2.5,zoning:'M-1',county:'Test County',source:'county'}})}}); return; }
         if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
           await route.fulfill({json:cb.part==='water'
             ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
@@ -153,6 +161,8 @@ const rows = [
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
     });
+    /* the tools the Site Finder frames are other pages with their own checks: a blank stands in for each here */
+    await page.route(/\/(portfolio|grid-atlas)\.html(\?.*)?$/, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>framed tool</title>' }));
     await page.goto('http://sitefinder.test/clearsky-sitefinder.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__siteTest);
     await page.evaluate(rows => {
@@ -204,7 +214,7 @@ const rows = [
     assert.match(await page.locator('.card[data-id="crexi:900"]').innerText(),/Pin is on the parcel · Test County record 12-34-567 · 140 m from the street match/);
     /* The card reads as the phone app's: the address, what is left on the circuit beside it, then three tiles. */
     assert.equal((await page.locator('.card[data-id="crexi:900"] .siteHead .kwPill').innerText()).trim(),'700 kW free');
-    assert.match((await page.locator('.card[data-id="crexi:900"] .siteMetrics.three').innerText()).replace(/\s+/g,' '),/Energy score (?:\d+|\u2014) ?\/100 Battery 700 kW Asking \$900,000/);
+    assert.match((await page.locator('.card[data-id="crexi:900"] .siteMetrics.three').innerText()).replace(/\s+/g,' '),/Energy score (?:\d+|\u2014) ?\/100 Battery 700 kW For sale \$900,000/);
     assert.equal(await page.locator('.card[data-id="crexi:900"] .energyLead').count(),0);
     await page.locator('#dClose').waitFor();
     assert.equal((await page.locator('#dPill .kwPill').innerText()).trim(),'700 kW available on L900','the drawer header says it the long way, as the app\'s site page does');
@@ -551,6 +561,62 @@ const rows = [
     await page.locator('.pvCard[data-open-id="fixture-a"] [data-pt-stage]').selectOption('dev');
     await page.locator('.pvCol[data-drop-stage="dev"] .pvCard[data-open-id="fixture-a"]').waitFor();
     assert.equal(await page.evaluate(()=>localStorage.getItem('cs.crmView')),'board','the view chosen is remembered by this browser');
+    /* A site sent from the portfolio has no circuit and was never a listing: it still lists, opens and tracks. */
+    await page.evaluate(()=>new Promise((res,rej)=>window.OmegaSiteSaves.save({id:'pf-s1',addr:'3203 Ogden Ave, Aurora, IL 60504',siteName:'Aurora Depot',city:'Aurora',state:'IL',lat:41.75,lon:-88.25},e=>e&&e.code!=='LOCAL_ONLY'?rej(e):res())));
+    await page.locator('#pipeBar [data-pipe-view="table"]').click();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"]').waitFor();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"] td.site').click(); await page.locator('#drawer.open #sitePipeline').waitFor(); await page.locator('#dClose').click();
+    await page.locator('.pvTable tr[data-open-id="pf-s1"] [data-pt-step="ownerContacted"]').check();
+    await page.waitForFunction(()=>{const r=window.OmegaSiteSaves.get('pf-s1');return r.crm&&r.crm.steps&&r.crm.steps.ownerContacted;});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('legend')).display),'none','the map layers panel is not drawn over the CRM');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('pipeBar')).position),'sticky','the CRM bar stays in reach');
+    await page.evaluate(()=>window.OmegaSiteSaves.remove&&new Promise(res=>window.OmegaSiteSaves.remove('pf-s1',()=>res())));
+    /* The map layers panel: moved by its bar, folded, closed and reopened; kept by this browser. */
+    await page.locator('[data-view="split"]').click(); await page.locator('#legend').waitFor();
+    const lg0=await page.locator('#legend').boundingBox();
+    await page.mouse.move(lg0.x+40,lg0.y+12); await page.mouse.down(); await page.mouse.move(lg0.x-260,lg0.y-90,{steps:4}); await page.mouse.up();
+    const lg1=await page.locator('#legend').boundingBox();
+    assert.ok(Math.abs(lg1.x-(lg0.x-300))<3&&Math.abs(lg1.y-(lg0.y-102))<3,'the panel moves with its bar: '+JSON.stringify([lg0.x,lg0.y,lg1.x,lg1.y]));
+    await page.locator('#legendMin').click();
+    assert.ok((await page.locator('#legend').boundingBox()).height<50,'folded to its bar'); assert.equal(await page.locator('#baseSwitch').isVisible(),false);
+    await page.locator('#legendMin').click(); assert.equal(await page.locator('#baseSwitch').isVisible(),true,'unfolded');
+    await page.locator('#legendClose').click(); assert.equal(await page.locator('#legend').isVisible(),false,'closed');
+    await page.locator('#legendOpen').click(); assert.equal(await page.locator('#legend').isVisible(),true,'reopened'); assert.equal(await page.locator('#legendOpen').isVisible(),false);
+    assert.ok(/"x":/.test(await page.evaluate(()=>localStorage.getItem('cs.legendPanel'))),'where it was left is kept');
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'legend-moved.png')});
+    await page.locator('#legendBar').dblclick({position:{x:40,y:8}});
+    /* The list as a sheet, sale or lease said, the place from the air where there is no photo, and the tools as tabs. */
+    await page.locator('[data-view="list"]').click();
+    assert.ok(await page.locator('.card .ph img[alt^="Aerial"], .card .ph.noAir').count()>0,'a card with no photo shows where it is');
+    await page.locator('#listBar [data-list-view="table"]').click(); await page.locator('.ltTable tbody tr').first().waitFor();
+    assert.equal(await page.locator('.ltTable thead th').count(),15);
+    assert.ok((await page.locator('.ltTable td.deal').allInnerTexts()).some(t=>/^(For sale|For lease|Sale or lease)$/.test(t)),'the sheet says sale or lease');
+    await page.locator('.ltTable th[data-lt-sort="price"]').click(); await page.locator('.ltTable th[data-lt-sort="price"]:has-text("\u25b2")').waitFor();
+    await page.locator('.ltTable tbody tr td.site').first().click(); await page.locator('#drawer.open').waitFor(); await page.locator('#dClose').click();
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-table.png')});
+    await page.locator('#listBar [data-list-view="cards"]').click(); await page.locator('.card').first().waitFor();
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-cards.png')});
+    /* the Feasibility 1 study: a button on the card, a page to print with the workspace's name on top */
+    const feasBtn=page.locator('.card [data-feas-id]').first(); assert.match(await feasBtn.innerText(),/Feasibility 1 study/);
+    const [study]=await Promise.all([page.context().waitForEvent('page'),feasBtn.click()]);
+    await study.locator('.dec').waitFor({timeout:15000});
+    const studyText=await study.locator('body').innerText();
+    assert.match(studyText,/Feasibility 1 study/i); assert.match(studyText,/Prepared for/i); assert.match(studyText,/December 10, 2026/);
+    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/i); assert.match(studyText,/Compute[\s\S]*500 kW of IT/i);
+    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.toLowerCase().includes(h.toLowerCase()),'the study has '+h);
+    assert.match(studyText,/Test Water/); assert.match(studyText,/Carrier A/); assert.match(studyText,/\$900,000/);
+    assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
+    assert.ok((await study.locator('.hd .br').innerText()).trim().length>0,'the header carries the workspace\'s own name');
+    assert.equal(await study.locator('.facts div').count(),6); assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the study does not scroll sideways');
+    if(process.env.SITEFINDER_SHOTS){ await study.setViewportSize({width:980,height:1100}); await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility-top.png')}); await study.pdf({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.pdf'),format:'Letter',printBackground:true}).catch(()=>{}); }
+    await study.close(); await page.locator('.card [data-feas-id]:not([disabled])').first().waitFor();
+    await page.locator('[data-view="portfolio"]').click();
+    assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
+    assert.equal(await page.locator('#stage').isVisible(),false);
+    await page.locator('[data-view="atlas"]').click();
+    assert.match(await page.locator('#toolAtlas').getAttribute('src'),/^\/grid-atlas\.html(\?q=.+)?$/); assert.equal(await page.locator('#toolAtlas').isVisible(),true,'Grid Atlas opens inside the Site Finder');
+    await page.locator('[data-view="split"]').click(); assert.equal(await page.locator('#stage').isVisible(),true); assert.equal(await page.locator('#toolPane').isVisible(),false);
+    await page.locator('[data-view="saved"]').click(); await page.locator('#pipeBar [data-pipe-view="board"]').click();
     await page.locator('#pipeBar [data-pipe-view="cards"]').click();
     await page.locator('.card[data-id="fixture-a"]').click(); await page.locator('#sitePipeline').waitFor();
     await page.locator('#dClose').click();
