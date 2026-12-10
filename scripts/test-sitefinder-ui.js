@@ -195,7 +195,7 @@ const rows = [
     assert.equal((await tab902.innerText()).trim(),'','a listing with no published circuit is a quiet dot: no figure, and no pill saying there is none');
     assert.equal(await page.locator('.mkb').evaluateAll(els=>els.filter(e=>!/\d kW$/.test(e.textContent.trim())).length),0,'every pill on the map reads a kW figure');
     assert.equal(await tab900.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(0, 127, 122)','the pill is the phone app\'s teal');
-    assert.match(await tab902.getAttribute('title'),/No ComEd circuit is published here\. Pin is the centre of the ZIP, not the lot/);
+    assert.match(await tab902.getAttribute('title'),/No ComEd circuit is published here: verify with ComEd\. Pin is the centre of the ZIP, not the lot/);
     await tab900.dispatchEvent('click');
     await page.locator('.card[data-id="crexi:900"]').waitFor();
     assert.equal(await page.locator('.card').count(),4,'the listing joins the list the rep is working; it does not replace it');
