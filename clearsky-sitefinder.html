@@ -244,6 +244,39 @@
   .pipeLine .who.none{color:#a3372a}
   #pipeBar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:10px 16px 0}
   #pipeBar[hidden]{display:none}
+  #pipeBar .pvSwitch{margin-left:auto;display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  #pipeBar .pvSwitch button{border:0;border-radius:0;border-left:1px solid var(--line);padding:5px 12px}
+  #pipeBar .pvSwitch button:first-child{border-left:0}
+  #pipeBar .pipeErr{flex-basis:100%;font-size:12px;color:#a3372a}
+  /* CRM views: the same starred sites as a board by stage, or as a sheet. */
+  body.v-saved #cards.pv-board,body.v-saved #cards.pv-table{display:block}
+  .pvBoard{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px}
+  .pvCol{flex:1 0 230px;max-width:320px;background:var(--panel2,#f3f5f7);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:120px}
+  .pvCol.over{outline:2px dashed #27466f;outline-offset:-2px;background:#e8eef7}
+  .pvCol h5{margin:2px 4px 8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);display:flex;justify-content:space-between}
+  .pvCol .none{font-size:12px;color:var(--dim);padding:6px 4px}
+  .pvCard{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:8px;cursor:pointer;font-size:12px;line-height:1.45;color:var(--muted)}
+  .pvCard:hover{border-color:#9fb3cf}
+  .pvCard[draggable=true]{cursor:grab}
+  .pvCard b.ad{display:block;font-size:13px;color:var(--ink,#1c2630)}
+  .pvCard .who.none{color:#a3372a;padding:0}
+  .pvCard .pipeMeter{margin:6px 0 0}
+  .pvCard select{font:inherit;font-size:11.5px;margin-top:6px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:100%}
+  .pvTableWrap{overflow:auto;max-height:calc(100vh - 250px);border:1px solid var(--line);border-radius:8px;background:#fff}
+  .pvTable{border-collapse:separate;border-spacing:0;font-size:12px;white-space:nowrap}
+  .pvTable th,.pvTable td{padding:6px 9px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:middle}
+  .pvTable thead th{position:sticky;top:0;z-index:2;background:#eef1f4;font-size:11px;font-weight:700;color:#3d4853}
+  .pvTable thead th.step{white-space:normal;min-width:78px;max-width:96px;line-height:1.25;vertical-align:bottom}
+  .pvTable thead th[data-pt-sort]{cursor:pointer}
+  .pvTable th.site,.pvTable td.site{position:sticky;left:0;z-index:1;background:#fff;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+  .pvTable thead th.site{z-index:3;background:#eef1f4}
+  .pvTable tbody tr{cursor:pointer}
+  .pvTable tbody tr:hover td{background:#f6f8fb}
+  .pvTable td.c{text-align:center}
+  .pvTable td.n{text-align:right}
+  .pvTable td.act{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+  .pvTable select{font:inherit;font-size:12px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:170px}
+  .pvTable input[type=checkbox]{width:15px;height:15px}
   #pipeBar button{font:inherit;font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:20px;background:#fff;cursor:pointer}
   #pipeBar button.on{background:#1c2f4a;border-color:#1c2f4a;color:#fff}
   #pipeBar select{font:inherit;font-size:12px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:100%}
@@ -705,7 +738,7 @@
     <button type="button" data-view="map">Map</button>
     <button type="button" data-view="list">List</button>
     <button type="button" data-view="catalog">Crexi listings</button>
-    <button type="button" data-view="saved">Starred sites <span id="savedN"></span></button>
+    <button type="button" data-view="saved" title="Your starred sites: stage, owner, next step">CRM <span id="savedN"></span></button>
     <button type="button" data-view="ledger">Circuit ledger</button>
   </div>
   <div class="spacer"></div>
@@ -4098,6 +4131,7 @@
   function renderInner() {
     var rows = filtered();
     var wrap = document.getElementById("cards");
+    wrap.className = "";   /* the CRM's board and table set their own, below */
 
     /* The starred list, built for the Starred tab. The working views do not
        prepend it — a starred site reaches them as the current lookup or as a
@@ -4222,7 +4256,7 @@
         'team has already claimed part of it.</p>' +
         (saved.length
           ? '<p><b>' + saved.length + ' starred site' + (saved.length === 1 ? "" : "s") +
-            '</b> are waiting in the <b>Starred</b> tab.</p>'
+            '</b> are waiting in the <b>CRM</b> tab.</p>'
           : '') + '</div>';
       drawMarkers([]);
       return;
@@ -4236,7 +4270,7 @@
       return;
     }
     if (!rows.length && ST.view === "saved") {
-      head("No starred sites yet",
+      head("Nothing in the CRM yet",
            "Star a site from its card or its panel and it will wait here for you.");
       wrap.innerHTML = '<div class="empty"><h3>Nothing starred</h3>' +
         '<p>Search an address or click the map, then press the star on the card. ' +
@@ -4294,6 +4328,12 @@
     /* the list outside ComEd says what it is on every redraw (scores arriving redraw it) */
     if (ST.listNote && ST.view !== "saved" && ST.view !== "catalog" && ST.view !== "ledger") document.getElementById("resS").textContent += " " + ST.listNote;
 
+    if (ST.view === "saved" && ST.pipeView !== "cards" && window.OmegaSitePipeline) {
+      wrap.className = "pv-" + ST.pipeView;
+      wrap.innerHTML = ST.pipeView === "board" ? pipeBoardHtml(rows) : pipeTableHtml(rows);
+      drawMarkers(rows);
+      return;
+    }
     var h = [];
     for (i = 0; i < rows.length; i++) {
       /* Per-card, for the same reason as above: one record that cannot be
@@ -7822,6 +7862,9 @@
      the rep who found the site: that name stays where it is.
      ══════════════════════════════════════════════════════════════════ */
   ST.pipeWho = "all"; ST.pipeStage = ""; ST.team = [];
+  /* How the CRM tab shows the starred sites: cards, a board by stage, or a sheet. */
+  ST.pipeView = "cards"; ST.pipeSort = { k: "stage", dir: 1 }; ST.pipeErr = "";
+  try { var _pv = window.localStorage.getItem("cs.crmView"); if (_pv === "board" || _pv === "table") ST.pipeView = _pv; } catch (ePv) {}
   var _pipeAll = {};
   function pipeMe() {
     return window.OmegaSiteSaves && OmegaSiteSaves.me ? OmegaSiteSaves.me() : { email: "", name: "" };
@@ -7887,8 +7930,19 @@
       P.STAGES.map(function (s) {
         return '<option value="' + s.key + '"' + (ST.pipeStage === s.key ? ' selected' : '') + '>' +
           esc(s.label) + ' (' + t.stages[s.key] + ')</option>';
-      }).join('') + '</select>';
+      }).join('') + '</select>' +
+      '<span class="pvSwitch" role="group" aria-label="View as">' +
+      [["cards", "Cards"], ["board", "Board"], ["table", "Table"]].map(function (v) {
+        return '<button type="button" data-pipe-view="' + v[0] + '"' + (ST.pipeView === v[0] ? ' class="on"' : '') + '>' + v[1] + '</button>';
+      }).join('') + '</span>' +
+      (ST.pipeErr ? '<span class="pipeErr" role="status">' + esc(ST.pipeErr) + '</span>' : '');
     bar.onclick = function (e) {
+      var vb = e.target.closest ? e.target.closest("[data-pipe-view]") : null;
+      if (vb) {
+        ST.pipeView = vb.getAttribute("data-pipe-view"); ST.pipeErr = "";
+        try { window.localStorage.setItem("cs.crmView", ST.pipeView); } catch (er) {}
+        render(); return;
+      }
       var btn = e.target.closest ? e.target.closest("[data-pipe-who]") : null;
       if (!btn) return;
       ST.pipeWho = btn.getAttribute("data-pipe-who"); render();
@@ -7925,6 +7979,134 @@
       })['catch'](function () {});
     } catch (e) {}
   }
+  /* BOARD: one column a stage, in the pipeline's order. Drag a site to
+     another column (or use its select, for a finger) to move its stage:
+     the same logged write as the panel's. */
+  function pipeBoardHtml(rows) {
+    var P = window.OmegaSitePipeline, me = pipeMe().email, cols = {};
+    P.STAGES.forEach(function (s) { cols[s.key] = []; });
+    rows.forEach(function (r) { var v = P.view(pipeRec(r)); cols[v.stage].push({ r: r, v: v }); });
+    return '<div class="pvBoard">' + P.STAGES.map(function (s) {
+      var list = cols[s.key];
+      list.sort(function (a, b) { return b.v.done - a.v.done || String(a.r.addr).localeCompare(String(b.r.addr)); });
+      return '<section class="pvCol" data-drop-stage="' + s.key + '"><h5><span>' + esc(s.label) + '</span><span>' + list.length + '</span></h5>' +
+        (list.length ? list.map(function (x) {
+          var r = x.r, v = x.v;
+          return '<div class="pvCard" draggable="true" tabindex="0" data-open-id="' + esc(r.id) + '">' +
+            '<b class="ad">' + esc(r.addr || r.id) + '</b>' + (r.city ? esc(r.city) + ' · ' : '') +
+            (v.assignee ? '<span class="who">' + (v.assignee.email === me ? '<b>Yours</b>' : esc(v.assignee.name)) + '</span>'
+                        : '<span class="who none">Unassigned</span>') +
+            (v.size && v.size.kw ? '<br>' + fmt(v.size.kw) + ' kW' + (v.size.kwh ? ' / ' + fmt(v.size.kwh) + ' kWh' : '') : '') +
+            '<br>' + (v.next ? 'Next: <b>' + esc(v.next.label) + '</b>' : 'Every step done') + ' · ' + v.done + '/' + v.total +
+            '<div class="pipeMeter"><i style="width:' + Math.round(v.done / v.total * 100) + '%"></i></div>' +
+            '<select data-pt-stage="' + esc(r.id) + '" aria-label="Stage">' + P.STAGES.map(function (o) {
+              return '<option value="' + o.key + '"' + (o.key === v.stage ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+            }).join('') + '</select></div>';
+        }).join('') : '<div class="none">Nothing here</div>') + '</section>';
+    }).join('') + '</div>';
+  }
+  /* TABLE: one row a site, the pipeline across. Stage, owner and each step
+     are edited in the cell; every edit is the same logged write. The
+     battery size is set in the site's panel (a row opens it). */
+  function pipeTableHtml(rows) {
+    var P = window.OmegaSitePipeline, me = pipeMe().email, k = ST.pipeSort.k, dir = ST.pipeSort.dir;
+    var list = rows.map(function (r) { var rec = pipeRec(r); return { r: r, rec: rec, v: P.view(rec), tl: P.timeline(rec)[0] }; });
+    function key(x) {
+      return k === "site" ? String(x.r.addr || "").toLowerCase()
+        : k === "city" ? String(x.r.city || "").toLowerCase()
+        : k === "who" ? (x.v.assignee ? x.v.assignee.name.toLowerCase() : "\uffff")
+        : k === "kw" ? (x.v.size && x.v.size.kw || 0)
+        : k === "done" ? x.v.done
+        : k === "last" ? (x.tl ? x.tl.ts : 0)
+        : P.stageIndex(x.v.stage) * 100 + x.v.done;
+    }
+    list.sort(function (a, b) {
+      var ka = key(a), kb = key(b);
+      return (ka < kb ? -1 : ka > kb ? 1 : String(a.r.addr).localeCompare(String(b.r.addr))) * dir;
+    });
+    function th(sort, label, cls) {
+      return '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-pt-sort="' + sort + '" title="Sort">' + label +
+        (k === sort ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
+    }
+    var h = '<div class="pvTableWrap"><table class="pvTable"><thead><tr>' + th("site", "Site", "site") + th("city", "City") +
+      th("stage", "Stage") + th("who", "Assigned to") + th("kw", "Battery kW") + '<th>kWh</th>' + th("done", "Done") + '<th>Next step</th>' +
+      P.STEPS.map(function (s) { return '<th class="step" title="' + esc(s.help) + '">' + esc(s.label) + '</th>'; }).join('') +
+      th("last", "Last activity") + '<th>By</th><th>Date</th><th>Found by</th></tr></thead><tbody>';
+    list.forEach(function (x) {
+      var r = x.r, v = x.v, id = esc(r.id);
+      h += '<tr data-open-id="' + id + '"><td class="site" title="' + esc(r.addr || '') + '"><b>' + esc(r.addr || r.id) + '</b></td>' +
+        '<td>' + esc(r.city || '') + '</td>' +
+        '<td><select data-pt-stage="' + id + '" aria-label="Stage">' + P.STAGES.map(function (o) {
+          return '<option value="' + o.key + '"' + (o.key === v.stage ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+        }).join('') + '</select></td>' +
+        '<td><select data-pt-assign="' + id + '" aria-label="Assigned to"><option value="">Nobody</option>' + pipePeople(v).map(function (m) {
+          return '<option value="' + esc(m.email) + '" data-name="' + esc(m.name.replace(/ \(me\)$/, '')) + '"' +
+            (v.assignee && v.assignee.email === m.email ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+        }).join('') + '</select></td>' +
+        '<td class="n">' + (v.size && v.size.kw ? fmt(v.size.kw) : '') + '</td><td class="n">' + (v.size && v.size.kwh ? fmt(v.size.kwh) : '') + '</td>' +
+        '<td class="n">' + v.done + '/' + v.total + '</td><td>' + (v.next ? esc(v.next.label) : 'Every step done') + '</td>' +
+        v.steps.map(function (s) {
+          return '<td class="c" title="' + esc(s.label + (s.done && s.by ? ' · ' + s.by + (s.at ? ' · ' + pipeDate(s.at) : '') : '')) + '">' +
+            '<input type="checkbox" aria-label="' + esc(s.label) + '"' + (s.size ? ' disabled' : ' data-pt-step="' + s.key + '" data-pt-id="' + id + '"') +
+            (s.done ? ' checked' : '') + '></td>';
+        }).join('') +
+        '<td class="act" title="' + esc(x.tl ? x.tl.t : '') + '">' + esc(x.tl ? x.tl.t : '') + '</td><td>' + esc(x.tl ? x.tl.who : '') + '</td>' +
+        '<td>' + (x.tl ? pipeDate(x.tl.ts) : '') + '</td><td>' + esc(x.rec.repName || x.rec.repEmail || '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div>';
+  }
+  /* A write from the board or the table: the panel's own, by site id. */
+  function pipeTrackId(id, change) {
+    if (!window.OmegaSiteSaves || !OmegaSiteSaves.track) return;
+    ST.pipeErr = "";
+    OmegaSiteSaves.track(id, change, function (err) {
+      savedWriteDone(err);
+      if (err && err.code !== "LOCAL_ONLY") ST.pipeErr = "Not saved: " + (err.message || err.code);
+      else if (!err && change.assign && change.assign.email !== pipeMe().email) pipeNotify({ id: id }, change.assign.name);
+      try { render(); } catch (e) {}
+      redrawPipeline(null, true);
+    });
+  }
+  function pipeListChange(e) {
+    var t = e.target; if (!t || !t.getAttribute) return;
+    var id;
+    if ((id = t.getAttribute("data-pt-stage"))) pipeTrackId(id, { stage: t.value });
+    else if ((id = t.getAttribute("data-pt-assign"))) {
+      var o = t.options[t.selectedIndex];
+      pipeTrackId(id, { assign: t.value ? { email: t.value, name: o.getAttribute("data-name") || t.value } : null });
+    } else if (t.getAttribute("data-pt-step")) {
+      t.disabled = true;
+      pipeTrackId(t.getAttribute("data-pt-id"), { step: t.getAttribute("data-pt-step"), done: t.checked });
+    }
+  }
+  /* Listeners that outlive every redraw, on the list container itself. */
+  (function () {
+    var host = document.getElementById("cards"), dragId = "";
+    if (!host || !host.addEventListener) return;
+    function col(e) { return e.target && e.target.closest ? e.target.closest("[data-drop-stage]") : null; }
+    host.addEventListener("change", pipeListChange);
+    host.addEventListener("dragstart", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest(".pvCard") : null;
+      if (!c) return;
+      dragId = c.getAttribute("data-open-id");
+      try { e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "move"; } catch (er) {}
+    });
+    host.addEventListener("dragover", function (e) {
+      var c = col(e); if (!c || !dragId) return;
+      e.preventDefault();
+      if (c.className.indexOf(" over") < 0) c.className += " over";
+    });
+    host.addEventListener("dragleave", function (e) {
+      var c = col(e); if (c && !c.contains(e.relatedTarget)) c.className = c.className.replace(" over", "");
+    });
+    host.addEventListener("drop", function (e) {
+      var c = col(e), id = dragId; dragId = "";
+      if (!c || !id) return;
+      e.preventDefault();
+      pipeTrackId(id, { stage: c.getAttribute("data-drop-stage") });
+    });
+    host.addEventListener("dragend", function () { dragId = ""; });
+  })();
   /* On the card: stage, whose it is, what is next. Starred sites only. */
   function pipeLineHtml(r) {
     var P = window.OmegaSitePipeline;
@@ -8808,6 +8990,19 @@
       if (isSaved(sid)) unsaveSite(sid);
       else starSite(ST.byId[sid]);
       render();
+      return;
+    }
+    /* The CRM's board and table: a sort, or a site opened from its card or
+       row. A control inside one (a select, a tick) is not an open. */
+    var srt = e.target.closest ? e.target.closest("[data-pt-sort]") : null;
+    if (srt) {
+      var sk = srt.getAttribute("data-pt-sort");
+      ST.pipeSort = { k: sk, dir: ST.pipeSort.k === sk ? -ST.pipeSort.dir : 1 };
+      render(); return;
+    }
+    var po = e.target.closest ? e.target.closest("[data-open-id]") : null;
+    if (po) {
+      if (!e.target.closest("select,input,button,a,label")) select(po.getAttribute("data-open-id"));
       return;
     }
     var c = e.target.closest ? e.target.closest(".card") : null;

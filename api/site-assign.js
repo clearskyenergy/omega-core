@@ -70,7 +70,7 @@ module.exports = A.handler(async function (req, res) {
     + 'Stage: ' + M.esc(v.stageLabel) + ' · ' + v.done + ' of ' + v.total + ' steps done'
     + (v.next ? '<br>Next: ' + M.esc(v.next.label) : '')
     + (v.size && v.size.kw ? '<br>Battery: ' + Math.round(v.size.kw) + ' kW' + (v.size.kwh ? ' / ' + Math.round(v.size.kwh) + ' kWh' : '') : '')
-    + '</p><p>Open the Site Finder and choose <b>Starred sites</b>, then <b>Mine</b>.</p>'
+    + '</p><p>Open the Site Finder and choose <b>CRM</b>, then <b>Mine</b>.</p>'
     + M.button(link, 'Open the Site Finder'));
   var sent;
   try { sent = await M.send(claim.to, 'A site is yours: ' + where, html, null, { replyTo: me }); }

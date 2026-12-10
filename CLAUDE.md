@@ -2181,8 +2181,15 @@ it, assignee or not; a plain `patch` refuses those fields. "Battery size
 set" is the record's own `size` (the sizer's pick counts), never a second
 copy. The page (`clearsky-sitefinder.html`) draws the Pipeline section in
 the site panel, the stage / owner / next step on each starred card and the
-All · Mine · Unassigned and stage filter on the Starred tab; it carries no
-list of its own. A size picked in the sizer on a starred site is logged the
+All · Mine · Unassigned and stage filter on the CRM tab (the starred
+sites' tab, renamed 2026-12-10; a site is still starred to enter it); it
+carries no list of its own. **The CRM tab has three views of the same
+sites** (Tommy: "look at these sites in a kanban or excel format view"):
+Cards, Board (a column a stage; dragging a card, or its select, moves the
+stage) and Table (a row a site, a column a step; stage, owner and each step
+edited in the cell), the choice kept per browser (`cs.crmView`). Every edit
+from either is the same `track()` write and log row; the battery size is
+set in the site's panel. A size picked in the sizer on a starred site is logged the
 same way (and clearing it). The export carries the pipeline last (stage,
 assignee, steps done, next step, battery, last activity, a dated column a
 step). **The person a site is assigned to is mailed** by `POST
