@@ -23,6 +23,12 @@ point, the row read "IL", and ComEd's circuit was read for it.
   the town centre). `format=jsonp` is readable; checked live: Census returns the building for every form.
 - Held by the search pass at the end of `scripts/test-sitefinder-ui.js` (fails on the old page).
 
+- **The card names the utility and the address the pin is on** (same day, Tommy: "it is only saying PJM but not
+  saying on the card the utility servicing that site"): the serving utility is a chip beside the market tag
+  (`utilityChipHtml`), and "Verify with" names it. A searched address wears the geocoder's matched address (street,
+  town, state, ZIP), not what was typed. A utility that did not answer is said, with who was asked and Try again
+  (`r.natMiss`), never "Reading" for ever. A zero that is not confirmed at the address, or a range whose low end is
+  zero, is to verify (`softZero`): never "Not this one", never a red 0 kW pin.
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected

@@ -1355,9 +1355,9 @@
     return out;
   }
   function tagChipsHtml(r) {
-    var t = siteTags(r);
-    if (!t.length) return '';
-    return '<div class="tagRow">' + t.map(function (x) {
+    var t = siteTags(r), u = utilityChipHtml(r);
+    if (!t.length && !u) return '';
+    return '<div class="tagRow">' + u + t.map(function (x) {
       return '<span class="tagChip" title="' + (x === 'ComEd' ? 'In ComEd territory: ComEd\u2019s hosting map answers for this site' : 'The serving utility is in ' + esc(x)) + '">' + esc(x) + '</span>';
     }).join('') + '</div>';
   }
@@ -1391,7 +1391,25 @@
   /* NOT CONFIRMED SAYS VERIFY (2026-12-10, Tommy: "if the sites are not confirmd it should say verify … if its not a
      direct feed from the utility it needs to let us know"). A listing whose utility gave no circuit figure for the
      point has nothing from the utility's own feed behind it, so its pill says to verify, never a bare blank. */
-  function natShort(r) { return natOf(r) ? "Verify with utility" : ""; }
+  function natShort(r) { var n = natOf(r); return n ? "Verify with " + (n.utility || "utility") : ""; }
+  /* THE CARD NAMES THE UTILITY (2026-12-10, Tommy: "it is only saying PJM but not saying on the card the utility
+     servicing that site"). The chip beside the market tag is the serving utility as the national door named it; where
+     the territory maps name more than one, it says so. A point whose utility did not answer names who was asked. */
+  function utilityChipHtml(r) {
+    var n = natOf(r), who = n && n.utility ? String(n.utility) : "";
+    if (!who) return "";
+    var unsure = n ? !!(r.utility && r.utility.confident === false) : true;
+    return '<span class="tagChip" title="' + (unsure ? "The territory maps name this utility here but do not settle it: confirm with a bill" : "The utility that serves this site") +
+      '">' + esc(who) + (unsure && n ? " \u00b7 confirm" : "") + '</span>';
+  }
+  /* A zero that is not confirmed at the address is to verify, never a hard no; a range whose low end is zero likewise. */
+  function softZero(r) {
+    var n = natOf(r), b = n && n.band;
+    if (!n || !r.circ || !r.circ.known || r.circ.sellable > 0 || r.circ.oversubscribed) return "";
+    if (b && !(b.lo > 0) && b.hi > 0) return utilityName(r) + " publishes a range here (under " + fmt(b.hi) + " kW), not one figure: verify it";
+    if (verifyList(r).length) return utilityName(r) + " publishes 0 kW on " + (circuitName(r) || "the nearest circuit") + ", which is not confirmed for this address: verify it";
+    return "";
+  }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
      are doing it in comEd verses what we are showing in the other states"). ComEd publishes
      a battery figure of its own. Most utilities publish a generation figure and a load
@@ -3863,14 +3881,15 @@
   /* Build a record from a lookup. Deliberately the SAME shape a harvested
      parcel has, so every downstream thing — scoring, the meter, the claim
      form, CSV export — works on it without a special case. */
+  function properCase(x) { return String(x || "").toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   function recordFromLookup(v, lat, lon) {
     var near = nearestKnown(lat, lon);
     var r = near ? near.row : null;
     var p = v.parcel;
     var rec = {
       id: "site:" + lat.toFixed(5) + "," + lon.toFixed(5),
-      addr: (p && p.addr) || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
-      city: (p && p.city) || (r ? r.city : ""), state: v.geoState || (LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL"), zip: "",
+      addr: (p && p.addr) || v.geoAddr || v.label || (lat.toFixed(5) + ", " + lon.toFixed(5)),
+      city: (p && p.city) || v.geoCity || (v.geoState && v.geoState !== "IL" ? "" : (r ? r.city : "")), state: v.geoState || (LAY.inTerritory && !LAY.inTerritory(lat, lon) ? "" : "IL"), zip: v.geoZip || "",
       lat: lat, lon: lon,
       type: r ? r.type : "Site lookup",
       subtype: p ? (p.county + " parcel") : "Checked address",
@@ -4645,6 +4664,11 @@
           'a battery against. ' + (r.hosting && r.hosting.note ? esc(r.hosting.note) + ' ' : '') +
           'The address, the position and the listing are still real.</p>' + stationHtml(r) + '</div>';
       }
+      if (r.natMiss) {
+        return lead + '<p class="note warnb"><b>' + esc(r.natMiss.who || "The utility") + ' did not answer for this address.</b> ' +
+          esc(r.natMiss.why || "") + ' Nothing here is from the utility\u2019s own feed yet. ' +
+          '<a href="#" id="natRetry" data-noselect="1">Try again</a></p></div>';
+      }
       if (r.offTerritory || offComed(r) || unreadListing(r)) {
         return lead + '<p class="note">' +
           '<b>Reading the utility at this address now\u2026</b> Whose wire it is, the ' +
@@ -4842,17 +4866,19 @@
     /* A RANGE THAT STARTS AT ZERO IS NOT "NO CAPACITY" (2026-12-10): Dominion's lowest range is "Up to 1 MW", and it
        draws no line at all where nothing is left. The card counts 0 kW (the low end), and says the range. */
     var nb = (natOf(r) || {}).band, under = !held && known && left <= 0 && nb && !(nb.lo > 0) && nb.hi > 0;
-    var cls = held ? "partial" : !known ? "unknown" : under ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
+    var soft0 = !held && !under && known && left <= 0 && !!softZero(r);
+    var cls = held ? "partial" : !known ? "unknown" : under || soft0 ? "partial" : left <= 0 ? "blocked" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
-      : r.offTerritory ? "Utility not read yet"
+      : r.offTerritory && !(natOf(r) && known) ? (r.natMiss ? (r.natMiss.who ? "Verify with " + r.natMiss.who : "Utility did not answer") : "Utility not read yet")
       : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (circuitName(r) || "the circuit") : "")
+      : soft0 ? "0 kW published" + (long ? " on " + (circuitName(r) || "the nearest circuit") : "")
       : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
                           : (long ? ((natSide(r) || {}).loadZero ? "No load capacity on " : (natSide(r) || {}).genZero ? "No generation capacity on " : "No capacity left on ") + (circuitName(r) || "the circuit") : "No capacity"))
       : r.approx ? "Area pin"
       : stationOf(r) ? "Station " + Number(stationOf(r).loadMw).toLocaleString() + " MW" + (long ? " load limit at " + stationOf(r).name + ", " + stationOf(r).miles + " mi" : "")
       : natOf(r) ? natShort(r)
       : r.circuit && r.circuit.attempted ? "Verify with utility" : "Circuit not read yet";
-    var why = txt === "Verify with utility" ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
+    var why = /^Verify with /.test(txt) ? ' title="No circuit figure from the utility\u2019s own feed for this site. Verify with the utility."' : "";
     /* a figure that is not a feeder confirmed at the address, or a station where there is no circuit at all: it says so */
     var vfy = !held && !r.offTerritory && ((known && verifyList(r).length > 0) || (!known && !r.approx && !!stationOf(r)));
     if (vfy && !known) cls = "partial";
@@ -4951,9 +4977,10 @@
            the sentence that misleads. Your own hold renames the pill. */
         '<span class="cst" style="background:' +
           (ownLive.length ? "#c98a2b"
-           : r.offTerritory ? "#8a94a0" : r.cst.color) + '">' +
+           : r.offTerritory ? "#8a94a0" : softZero(r) ? "#c98a2b" : r.cst.color) + '">' +
           esc(ownLive.length ? "You hold this"
-              : r.offTerritory ? "Utility not read yet"
+              : r.offTerritory ? (r.natMiss ? "Utility did not answer" : "Utility not read yet")
+              : softZero(r) ? "Verify capacity"
               : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
@@ -4970,7 +4997,7 @@
         })() + '</div>' +
         /* Every line below is switchable in Settings. Display only — nothing
            here changes a filter, a score or what was loaded. */
-        '<div class="mt">' + [r.city ? esc(r.city) : '',
+        '<div class="mt">' + [r.city ? esc(r.city) + (r.state && r.state !== 'IL' ? ', ' + esc(r.state) : '') : (r.state && r.state !== 'IL' ? esc(r.state) : ''),
             shows("type") ? esc(r.subtype || r.type || '') + (r.yearBuilt ? ' &middot; built ' + r.yearBuilt : '') : '',
             shows("size") ? (r.sqft ? fmt(r.sqft) + " SF" : (r.lotAcres ? esc(String(r.lotAcres)) + " ac" : "")) : ''
           ].filter(Boolean).join(' &middot; ') + '</div>' + tagChipsHtml(r) + '</div>' +
@@ -5719,9 +5746,10 @@
     var wire = circuitName(r) || "the circuit";
     if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
       (natOf(r) ? " · no published circuit (" + esc(utilityName(r)) + ")" : r.offTerritory ? " · utility not read yet: open the card" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
-    return '<div class="mkb' + st + (kw <= 0 ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
-             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : "no capacity left on " + esc(wire)) + '">' +
-             esc(pinLabel(kw)) +
+    var soft = kw <= 0 ? softZero(r) : "";
+    return '<div class="mkb' + st + (kw <= 0 && !soft ? " blocked" : "") + '" title="' + esc(r.addr || "") + " · " +
+             (kw > 0 ? esc(pinLabel(kw)) + " available on " + esc(wire) : soft ? esc(soft) : "no capacity left on " + esc(wire)) + '">' +
+             (soft ? "Verify" : esc(pinLabel(kw))) +
            '</div>';
   }
 
@@ -5990,17 +6018,32 @@
   /* The same verify-on-open for a site outside ComEd: one lookup of the utility that
      serves this point, for the one card being opened. The answer is laid onto the record,
      so the pill, the circuit block, the battery size and the list card all follow it. */
+  var natRetryRec = null;
+  document.addEventListener("click", function (e) {
+    var t = e.target, r = natRetryRec;
+    if (!t || t.id !== "natRetry" || !r) return;
+    e.preventDefault(); e.stopPropagation(); delete r.natMiss; natRetryRec = null;
+    var b = document.getElementById("dBody"); if (b) b.innerHTML = drawerHtml(r) + verifyBlock("busy", r, {});
+    wireDrawer(r); render(); verifyNational(r);
+  }, true);
   function verifyNational(r) {
     var live = {}, pending = 2, set = null;
     function shown() { return (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id; }
     function shape() { var l = natLive(r, live.answer, live.err || null); l.parcel = live.parcel; return l; }
     function done() {
       if (--pending) return;
-      var changed = !live.err && applyNational(r, live);
-      if (changed) { enrich(r); repaintListingPin(r, set); }
+      var changed = !live.err && applyNational(r, live), missed = false;
+      if (changed) { delete r.natMiss; enrich(r); repaintListingPin(r, set); }
+      else if (!natOf(r) && !r.feederId) {
+        /* nobody answered: say who was asked and why, never "reading" for ever */
+        var cands = (((live.answer || {}).territory || {}).candidates || []).filter(function (c) { return c && !c.unassigned && (c.display || c.name); })
+          .map(function (c) { return c.display || c.name; }).slice(0, 3);
+        r.natMiss = { who: cands.join(" or "), why: live.err ? String(live.err) : ((live.answer || {}).note || "") };
+        natRetryRec = r; missed = true;
+      }
       if (shown()) {
-        if (changed) {
-          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true);
+        if (changed || missed) {
+          document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true) + tagChipsHtml(r);
           document.getElementById("dBody").innerHTML = drawerHtml(r) + verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
           wireDrawer(r);
         } else {
@@ -6008,7 +6051,7 @@
           if (el) el.outerHTML = verifyBlock("done", r, shape()) + parcelBlockHtml(live.parcel);
         }
       }
-      if (changed) render();
+      if (changed || missed) render();
       autoGrid(r);
     }
     askUtility(r, function (err, d, inSet) {
@@ -6748,7 +6791,9 @@
     var blockers = [], opens = [];
 
     var sellable = r.circ && r.circ.sellable;
-    if (r.circ && r.circ.known && !(sellable > 0)) {
+    if (softZero(r)) {
+      opens.push(softZero(r));
+    } else if (r.circ && r.circ.known && !(sellable > 0)) {
       blockers.push(r.circ.oversubscribed
         ? "the circuit is oversubscribed"
         : "no capacity left on this circuit");
@@ -9847,6 +9892,10 @@
         v.geoInterp = !!hit.interpolated;
         v.geoStreet = !!hit.street;
         v.matched = hit.matched || "";
+        /* THE ADDRESS AS THE GEOCODER MATCHED IT ("3048 VALLEY RD, BASKING RIDGE, NJ, 07920"), not as it was typed:
+           the card then carries the town, the state and the ZIP of the building the pin is on. */
+        var gm = !attempt.approx && /^([^,]+),\s*([^,]+),\s*([A-Z]{2}),\s*(\d{5})$/.exec(v.matched);
+        if (gm) { v.geoAddr = properCase(gm[1]); v.geoCity = properCase(gm[2]); v.geoZip = gm[4]; }
         v.pinned = true;
         SRC.parcelAt(lat, lon, function (e, p) {
           v.parcel = p || null;
