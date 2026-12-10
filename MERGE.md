@@ -1,5 +1,27 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Grid Atlas asks the utility at the pin, and has Satellite on the map (2026-12-10)
+
+Tommy, of 3048 Valley Rd, Basking Ridge NJ, opened from the Site Finder: "grid
+atlas is also not findding it and also i need to be able to turn on the
+satelite for grid atlas here as well".
+
+- **Why nothing was read.** `hcEnsure` (#466) asks `OmegaGridVerdict.hosting`,
+  which needs a Firebase token; `grid-atlas.html` never started Firebase, so
+  the call was refused before it left the page on every host and the refusal
+  was drawn as nothing. The page now starts Firebase Auth only to read the
+  session already held on the host (`hcAuthStart`; no tenant runtime, no
+  sign-in card), the pin waits for it, and signed out says so.
+- **Verify.** A figure whose source is not resolved at the address
+  (`source.addressResolved !== true`: JCP&L's nearest transformer point, a
+  grid cell) is the utility's own figure and reads "not confirmed for this
+  address, verify", as the Site Finder's cards do.
+- **Satellite.** A Map / Satellite control on the map (`#mapBase`), over the
+  same `BASEMAPS` the Settings switcher uses; the choice is kept per browser.
+- **-999999 kV.** HIFLD's unknown voltage is read through `kvOf` as none.
+- `scripts/tests/tgridatlashosting.js` (33 checks): the wait on the session,
+  signed in and out, the Verify words, the voltage, the control.
+
 ## The utility's hosting capacity reaches Solela's screening, reports and Grid Atlas (2026-12-10)
 
 Tommy: "get it all done also i want to make sure this data all gets reflected

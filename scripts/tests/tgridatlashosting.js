@@ -86,4 +86,55 @@ ok(item({ hosting: { read: true, kw: 0, words: 'Pepco: 0 kW storage on 15001' } 
 var ver = item({ hosting: { read: false, words: sv.words } });
 ok(ver.status === 'open' && ver.value === 'Verify' && /^Verify with Appalachian Power/.test(ver.note), 'no feed: Verify, still open');
 
-console.log('tgridatlashosting: ' + n + ' checks passed');
+/* 5b. a figure the utility does not tie to the address (JCP&L's nearest transformer point) is its own figure, and to verify */
+ok(sm.verify === false && !/not a figure confirmed for this address/.test(t), 'a circuit resolved at the address carries no Verify');
+var j = HS.byKey('jcpl');
+var near = HC.compose({}, 'storage', { candidates: [{ registryKey: 'jcpl', display: j.display, eiaId: j.eiaIds[0] }], states: ['NJ'], confident: true, source: 't' },
+  [{ entry: j, r: { outcome: 'features', circuits: [{ id: '', name: 'nearest transformer point', genKw: 0, loadKw: 0, storageKw: 0, basis: 'storage', publishedKw: 0, queuedKw: null, queueNetted: false, distanceM: 43, notes: [] }] } }], [], 40.7114, -74.5554);
+var sn = P.hcSummary(near);
+ok(sn.read === true && sn.verify === true && /^JCP&L: 0 kW storage, 0 kW load on nearest transformer point$/.test(sn.words), sn.words);
+hcState.res = near;
+ok(/Verify with JCP&amp;L\. This is the nearest figure JCP&amp;L publishes(, \d+ m from the pin)?, not a figure confirmed for this address\./.test(text(P.hcBlock())), text(P.hcBlock()).slice(0, 600));
+ok(/hcSm\.verify\?"; not confirmed for this address, verify"/.test(page), 'and the glance line says so');
+hcState.res = null;
+
+/* 6. THE QUESTION IS ASKED (2026-12-10, Tommy, of a Basking Ridge pin: "grid atlas is also not findding it"). The page started no
+   Firebase, so the door's token was never there and no pin was ever asked. The pin now waits for the session this browser holds. */
+ok(/hcAuthStart\(\);/.test(page) && /fb\.initializeApp\(c\)/.test(page), 'the page reads the session this browser already holds');
+ok(!/<script[^>]+omega-tenant\.js/.test(page), 'and still loads no tenant runtime');
+function ensureWith(user, hosting) {
+  var st = { k: null, res: null, err: null, loading: false }, timers = [], analyzed = 0, asked = [];
+  var auth = { ready: false, user: null, waiters: [] }, pin = { lat: 40.7114, lng: -74.5554 };
+  var E = new Function('window', 'hcAuth', 'pinLatLng', 'analyze', 'setTimeout', 'getState', 'setState',
+    cut('hcAuthDone') + cut('hcWhenAuth') + cut('hcKey') + cut('hcEnsure').replace(/hcState=\{/g, 'hcState=setState({').replace(/loading:true\};/, 'loading:true});') +
+    '\nvar hcState=getState();\nreturn { ensure: function (ll) { hcState = getState(); hcEnsure(ll); }, done: hcAuthDone };')(
+    { OmegaGridVerdict: { hosting: function (b) { asked.push(b); return hosting(b); } } }, auth, pin, function () { analyzed++; },
+    function (fn) { timers.push(fn); }, function () { return st; }, function (o) { st = o; return st; });
+  return { E: E, pin: pin, asked: asked, st: function () { return st; }, analyzed: function () { return analyzed; }, auth: function () { E.done(user); },
+    flush: function () { while (timers.length) timers.shift()(); return new Promise(function (r) { setImmediate(r); }); } };
+}
+var signedIn = ensureWith({ uid: 'u' }, function () { return Promise.resolve(read); });
+signedIn.E.ensure(signedIn.pin);
+ok(signedIn.asked.length === 0 && signedIn.st().loading === true, 'before the session is known the pin waits, and says it is asking');
+signedIn.auth();
+var signedOut = ensureWith(null, function () { throw new Error('never asked'); });
+signedOut.auth(); signedOut.E.ensure(signedOut.pin);
+Promise.all([signedIn.flush(), signedOut.flush()]).then(function () {
+  ok(signedIn.asked.length === 1 && signedIn.asked[0].lat === 40.7114 && signedIn.asked[0].mode === 'storage', 'signed in: the door is asked once, at the pin');
+  ok(signedIn.st().res === read && signedIn.st().loading === false && signedIn.analyzed() === 1, 'and the answer is drawn');
+  ok(signedOut.asked.length === 0 && signedOut.st().signIn === true && signedOut.st().loading === false, 'signed out: nothing is asked');
+  hcState.res = null; hcState.err = 'sign in to read it'; hcState.signIn = true;
+  ok(/^ Utility hosting capacity at this point Sign in to read the serving utility's published hosting capacity at this point\. Nothing is assumed: verify with the utility\. $/.test(text(P.hcBlock())), 'and the panel says to sign in');
+  hcState.signIn = false; hcState.err = null;
+
+  /* 7. a voltage HIFLD does not have (-999999) is no voltage: the glance line once read "substation 1.5 km (-999999 kV)" */
+  var kvOf = new Function(cut('kvOf') + '\nreturn kvOf;')();
+  ok(kvOf(-999999) === 0 && kvOf('-999999') === 0 && kvOf(0) === 0 && kvOf(null) === 0 && kvOf('UNDER 100') === 0, 'an unknown voltage is 0');
+  ok(kvOf(138) === 138 && kvOf('34.5') === 34.5, 'a real one is itself');
+  ok(!/\+\(sub\.f\.props\.MAX_VOLT\|\|/.test(page) && /var subV=sub\?\(kvOf\(sub\.f\.props\.MAX_VOLT\)/.test(page), 'the pin reads the substation voltage through it');
+
+  /* 8. Map / Satellite is on the map, not only under Settings */
+  ok(/d\.id="mapBase"/.test(page) && /data-b="photo"[^>]*>Satellite<\/button>/.test(page) && /map\.addControl\(new MapBaseCtl\(\)\)/.test(page), 'the map carries a Satellite button');
+
+  console.log('tgridatlashosting: ' + n + ' checks passed');
+}).catch(function (e) { console.error(e); process.exit(1); });
