@@ -220,13 +220,14 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
 <script src="/omega-site-saves.js"></script>
 <script src="/omega-site-score.js"></script>
 <script src="/omega-comed-layers.js"></script>
+<script src="/omega-hosting-layers.js"></script>
 <script src="/omega-bess-catalog.js"></script>
 <script src="/omega-site-lease.js"></script>
 <script src="/omega-project-cost.js"></script>
 <script>
 (function () {
   "use strict";
-  var L = window.OmegaLedger, LAY = window.OmegaComEdLayers, SAVES = window.OmegaSiteSaves;
+  var L = window.OmegaLedger, LAY = window.OmegaComEdLayers, NAT = window.OmegaHostingLayers || null, SAVES = window.OmegaSiteSaves;
   var DEFAULT_HOURS = 4, MAX_FIT_UNITS = 4;
   var ORG_ALIAS = { "fenecon.de": "fenecon.com", "fenecon.us": "fenecon.com" };
   var STAFF = /^(clearsky-usa\.com|csebuilders\.com)$/;
@@ -285,11 +286,23 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
 
   /* ── the map ───────────────────────────────────────────────────────── */
   var map = null, markers = null, MARK = {}, tiles = null, CAP = { on: true };
+  /* Two layers under one switch: ComEd's circuits (omega-comed-layers.js) and,
+     outside ComEd, what each other utility publishes (omega-hosting-layers.js,
+     GET /api/hosting-layer). The note counts both, names the other utilities
+     as the server names them, and only reports ComEd's failure or "nothing
+     here" when the other layer drew nothing either. */
   function capNote(n, err) {
+    if (arguments.length) { CAP.n = n; CAP.err = err; }
+    n = CAP.n; err = CAP.err;
     var el = $("legendNote"); if (!el) return;
-    el.textContent = !CAP.on ? "Capacity layer off." : err ? "ComEd capacity could not be read: " + (err.message || err) :
-      n === -1 ? "Zoom in to draw the hosting capacity on the circuits." : n === 0 ? "No published circuits in view." : n + " circuits in view, coloured by available hosting capacity.";
+    if (!CAP.on) { el.textContent = "Capacity layer off."; return; }
+    var ns = NAT ? NAT.state() : null, more = ns ? ns.n || 0 : 0, words = NAT ? NAT.note() : "";
+    if (more) { el.textContent = ((n > 0 ? n : 0) + more) + " in view, coloured by available hosting capacity. " + words; return; }
+    el.textContent = (err ? "ComEd capacity could not be read: " + (err.message || err) :
+      n === -1 || n == null ? "Zoom in to draw the hosting capacity on the circuits." : n === 0 ? "No published circuits in view." : n + " circuits in view, coloured by available hosting capacity.") +
+      (words ? " " + words : "");
   }
+  function natNote() { capNote(); }
   /* The same two basemaps the desktop tool offers. CARTO's street tiles need
      the key the desktop tool carries (window.CS_TILE_KEY, the key saved in
      Settings, or ClearSky's default; it is domain-registered, not secret).
@@ -325,6 +338,11 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     map = window.L.map("map", { zoomControl: false, attributionControl: true }).setView([41.85, -87.71], 11);
     markers = window.L.layerGroup().addTo(map);
     if (LAY && LAY.init) LAY.init(map);
+    if (NAT) NAT.init(map, {
+      color: LAY && LAY.bandColor ? LAY.bandColor : null,
+      token: function () { return ST.user ? ST.user.getIdToken() : Promise.reject(new Error("Sign in first.")); },
+      onChange: natNote
+    });
     drawTiles();
     mapMode(pref("sfapp.map", "small"));
     /* The hosting-capacity polygons the desktop map draws: the coloured
@@ -335,10 +353,12 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     CAP.on = pref("sfapp.cap", "on") !== "off";
     $("capToggle").classList.toggle("on", CAP.on);
     if (LAY && LAY.hosting) LAY.hosting(CAP.on, capNote);
-    map.on("moveend", function () { if (CAP.on && LAY && LAY.refreshHosting) LAY.refreshHosting(capNote); });
+    if (NAT) NAT.show(CAP.on, natNote);
+    map.on("moveend", function () { if (!CAP.on) return; if (LAY && LAY.refreshHosting) LAY.refreshHosting(capNote); if (NAT) NAT.refresh(natNote); });
     $("capToggle").onclick = function () {
       CAP.on = !CAP.on; setPref("sfapp.cap", CAP.on ? "on" : "off"); this.classList.toggle("on", CAP.on);
       if (LAY && LAY.hosting) LAY.hosting(CAP.on, capNote);
+      if (NAT) NAT.show(CAP.on, natNote);
     };
     $("baseSat").onclick = function () { BASE = "satellite"; setPref("sfapp.base", BASE); drawTiles(); };
     $("baseStreet").onclick = function () { BASE = "street"; setPref("sfapp.base", BASE); drawTiles(); };
@@ -892,6 +912,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       L.attach(null, "", function () {});
       if (!u) { $("topWho").textContent = ""; $("topOrg").textContent = "ClearSky-OMEGA"; show("signin"); return; }
       ST.org = orgFor(u);
+      if (NAT && CAP.on) NAT.poke();
       $("topWho").textContent = u.displayName || u.email || "";
       $("topOrg").textContent = topLabel();
       if (SAVES) { SAVES.init(ST.org, u, function () { if (ST.view === "saved") renderSaved(); if (ST.view === "site" && ST.sel && ST.byId[ST.sel]) renderSite(ST.byId[ST.sel]); }, ST.db); SAVES.onChange(function () { ST.confirmed = {}; if (ST.view === "saved") renderSaved(); if (ST.view === "site" && ST.sel && ST.byId[ST.sel]) renderSite(ST.byId[ST.sel]); }); }

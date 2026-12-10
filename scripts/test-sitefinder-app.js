@@ -29,7 +29,7 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 42.03, longitude: -87.78 }, permissions: ['geolocation'] });
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', e => { errors.push(e.message); console.error('Browser error:', e.stack || e.message); });
-    let signedIn = null, authCb = null;
+    let signedIn = null, authCb = null; const layerAsks = [];
     await page.addInitScript(() => {
       window.CLEARSKY_CONFIG = { firebase: { apiKey: 'x', projectId: 'test' } };
       const user = { uid: 'test-only', email: 'rep@chileasing.com', displayName: 'Test Rep', getIdToken: () => Promise.resolve('fixture-token') };
@@ -75,6 +75,14 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
         const offer = L.offer({ kw, kwh, acres: b.acres, termYears: b.termYears }); const result = PC.compose({ capex: est, lease: offer, askPrice: b.askPrice, sqft: b.sqft }); delete offer.components;
         await route.fulfill({ json: { build: 'project-cost/1', result, estimate: { total: est.total }, offer, disclaimer: 'An internal deployment cost, not a bid.' } }); return;
       }
+      if (url.pathname === '/api/hosting-layer') {
+        layerAsks.push(url.search); assert.equal(route.request().headers().authorization, 'Bearer fixture-token', 'the layer is asked as the signed-in person');
+        const la = Number(url.searchParams.get('s')), lo = Number(url.searchParams.get('w'));
+        await route.fulfill({ json: { version: 'hosting-layer-1', zoom: false, sources: [
+          { key: 'aep-ohio', utility: 'AEP Ohio', outcome: 'ok', count: 2, truncated: false },
+          { key: 'test-edison', utility: 'Test Edison', outcome: 'timeout', count: 0, truncated: false }],
+          rows: [{ t: 'g', u: 0, kw: 1800, c: [[la, lo], [la, lo + 0.01], [la + 0.01, lo + 0.01], [la + 0.01, lo]] }, { t: 'p', u: 0, kw: 300, c: [la + 0.005, lo + 0.005] }] } }); return;
+      }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 503, json: { error: 'off' } }); return; }
       if (url.pathname === '/config.js') { await route.fulfill({ body: '', contentType: 'application/javascript' }); return; }
       if (url.pathname === '/sitefinder-app/sw.js') { await route.fulfill({ status: 404, body: '' }); return; }
@@ -109,6 +117,23 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     assert.match(await page.locator('#findList .site[href="#/site/crexi%3A125"]').innerText(), /Area pin/, 'an area-centre listing gets no circuit');
     assert.match(await page.locator('#findStatus').innerText(), /1 of 3 carry a ComEd circuit/);
     assert.ok((await page.evaluate(() => window.__attribCalls)).every(b => b.s > 42.035), 'only the row without a server answer was asked of the map layer');
+    /* outside ComEd: the other utilities' published maps draw from the same Capacity switch */
+    await page.evaluate(() => { window.OmegaHostingLayers.map().setView([39.96, -83.0], 14); });
+    await until(page, () => /AEP Ohio: generation hosting capacity/.test(document.getElementById('legendNote').textContent), 'the other utilities\' layer');
+    assert.ok(layerAsks.length >= 1 && /z=14/.test(layerAsks[layerAsks.length - 1]), 'the layer door was asked for the view');
+    const noteNat = await page.locator('#legendNote').innerText();
+    assert.match(noteNat, /^2 in view, coloured by available hosting capacity\./, 'the note counts what was drawn');
+    assert.match(noteNat, /Test Edison: the utility\u2019s map did not answer just now\.|Test Edison: the utility's map did not answer just now\./, 'a map that did not answer is named');
+    assert.doesNotMatch(noteNat, /ComEd capacity could not be read|No published circuits/, 'ComEd\'s empty answer is not reported over a drawn map');
+    assert.equal(await page.evaluate(() => window.OmegaHostingLayers.state().n), 2);
+    assert.ok(await page.evaluate(() => document.querySelectorAll('.leaflet-cap-pane path').length >= 2), 'the shapes are on the map');
+    await page.locator('#capToggle').click();
+    assert.equal(await page.evaluate(() => window.OmegaHostingLayers.state().n), 0, 'Capacity off clears it');
+    assert.equal(await page.locator('#legendNote').innerText(), 'Capacity layer off.');
+    await page.locator('#capToggle').click();
+    await until(page, () => window.OmegaHostingLayers.state().n === 2, 'the layer again');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the longer note does not widen a phone');
+    await page.evaluate(() => { window.OmegaHostingLayers.map().setView([42.03, -87.78], 13); });
     await page.locator('#minKw').fill('1000'); await page.locator('#minKw').dispatchEvent('change');
     await until(page, () => /over 1,000 kW\. Sorted/.test(document.getElementById('findStatus').textContent), 'the minimum applied on the server');
     assert.equal(await cards.count(), 1, 'the minimum kW filter holds county-wide');
