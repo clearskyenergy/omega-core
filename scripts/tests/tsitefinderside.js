@@ -67,22 +67,22 @@ assert.match(text(P.natSideHtml(own)), /^Ohio Edison publishes a battery figure 
 /* BGE, PECO, Dominion (2026-12-10): no feeder is named, so the block, quad or line stands in for it; a range is said as a
    range; a load-only figure is never called "available" for a battery. Made-up figures. */
 assert.ok(/function circuitName\(r\) \{ var n = natOf\(r\); return n && \(n\.id \|\| n\.name\)/.test(page), 'the page names a feeder-less reading by what it is drawn from');
-var dom = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@37.541,-77.436', name: 'Dominion line section', publishedKw: 4000, netKw: 4000, basis: 'gen', genKw: 4000, band: { lo: 4000, hi: 8000, t: 'Up to 8 MW' } });
+var dom = record('Dominion Energy', 'dominion', { id: '', addressResolved: false, ledgerId: 'dominion:@37.541,-77.436', name: 'Dominion line section', publishedKw: 4000, netKw: 4000, basis: 'gen', genKw: 4000, band: { lo: 4000, hi: 8000, t: 'Up to 8 MW' } });
 assert.equal(dom.feederId, 'dominion:@37.541,-77.436', 'its ledger key is its own');
 assert.match(text(P.natSideHtml(dom)), /^Generation side only\. Dominion Energy publishes what Dominion line section can take/);
 assert.equal(text(P.natRangeHtml(dom)), 'Published as a range. Dominion Energy publishes a range here (Up to 8 MW), not one figure. The number on this card is the low end of that range; the top is 8,000 kW.');
 assert.equal(text(P.kwPillHtml(dom, false, true)), '4,000 kW of generation capacity on Dominion line section \u00b7 Verify');
-var peco = record('PECO', 'peco', { id: '', ledgerId: 'peco:Q1', name: 'PECO quad Q1', publishedKw: 2500, netKw: 2500, basis: 'load', loadKw: 2500 });
+var peco = record('PECO', 'peco', { id: '', addressResolved: false, ledgerId: 'peco:Q1', name: 'PECO quad Q1', publishedKw: 2500, netKw: 2500, basis: 'load', loadKw: 2500 });
 assert.ok(P.natSide(peco).loadOnly);
 assert.match(text(P.natSideHtml(peco)), /^Load side only\. PECO publishes what PECO quad Q1 can serve as new load \(2,500 kW\), and no generation figure, so nothing here says whether a battery can export\.$/);
 assert.equal(P.natRangeHtml(peco), '', 'one figure, no range note');
 assert.equal(text(P.kwPillHtml(peco, false, true)), '2,500 kW of load capacity on PECO quad Q1 \u00b7 Verify');
-var bge = record('BGE', 'bge', { id: '', ledgerId: 'bge:T1', name: 'BGE grid block T1', publishedKw: 1500, netKw: 1500, basis: 'storage', genKw: 4000, loadKw: 1500, storageKw: 1500, band: { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' } });
+var bge = record('BGE', 'bge', { id: '', addressResolved: false, ledgerId: 'bge:T1', name: 'BGE grid block T1', publishedKw: 1500, netKw: 1500, basis: 'storage', genKw: 4000, loadKw: 1500, storageKw: 1500, band: { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' } });
 assert.match(text(P.natSideHtml(bge)), /^The battery figure is the smaller of the two sides BGE publishes for BGE grid block T1: generation 4,000 kW and load 1,500 kW\./);
 assert.match(text(P.natRangeHtml(bge)), /^Published as a range\. BGE publishes a range here \(1,500 kW to 6,000 kW across this grid cell\), not one figure\./);
 assert.equal(text(P.kwPillHtml(bge, false, true)), '1,500 kW available on BGE grid block T1 \u00b7 Verify');
 /* Dominion's lowest range starts at zero: never "No capacity" */
-var low = record('Dominion Energy', 'dominion', { id: '', ledgerId: 'dominion:@38.303,-77.460', name: 'Dominion line section', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0, band: { lo: 0, hi: 1000, t: 'Up to 1 MW' } });
+var low = record('Dominion Energy', 'dominion', { id: '', addressResolved: false, ledgerId: 'dominion:@38.303,-77.460', name: 'Dominion line section', publishedKw: 0, netKw: 0, basis: 'gen', genKw: 0, band: { lo: 0, hi: 1000, t: 'Up to 1 MW' } });
 assert.equal(text(P.kwPillHtml(low, false, true)), 'Under 1,000 kW of generation capacity on Dominion line section \u00b7 Verify');
 assert.equal(text(P.kwPillHtml(low, false, false)), 'Under 1,000 kW \u00b7 Verify'); assert.ok(/kwPill partial/.test(P.kwPillHtml(low, false, false)), 'not the colour of a full circuit');
 assert.equal(text(P.natRangeHtml(low)), 'Published as a range. Dominion Energy publishes a range here (Up to 1 MW), not one figure. Its low end is 0 kW, so this card counts no capacity here; what is really there is somewhere up to 1,000 kW, and only the utility can say how much.');
@@ -106,11 +106,20 @@ assert.deepStrictEqual(two.circuit.verify, [], 'a feeder the utility names, reso
 assert.equal(text(P.verifyHtml(two)), "Direct utility feed. Pepco's own published figure for 14859, resolved at this address.");
 assert.ok(!/Verify/.test(P.kwPillHtml(two, false, true)), 'and its pill carries no mark');
 assert.deepStrictEqual(dom.circuit.verify, ['feeder', 'range']);
-assert.equal(text(P.verifyHtml(dom)), 'Verify with Dominion Energy. This figure is not confirmed for this address: Dominion Energy names no feeder here: the figure is for Dominion line section, not for a circuit confirmed at this address; Dominion Energy publishes a range, and the figure is its low end.');
+assert.equal(text(P.verifyHtml(dom)), 'Verify with Dominion Energy. This figure is not confirmed for this address: Dominion Energy publishes this figure for a grid cell or line section (Dominion line section), not for a feeder confirmed at this address; Dominion Energy publishes a range, and the figure is its low end.');
 assert.deepStrictEqual(peco.circuit.verify, ['feeder']); assert.deepStrictEqual(bge.circuit.verify, ['feeder', 'range']);
 var near = record('Ohio Edison', 'ohio-edison', { id: 'REX HILL', publishedKw: 2190, netKw: 2190, basis: 'storage', storageKw: 2190, addressResolved: false, distanceM: 140 });
 assert.deepStrictEqual(near.circuit.verify, ['address']);
-assert.equal(text(P.verifyHtml(near)), 'Verify with Ohio Edison. This figure is not confirmed for this address: the circuit is the nearest one Ohio Edison publishes, not one resolved at this address.');
+assert.equal(text(P.verifyHtml(near)), 'Verify with Ohio Edison. This figure is not confirmed for this address: REX HILL is the nearest Ohio Edison publishes, not one resolved at this address.');
+/* a grid cell that names a circuit is still the cell's figure (FirstEnergy and AEP in Ohio) */
+var cell = record('AEP Ohio', 'aep-ohio', { id: '0001209', grain: 'grid-cell', publishedKw: 7339, netKw: 7339, basis: 'storage', storageKw: 7339, addressResolved: false });
+assert.deepStrictEqual(cell.circuit.verify, ['feeder']);
+assert.match(text(P.verifyHtml(cell)), /AEP Ohio publishes this figure for a grid cell or line section \(0001209\), not for a feeder confirmed at this address\.$/);
+/* A POINT THE UTILITY RESOLVES AT THE ADDRESS IS A DIRECT FEED, feeder name or not (PSE&G's service point within 75 m:
+   4,201 New Jersey listings read "Verify" for want of a feeder name the day the mark shipped) */
+var sp = record('PSE&G', 'pseg', { id: '', ledgerId: 'pseg:@40.7,-74.1', name: '', grain: 'service-point', publishedKw: 800, netKw: 800, basis: 'gen', genKw: 800, addressResolved: true, distanceM: 20 });
+assert.deepStrictEqual(sp.circuit.verify, []); assert.ok(!/Verify/.test(P.kwPillHtml(sp, false, false)));
+assert.equal(text(P.verifyHtml(sp)), "Direct utility feed. PSE&amp;G's own published figure, resolved at this address.", 'and never shows the ledger\'s own key as a circuit name');
 assert.equal(text(P.kwPillHtml(near, false, false)), '2,190 kW free · Verify');
 var aged = record('SMECO', 'smeco', { publishedKw: 3500, netKw: 3500, basis: 'gen', genKw: 3500, refreshed: '2024-10-01' });
 assert.deepStrictEqual(aged.circuit.verify, ['old']); assert.match(text(P.verifyHtml(aged)), /SMECO's map is over a year old \(2024-10-01\)\.$/);

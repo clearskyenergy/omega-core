@@ -283,8 +283,11 @@ function applyTo(row, rd) {
    know"). A figure is CONFIRMED only when the utility names a feeder, that feeder is
    resolved at the address, the utility itself is not in doubt, and it is one figure from a
    map not over a year old. Anything else carries the reasons, as codes the page words:
-     feeder   no feeder is named (a grid block, a quad, a line section)
-     address  a feeder is named, but it is the nearest one, not resolved at the address
+     feeder   not resolved at the address, and the figure is an AREA's (a grid cell, a quad) or names nothing
+     address  not resolved at the address: the nearest circuit, transformer or line the utility publishes
+   A figure the utility ties to its own point AT the address is direct whether or not it names
+   a feeder there (PSE&G's service point within 75 m: 4,201 New Jersey listings read "Verify"
+   for want of a feeder name the day this shipped, 2026-12-10).
      range    the utility publishes a range; the figure is its low end
      utility  more than one utility may serve the point
      old      the map is over a year old
@@ -294,7 +297,7 @@ var VERIFY_OLD_DAYS = 365;
 function verifyOf(rd, base) {
   var out = [], c = rd && rd.circuit;
   if (c) {
-    if (!c.id) out.push('feeder'); else if (!c.addressResolved) out.push('address');
+    if (!c.addressResolved) out.push(!c.id || /grid|cell|quad|block/i.test(String(c.grain || '')) ? 'feeder' : 'address');
     if (c.band) out.push('range');
     if (!rd.confident) out.push('utility');
     var on = Date.parse(c.refreshed || ''), at = Date.parse(rd.at || '');
@@ -304,7 +307,7 @@ function verifyOf(rd, base) {
 }
 
 /* The reasons in a few words, for the export's "Capacity read" column. */
-var VERIFY_TEXT = { feeder: 'no feeder named (a grid cell or a line)', address: 'the nearest circuit, not resolved at the address', range: 'the low end of a published range',
+var VERIFY_TEXT = { feeder: 'a grid cell or line section, not a feeder confirmed at the address', address: 'the nearest the utility publishes, not resolved at the address', range: 'the low end of a published range',
   utility: 'the serving utility is not certain', old: 'the map is over a year old', station: 'a transmission station\'s figure, not a circuit' };
 function verifyText(codes) {
   return (codes || []).map(function (c) { return VERIFY_TEXT[c] || ''; }).filter(Boolean).join('; ');

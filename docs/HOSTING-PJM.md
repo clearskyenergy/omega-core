@@ -774,8 +774,8 @@ and the export's *Capacity read* column all say **Verify** and why:
 
 | code | what it means | who it marks today |
 |---|---|---|
-| `feeder` | no feeder is named: a grid block, a quad, a line section | BGE, PECO, Dominion, AEP Ohio's and I&M's grid, Consumers, Duke's blocks |
-| `address` | a feeder is named but it is the nearest one, not resolved at the address | any nearest-line reading; ComEd's block-grain rows |
+| `feeder` | not resolved at the address, and the figure is an area's (a grid cell, a quad) or names nothing | BGE, PECO, Dominion, every Ohio utility's grid, I&M, Consumers, Duke's blocks |
+| `address` | not resolved at the address: the nearest circuit, transformer or line | JCP&L's transformers, a line past 60 m; ComEd's block-grain rows |
 | `range` | the utility publishes a range; the figure is its low end | Dominion, BGE, grid-block sources |
 | `utility` | more than one utility may serve the point | overlaps |
 | `old` | the map is over a year old | SMECO (October 2024) |
@@ -783,6 +783,11 @@ and the export's *Capacity read* column all say **Verify** and why:
 
 "The smaller of the two published sides" is not a reason: both sides are the
 utility's own figures.
+
+A figure the utility ties to its own point AT the address is direct whether
+or not it names a feeder there (corrected the same day: PSE&G's service
+point within 75 m put 4,201 New Jersey listings under Verify for want of a
+feeder name; read in production through the export's *Capacity read*).
 
 ### AEP's transmission stations, where AEP publishes no circuit map
 
