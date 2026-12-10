@@ -1402,8 +1402,8 @@
   }
   function verifyWords(r, code) {
     var u = utilityName(r), n = natOf(r) || {};
-    return code === "feeder" ? u + " names no feeder here: the figure is for " + (circuitName(r) || "a grid cell or a line") + ", not for a circuit confirmed at this address"
-      : code === "address" ? "the circuit is the nearest one " + u + " publishes, not one resolved at this address"
+    return code === "feeder" ? u + " publishes this figure for a grid cell or line section (" + (circuitName(r) || "unnamed") + "), not for a feeder confirmed at this address"
+      : code === "address" ? (circuitName(r) || "the circuit") + " is the nearest " + u + " publishes, not one resolved at this address"
       : code === "range" ? u + " publishes a range, and the figure is its low end"
       : code === "utility" ? "more than one utility may serve this point, and " + u + " is the one whose map answered"
       : code === "old" ? u + "\u2019s map is over a year old" + (n.refreshed ? " (" + n.refreshed + ")" : "")
@@ -1411,10 +1411,12 @@
       : "";
   }
   function verifyHtml(r) {
-    var v = verifyList(r), out = [], i, w;
+    var v = verifyList(r), out = [], i, w, n = natOf(r);
+    /* the circuit as the utility names it; never the ledger's own key for a point with no name */
+    var named = n ? (n.id || n.name || "") : (r.feederId || "");
     if (!v.length) {
       return r && r.feederId && r.circ && r.circ.known
-        ? '<p class="note"><b>Direct utility feed.</b> ' + esc(utilityName(r)) + '\u2019s own published figure for ' + esc(circuitName(r) || "this circuit") + ', resolved at this address.</p>'
+        ? '<p class="note"><b>Direct utility feed.</b> ' + esc(utilityName(r)) + '\u2019s own published figure' + (named ? ' for ' + esc(named) : '') + ', resolved at this address.</p>'
         : "";
     }
     for (i = 0; i < v.length; i++) { w = verifyWords(r, v[i]); if (w) out.push(w); }

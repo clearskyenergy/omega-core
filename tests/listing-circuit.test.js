@@ -34,11 +34,13 @@ test('verify: a figure is a direct feed only when a named feeder is resolved at 
   function laid(o,edit){var a=read(39.084,-77.153,o||{});if(edit)edit(a);return LC.applyTo(row,LC.reading(a,at)).circuit;}
   assert.deepEqual(laid().verify,[],'Pepco names the feeder and resolves it at the address');
   assert.deepEqual(laid({},function(a){a.source.addressResolved=false;}).verify,['address'],'the nearest circuit, not one resolved at the address');
-  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].name='BGE grid block T1';a.circuits[0].ledgerId='bge:T1';}).verify,['feeder'],'a grid block names no feeder');
+  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].name='BGE grid block T1';a.circuits[0].ledgerId='bge:T1';a.source.addressResolved=false;a.source.grain='grid-cell';}).verify,['feeder'],'a grid block is an area\'s figure');
+  assert.deepEqual(laid({},function(a){a.source.addressResolved=false;a.source.grain='grid-cell';a.body.grain='';}).verify,['feeder'],'and stays one when the cell names a circuit (Ohio)');
+  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].ledgerId='pseg:@1,2';a.source.grain='service-point';}).verify,[],'a point the utility resolves at the address is direct, feeder name or not (PSE&G)');
   assert.deepEqual(laid({},function(a){a.circuits[0].band={minKw:1000,maxKw:4000,text:'Up to 4 MW'};}).verify,['range']);
   assert.deepEqual(laid({},function(a){a.territory.confident=false;}).verify,['utility'],'more than one utility may serve the point');
   assert.deepEqual(laid({},function(a){a.source.refreshed='2024-10-01';}).verify,['old'],'a map over a year old');
-  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].ledgerId='dominion:@1,2';a.circuits[0].band={minKw:0,maxKw:1000,text:'Up to 1 MW'};a.territory.confident=false;}).verify,['feeder','range','utility'],'every reason is said');
+  assert.deepEqual(laid({},function(a){a.circuits[0].id='';a.circuits[0].ledgerId='dominion:@1,2';a.source.addressResolved=false;a.circuits[0].band={minKw:0,maxKw:1000,text:'Up to 1 MW'};a.territory.confident=false;}).verify,['feeder','range','utility'],'every reason is said');
   /* West Virginia: no circuit, AEP's station beside the answer. Made-up station. */
   var a=none(38.35,-81.63);a.utility={key:'appalachian',display:'Appalachian Power',eiaId:733};a.territory={candidates:[{display:'Appalachian Power',eiaId:733,registryKey:'appalachian'}],confident:true};
   a.station={key:'aep-tx',name:'EXAMPLE STREET',state:'WV',kv:[138,345],loadMw:81.44,limitType:'Thermal',km:2.44,count:12,withinKm:40,published:'2026-10-13',utility:'AEP',note:'x',viewerUrl:'https://example.com'};
@@ -224,7 +226,7 @@ test('opening a listing asks its own utility once, under the door\'s gate, and t
   var sheet=await h.post({action:'export',set:'voltus-md'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
   assert.equal(col('Utility'),'Pepco');assert.equal(col('Circuit'),'pepco:14859');assert.equal(col('Published hosting capacity kW'),3130);assert.equal(col('Available kW'),2900);
   assert.equal(col('Capacity read'),'at the address, direct from the utility','the export says a confirmed figure is one (2026-12-10)');
-  assert.equal(LC.verifyText(['feeder','range']),'no feeder named (a grid cell or a line); the low end of a published range');assert.equal(LC.verifyText([]),'');
+  assert.equal(LC.verifyText(['feeder','range']),'a grid cell or line section, not a feeder confirmed at the address; the low end of a published range');assert.equal(LC.verifyText([]),'');
   /* the catalogue itself was never rewritten */
   assert.equal((await h.H.catalog(db,'example.com','voltus-md')).rows[0].feederId,'','a reading is laid over the rows, never published into them');
   /* a utility that publishes nothing: named, kept, no figure */
