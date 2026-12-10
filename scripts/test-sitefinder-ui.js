@@ -482,6 +482,40 @@ const rows = [
     await page.locator('.callLog li').waitFor();
     assert.match(await page.locator('.callLog li').first().innerText(),/Call · Spoke — interested · Test Owner LLC · Walk the site Tuesday/);
     assert.equal(await page.evaluate(()=>window.OmegaSiteSaves.get('fixture-a').ownerPhone),'(312) 555-0199','the found number is saved on the site');
+    /* Pipeline: the CRM on a starred site. Whose it is, the steps in order, the stage, the log. */
+    const pipe=page.locator('#sitePipeline');
+    assert.match(await pipe.innerText(),/Nobody has this site yet/); assert.match(await pipe.innerText(),/1 of 13 steps done · next: Owner contacted/,"the size picked in the sizer already counts");
+    assert.match(await pipe.locator('.pipeLog').innerText(),/Call · Spoke — interested/,'the call log is in the activity');
+    const repBefore=await page.evaluate(()=>window.OmegaSiteSaves.get('fixture-a').repEmail);
+    await pipe.locator('#pipeTake').click();
+    await pipe.getByText('This site is yours.').waitFor();
+    await pipe.locator('[data-pipe-step="ownerContacted"]').check();
+    await pipe.locator('.pipeStep.done',{hasText:'Owner contacted'}).waitFor();
+    await pipe.locator('#pipeKw').fill('150'); await pipe.locator('#pipeKwh').fill('600'); await pipe.locator('#pipeSizeSave').click();
+    await page.locator('#sitePipeline .pipeStep.done',{hasText:'Battery size set — 150 kW / 600 kWh'}).waitFor();
+    await page.locator('#sitePipeline #pipeStage').selectOption('dev');
+    await page.locator('#sitePipeline .pipeStage.here',{hasText:'Development'}).waitFor();
+    await page.locator('#sitePipeline #pipeNote').fill('LOA goes out Monday'); await page.locator('#sitePipeline #pipeNoteSave').click();
+    await page.locator('#sitePipeline .pipeLog li',{hasText:'LOA goes out Monday'}).waitFor();
+    const tracked=await page.evaluate(()=>{const r=window.OmegaSiteSaves.get('fixture-a'),me=window.OmegaSiteSaves.me();return {rep:r.repEmail,to:r.assignedTo.email,me:me.email,stage:r.crm.stage,step:r.crm.steps.ownerContacted.by,kwh:r.size.kwh,log:r.activity.map(a=>a.kind+':'+a.by)};});
+    assert.equal(tracked.rep,repBefore,'assigning never moves the rep who found the site'); assert.equal(tracked.to,tracked.me); assert.equal(tracked.stage,'dev'); assert.equal(tracked.step,tracked.me); assert.equal(tracked.kwh,600);
+    assert.deepEqual(tracked.log,['assign','step','size','stage','note'].map(k=>k+':'+tracked.me),'one log row per change, under the person who made it');
+    if(process.env.SITEFINDER_SHOTS){await page.waitForTimeout(1500);await page.evaluate(()=>document.getElementById('sitePipeline').scrollIntoView());await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'pipeline-panel.png')});}
+    await page.locator('#dClose').click();
+    await page.locator('[data-view="saved"]').click();
+    await page.locator('#pipeBar [data-pipe-who="mine"]').waitFor();
+    const line=await page.locator('.card[data-id="fixture-a"] .pipeLine').innerText();
+    assert.match(line,/Development/); assert.match(line,/Yours/); assert.match(line,/Next: LOA sent to the utility · 2\/13/);
+    assert.equal(await page.evaluate(()=>{const b=document.getElementById('pipeBar').getBoundingClientRect(),c=document.getElementById('cards').getBoundingClientRect();return b.height>20&&b.bottom<=c.top+1;}),true,'the filter bar sits above the cards');
+    if(process.env.SITEFINDER_SHOTS){await page.evaluate(()=>document.getElementById('pipeBar').scrollIntoView({block:'center'}));await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'pipeline-starred.png')});}
+    await page.locator('#pipeBar [data-pipe-who="unassigned"]').click();
+    assert.equal(await page.locator('.card[data-id="fixture-a"]').count(),0,'Unassigned leaves out a site that is somebody\'s');
+    await page.locator('#pipeBar [data-pipe-who="mine"]').click();
+    await page.locator('.card[data-id="fixture-a"]').waitFor();
+    await page.locator('#pipeStageFilter').selectOption('ntp');
+    assert.match(await page.locator('#cards').innerText(),/in this filter/,'a stage with nothing in it says so');
+    await page.locator('#pipeStageFilter').selectOption(''); await page.locator('#pipeBar [data-pipe-who="all"]').click();
+    await page.locator('.card[data-id="fixture-a"]').click(); await page.locator('#sitePipeline').waitFor();
     await page.locator('#dClose').click();
     await page.locator('[data-view="catalog"]').click();
     await page.locator('.card[data-id="crexi:126"] [data-call-id]').click();

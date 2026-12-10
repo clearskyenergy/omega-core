@@ -2159,6 +2159,35 @@ working; only what a person reads says Omega Maximus.
   dialog), `scripts/render-pricebook.js` (in `check:pages`). The launch
   branch was `siteplan/launch` (PR #366, merged 2026-10-20).
 
+## Site Finder pipeline — the CRM on a starred site (2026-12-10)
+
+**A starred site is tracked from the first call to energizing** (Tommy: "for
+the starred sites we need to create more of a CRM function … put this all in
+the right order … assign a site to a user so if I'm working on a site it's
+mine but if someone else is they can help out but it logs what they did but
+that is independent of the project owner or rep"). `omega-site-pipeline.js`
+(ES5, pure) is the ONE list: stages Pre-development → Development →
+Interconnection → NTP → Construction → Energized, and thirteen steps in
+order (owner contacted, LOA sent to the utility, power confirmed, ESA
+received, draft site host agreement sent, battery size set, tax benefits
+model, 10% drawing, sent to our EPC, interconnection approved, NTP issued,
+enrolled in the Voltus program, energized). It lives on the saved site
+(`sites/{id}`): `crm.stage` (a person's move; the ticked steps only SUGGEST
+one), `crm.steps[key] {at, by, name}`, `assignedTo {email, name, at, by}`
+(whose site it is now — never `repEmail`, which is who found it and never
+moves) and `activity[]`. `OmegaSiteSaves.track()` is the ONE writer: one
+change and its log row in one transaction, under the name of whoever made
+it, assignee or not; a plain `patch` refuses those fields. "Battery size
+set" is the record's own `size` (the sizer's pick counts), never a second
+copy. The page (`clearsky-sitefinder.html`) draws the Pipeline section in
+the site panel, the stage / owner / next step on each starred card and the
+All · Mine · Unassigned and stage filter on the Starred tab; it carries no
+list of its own. The log is as trustworthy as the `sites` rule (any member
+of the workspace may update a site); it is not tamper-proof. Not built:
+the pipeline in the CSV export, a notification to the person assigned.
+`scripts/tests/tsitepipeline.js` and the pipeline pass of
+`scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
+
 ## VPP Earnings Simulator (2026-09-29)
 
 `vpp-earnings.html` (`vppsim`, Finance cell) is INCLUDED WITH EVERY ACCOUNT

@@ -234,9 +234,41 @@
   .callWho{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:12px;margin:8px 0}
   .callWho b{color:var(--dim);font-weight:600;white-space:nowrap}
   .callScript{width:100%;min-height:150px;font:12px/1.45 inherit;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical;box-sizing:border-box}
+  /* Pipeline: the CRM on a starred site (omega-site-pipeline.js). */
+  .pipeChip{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:20px;
+    background:#e8eef7;color:#27466f;border:1px solid #cdd9ea;white-space:nowrap}
+  .pipeChip.s-energized{background:#e6f4ea;border-color:#bcdcc6;color:#1e6b38}
+  .pipeChip.s-construction,.pipeChip.s-ntp{background:#fdf3e0;border-color:#eed9ae;color:#8a6417}
+  .pipeLine{font-size:11.5px;line-height:1.5;color:var(--muted);margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+  .pipeLine b{color:var(--ink,#1c2630)}
+  .pipeLine .who.none{color:#a3372a}
+  #pipeBar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:10px 16px 0}
+  #pipeBar[hidden]{display:none}
+  #pipeBar button{font:inherit;font-size:12px;padding:5px 10px;border:1px solid var(--line);border-radius:20px;background:#fff;cursor:pointer}
+  #pipeBar button.on{background:#1c2f4a;border-color:#1c2f4a;color:#fff}
+  #pipeBar select{font:inherit;font-size:12px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:100%}
+  .pipeTop{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;margin:0 0 10px}
+  .pipeTop label{font-size:11px;color:var(--dim);display:flex;flex-direction:column;gap:3px;min-width:0}
+  .pipeTop select,.pipeSize input{font:inherit;font-size:12.5px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:#fff;max-width:100%}
+  .pipeMeter{height:6px;border-radius:4px;background:#e3e7ec;overflow:hidden;margin:4px 0 4px}
+  .pipeMeter i{display:block;height:100%;background:#2f7d4f}
+  .pipeStage{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:12px 0 4px}
+  .pipeStage.here{color:#27466f}
+  .pipeStep{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:12.5px;line-height:1.4;cursor:pointer}
+  .pipeStep input[type=checkbox]{margin:2px 0 0;flex:none;width:15px;height:15px}
+  .pipeStep small{display:block;color:var(--dim);font-size:11px}
+  .pipeStep.done span{color:var(--muted)}
+  .pipeStep.next span b{font-weight:700}
+  .pipeSize{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:2px 0 4px 23px;font-size:12px;color:var(--dim)}
+  .pipeSize input{width:84px}
+  .pipeMsg{font-size:12px;color:#a3372a;min-height:0}
+  .pipeNote{width:100%;box-sizing:border-box;font:12px/1.4 inherit;padding:6px;border:1px solid var(--line);border-radius:6px}
   .callLog{font-size:12px;margin:6px 0 0;padding:0;list-style:none}
   .callLog li{padding:5px 0;border-top:1px solid var(--line)}
   .callLog small{color:var(--dim)}
+  .pipeLog{font-size:12px;margin:6px 0 0;padding:0;list-style:none}
+  .pipeLog li{padding:5px 0;border-top:1px solid var(--line)}
+  .pipeLog small{color:var(--dim)}
   .leaseTiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
   .leaseTiles div{border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:11px;color:var(--muted)}
   .leaseTiles b{display:block;font-size:17px;color:var(--ink);letter-spacing:-.01em;margin-bottom:2px}
@@ -800,6 +832,7 @@
         <p>Creates a shared listing snapshot. Does not modify starred sites or holds.</p>
       </details>
     </div>
+    <div id="pipeBar" hidden></div>
     <div id="cards"></div>
   </div>
   <div id="mapPane">
@@ -1006,6 +1039,7 @@
 <script src="/omega-iso-market.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="omega-capacity-ledger.js"></script>
+<script src="omega-site-pipeline.js"></script>
 <script src="omega-site-saves.js"></script>
 <script src="omega-site-score.js"></script>
 <script src="omega-comed-layers.js"></script>
@@ -3647,6 +3681,7 @@
     if (typeof window.onOmegaSiteSavesStatus === "function")
       window.onOmegaSiteSavesStatus(window.OMEGA_SITE_SAVES_ERROR || null, state);
     try { render(); } catch (e) {}
+    try { if (typeof redrawPipeline === "function") redrawPipeline(null, true); } catch (e2) {}
   }
   function persistSaved() {
     var saves = window.OmegaSiteSaves;
@@ -4154,6 +4189,9 @@
     }
     /* A listing opened from its map pin leads the listings table it came from. */
     if (ST.view === 'catalog' && current && current.fromPin) rows = [current].concat(rows);
+    var starredAll = saved.length;
+    if (ST.view === "saved") saved = pipeFiltered(saved);
+    drawPipeBar(ST.view === "saved" && starredAll > 0);
     rows = ST.view === 'catalog' ? rows : (ST.view === "saved")
       ? saved
       : (current ? [current] : []).concat(imported, rows);
@@ -4186,6 +4224,14 @@
           ? '<p><b>' + saved.length + ' starred site' + (saved.length === 1 ? "" : "s") +
             '</b> are waiting in the <b>Starred</b> tab.</p>'
           : '') + '</div>';
+      drawMarkers([]);
+      return;
+    }
+    if (!rows.length && ST.view === "saved" && starredAll) {
+      head("No starred sites match", "Change the filter above to see the rest.");
+      wrap.innerHTML = '<div class="empty"><h3>None of your ' + starredAll + ' starred site' +
+        (starredAll === 1 ? ' is' : 's are') + ' in this filter</h3>' +
+        '<p>Press <b>All</b>, or choose <b>Every stage</b>.</p></div>';
       drawMarkers([]);
       return;
     }
@@ -4723,6 +4769,7 @@
               : r.cst.label) + '</span>' +
       '</div>' +
       '<div class="bd">' +
+        pipeLineHtml(r) +
         /* The address is the link. A rep reads the address first and wants
            to see the roof; making them open the card and find a button is a
            step that does not need to exist. */
@@ -7762,11 +7809,231 @@
       'the building.</small></p></div>';
   }
 
+  /* ══════════════════════════════════════════════════════════════════
+     PIPELINE — the CRM on a starred site
+     Where the site is, which steps are done and by whom, whose it is now,
+     and everything anybody did to it. The stages, the steps and the rule
+     are omega-site-pipeline.js; every write is OmegaSiteSaves.track(),
+     which logs the change in the same transaction. The assignee is not
+     the rep who found the site: that name stays where it is.
+     ══════════════════════════════════════════════════════════════════ */
+  ST.pipeWho = "all"; ST.pipeStage = ""; ST.team = [];
+  var _pipeAll = {};
+  function pipeMe() {
+    return window.OmegaSiteSaves && OmegaSiteSaves.me ? OmegaSiteSaves.me() : { email: "", name: "" };
+  }
+  function pipeRec(r) {
+    return (window.OmegaSiteSaves && r && OmegaSiteSaves.get(r.id)) || r;
+  }
+  function pipeDate(ts) {
+    var d = new Date(typeof ts === "number" ? ts : Date.parse(ts) || 0);
+    return isNaN(d.getTime()) || !d.getTime() ? "" : d.toISOString().slice(0, 10);
+  }
+  /* The workspace's people, for the Assigned to list. A read the rules may
+     refuse; then the list is you and whoever already holds the site. */
+  function loadTeam(db) {
+    ST.team = [];
+    if (!db || !ORG) return;
+    var org = ORG;
+    try {
+      db.collection("team_members").where("orgId", "==", org).get().then(function (snap) {
+        if (org !== ORG) return;
+        var out = [];
+        snap.forEach(function (d) {
+          var m = d.data() || {}, email = String(m.email || "").toLowerCase();
+          if (email && m.status !== "disabled") out.push({ email: email, name: m.name || email });
+        });
+        out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+        ST.team = out;
+        redrawPipeline(null, true);
+      }, function () {});
+    } catch (e) {}
+  }
+  function pipePeople(v) {
+    var me = pipeMe(), seen = {}, out = [];
+    function add(email, name) {
+      email = String(email || "").toLowerCase();
+      if (!email || seen[email]) return;
+      seen[email] = 1; out.push({ email: email, name: name || email });
+    }
+    add(me.email, (me.name && me.name !== me.email ? me.name : me.email) + " (me)");
+    ST.team.forEach(function (m) { add(m.email, m.name); });
+    if (v.assignee) add(v.assignee.email, v.assignee.name);
+    return out;
+  }
+  function pipeFiltered(rows) {
+    var P = window.OmegaSitePipeline;
+    if (!P) return rows;
+    var recs = rows.map(pipeRec), keep = P.filter(recs, ST.pipeWho, ST.pipeStage, pipeMe().email), ids = {};
+    keep.forEach(function (k) { ids[k.id || k.siteId] = 1; });
+    return rows.filter(function (r) { return ids[r.id]; });
+  }
+  function drawPipeBar(show) {
+    var bar = document.getElementById("pipeBar"), P = window.OmegaSitePipeline;
+    if (!bar) return;
+    if (!show || !P) { bar.hidden = true; bar.innerHTML = ""; return; }
+    var t = P.tally(ST.saved.map(pipeRec), pipeMe().email);
+    function b(key, label, n) {
+      return '<button type="button" data-pipe-who="' + key + '"' + (ST.pipeWho === key ? ' class="on"' : '') +
+        '>' + label + ' (' + n + ')</button>';
+    }
+    bar.hidden = false;
+    bar.innerHTML = b("all", "All", t.all) + b("mine", "Mine", t.mine) + b("unassigned", "Unassigned", t.unassigned) +
+      '<select id="pipeStageFilter" aria-label="Stage"><option value="">Every stage</option>' +
+      P.STAGES.map(function (s) {
+        return '<option value="' + s.key + '"' + (ST.pipeStage === s.key ? ' selected' : '') + '>' +
+          esc(s.label) + ' (' + t.stages[s.key] + ')</option>';
+      }).join('') + '</select>';
+    bar.onclick = function (e) {
+      var btn = e.target.closest ? e.target.closest("[data-pipe-who]") : null;
+      if (!btn) return;
+      ST.pipeWho = btn.getAttribute("data-pipe-who"); render();
+    };
+    bar.onchange = function (e) {
+      if (e.target && e.target.id === "pipeStageFilter") { ST.pipeStage = e.target.value; render(); }
+    };
+  }
+  /* On the card: stage, whose it is, what is next. Starred sites only. */
+  function pipeLineHtml(r) {
+    var P = window.OmegaSitePipeline;
+    if (!P || !isSaved(r.id)) return '';
+    var v = P.view(pipeRec(r)), me = pipeMe().email;
+    return '<div class="pipeLine"><span class="pipeChip s-' + v.stage + '">' + esc(v.stageLabel) + '</span>' +
+      (v.assignee ? '<span class="who">' + (v.assignee.email === me ? '<b>Yours</b>' : esc(v.assignee.name)) + '</span>'
+                  : '<span class="who none">Unassigned</span>') +
+      '<span>' + (v.next ? 'Next: <b>' + esc(v.next.label) + '</b>' : 'Every step done') +
+      ' · ' + v.done + '/' + v.total + '</span></div>';
+  }
+  function pipelineHtml(r) {
+    var P = window.OmegaSitePipeline;
+    if (!P) return '';
+    if (!isSaved(r.id)) return '<div class="sec"><h4>Pipeline</h4><p class="note">Star this site to track it: ' +
+      'who is working it, what stage it is at, and each step from the first call to the owner through to energizing.</p></div>';
+    var rec = pipeRec(r), v = P.view(rec), me = pipeMe(), people = pipePeople(v);
+    var mine = v.assignee && v.assignee.email === me.email;
+    var h = '<div class="sec"><h4>Pipeline</h4><div class="pipeTop">' +
+      '<label>Stage<select id="pipeStage">' + P.STAGES.map(function (s) {
+        return '<option value="' + s.key + '"' + (s.key === v.stage ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+      }).join('') + '</select></label>' +
+      '<label>Assigned to<select id="pipeAssign"><option value="">Nobody</option>' + people.map(function (m) {
+        return '<option value="' + esc(m.email) + '" data-name="' + esc(m.name.replace(/ \(me\)$/, '')) + '"' +
+          (v.assignee && v.assignee.email === m.email ? ' selected' : '') + '>' + esc(m.name) + '</option>';
+      }).join('') + '</select></label>' +
+      (mine ? '' : '<button type="button" id="pipeTake">Assign to me</button>') + '</div>';
+    if (P.stageIndex(v.suggested) > P.stageIndex(v.stage))
+      h += '<p class="note warnb">The steps done reach <b>' + esc(P.stage(v.suggested).label) + '</b>. ' +
+        '<button type="button" data-pipe-move="' + v.suggested + '">Move it there</button></p>';
+    h += '<p class="note">' + (mine ? 'This site is yours. ' : v.assignee ? 'This site is ' + esc(v.assignee.name) + '’s. ' : 'Nobody has this site yet. ') +
+      'Anyone on the team can update it, and each change is logged under their own name.' +
+      (rec.repName || rec.repEmail ? ' Found by ' + esc(rec.repName || rec.repEmail) + '.' : '') + '</p>' +
+      '<div class="pipeMeter"><i style="width:' + Math.round(v.done / v.total * 100) + '%"></i></div>' +
+      '<small style="color:var(--dim)">' + v.done + ' of ' + v.total + ' steps done' +
+      (v.next ? ' · next: ' + esc(v.next.label) : '') + '</small>';
+    var last = '';
+    v.steps.forEach(function (s) {
+      if (s.stage !== last) {
+        last = s.stage;
+        h += '<div class="pipeStage' + (s.stage === v.stage ? ' here' : '') + '">' + esc(P.stage(s.stage).label) +
+          (s.stage === v.stage ? ' · current stage' : '') + '</div>';
+      }
+      var isNext = v.next && v.next.key === s.key;
+      h += '<label class="pipeStep' + (s.done ? ' done' : '') + (isNext ? ' next' : '') + '" title="' + esc(s.help) + '">' +
+        '<input type="checkbox"' + (s.size ? ' disabled' : ' data-pipe-step="' + s.key + '"') + (s.done ? ' checked' : '') + '>' +
+        '<span>' + (isNext ? '<b>' + esc(s.label) + '</b>' : esc(s.label)) +
+        (s.size && v.size ? ' — ' + fmt(v.size.kw) + ' kW' + (v.size.kwh != null ? ' / ' + fmt(v.size.kwh) + ' kWh' : '') : '') +
+        (s.done && s.at ? '<small>' + esc(s.by) + ' · ' + pipeDate(s.at) + '</small>' : '') + '</span></label>';
+      if (s.size) h += '<div class="pipeSize"><input id="pipeKw" type="number" min="1" step="1" placeholder="kW" aria-label="Battery kW" value="' +
+        (v.size && v.size.kw != null ? v.size.kw : '') + '"> kW ' +
+        '<input id="pipeKwh" type="number" min="1" step="1" placeholder="kWh" aria-label="Battery kWh" value="' +
+        (v.size && v.size.kwh != null ? v.size.kwh : '') + '"> kWh ' +
+        '<button type="button" id="pipeSizeSave">' + (v.size ? 'Change size' : 'Set size') + '</button></div>';
+    });
+    var tl = P.timeline(rec), all = _pipeAll[r.id], shown = all ? tl : tl.slice(0, 8);
+    h += '<div class="pipeStage">Activity</div>' +
+      '<textarea id="pipeNote" class="pipeNote" rows="2" placeholder="What you did, or what happens next"></textarea>' +
+      '<p><button type="button" id="pipeNoteSave">Add note</button> <span class="pipeMsg" id="pipeMsg" role="status"></span></p>';
+    if (shown.length) h += '<ul class="pipeLog">' + shown.map(function (n) {
+      return '<li>' + esc(n.t) + '<br><small>' + pipeDate(n.ts) + (n.who ? ' · ' + esc(n.who) : '') + '</small></li>';
+    }).join('') + '</ul>';
+    else h += '<p class="note">Nothing logged yet.</p>';
+    if (tl.length > 8) h += '<p><button type="button" id="pipeMore">' + (all ? 'Show less' : 'Show all ' + tl.length) + '</button></p>';
+    return h + '</div>';
+  }
+  /* r null = whatever the drawer has open. quiet = do not redraw over a
+     person who is typing in the section. */
+  function redrawPipeline(r, quiet) {
+    var host = document.getElementById("sitePipeline"), dw = document.getElementById("drawer");
+    if (!host || !dw || dw.className !== "open") return;
+    var selId = ST.sel && ST.sel.id ? ST.sel.id : ST.sel;
+    r = r || ST.byId[selId] || (ST.sel && ST.sel.id ? ST.sel : null);
+    if (!r || r.id !== selId) return;
+    if (quiet && document.activeElement && host.contains(document.activeElement) &&
+        /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+    host.innerHTML = pipelineHtml(r);
+    wirePipeline(r);
+  }
+  function pipeTrack(r, change, after) {
+    var msg = document.getElementById("pipeMsg");
+    if (!window.OmegaSiteSaves || !OmegaSiteSaves.track) return;
+    OmegaSiteSaves.track(r.id, change, function (err) {
+      savedWriteDone(err);
+      if (err && err.code !== "LOCAL_ONLY") {
+        redrawPipeline(r);
+        msg = document.getElementById("pipeMsg");
+        if (msg) msg.textContent = "Not saved: " + (err.message || err.code);
+        return;
+      }
+      if (after) after();
+      redrawPipeline(r);
+      try { render(); } catch (e) {}
+    });
+  }
+  function wirePipeline(r) {
+    var host = document.getElementById("sitePipeline");
+    if (!host) return;
+    host.onchange = function (e) {
+      var t = e.target; if (!t) return;
+      if (t.id === "pipeStage") pipeTrack(r, { stage: t.value });
+      else if (t.id === "pipeAssign") {
+        var o = t.options[t.selectedIndex];
+        pipeTrack(r, { assign: t.value ? { email: t.value, name: o.getAttribute("data-name") || t.value } : null });
+      } else if (t.getAttribute && t.getAttribute("data-pipe-step")) {
+        t.disabled = true;
+        pipeTrack(r, { step: t.getAttribute("data-pipe-step"), done: t.checked });
+      }
+    };
+    host.onclick = function (e) {
+      var t = e.target, me = pipeMe(), say = document.getElementById("pipeMsg");
+      if (!t || !t.id && !(t.getAttribute && t.getAttribute("data-pipe-move"))) return;
+      if (t.getAttribute("data-pipe-move")) pipeTrack(r, { stage: t.getAttribute("data-pipe-move") });
+      else if (t.id === "pipeTake") pipeTrack(r, { assign: { email: me.email, name: me.name } });
+      else if (t.id === "pipeMore") { _pipeAll[r.id] = !_pipeAll[r.id]; redrawPipeline(r); }
+      else if (t.id === "pipeNoteSave") {
+        var ta = document.getElementById("pipeNote");
+        if (!ta.value.replace(/\s/g, "")) { if (say) say.textContent = "Write the note first."; return; }
+        t.disabled = true;
+        pipeTrack(r, { note: ta.value });
+      } else if (t.id === "pipeSizeSave") {
+        var kw = +document.getElementById("pipeKw").value, kwh = +document.getElementById("pipeKwh").value;
+        if (!(kw > 0) || !(kwh > 0)) { if (say) say.textContent = "Enter the battery’s kW and kWh."; return; }
+        t.disabled = true;
+        pipeTrack(r, { size: { kw: kw, kwh: kwh } }, function () {
+          /* The sizer above reads the same pick. */
+          var pick = { kw: kw, hours: Math.round(kwh / kw * 100) / 100 };
+          r.sizePick = pick; r.estimate = null; delete _estimates[r.id];
+          for (var i = 0; i < ST.saved.length; i++) if (ST.saved[i].id === r.id) ST.saved[i].sizePick = pick;
+          redrawDrawer(r);
+        });
+      }
+    };
+  }
+
   function drawerHtml(r) {
     var st = r.circ, sz = r.sz, h = [];
     var live = liveClaims(r);
 
     h.push('<nav class="siteSteps" aria-label="Site workflow">' +
+      '<button type="button" data-site-section="sitePipeline">Pipeline</button>' +
       '<button type="button" data-site-section="siteEnergy">1. Energy</button>' +
       '<button type="button" data-site-section="siteBattery">2. Size battery</button>' +
       '<button type="button" data-site-section="siteCircuit">3. Feeder</button>' +
@@ -7783,6 +8050,7 @@
       (r.lookupFailed ? '<b>Capacity lookup failed; this is not a verdict on the site.</b> ' : '') +
       esc(r.lookupNote) + '</p></div>');
     h.push(saveRowHtml(r));
+    h.push('<div id="sitePipeline">' + pipelineHtml(r) + '</div>');
 
     /* -- headline ------------------------------------------------------- */
     var pick = sizePick(r);
@@ -8093,6 +8361,7 @@
 
   function wireDrawer(r) {
     wireContext(r);
+    wirePipeline(r);
     var cc = document.getElementById("callCopy");
     if (cc) cc.onclick = function () {
       var ta = document.getElementById("callScript");
@@ -9094,6 +9363,7 @@
            Set BEFORE attach so a claim made in the first second still
            carries an identity. */
         if (L.setIdentity) L.setIdentity(u2.uid, u2.email || "");
+        loadTeam(db);
         /* The org's battery pricing, so a site priced here is priced on the
            same quote the estimator would use. Fire-and-forget: nothing on
            this page waits for it, and without it estimates fall back to the
