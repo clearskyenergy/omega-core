@@ -10,7 +10,21 @@ function listing(addr,city,zip,lat,lon,status){return {id:'crexi:'+addr,addr:add
 var DUPAGE=[41.80,-88.10];   /* Lombard: inside DuPage's box and Cook's */
 
 test('an address is read the way a county writes it',function(){
-  assert.deepEqual(P.parse('1234-1240 W. Madison Street, Ste 200'),{num:'1234',dir:'W',name:'MADISON',type:'ST',sdir:'',key:'MADISON'});
+  assert.deepEqual(P.parse('1234-1240 W. Madison Street, Ste 200'),{num:'1234',dir:'W',name:'MADISON',type:'ST',sdir:'',key:'MADISON',unit:'200'});
+  assert.equal(P.parse('1125 S Main Street H').unit,'H','a bare unit letter is the unit');assert.equal(P.parse('90 E Locust Street #Suite B').unit,'B');assert.equal(P.parse('62 Rich Road').unit,'');
+  /* Units as listings write them (Cook County, 2026-12-09), and a town written after the street. */
+  [['4856 N Damen Avenue Gu-1','DAMEN','GU1'],['401 N Wabash Avenue p512','WABASH','P512'],['9714 Franklin Avenue Abc','FRANKLIN','ABC'],['400 E Randolph Street 2ndfloor6b','RANDOLPH','2NDFLOOR6B'],['340 E Randolph Street p5-21','RANDOLPH','P521']]
+    .forEach(function(c){var p=P.parse(c[0]);assert.equal(p.name,c[1],c[0]);assert.equal(p.unit,c[2],c[0]);});
+  assert.equal(P.parse('7550 S Phillips Avenue, Chicago, IL').name,'PHILLIPS');assert.equal(P.parse('1808 W ARMITAGE AVE, CHICAGO, IL, 60622').type,'AVE');
+  assert.equal(P.parse('123 Park Ave Ct').name,'PARK AVE','a street type is not a unit');assert.equal(P.parse('500 Lake Shore Dr E').sdir,'E');
+  /* A numbered highway is one name however it is written, and its number is never a unit. */
+  ['43w407 Us-20','43W407 US HIGHWAY 20','43W407 US HWY 20'].forEach(function(a){var p=P.parse(a);assert.equal(p.name,'HWY 20',a);assert.equal(p.word,'20',a);assert.equal(p.unit,'',a);});
+  assert.equal(P.sameAddress(P.parse('1720 E State Route 15'),P.parse('1720 STATE RTE 15')),true);assert.equal(P.sameAddress(P.parse('12727 Us Highway 30 Highway'),P.parse('12727 US HWY 30')),true);
+  assert.equal(P.parse('1500 W Route 34').name,'HWY 34');assert.equal(P.parse('705 Illinois Route 157').name,'HWY 157');assert.equal(P.parse('100 County Road 12').name,'COUNTY RD 12');
+  assert.equal(P.sameAddress(P.parse('90 Us-12'),P.parse('90 US HIGHWAY 45')),false,'another highway');assert.equal(P.parse('100 State St').name,'STATE','a street called State is not a highway');
+  /* Saint, and a direction a county column cut short. */
+  assert.equal(P.sameAddress(P.parse('900 St. Thomas Road'),P.parse('900 SAINT THOMAS RD')),true);assert.equal(P.parse('207 St Louis St').name,'SAINT LOUIS');
+  assert.equal(P.parse('2900 FRANK SCOTT PKWY WES').sdir,'W');assert.equal(P.sameAddress(P.parse('2900 Frank Scott Pkwy E'),P.parse('2900 FRANK SCOTT PKWY WES')),false,'the other end of the parkway');
   assert.equal(P.parse('62 Rich Road').type,'RD');
   assert.equal(P.parse('414 Plaza Drive 106').name,'PLAZA','a bare unit after the street type is not part of the street');
   assert.equal(P.parse('6S435 Naper Blvd').num,'6S435','a DuPage grid number is a house number');
@@ -38,13 +52,14 @@ test('the pin goes inside the lot, even a lot that bends round its own centroid'
 });
 
 test('the counties asked are the ones whose box holds the point: the list of parcel layers first, then the address registers, Cook last',function(){
-  assert.deepEqual(P.sourcesAt(DUPAGE[0],DUPAGE[1]),['dupage','cook']);
+  assert.deepEqual(P.sourcesAt(DUPAGE[0],DUPAGE[1]),['dupage','dupage-points','cook','cook-points'],'DuPage: its parcel layer, then its own address register');
   assert.deepEqual(P.sourcesAt(41.93,-88.75),['dekalb','dekalb-points']);
-  assert.deepEqual(P.sourcesAt(41.52,-88.08),['will','cook']);
+  assert.deepEqual(P.sourcesAt(41.52,-88.08),['will','cook','cook-points']);
+  assert.deepEqual(P.sourcesAt(41.88,-87.63),['cook','cook-points'],'Chicago: the Assessor first, then the county\'s address points');
   assert.deepEqual(P.sourcesAt(36.0,-80.0),[]);
   /* Every county in ADDRESS is one the ONE list of parcel services carries with a lookup layer. */
   Object.keys(P.ADDRESS).forEach(function(id){var s=PS.byId(id);assert.ok(s&&s.lookup&&s.bbox,id+' is on omega-parcel-sources.js with a lookup layer');});
-  var ids={};P.REGISTERS.forEach(function(r){assert.ok(!ids[r.id]&&!P.ADDRESS[r.id],r.id+' is listed once');ids[r.id]=1;assert.match(r.url,/^https:\/\/.+\/(MapServer|FeatureServer)\/\d+$/);assert.equal(r.bbox.length,4);assert.ok(r.full||r.parts);});
+  var ids={};P.REGISTERS.forEach(function(r){assert.ok(!ids[r.id]&&!P.ADDRESS[r.id],r.id+' is listed once');ids[r.id]=1;assert.match(r.url,r.soda?/^https:\/\/datacatalog\.cookcountyil\.gov\/resource\/[a-z0-9-]+\.json$/:/^https:\/\/.+\/(MapServer|FeatureServer)\/\d+$/);assert.equal(r.bbox.length,4);assert.ok(r.full||r.parts);});
 });
 
 test('a street match is moved onto the lot the county records at that address, and says which record',async function(){
@@ -117,7 +132,7 @@ test('no record carries the number: the pin goes between its two neighbours\' lo
   assert.equal(await P.locate(c,async function(u){u=decodeURIComponent(u);cu.push(u);
     if(/3723-97qp/.test(u))return /like '1815 /.test(u)?[]:[{pin:'P13',year:'2026',prop_address_full:'1813 W 19TH ST',prop_address_city_name:'CHICAGO',prop_address_zipcode_1:'60608'},{pin:'P17',year:'2026',prop_address_full:'1817 W 19TH ST',prop_address_city_name:'CHICAGO',prop_address_zipcode_1:'60608'},{pin:'P16',year:'2026',prop_address_full:'1816 W 19TH ST',prop_address_city_name:'CHICAGO',prop_address_zipcode_1:'60608'}];
     return [{pin:'P13',lat:'41.8556',lon:'-87.6716'},{pin:'P17',lat:'41.8556',lon:'-87.6718'}];}),'parcel');
-  assert.equal(cu.length,3);assert.match(cu[2],/pin in \('P13','P17'\)/);assert.equal(c.geocode.precision,'between');assert.equal(c.geocode.source,'Cook County Assessor parcel records');assert.equal(c.lon,-87.6717);
+  assert.equal(cu.length,4,'the address, its neighbours, their two PINs, then the county\'s address points for the address itself');assert.match(cu[2],/pin in \('P13','P17'\)/);assert.match(cu[3],/78yw-iddh.*add_number = 1815 AND upper\(st_name\) like '%19TH%'/);assert.equal(c.geocode.precision,'between');assert.equal(c.geocode.source,'Cook County Assessor parcel records');assert.equal(c.lon,-87.6717);
 });
 
 test('counties that write the address their own way: a town on the line, parts in columns, a number stored as a number, an address point',async function(){
@@ -188,11 +203,101 @@ test('one bounded pass: rows are marked tried, a county that is down is not stam
   /* The clock is the budget. */
   var t=0,many=[1,2,3,4,5,6].map(function(n){return listing(n+'00 N Main St','Lombard','60148',DUPAGE[0],DUPAGE[1]);});
   var limits=[],b=await P.locateRows(many,async function(u,ms){limits.push(ms);t+=600;return /datacatalog/.test(u)?[]:{features:[]};},{budgetMs:6000,concurrency:1,now:function(){return t;}});
-  assert.equal(b.attempted,2,'two rows of four requests fit; the third is cut short');assert.equal(b.remaining,4,'and waits for the next pass');assert.equal(b.errors,0,'running out of time is not the county failing');
+  assert.equal(b.attempted,1,'one row of six requests fits; the second is cut short');assert.equal(b.remaining,5,'and waits for the next pass');assert.equal(b.errors,0,'running out of time is not the county failing');
   assert.equal(many[2].geocode.parcelTried,undefined);assert.equal(many[2].geocode.parcelErrors,undefined);
   assert.ok(limits.every(function(ms){return ms>0&&ms<=6000;})&&limits[limits.length-1]<=1200,'no request is given longer than the pass has left: '+limits.join());
   /* DuPage is down; Cook, whose box holds all of DuPage, says it has no such address. That is not a miss. */
   var dp=[listing('1000 N Main St','Lombard','60148',DUPAGE[0],DUPAGE[1])];
   var half=await P.locateRows(dp,async function(u){if(/datacatalog/.test(u))return [];throw Error('HTTP 502 from gis.dupageco.org');},{budgetMs:5000});
   assert.equal(half.errors,1);assert.equal(half.none,0);assert.equal(half.remaining,1);assert.equal(dp[0].geocode.parcelTried,undefined);
+});
+
+/* A DuPage address point: { attributes, geometry:{x,y} }. */
+function dpPoint(lat,lon,unit,line){return {attributes:{PROPADDRL1:line||'1125 S MAIN ST ',MUNICIPALITY:'LOMBARD',ZIPCODE:'60148',APARTMENT_NUM:unit},geometry:{x:lon,y:lat}};}
+test('a unit in a shopping centre: no lot carries the number, the county address register does, and the unit has its own point',async function(){
+  /* 1125 S Main Street H, Lombard (2026-12-09): the Census point was on the road; DuPage's register holds units C to K and the building. */
+  var points=[dpPoint(41.86328,-88.01528,'C'),dpPoint(41.86303,-88.01516,'H'),dpPoint(41.86299,-88.01527,'J'),dpPoint(41.86314,-88.01523,null),dpPoint(41.78892,-88.14875,'','1125 N MAIN ST ')];
+  var asked=[];
+  async function fetchJson(u){asked.push(u);var q=decodeURIComponent(u);if(/datacatalog/.test(u))return [];
+    if(/AddressPointsUnderDevelopment/.test(u))return {features:/LIKE '1125 %MAIN%'/.test(q)?points:[]};
+    return {features:[]};}
+  var row=listing('1125 S Main Street H','Lombard','60148',41.863098,-88.017454);
+  assert.equal(await P.locate(row,fetchJson),'parcel');
+  assert.equal(row.lat,41.86303);assert.equal(row.lon,-88.01516,'unit H, not the first point or the building');
+  assert.equal(row.geocode.precision,'address');assert.equal(row.geocode.county,'DuPage County');assert.match(row.geocode.accuracy,/at the address point of the DuPage County address register: 1125 S MAIN ST, unit H$/);
+  assert.equal(row.geocode.parcelPass,P.PASS);assert.ok(row.geocode.movedMetres>150,'off the road, onto the building: '+row.geocode.movedMetres+' m');
+  assert.equal(row.circuit,undefined,'the circuit read on the road is not this site\'s');
+  assert.ok(/ParcelsWithRealEstateCC/.test(asked[0])&&asked.some(function(u){return /APARTMENT_NUM/.test(decodeURIComponent(u));}),'the parcel layer first, then the register with its unit column');
+  /* No unit on the listing, or a unit the register does not have: the building's own point. */
+  var whole=listing('1125 S Main St','Lombard','60148',41.863098,-88.017454);await P.locate(whole,fetchJson);
+  assert.equal(whole.lat,41.86314);assert.doesNotMatch(whole.geocode.accuracy,/unit/);
+  var other=listing('1125 S Main Street Z','Lombard','60148',41.863098,-88.017454);await P.locate(other,fetchJson);
+  assert.equal(other.lat,41.86314,'a unit the county does not record is not guessed at');
+});
+test('between two lots is kept in hand while a later register is asked for the address itself',async function(){
+  var near=[lot(41.8630,-88.0150,{PROPADDRL1:'1123 S MAIN ST',PROPCITY:'LOMBARD',PROPZIP:'60148',PIN:'A'}),lot(41.8634,-88.0150,{PROPADDRL1:'1127 S MAIN ST',PROPCITY:'LOMBARD',PROPZIP:'60148',PIN:'B'})];
+  function county(exact){return async function(u){var q=decodeURIComponent(u);if(/datacatalog/.test(u))return [];
+    if(/AddressPointsUnderDevelopment/.test(u))return {features:exact&&/LIKE '1125 %MAIN%'/.test(q)?[dpPoint(41.86314,-88.01523,null)]:[]};
+    return {features:/112_/.test(q)?near:[]};};}
+  var a=listing('1125 S Main St','Lombard','60148',41.8631,-88.0174);await P.locate(a,county(true));
+  assert.equal(a.geocode.precision,'address','the register holds the address: that is the pin, not the guess between 1123 and 1127');assert.equal(a.lat,41.86314);
+  var b=listing('1125 S Main St','Lombard','60148',41.8631,-88.0174);await P.locate(b,county(false));
+  assert.equal(b.geocode.precision,'between','no register has it: between its neighbours\' lots, said as that');assert.match(b.geocode.accuracy,/between the lots the DuPage County record holds at 1123 and 1127 S MAIN ST/);
+});
+test('a later pass asks again only the rows it can do better for, once',async function(){
+  function was(row,precision,pass){row.geocode.parcelTried=true;row.geocode.precision=precision;if(pass)row.geocode.parcelPass=pass;return row;}
+  var street=was(listing('1125 S Main Street H','Lombard','60148',41.863098,-88.017454),'street');          /* DuPage: a register added since */
+  var cook=was(listing('10 W Lake St','Chicago','60601',41.8857,-87.6280),'street');                          /* left on the street by pass 1: asked once more */
+  var nowhere=was(listing('9 Far St','Nowhere','',36,-80),'street');                                           /* no county publishes its address: nothing to ask */
+  var onLot=was(listing('7 Oak St','Lombard','60148',DUPAGE[0],DUPAGE[1]),'parcel');                           /* on its lot: never asked again */
+  var guess=was(listing('505 Elm St','Sycamore','60178',41.93,-88.75),'between');                              /* DeKalb has an address register */
+  var done=was(listing('9 Elm St','Lombard','60148',DUPAGE[0],DUPAGE[1]),'street',P.PASS);                     /* already asked by this pass */
+  assert.deepEqual(P.candidates([street,cook,onLot,guess,done,nowhere]).map(function(r){return r.addr;}),['1125 S Main Street H','10 W Lake St','505 Elm St']);
+  var urls=[];
+  var r=await P.locateRows([street,cook,onLot,guess,done],async function(u){urls.push(decodeURIComponent(u));if(/datacatalog/.test(u))return [];
+    if(/AddressPointsUnderDevelopment/.test(u)&&/1125 %MAIN%/.test(decodeURIComponent(u)))return {features:[dpPoint(41.86303,-88.01516,'H')]};return {features:[]};},{budgetMs:5000,concurrency:1});
+  assert.equal(r.parcel,1);assert.equal(r.none,2);assert.equal(r.remaining,0,'asked once: nothing is left for this pass');
+  assert.equal(cook.geocode.parcelPass,P.PASS);assert.equal(cook.geocode.precision,'street');
+  assert.equal(street.geocode.precision,'address');
+  assert.equal(guess.geocode.precision,'between','a guess nothing improves on stays as it was');assert.equal(guess.geocode.parcelPass,P.PASS);assert.equal(guess.lat,41.93);
+  assert.ok(!urls.some(function(u){return /Sycamore|DeKalb/i.test(u)&&/50_/.test(u);}),'a row already between its neighbours is asked for the address itself, never for the neighbours again');
+});
+test('the street as the Census reads it: asked again in that wording when the listing\'s own finds no record, and said so',async function(){
+  function census(row,matched){row.geocode.matchedAddress=matched;return row;}
+  var a=census(listing('1808 W Armitage Street','Chicago','60647',41.9177,-87.6727),'1808 W ARMITAGE AVE, CHICAGO, IL, 60622');
+  assert.equal(P.censusForm(a,P.parse(a.addr)).type,'AVE');
+  assert.equal(P.censusForm(census(listing('9753 W Irving Park Rd','Schiller Park','60176',41.95,-87.86),'9753 IRVING PARK RD, SCHILLER PARK, IL, 60176'),P.parse('9753 W Irving Park Rd')),null,'the same street: nothing new to ask');
+  assert.equal(P.censusForm(census(listing('10 W Lake St','Chicago','60601',41.88,-87.62),'12 W LAKE ST, CHICAGO, IL, 60601'),P.parse('10 W Lake St')),null,'another house number is another address');
+  /* Another wording of the same street, never another street (the Census put Illinois Route 157 on Illinois Ave). */
+  assert.equal(P.censusForm(census(listing('705 Illinois Route 157','Collinsville','62234',38.67,-89.98),'705 ILLINOIS AVE, COLLINSVILLE, IL, 62234'),P.parse('705 Illinois Route 157')),null);
+  assert.equal(P.censusForm(census(listing('10 Oak St','Lombard','60148',41.8,-88.1),'10 ELM AVE, LOMBARD, IL, 60148'),P.parse('10 Oak St')),null,'no word in common');
+  assert.ok(P.censusForm(census(listing('4636 S Martin Luther King Dr','Chicago','60653',41.81,-87.61),'4636 S DR MARTIN LUTHER KING JR DR, CHICAGO, IL, 60653'),P.parse('4636 S Martin Luther King Dr')));
+  var asked=[];
+  async function cook(u){var q=decodeURIComponent(u);asked.push(q);
+    if(/3723-97qp/.test(u))return /ARMITAGE/.test(q)?[{pin:'P9',year:'2026',prop_address_full:'1808 W ARMITAGE AVE',prop_address_city_name:'CHICAGO',prop_address_zipcode_1:'60622'}]:[];
+    return [{pin:'P9',lat:'41.91775',lon:'-87.67305'}];}
+  assert.equal(await P.locate(a,cook),'parcel');
+  assert.equal(a.geocode.precision,'parcel');assert.equal(a.geocode.askedAs,'1808 W ARMITAGE AVE');
+  assert.match(a.geocode.accuracy,/site address 1808 W ARMITAGE AVE; the listing words the street differently, matched as the US Census reads it \(1808 W ARMITAGE AVE\)$/);
+  /* The listing's own wording is asked first, and a record under it is the answer. */
+  var b=census(listing('1808 W Armitage Avenue','Chicago','60622',41.9177,-87.6727),'1808 W ARMITAGE AVE, CHICAGO, IL, 60622');
+  await P.locate(b,cook);assert.equal(b.geocode.askedAs,undefined);assert.equal(b.geocode.precision,'parcel');
+});
+test('Cook County: an address the Assessor files under another number is at the county\'s address point, asked after the Assessor',async function(){
+  var asked=[];
+  function county(points){return async function(u){var q=decodeURIComponent(u);asked.push(q);
+    if(/3723-97qp/.test(u))return [];                                   /* the Assessor has no such site address, and no neighbours */
+    if(/78yw-iddh/.test(u))return points;
+    return [];};}
+  var a=listing('2989 North Milwaukee Avenue','Chicago','60618',41.9356,-87.7186);
+  assert.equal(await P.locate(a,county([{cmpaddabrv:'2989 N MILWAUKEE AVE',post_comm:'CHICAGO',post_code:'60618',pin:'13261120580000',lat:'41.93577686',long:'-87.71803778'},
+    {cmpaddabrv:'2989 S MILWAUKEE AVE',post_comm:'CHICAGO',post_code:'60618',pin:'X',lat:'41.9',long:'-87.7'}])),'parcel');
+  assert.equal(a.geocode.precision,'address');assert.equal(a.geocode.source,'Cook County address point');assert.equal(a.lat,41.9357769);assert.equal(a.lon,-87.7180378);
+  assert.match(a.geocode.accuracy,/^at the address point of the Cook County address register, parcel 13261120580000: 2989 N MILWAUKEE AVE$/);
+  assert.ok(/3723-97qp/.test(asked[0])&&/78yw-iddh/.test(asked[asked.length-1]),'the Assessor first');
+  /* Not in the register either: the row stays where it was, and nothing is asked about its neighbours there. */
+  asked=[];var b=listing('525 S Wells St','Chicago','60607',41.8752,-87.6338);
+  assert.equal(await P.locate(b,county([])),'none');assert.equal(b.lat,41.8752);assert.equal(asked.filter(function(u){return /78yw-iddh/.test(u);}).length,1);
+  /* A DuPage grid number is not a Cook number: the register is not asked. */
+  assert.equal(P.sodaUrl('cook-points',P.parse('100 W Lake St')).indexOf('https://datacatalog.cookcountyil.gov/resource/78yw-iddh.json?$select='),0);
 });

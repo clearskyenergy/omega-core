@@ -33,6 +33,25 @@
  * point says "at the county's address point", which is the building, never
  * the road, but is not a lot line and is not called one.
  *
+ * A UNIT IS ITS OWN POINT where the register keeps one ("1125 S Main Street
+ * H": DuPage's register has a point for each of units C to K, and one for
+ * the building). The listing's unit is read off its address and the point
+ * with that unit is the pin; no such unit, the building's own point.
+ *
+ * PASS is the pass number. A row is stamped with the pass that tried it, and
+ * a row a later pass can do better for (a register added since, `since`; a
+ * between-lots guess where a register may hold the exact address) is asked
+ * again by itself, once. Raise PASS when a source is added or an address is
+ * read a new way.
+ *
+ * THE STREET AS THE CENSUS READS IT. A listing writes "1808 W Armitage
+ * Street" for Armitage Avenue, or "4636 S Martin Luther King Dr" for the
+ * street every record calls Dr Martin Luther King Jr Dr. The Census match
+ * that placed the row already resolved the street, so when the listing's own
+ * wording finds no record the county is asked again in the Census wording:
+ * the same house number, held to the same town, ZIP and distance, and the
+ * row says the address was matched that way.
+ *
  * Pure apart from `fetchJson`, which the tests replace.
  */
 'use strict';
@@ -40,14 +59,24 @@ var PS = require('../../omega-parcel-sources.js');
 
 /* ── the address, as a county writes it ─────────────────────────────── */
 var DIRS = { N: 'N', S: 'S', E: 'E', W: 'W', NE: 'NE', NW: 'NW', SE: 'SE', SW: 'SW',
-  NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW' };
+  NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW',
+  /* A county column that cuts the word short ("2900 FRANK SCOTT PKWY WES"): still a direction, never a unit. */
+  WES: 'W', EAS: 'E', NOR: 'N', SOU: 'S' };
 var TYPES = { ST: 'ST', STREET: 'ST', STR: 'ST', AVE: 'AVE', AVENUE: 'AVE', AV: 'AVE', RD: 'RD', ROAD: 'RD', DR: 'DR', DRIVE: 'DR',
   BLVD: 'BLVD', BOULEVARD: 'BLVD', BL: 'BLVD', LN: 'LN', LANE: 'LN', CT: 'CT', COURT: 'CT', PL: 'PL', PLACE: 'PL',
   HWY: 'HWY', HIGHWAY: 'HWY', HY: 'HWY', PKWY: 'PKWY', PARKWAY: 'PKWY', PKY: 'PKWY', PW: 'PKWY', CIR: 'CIR', CIRCLE: 'CIR',
   TER: 'TER', TERRACE: 'TER', TERR: 'TER', TRL: 'TRL', TRAIL: 'TRL', TR: 'TRL', WAY: 'WAY', SQ: 'SQ', SQUARE: 'SQ',
   PLZ: 'PLZ', PLAZA: 'PLZ', PIKE: 'PIKE', EXPY: 'EXPY', EXPRESSWAY: 'EXPY', ROW: 'ROW', RUN: 'RUN', PATH: 'PATH', XING: 'XING', CROSSING: 'XING' };
+/* A NUMBERED HIGHWAY is written a dozen ways: "Us-20", "US Highway 20", "US HWY 20",
+   "Illinois Route 157", "IL-157", "State Rte 15", "Route 34", "Us Highway 30 Highway".
+   All of them are read as the one name "HWY <number>", and the county is asked by
+   the number. The number is the street's name, never a unit. */
+var HIGHWAY = /^(?:(?:US|IL|ILL|ILLINOIS|STATE|ST|INTERSTATE|I|SR)\s+)*(?:(?:HWY|HIGHWAY|HY|ROUTE|RTE|RT)\s+)?(\d{1,3}[A-Z]?)(?:\s+(?:HWY|HIGHWAY|ROUTE|RTE))?$/;
+var COUNTY_ROAD = /^(?:COUNTY|CO)\s+(?:ROAD|RD|HWY|HIGHWAY|HY)\s+(\d{1,4}[A-Z]?)$/;
 var ORDINALS = { FIRST: '1ST', SECOND: '2ND', THIRD: '3RD', FOURTH: '4TH', FIFTH: '5TH', SIXTH: '6TH', SEVENTH: '7TH', EIGHTH: '8TH', NINTH: '9TH', TENTH: '10TH' };
 /* A unit word is a whole word: "2617 Stevenson Drive" is not suite "VENSON", "101 United Dr" not a unit. */
+/* 2 (2026-12-09): DuPage County's address register; a between-lots answer no longer ends the search. */
+var PASS = 2;
 var UNIT = /[,\s]+(?:(?:SUITE|STE|UNIT|UNITS|APT|FL|FLOOR|BLDG|BUILDING|LOT|SPACE|RM|ROOM)\b|#).*$/;
 
 function clean(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
@@ -57,7 +86,10 @@ function clean(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(
    ("6S435", "25W451"). Anything else has no number a parcel record can be held to. */
 function parse(addr) {
   var s = clean(addr).toUpperCase().replace(/[.']/g, '').replace(/\s*&.*$/, '');
-  s = s.replace(/^(\d+)\s*[-–]\s*\d+\b/, '$1').replace(UNIT, '').replace(/[,;]+/g, ' ');
+  var um = UNIT.exec(s), unit = um ? um[0].replace(/^[,\s]+/, '').replace(/^#\s*/, '').replace(/^(?:SUITE|STE|UNITS?|APT|FL|FLOOR|BLDG|BUILDING|LOT|SPACE|RM|ROOM)\b\s*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 10) : '';
+  s = s.replace(/^(\d+)\s*[-–]\s*\d+\b/, '$1').replace(UNIT, '');
+  /* "7550 S Phillips Avenue, Chicago, IL": what follows the comma is the town, not the street. */
+  s = s.replace(/[,;].*$/, '');
   var t = clean(s).split(' ');
   if (t.length < 2) return null;
   var num = t.shift();
@@ -66,13 +98,31 @@ function parse(addr) {
   if (/^\d\/\d$/.test(t[0] || '')) t.shift();
   var dir = '', sdir = '', type = '';
   if (t.length > 1 && DIRS[t[0]]) dir = DIRS[t.shift()];
-  /* A bare unit after the street type: "414 Plaza Drive 106", "210 Penny Avenue I". */
-  if (t.length > 2 && TYPES[t[t.length - 2]] && /^(\d{1,5}|[A-Z])$/.test(t[t.length - 1]) && !DIRS[t[t.length - 1]]) t.pop();
+  /* "US-20", "IL-157", "I-55": the class and the number are two words. */
+  t = t.join(' ').replace(/\b(US|IL|I|SR|CR|RT|RTE|HWY)-(\d{1,3}[A-Z]?)\b/g, '$1 $2').split(' ');
+  var road = t.slice(), rdir = '';
+  if (road.length > 1 && DIRS[road[road.length - 1]]) rdir = DIRS[road.pop()];
+  var hw = road.length > 1 && (HIGHWAY.exec(road.join(' ')) || COUNTY_ROAD.exec(road.join(' ')));
+  if (hw) {
+    var hname = (COUNTY_ROAD.test(road.join(' ')) ? 'COUNTY RD ' : 'HWY ') + hw[1];
+    return { num: num.replace(/^0+(?=\d)/, ''), dir: dir, name: hname, type: '', sdir: rdir, key: hname.replace(/[^A-Z0-9]/g, ''), unit: unit, word: hw[1] };
+  }
+  /* A bare unit after the street type: "414 Plaza Drive 106", "210 Penny Avenue I",
+     "4856 N Damen Avenue Gu-1", "401 N Wabash Avenue p512", "9714 Franklin Avenue Abc":
+     a number, anything with a digit in it, or up to three letters that are not a
+     direction or a street type. */
+  var last = t[t.length - 1] || '';
+  if (t.length > 2 && TYPES[t[t.length - 2]] && !DIRS[last] && !TYPES[last] && !ORDINALS[last] && (/\d/.test(last) ? !/^\d{6,}$/.test(last) : /^[A-Z]{1,3}$/.test(last))) {
+    var bare = t.pop().replace(/[^A-Z0-9]/g, ''); if (!unit) unit = bare.slice(0, 10);
+  }
   if (t.length > 1 && DIRS[t[t.length - 1]]) sdir = DIRS[t.pop()];
   if (t.length > 1 && TYPES[t[t.length - 1]]) type = TYPES[t.pop()];
   if (!t.length) return null;
+  /* "St. Thomas Road" is SAINT THOMAS RD in a county's column; "Mt Prospect" is MOUNT. */
+  if (t.length > 1 && t[0] === 'ST') t[0] = 'SAINT';
+  if (t.length > 1 && t[0] === 'MT') t[0] = 'MOUNT';
   var name = t.map(function (w) { return ORDINALS[w] || w; }).join(' ');
-  return { num: num.replace(/^0+(?=\d)/, ''), dir: dir, name: name, type: type, sdir: sdir, key: name.replace(/[^A-Z0-9]/g, '') };
+  return { num: num.replace(/^0+(?=\d)/, ''), dir: dir, name: name, type: type, sdir: sdir, key: name.replace(/[^A-Z0-9]/g, ''), unit: unit };
 }
 
 /* Is the county's site address the listing's address? Number and street name must
@@ -90,7 +140,7 @@ function town(s) { return clean(s).toUpperCase().replace(/[^A-Z]/g, '').replace(
 function zip5(s) { var m = /\d{5}/.exec(String(s == null ? '' : s)); return m ? m[0] : ''; }
 function lit(s) { return String(s).replace(/'/g, "''"); }
 /* The word the query is narrowed by: the longest word of the street name. */
-function word(p) { return p.name.split(' ').sort(function (a, b) { return b.length - a.length; })[0]; }
+function word(p) { return p.word || p.name.split(' ').sort(function (a, b) { return b.length - a.length; })[0]; }
 
 /* ── geometry ───────────────────────────────────────────────────────── */
 function metres(aLat, aLon, bLat, bLon) {
@@ -167,6 +217,19 @@ var ADDRESS = {
    `upper` a layer that writes mixed case. Asked in this order, after the list
    above. Each returned a real address with no token, 2026-12-08. */
 var REGISTERS = [
+  /* Cook County's address points (1,376,187; Cook County GIS, public domain), read from the county's open-data copy
+     because its map service does not reliably answer. Asked AFTER the Assessor (`last`): the Assessor's record is the
+     parcel and names its PIN; this is the building's point for an address the Assessor files under another number
+     (a corner building, a strip of storefronts on one PIN). The copy was last edited 2024-03: a building put up since
+     is not in it, and the row then stays where it was. 2026-12-09. */
+  { id: 'cook-points', label: 'Cook County', kind: 'point', since: 2, soda: true, last: true, bbox: [41.46, -88.27, 42.16, -87.52],
+    full: 'cmpaddabrv', city: 'post_comm', zip: 'post_code', pin: 'pin', unit: 'unit', num: 'add_number', street: 'st_name', lat: 'lat', lon: 'long',
+    url: 'https://datacatalog.cookcountyil.gov/resource/78yw-iddh.json' },
+  /* DuPage's own address register (392,226 points, one a unit where a building has units), asked after its parcel layer:
+     a shopping centre is one lot under one site address, and its other house numbers are only here. The county titles the
+     layer "under development"; every answer is still held to the town or ZIP and to the street match. 2026-12-09. */
+  { id: 'dupage-points', label: 'DuPage County', kind: 'point', since: 2, bbox: [41.63, -88.27, 42.02, -87.90], full: 'PROPADDRL1', city: 'MUNICIPALITY', zip: 'ZIPCODE', unit: 'APARTMENT_NUM',
+    url: 'https://gis.dupageco.org/arcgis/rest/services/DuPage_County_IL/AddressPointsUnderDevelopment/MapServer/0' },
   { id: 'dekalb', label: 'DeKalb County', bbox: [41.62, -88.95, 42.16, -88.58], tail: true, full: 'SiteAddress', pin: 'Parcel_Number',
     url: 'https://services7.arcgis.com/hEXJrPwm89CLXBYe/arcgis/rest/services/DeKalbIL_Parcels_View/FeatureServer/0' },
   { id: 'dekalb-points', label: 'DeKalb County', kind: 'point', bbox: [41.62, -88.96, 42.16, -88.58], full: 'ADDRESS', city: 'CITYDescription', zip: 'ZIP',
@@ -236,8 +299,9 @@ function sourcesAt(lat, lon) {
     var s = PS.byId(id);
     if (id !== 'cook' && ADDRESS[id] && s && s.lookup && contains(s.bbox, lat, lon)) out.push(id);
   });
-  REGISTERS.forEach(function (r) { if (contains(r.bbox, lat, lon)) out.push(r.id); });
+  REGISTERS.forEach(function (r) { if (!r.last && contains(r.bbox, lat, lon)) out.push(r.id); });
   if (contains(COOK.bbox, lat, lon)) out.push('cook');
+  REGISTERS.forEach(function (r) { if (r.last && contains(r.bbox, lat, lon)) out.push(r.id); });
   return out;
 }
 
@@ -246,7 +310,7 @@ function arcUrl(id, p) {
   function col(k) { return c.upper ? 'UPPER(' + k + ')' : k; }
   if (pt) where = pt.num + (pt.int ? ' = ' + Number(p.num) : " = '" + lit(p.num) + "'") + ' AND ' + col(pt.name) + " LIKE '%" + lit(word(p)) + "%'";
   else where = col(c.full) + " LIKE '" + lit(p.num) + " %" + lit(word(p)) + "%'";
-  var fields = [c.full, c.city, c.zip, c.csz, c.pin].concat(pt ? [pt.num, pt.dir, pt.name, pt.type, pt.sdir] : []).filter(Boolean);
+  var fields = [c.full, c.city, c.zip, c.csz, c.pin, c.unit].concat(pt ? [pt.num, pt.dir, pt.name, pt.type, pt.sdir] : []).filter(Boolean);
   return src.url + '/query?' + [
     'f=json', 'where=' + encodeURIComponent(where), 'outFields=' + encodeURIComponent(fields.join(',')),
     'returnGeometry=true', 'outSR=4326'
@@ -267,7 +331,7 @@ function arcNearUrl(id, p) {
   if (pt) where = (pt.int ? pt.num + ' BETWEEN ' + Math.max(1, n - REACH) + ' AND ' + (n + REACH)
       : '(' + decades(p).map(function (d) { return pt.num + " LIKE '" + d + "'"; }).join(' OR ') + ')') + ' AND ' + col(pt.name) + " LIKE '%" + lit(word(p)) + "%'";
   else where = '(' + decades(p).map(function (d) { return col(c.full) + " LIKE '" + d + ' %' + lit(word(p)) + "%'"; }).join(' OR ') + ')';
-  var fields = [c.full, c.city, c.zip, c.csz, c.pin].concat(pt ? [pt.num, pt.dir, pt.name, pt.type, pt.sdir] : []).filter(Boolean);
+  var fields = [c.full, c.city, c.zip, c.csz, c.pin, c.unit].concat(pt ? [pt.num, pt.dir, pt.name, pt.type, pt.sdir] : []).filter(Boolean);
   return src.url + '/query?' + ['f=json', 'where=' + encodeURIComponent(where), 'outFields=' + encodeURIComponent(fields.join(',')), 'returnGeometry=true', 'outSR=4326'].join('&');
 }
 function cookNearUrl(p, year) {
@@ -297,7 +361,23 @@ function arcCandidate(id, f) {
   if (src.point) { if (g && isFinite(g.x) && isFinite(g.y) && g.x && g.y) pt = { lat: Number(g.y), lon: Number(g.x), acres: null }; }
   else pt = g && pointIn(g.rings);
   if (!pt) return null;
-  return { addr: line, city: city, zip: zip, pin: v(c.pin), point: pt, tail: !!c.tail };
+  return { addr: line, city: city, zip: zip, pin: v(c.pin), point: pt, tail: !!c.tail, unit: v(c.unit).toUpperCase().replace(/[^A-Z0-9]/g, '') };
+}
+/* A register published as open data (Socrata) rather than a map service: the same question, the same candidate. */
+function sodaUrl(id, p) {
+  var c = source(id).cfg;
+  return c.url + '?$select=' + encodeURIComponent([c.full, c.city, c.zip, c.pin, c.unit, c.lat, c.lon].filter(Boolean).join(',')) +
+    '&$where=' + encodeURIComponent(c.num + ' = ' + Number(p.num) + ' AND upper(' + c.street + ") like '%" + lit(word(p)) + "%'") + '&$limit=80';
+}
+function sodaCandidates(id, rows) {
+  var src = source(id), c = src.cfg;
+  if (!Array.isArray(rows)) throw new Error(src.label + ' open data answered without rows');
+  return rows.map(function (r) {
+    var lat = Number(r[c.lat]), lon = Number(r[c.lon]);
+    if (!isFinite(lat) || !isFinite(lon) || !lat || !lon) return null;
+    return { addr: clean(r[c.full]).toUpperCase(), city: clean(r[c.city]), zip: zip5(r[c.zip]), pin: clean(r[c.pin]), point: { lat: lat, lon: lon, acres: null }, tail: false,
+      unit: clean(r[c.unit]).toUpperCase().replace(/[^A-Z0-9]/g, '') };
+  }).filter(Boolean);
 }
 function cookAddressUrl(p, year) {
   var from = String((year || new Date().getUTCFullYear()) - 1);
@@ -367,23 +447,33 @@ function countyOf(id) { return id === 'cook' ? COOK.label : label(id); }
 /* Ask one county for the listing's parcel. Throws on a transport failure (the
    caller counts it and tries again another pass); null when the county has no
    such address or cannot tell which. */
-async function ask(id, row, want, near, fetchJson) {
+async function ask(id, row, want, near, fetchJson, exactOnly) {
   var cands = [];
   if (id === 'cook') {
     var byPin = cookRecords(await fetchJson(cookAddressUrl(want)));
     /* The address check first: only the records that ARE the address are worth a second request. */
     var pins = Object.keys(byPin).filter(function (p) { return sameAddress(want, parse(byPin[p].addr)); }).slice(0, 40);
     if (pins.length) cands = await cookPlaces(byPin, pins, fetchJson);
+  } else if (source(id).cfg.soda) {
+    if (!/^\d+$/.test(want.num)) return null;
+    cands = sodaCandidates(id, await fetchJson(sodaUrl(id, want)));
   } else {
     if (!askable(id, want)) return null;
     cands = arcFeatures(id, await fetchJson(arcUrl(id, want)));
   }
   var ok = [];
   cands.forEach(function (c) { var how = accept(row, want, c, near); if (how) ok.push({ c: c, how: how }); });
-  if (!ok.length) return between(id, row, want, near, fetchJson);
+  /* An open-data register is asked for the address itself; its neighbours are the Assessor's to find. */
+  if (!ok.length) return exactOnly || (id !== 'cook' && source(id).cfg.soda) ? null : between(id, row, want, near, fetchJson);
   /* "157 N Main St" is in Edwardsville and in St Jacob, one ZIP: the record whose town AND ZIP are the listing's is the one. */
   var top = ok.reduce(function (w, o) { return Math.max(w, o.how.weight); }, 0);
   ok = ok.filter(function (o) { return o.how.weight === top; });
+  /* A register that keeps a point a unit: the listing's own unit, else the building's own point. */
+  var unitHit = '';
+  if (id !== 'cook' && source(id).cfg.unit) {
+    if (want.unit && ok.some(function (o) { return o.c.unit === want.unit; })) { ok = ok.filter(function (o) { return o.c.unit === want.unit; }); unitHit = want.unit; }
+    else if (ok.some(function (o) { return !o.c.unit; })) ok = ok.filter(function (o) { return !o.c.unit; });
+  }
   /* Several records at one address are one building's units, or a site assembled
      from several lots: they must be together, or the address is two places. */
   ok.sort(function (a, b) { return (a.how.metres == null ? 0 : a.how.metres) - (b.how.metres == null ? 0 : b.how.metres); });
@@ -404,7 +494,7 @@ async function ask(id, row, want, near, fetchJson) {
     geocode: {
       status: 'matched', precision: point ? 'address' : 'parcel', source: county + (id === 'cook' ? ' Assessor parcel record' : point ? ' address point' : ' parcel record'),
       accuracy: (point ? 'at the address point of the ' + county + ' address register' + (c.pin ? ', parcel ' + c.pin : '') + ': ' + c.addr
-        : 'on the parcel: ' + county + ' record' + (c.pin ? ' ' + c.pin : '') + ', site address ' + c.addr) + (ok.length > 1 ? ' (' + ok.length + ' records at this address)' : ''),
+        : 'on the parcel: ' + county + ' record' + (c.pin ? ' ' + c.pin : '') + ', site address ' + c.addr) + (unitHit ? ', unit ' + unitHit : '') + (ok.length > 1 ? ' (' + ok.length + ' records at this address)' : ''),
       matchedAddress: clean(c.addr + (c.city ? ', ' + c.city : '') + (c.zip ? ' ' + c.zip : '')).slice(0, 160),
       county: county, pin: String(c.pin || '').slice(0, 40), records: ok.length, confirmedBy: pick.how.by,
       acres: c.point.acres == null ? null : Math.round(c.point.acres * 100) / 100
@@ -471,32 +561,81 @@ async function between(id, row, want, near, fetchJson) {
 function tried(r) { return !!(r && r.geocode && r.geocode.parcelTried); }
 /* Placed by a county's own record: on the parcel, at its address point, or between its two neighbours' lots. */
 function placed(r) { var p = r && r.geocode && r.geocode.precision; return p === 'parcel' || p === 'address' || p === 'between'; }
+/* The pass that last asked about a row: 0 never, 1 before passes were numbered. */
+function passOf(r) { var g = r.geocode || {}; return g.parcelTried || placed(r) ? (g.parcelPass || 1) : 0; }
+/* A row an earlier pass finished with that this one can do better for: left on
+   the street or an area centre (this pass reads more addresses and has more
+   registers), or placed between its neighbours' lots where an address register
+   may hold the address itself. Asked once more, by itself. A row on its parcel
+   or its address point is never asked again. */
+function stale(r) {
+  var p = r.geocode.precision, was = passOf(r);
+  if (!was || was >= PASS || p === 'parcel' || p === 'address') return false;
+  var ids = sourcesAt(r.lat, r.lon);
+  if (p !== 'between') return ids.length > 0;
+  return ids.some(function (id) { var s = REGISTER[id]; return !!s && s.kind === 'point'; });
+}
 function candidates(rows) {
   return rows.filter(function (r) {
-    return r && r.lat != null && r.lon != null && r.geocode && !tried(r) && !placed(r);
+    return r && r.lat != null && r.lon != null && r.geocode && ((!tried(r) && !placed(r)) || stale(r));
   });
 }
 function near(r) { return r.geocode && r.geocode.status === 'matched' ? { lat: r.lat, lon: r.lon } : null; }
 
 /* One listing. Returns 'parcel' (moved onto its lot), 'none' (asked, no record
    stands for it), 'skip' (nothing to ask), or throws on a transport failure. */
+/* The street line the US Census matched the listing to, when it is worded
+   differently (another street name or type) for the same house number. */
+function censusForm(row, want) {
+  var g = row.geocode || {};
+  if (g.status !== 'matched' || !/census/i.test(String(g.source || '')) || !g.matchedAddress) return null;
+  var alt = parse(g.matchedAddress);
+  if (!alt || alt.num !== want.num || (alt.key === want.key && (alt.type === want.type || !alt.type || !want.type))) return null;
+  if (want.dir && alt.dir && want.dir !== alt.dir) return null;
+  /* Another wording of the SAME street, never another street: the two names share a
+     word, and a number in one ("Illinois Route 157") is in the other (the Census
+     matched that listing to "Illinois Ave", which is somewhere else). */
+  function words(p) { return p.name.split(' ').filter(function (w) { return /\d/.test(w) || w.length >= 3; }); }
+  function nums(p) { return p.name.split(' ').filter(function (w) { return /\d/.test(w); }).sort().join(' '); }
+  var mine = words(want), theirs = words(alt);
+  if (nums(want) !== nums(alt) || !mine.some(function (w) { return theirs.indexOf(w) >= 0; })) return null;
+  alt.unit = want.unit; alt.census = true;
+  return alt;
+}
 async function locate(row, fetchJson) {
   var want = parse(row.addr), ids = sourcesAt(row.lat, row.lon);
   if (!want || !ids.length) return 'skip';
-  var from = near(row), err = null, asked = 0;
-  for (var i = 0; i < ids.length; i++) {
-    var hit;
-    try { hit = await ask(ids[i], row, want, from, fetchJson); asked++; }
-    catch (e) { err = e; continue; }
-    if (hit) {
-      var was = { lat: row.lat, lon: row.lon, source: row.geocode.source || '', status: row.geocode.status || '' };
-      hit.geocode.movedMetres = Math.round(metres(row.lat, row.lon, hit.lat, hit.lon));
-      hit.geocode.streetMatch = was; hit.geocode.parcelTried = true; hit.geocode.attempted = true;
-      row.lat = hit.lat; row.lon = hit.lon; row.geocode = hit.geocode;
-      /* The circuit was read at the old point. */
-      if (hit.geocode.movedMetres > 10 || was.status !== 'matched') { delete row.circuit; delete row.utility; row.feederId = ''; row.sub = ''; row.nameplate = null; row.queue = 0; }
-      return 'parcel';
+  /* A row already between its neighbours' lots is asked only for the address itself. */
+  var from = near(row), err = null, held = null, exactOnly = row.geocode.precision === 'between', hit = null;
+  var forms = [want], alt = censusForm(row, want);
+  if (alt) forms.push(alt);
+  for (var f = 0; f < forms.length && !hit; f++) {
+    for (var i = 0; i < ids.length && !hit; i++) {
+      var got;
+      try { got = await ask(ids[i], row, forms[f], from, fetchJson, exactOnly || !!held); }
+      catch (e) { if (!err) err = e; continue; }
+      if (!got) continue;
+      if (forms[f].census) {
+        got.geocode.askedAs = clean([forms[f].num, forms[f].dir, forms[f].name, forms[f].type, forms[f].sdir].join(' '));
+        got.geocode.accuracy += '; the listing words the street differently, matched as the US Census reads it (' + got.geocode.askedAs + ')';
+      }
+      /* Between two neighbours' lots is the best ONE source could do. A later
+         register may hold the address itself, so the guess is kept in hand and
+         the rest are asked for the exact record only. */
+      if (got.geocode.precision === 'between') { held = got; continue; }
+      hit = got;
     }
+  }
+  if (!hit) hit = held;
+  if (hit) {
+    var was = row.geocode.streetMatch || { lat: row.lat, lon: row.lon, source: row.geocode.source || '', status: row.geocode.status || '' };
+    var status = row.geocode.status || '';
+    hit.geocode.movedMetres = Math.round(metres(row.lat, row.lon, hit.lat, hit.lon));
+    hit.geocode.streetMatch = was; hit.geocode.parcelTried = true; hit.geocode.attempted = true; hit.geocode.parcelPass = PASS;
+    row.lat = hit.lat; row.lon = hit.lon; row.geocode = hit.geocode;
+    /* The circuit was read at the old point. */
+    if (hit.geocode.movedMetres > 10 || status !== 'matched') { delete row.circuit; delete row.utility; row.feederId = ''; row.sub = ''; row.nameplate = null; row.queue = 0; }
+    return 'parcel';
   }
   /* A county that did not answer has not said no: DuPage down and Cook (whose box
      holds all of DuPage) answering "no such address" is not a miss. */
@@ -526,13 +665,15 @@ async function locateRows(rows, fetchJson, opts) {
       catch (e) {
         if (e && e.outOfTime) break;
         errors++; lastError = String(e && e.message || e);
+        /* Failures are counted a pass: a row let go by an earlier pass starts again at none. */
+        if (r.geocode.parcelErrPass !== PASS) { r.geocode.parcelErrors = 0; r.geocode.parcelErrPass = PASS; }
         r.geocode.parcelErrors = (r.geocode.parcelErrors || 0) + 1;
-        if (r.geocode.parcelErrors >= 3) { r.geocode.parcelTried = true; none++; }
+        if (r.geocode.parcelErrors >= 3) { r.geocode.parcelTried = true; r.geocode.parcelPass = PASS; none++; }
         continue;
       }
       attempted++;
       if (out === 'parcel') parcel++;
-      else { r.geocode.parcelTried = true; if (!r.geocode.precision) r.geocode.precision = r.geocode.status === 'matched' ? 'street' : 'area'; if (out === 'skip') skipped++; else none++; }
+      else { r.geocode.parcelTried = true; r.geocode.parcelPass = PASS; if (!r.geocode.precision) r.geocode.precision = r.geocode.status === 'matched' ? 'street' : 'area'; if (out === 'skip') skipped++; else none++; }
     }
   }
   var ws = []; for (var k = 0; k < conc; k++) ws.push(worker());
@@ -548,4 +689,4 @@ async function fetchJson(url, ms) {
 
 module.exports = { parse: parse, sameAddress: sameAddress, pointIn: pointIn, sourcesAt: sourcesAt, accept: accept, ask: ask, locate: locate,
   locateRows: locateRows, candidates: candidates, fetchJson: fetchJson, arcUrl: arcUrl, cookAddressUrl: cookAddressUrl, cookParcelUrl: cookParcelUrl,
-  ADDRESS: ADDRESS, REGISTERS: REGISTERS, COOK: COOK, placed: placed, source: source, between: between, arcNearUrl: arcNearUrl, cookNearUrl: cookNearUrl, CLOSE_M: CLOSE_M, NEAR_M: NEAR_M, metres: metres };
+  ADDRESS: ADDRESS, REGISTERS: REGISTERS, COOK: COOK, placed: placed, source: source, between: between, arcNearUrl: arcNearUrl, cookNearUrl: cookNearUrl, sodaUrl: sodaUrl, CLOSE_M: CLOSE_M, NEAR_M: NEAR_M, metres: metres, PASS: PASS, stale: stale, censusForm: censusForm };

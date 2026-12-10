@@ -125,6 +125,7 @@ function endpoint(db,door,ctx){
     if(n==='./_lib/admin')return A;
     if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};
     if(n==='./_lib/listing-circuit')return LC;
+    if(n==='../omega-iso-market.js')return require('../omega-iso-market.js');
     if(n==='./_lib/listing-context')return LX;
     if(n==='./_lib/portfolio/grid-screen')return G;
     if(n==='./_lib/site-water'||n==='./network-proximity')throw Error('the live '+n+' is never used here');
@@ -154,13 +155,13 @@ test('opening a listing asks its own utility once, under the door\'s gate, and t
   var db=fakeDB();await seed(db);
   var h=endpoint(db,function(lat,lng){return lat===39.2?none(lat,lng):read(lat,lng,{kw:3130,net:2900,queued:230});});
   /* before: a dot with no circuit, a row with none */
-  var before=await h.post({action:'pins',set:'voltus-md'});assert.equal(JSON.stringify(before.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,null,0,0,4,1,0]));
+  var before=await h.post({action:'pins',set:'voltus-md'});assert.equal(JSON.stringify(before.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,null,0,0,4,1,0,0]));
   var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
   assert.deepEqual(h.asked,[[39.084,-77.153,'storage']],'one lookup, at the listing\'s own point');
   assert.deepEqual(h.gate.limited,[['hosting:u1',30]],'the person\'s own thirty a minute at the door');
   assert.equal(d.stored,true);assert.equal(d.answer.coverage,'read');assert.equal(d.fields.feederId,'pepco:14859');assert.equal(d.fields.nameplate,3130);assert.equal(d.fields.queue,230);assert.equal(d.fields.circuit.utility,'Pepco');assert.equal(d.fields.published.FEEDER,'14859');assert.equal(d.fields.published.BESS_HC,3130);
   var pins=await h.post({action:'pins',set:'voltus-md'});
-  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1]),'the dot carries what is left, and that its own utility said so');
+  assert.equal(JSON.stringify(pins.pins[0]),JSON.stringify(['crexi:1',39.084,-77.153,0,2900,0,2,4,1,1,2]),'the dot carries what is left, that its own utility said so, and the market that utility is in (Pepco: PJM)');
   var one=(await h.post({set:'voltus-md',id:'crexi:1'})).rows[0];assert.equal(one.feederId,'pepco:14859');assert.equal(one.published.FEEDER,'14859');assert.equal(one.circuit.national,true);assert.equal(one.utility.name,'Pepco');
   assert.equal((await h.post({set:'voltus-md',minKw:2000})).total,1,'the minimum-kW filter finds it');
   var sheet=await h.post({action:'export',set:'voltus-md'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
@@ -169,7 +170,7 @@ test('opening a listing asks its own utility once, under the door\'s gate, and t
   assert.equal((await h.H.catalog(db,'example.com','voltus-md')).rows[0].feederId,'','a reading is laid over the rows, never published into them');
   /* a utility that publishes nothing: named, kept, no figure */
   var n=await h.post({action:'circuit',set:'voltus-md',id:'crexi:2'});assert.equal(n.stored,true);assert.equal(n.fields.circuit.status,'none');assert.equal(n.fields.utility.name,'Town of Smyrna');
-  assert.equal(JSON.stringify((await h.post({action:'pins',set:'voltus-md'})).pins[1]),JSON.stringify(['crexi:2',39.2,-77.2,0,null,0,1,4,1,1]),'asked, none published: no figure, never 0');
+  assert.equal(JSON.stringify((await h.post({action:'pins',set:'voltus-md'})).pins[1]),JSON.stringify(['crexi:2',39.2,-77.2,0,null,0,1,4,1,1,0]),'asked, none published: no figure, never 0');
   /* refusals */
   await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:3'}),{status:409},'an area-centre pin is somebody else\'s circuit');
   await assert.rejects(h.post({action:'circuit',set:'voltus-md',id:'crexi:4'}),{status:409},'no location, no point to ask about');

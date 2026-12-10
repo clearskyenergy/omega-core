@@ -10,6 +10,9 @@ const path = require('path');
    Chromium instead of the Chrome channel. */
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || './site-agent/node_modules/playwright');
 const launchOpts = { headless: true };
+/* Whether the listing snapshot has a listing inside the searched area (the bbox search). */
+let areaListing = false;
+const areaSets = [];
 if (process.env.SITEFINDER_BROWSER !== 'bundled') launchOpts.channel = 'chrome';
 const root = path.resolve(__dirname, '..');
 const rows = [
@@ -82,10 +85,19 @@ const rows = [
             circuit:{attempted:true,national:true,status:'attributed',coverage:'read',utility:'Test Power',verifyUrl:'https://example.com/map',verifyLabel:'Test Power\'s map',id:'F12',addressResolved:true,grain:'the nearest feeder',service:'Test Power\'s published hosting capacity',basis:'storage',queuedKw:200,queueNetted:false,distanceM:12,refreshed:'2026-11-30'}}}}); return; }
         if (cb.set==='voltus-oh'&&cb.bbox) areaAsks.push(cb);
         if (cb.set==='voltus-oh'&&cb.id) opened.push(cb.id);
+        /* Search this area asks every listing set the map draws; the Ohio set holds nothing in a Chicago view. */
+        if (cb.bbox) areaSets.push(cb.set||'');
+        if (cb.bbox&&cb.set==='voltus-oh') { await route.fulfill({json:{total:0,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2},rows:[]}}); return; }
         if (cb.set==='voltus-oh') { await route.fulfill({json:{total:2,hasMore:false,set:'voltus-oh',sets,manifest:{count:2,located:2,approximate:0,unmatched:0,listingPins:2,set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},rows:[
           {id:'crexi:9901',addr:'9 Ohio Warehouse',city:'Columbus',state:'OH',zip:'43004',type:'Industrial',sqft:20000,lat:39.96,lon:-82.99,src:'crexi-import',listed:{forSale:true,url:'https://www.crexi.com/properties/9901/test',askPrice:900000},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]},
           {id:'crexi:lease-9902',addr:'10 Ohio Flex',city:'Dayton',state:'OH',zip:'45402',type:'Industrial',sqft:8000,lat:39.76,lon:-84.19,src:'crexi-import',listed:{forSale:false,forLease:true,url:'https://www.crexi.com/lease/properties/9902/test',askRate:'$9.00/SF/YR'},geocode:{status:'matched',source:'Crexi listing',accuracy:'listing position'},photos:[]}]}}); return; }
         /* The whole snapshot as bare pins: one on its parcel with a circuit at the address, one street match rated from its block, one ZIP centre with no circuit. */
+        if (cb.bbox) { assert.equal(cb.sort,'capacity');assert.ok(cb.bbox.n>cb.bbox.s&&cb.bbox.e>cb.bbox.w);
+          await route.fulfill({json:{total:areaListing?1:0,hasMore:false,manifest:{count:5,located:4},rows:areaListing?[
+            {id:'crexi:910',addr:'910 Area Search Ave',city:'Chicago',state:'IL',zip:'60623',type:'Industrial',sqft:30000,lat:41.8509,lon:-87.7101,src:'crexi-import',
+              feederId:'L910',nameplate:500,queue:50,sub:'S9',tags:['ComEd','PJM'],observedAt:'2026-12-01T00:00:00Z',listed:{forSale:true,url:'https://www.crexi.com/properties/910/test',askPrice:450000},
+              geocode:{status:'matched',precision:'address',source:'Test County address point',accuracy:'at the address point of the Test County address register: 910 AREA SEARCH AVE',county:'Test County',pin:'',parcelTried:true},
+              circuit:{attempted:true,status:'attributed',ladder:3,layer:75,addressResolved:true,grain:'the buffered circuit, within 46 m',service:'Hosting_Capacity_TEST'}}]:[]}}); return; }
         if (cb.action==='pins') { await route.fulfill({json:{sets,set:'',version:'v1',total:5,placed:4,unplaced:1,onParcel:1,atAddressPoint:0,pins:[
           ['crexi:900',41.8504,-87.7092,0,700,0,2,1,1],['crexi:901',41.8516,-87.7128,1,302,0,2,0,0],['crexi:902',41.8492,-87.7118,0,null,1,1,0,1]]}}); return; }
         if (cb.id==='crexi:900'||cb.id==='crexi:901') { const lot=cb.id==='crexi:900'; await route.fulfill({json:{total:1,hasMore:false,manifest:{count:5,located:4},rows:[
@@ -211,6 +223,51 @@ const rows = [
     await page.locator('#dClose').click();
     await page.evaluate(()=>{window.__siteTest.ST.current=null;window.__siteTest.render();});
     assert.equal(await page.locator('.card').count(), 3);
+    /* Search this area returns the imported listings in it as sites like any other, with "Imported listings" switched OFF in the map key. */
+    await page.locator('#lyListings').uncheck();
+    areaListing=true;areaSets.length=0;
+    await page.locator('#run').click();
+    await page.locator('.card[data-id="crexi:910"]').waitFor();
+    assert.deepEqual(areaSets.slice().sort(),['','voltus-oh'],'every listing set the map draws is asked for the area');
+    assert.equal(await page.locator('#lyListings').isChecked(),false);
+    assert.equal(await page.locator('.card').count(),4,'the listing is in the results beside the property records');
+    assert.equal((await page.locator('.card[data-id="crexi:910"] .siteHead .kwPill').innerText()).trim(),'450 kW free','rated from the circuit the server read for it');
+    assert.match(await page.locator('.card[data-id="crexi:910"]').innerText(),/Pin is the Test County address point for this address/);
+    const pill910=page.locator('.mkb[title^="910 Area Search Ave"]');
+    assert.equal((await pill910.innerText()).trim(),'450 kW','and on the map as the same pill every other site wears');
+    assert.match(await page.locator('#resS').innerText(),/1 is an imported listing\./);
+    await pill910.dispatchEvent('click');
+    await page.locator('#dClose').waitFor();
+    assert.equal(await page.locator('#dAddr').innerText(),'910 Area Search Ave','its pin opens its card like any other');
+    await page.locator('#dClose').click();
+    /* Export: every site in the list with how to reach it: the address in one cell, the Crexi listing, a map link, and who to call. */
+    /* Territory tags: the chips on the card, and a filter that keeps what is tagged. */
+    assert.equal((await page.locator('.card[data-id="crexi:910"] .tagRow').innerText()).replace(/\s+/g,' ').trim(),'ComEd PJM');
+    assert.equal(await page.locator('.card[data-id="fixture-c"] .tagRow').count(),0,'a site with no circuit read is not tagged');
+    await page.locator('#fTerr').selectOption('PJM');
+    assert.equal(await page.locator('.card').count(),3,'the territory filter keeps what is tagged');
+    assert.equal(await page.locator('.card[data-id="fixture-c"]').count(),0);
+    assert.equal(await page.locator('.card[data-id="crexi:910"]').count(),1);
+    await page.locator('#fTerr').selectOption('');
+    assert.equal(await page.locator('.card').count(),4);
+    const [dl]=await Promise.all([page.waitForEvent('download'),page.locator('#expCsv').click()]);
+    const csv=fs.readFileSync(await dl.path(),'utf8').split('\n').map(line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(q){if(ch==='"'&&line[i+1]==='"'){cur+='"';i++;}else if(ch==='"')q=false;else cur+=ch;}else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;});
+    const xc=n=>csv[0].indexOf(n);
+    for(const n of ['full_address','crexi_link','crexi_listing_id','google_maps_link','owner_phone','owner_mailing_address','contact_1_role','contact_1_name','contact_1_phone','contact_3_email'])assert.ok(xc(n)>0,'export column '+n);
+    assert.ok(csv.every(r=>r.length===csv[0].length),'a cell for every column on every row');
+    const x910=csv.find(r=>r[xc('address')]==='910 Area Search Ave');
+    assert.ok(x910,'the listing the search brought back is in the export');
+    assert.equal(x910[xc('full_address')],'910 Area Search Ave, Chicago, IL 60623');assert.equal(x910[xc('crexi_link')],'https://www.crexi.com/properties/910/test');assert.equal(x910[xc('crexi_listing_id')],'910');
+    assert.equal(x910[xc('google_maps_link')],'https://www.google.com/maps/search/?api=1&query=910%20Area%20Search%20Ave%2C%20Chicago%2C%20IL%2060623');
+    assert.equal(x910[xc('on_market')],'for sale');assert.equal(x910[xc('asking_price')],'450000');assert.equal(x910[xc('sellable_kw')],'450');assert.equal(x910[xc('tags')],'ComEd; PJM');assert.equal(x910[xc('contact_1_name')],'','nobody on file is nobody, not a guess');
+    const xa=csv.find(r=>r[xc('address')]==='100 Test Warehouse');
+    assert.equal(xa[xc('contact_1_role')],'Owner');assert.equal(xa[xc('contact_1_name')],'Test Owner LLC');assert.equal(xa[xc('crexi_link')],'');
+    areaListing=false;
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>!document.querySelector('.card[data-id="crexi:910"]'));
+    assert.equal(await page.locator('.card').count(),3,'a search with no listing in it brings none back');
+    assert.doesNotMatch(await page.locator('#resS').innerText(),/imported listing/);
+    await page.locator('#lyListings').check();
     await page.locator('#fHost').fill('1000');
     assert.equal(await page.locator('.card').count(), 1);
     await page.locator('#clearFilters').click();
@@ -434,6 +491,6 @@ const rows = [
     assert.match(await page.locator('#callScript').inputValue(),/Hi Alex,[\s\S]*I know the property is listed/,'a broker gets the broker version of the script');
     await page.locator('#dClose').click();
     assert.deepEqual(errors, []);
-    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, property facts, host lease proposal.');
+    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
