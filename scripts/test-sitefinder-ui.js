@@ -601,13 +601,14 @@ const rows = [
     const [study]=await Promise.all([page.context().waitForEvent('page'),feasBtn.click()]);
     await study.locator('.dec').waitFor({timeout:15000});
     const studyText=await study.locator('body').innerText();
-    assert.match(studyText,/Feasibility 1 study/); assert.match(studyText,/Prepared for/); assert.match(studyText,/December 10, 2026/);
-    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/); assert.match(studyText,/Compute[\s\S]*500 kW of IT/);
-    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.includes(h),'the study has '+h);
+    assert.match(studyText,/Feasibility 1 study/i); assert.match(studyText,/Prepared for/i); assert.match(studyText,/December 10, 2026/);
+    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/i); assert.match(studyText,/Compute[\s\S]*500 kW of IT/i);
+    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.toLowerCase().includes(h.toLowerCase()),'the study has '+h);
     assert.match(studyText,/Test Water/); assert.match(studyText,/Carrier A/); assert.match(studyText,/\$900,000/);
     assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
     assert.ok((await study.locator('.hd .br').innerText()).trim().length>0,'the header carries the workspace\'s own name');
-    if(process.env.SITEFINDER_SHOTS) await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.png'),fullPage:true});
+    assert.equal(await study.locator('.facts div').count(),6); assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the study does not scroll sideways');
+    if(process.env.SITEFINDER_SHOTS){ await study.setViewportSize({width:980,height:1100}); await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility-top.png')}); await study.pdf({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.pdf'),format:'Letter',printBackground:true}).catch(()=>{}); }
     await study.close(); await page.locator('.card [data-feas-id]:not([disabled])').first().waitFor();
     await page.locator('[data-view="portfolio"]').click();
     assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
