@@ -177,7 +177,7 @@ ok('the page loads the pipeline before the saves module and writes only through 
   assert(!/patch\([^)]*(crm|assignedTo|activity)\s*:/.test(html), 'no patch of pipeline fields');
   assert(!/STAGES\s*=\s*\[/.test(html) && !/Owner contacted/.test(html), 'the page carries no second list of stages or steps');
   assert(/OmegaSiteSaves\.track\(id, \{ size:/.test(html) && /track\(rr\.id, \{ size: null \}/.test(html), 'the sizer logs its changes too');
-  assert(/\.concat\(pipeCsv\(r\)\)/.test(html) && /"stage", "assigned_to"/.test(html), 'the export carries the pipeline');
+  assert(/\.concat\(exportReach\(r\), pipeCsv\(r\)\)/.test(html) && /"stage", "assigned_to"/.test(html), 'the export carries the pipeline');
   assert(/fetch\('\/api\/site-assign'/.test(html), 'an assignment asks the server to mail the person');
   ['id="pipeBar"', 'id="sitePipeline"', 'pipeLineHtml(r)', 'data-pipe-who', 'id="pipeTake"'].forEach(function (k) {
     assert(html.indexOf(k) > 0, 'missing ' + k);
