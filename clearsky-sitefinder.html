@@ -5749,6 +5749,7 @@
         }
       }
       if (changed) render();
+      autoGrid(r);
     }
     askUtility(r, function (err, d, inSet) {
       if (err) live.err = err.message || "no answer";
@@ -7246,7 +7247,15 @@
   }
   function gridAtlasHtml(r) {
     var st = _ga[r.id];
-    var head = '<div class="sec"><h4>Grid Atlas \u00b7 transmission near this point</h4>';
+    /* NO FIGURE FROM THE UTILITY'S OWN FEED (2026-12-10, Tommy: "if its not a direct feed
+       from the utility it needs to let us know"; West Virginia, where no utility publishes a
+       map). The nearest substation and its voltage are read by themselves from federal public
+       data (the national substation and transmission records Grid Atlas serves) and said to
+       be exactly that: not the utility's, not hosting capacity, verify with the utility. */
+    var nofeed = noUtilityFeed(r);
+    var fed = nofeed ? '<p class="note"><b>Not from the utility.</b> ' + esc(utilityName(r)) + ' publishes no figure for this point, so this is the nearest substation ' +
+      'and voltage from federal public data. <b>Verify with ' + esc(utilityName(r)) + '.</b></p>' : '';
+    var head = '<div class="sec" id="gaSec"><h4>' + (nofeed ? 'Nearest substation \u00b7 federal public data' : 'Grid Atlas \u00b7 transmission near this point') + '</h4>' + fed;
     if (!st) {
       return head +
         '<div class="setKeyRow">' +
@@ -7288,6 +7297,7 @@
         g("Nearest substation", sum.nearestSubKm == null ? "\u2014"
             : (sum.nearestSubKm < 10 ? sum.nearestSubKm.toFixed(1)
                                      : Math.round(sum.nearestSubKm)) + " km") +
+        g("Its voltage", sum.nearestSubKm == null ? "\u2014" : sum.nearestSubKv ? fmt(sum.nearestSubKv) + " kV" : "not published") +
         g("Highest voltage nearby", sum.maxKv ? fmt(sum.maxKv) + " kV" : "not published") +
         g("Substations found", String(sum.substations)) +
         g("Transmission lines", String(sum.lines)) +
@@ -7409,27 +7419,42 @@
     })["catch"](function (e) { if (org !== ORG) return; c[part] = { err: (e && e.message) || "no answer" }; drawContext(r); });
   }
 
+  /* a listing another utility was asked about, with no circuit figure from its own feed */
+  function noUtilityFeed(r) {
+    var n = natOf(r);
+    return !!n && n.status !== "attributed" && r.lat != null && r.lon != null && !r.approx;
+  }
+  /* read the federal data by itself for such a listing, once, when its card is open */
+  function autoGrid(r) {
+    if (noUtilityFeed(r) && !_ga[r.id] && (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id) runGridAtlas(r);
+  }
+  /* the block in place: a whole-card redraw would drop the live source check and the parcel under it */
+  function drawGa(r) {
+    var el = document.getElementById("gaSec");
+    if (el && (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id) { el.outerHTML = gridAtlasHtml(r); return; }
+    redrawDrawer(r);
+  }
   function runGridAtlas(r) {
     if (!root_OmegaGridAtlas()) {
       _ga[r.id] = { err: 'The Grid Atlas client did not load on this page.' };
-      redrawDrawer(r); return;
+      drawGa(r); return;
     }
     if (r.lat == null || r.lon == null) {
       _ga[r.id] = { err: 'This site has no coordinates to look up.' };
-      redrawDrawer(r); return;
+      drawGa(r); return;
     }
     _ga[r.id] = { busy: true };
-    redrawDrawer(r);
+    drawGa(r);
     var pick = sizePick(r);
     window.OmegaGridAtlas.run({
       lat: r.lat, lng: r.lon, address: r.addr || '',
       sizeMw: pick.kw ? pick.kw / 1000 : 0
     }).then(function (res) {
       _ga[r.id] = { sum: window.OmegaGridAtlas.summarise(res), raw: res };
-      redrawDrawer(r);
+      drawGa(r);
     })['catch'](function (e) {
       _ga[r.id] = { err: (e && e.message) || 'Grid Atlas could not be reached.' };
-      redrawDrawer(r);
+      drawGa(r);
     });
   }
   function root_OmegaGridAtlas(){ return typeof window.OmegaGridAtlas !== 'undefined'; }
