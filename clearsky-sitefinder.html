@@ -10172,7 +10172,10 @@
         return;
       }
 
-      /* THE EMAIL DOMAIN DECIDES WHICH ORG. NOT A CUSTOM CLAIM.
+      /* THE EMAIL DOMAIN DECIDES WHICH ORG, unless the token carries an orgId
+         claim (a person on a personal address; see "THE CLAIM, THEN THE EMAIL
+         DOMAIN" below). What follows is the history of the domain rule.
+
 
          An earlier version of this read request.auth.token.orgId, on the
          assumption the project used custom claims. It does not. Every
@@ -10196,7 +10199,26 @@
       var ORG_ALIAS = { "fenecon.de": "fenecon.com", "fenecon.us": "fenecon.com" };
       var email = String(u.email || "").toLowerCase();
       var domain = email.indexOf("@") > 0 ? email.split("@")[1] : "";
-      var mine = ORG_ALIAS[domain] || domain;
+
+      /* THE CLAIM, THEN THE EMAIL DOMAIN (2026-12-11). userOrg() in the rules
+         has read the orgId custom claim first since 2026-10-14: a person on a
+         personal address is homed to a workspace by the claim api/set-role.js
+         mints. This page still read the domain alone, so such a person was
+         scoped to "gmail.com", every sites query was refused and the CRM read
+         empty beside "Save not confirmed". Same order as the tenant runtime's
+         homeOrg: the claim when the token carries one, else the domain. A
+         token that cannot be read falls back to the domain, as before. */
+      var authUid = u.uid;
+      var tokenRead = u.getIdTokenResult ? u.getIdTokenResult() : null;
+      if (!tokenRead || !tokenRead.then) { scopeTo(""); return; }
+      tokenRead.then(function (r) {
+        var c = r && r.claims && typeof r.claims.orgId === "string" ? r.claims.orgId.toLowerCase() : "";
+        scopeTo(/^[a-z0-9.-]+$/.test(c) ? c : "");
+      }, function () { scopeTo(""); });
+
+      function scopeTo(claimOrg) {
+      if (_savedAuth !== authUid) return;   /* signed out or switched while the token was read */
+      var mine = claimOrg || ORG_ALIAS[domain] || domain;
 
       if (!mine) {
         localMode("Signed in as " + (u.email || u.uid) + ", but no email domain " +
@@ -10208,7 +10230,7 @@
 
       /* Staff may preview a requested tenant; the server verifies authorization.
          Ordinary tenant users continue to resolve from their own email domain. */
-      var staffPreview = /^(clearsky-usa\.com|csebuilders\.com)$/.test(mine) && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(ORG);
+      var staffPreview = /^(clearsky-usa\.com|csebuilders\.com)$/.test(domain) && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(ORG);
       if (mine !== ORG && !staffPreview) {
         var was = ORG;
         ORG = mine;
@@ -10216,6 +10238,7 @@
                      email + ", so the ledger is scoped to " + mine + ".");
       } else {
         attachNow(u, "");
+      }
       }
 
       function attachNow(u2, note) {
