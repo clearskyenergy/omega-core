@@ -75,5 +75,12 @@ ok('the host is guessed from the company name when an address is typed', /dom &&
 ok('the form says an address may be typed', /the person's address/.test(read('admin/index.html')));
 ok('admin-shared.js: _authedGet', /function _authedGet\(path\)/.test(read('admin/admin-shared.js')));
 
+/* The Site Finder scopes its saved sites and ledger by the same order (2026-12-11:
+   a Gmail owner of a workspace read an empty CRM, scoped to "gmail.com"). */
+var sf = read('clearsky-sitefinder.html');
+ok('Site Finder: reads the orgId claim off the token', /getIdTokenResult\(\)/.test(sf) && /r\.claims\.orgId/.test(sf));
+ok('Site Finder: the claim, then the aliased email domain', /var mine = claimOrg \|\| ORG_ALIAS\[domain\] \|\| domain;/.test(sf));
+ok('Site Finder: staff preview is judged by the email domain, never the claim', /staffPreview = \/\^\(clearsky-usa\\\.com\|csebuilders\\\.com\)\$\/\.test\(domain\)/.test(sf));
+
 console.log('\nhome claim: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
