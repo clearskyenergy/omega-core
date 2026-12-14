@@ -438,7 +438,7 @@
     <div class="a-sub">ComEd Capacity Finder</div>
     <div class="a-f">
       <label for="authEmail">Work email</label>
-      <input id="authEmail" type="email" autocomplete="email" placeholder="you@chileasing.com">
+      <input id="authEmail" type="email" autocomplete="email" placeholder="you@solelacapital.com">
     </div>
     <div class="a-f">
       <label for="authPass">Password</label>
@@ -447,7 +447,7 @@
     <button class="a-btn" id="authBtn">Sign in</button>
     <div class="a-link" id="authForgot">Forgot password?</div>
     <div class="a-msg" id="authMsg"></div>
-    <div class="a-note">Access restricted to <b>@chileasing.com</b> accounts</div>
+    <div class="a-note">Access restricted to <b>@solelacapital.com</b> accounts</div>
   </div>
 </div>
 
@@ -1650,7 +1650,7 @@ function crmPanelBlock(pin){
     h+='<option value="'+esc(e.repEmail)+'" selected>'+esc(e.rep||e.repEmail)+'</option>';
   }
   h+='<option value="__other">Someone else\u2026</option></select>'+
-     '<input class="acct-repother" style="display:none" maxlength="120" placeholder="their@chileasing.com">';
+     '<input class="acct-repother" style="display:none" maxlength="120" placeholder="their@solelacapital.com">';
 
   h+='<label class="acct-l">Add a note</label>'+
      '<textarea class="acct-note" rows="3" maxlength="600" placeholder="What happened on this call\u2026"></textarea>'+
@@ -6122,7 +6122,11 @@ document.getElementById("crmOn").onchange=function(){ drawCrm(this.checked); };
 /* Domains that may use this tool. Keep in step with WORKSPACES in the
    portal's index.html — the rules gate on the email domain regardless,
    so this only decides how early the user is told. */
-var ALLOWED_DOMAINS=["chileasing.com","csebuilders.com","clearsky-usa.com"];
+/* 2026-12-14 (Tommy: "this should be updated to @solelacapital.com"): Solela
+   signs in on solelacapital.com. chileasing.com stays allowed so the reps
+   who already have accounts, and the records stamped with that org, are not
+   locked out. csebuilders.com was retired as a staff domain on 2026-09-24. */
+var ALLOWED_DOMAINS=["solelacapital.com","chileasing.com","clearsky-usa.com"];
 function domainOf(e){ return String(e||"").split("@")[1]?String(e).split("@")[1].toLowerCase():""; }
 function domainAllowed(e){ return ALLOWED_DOMAINS.indexOf(domainOf(e))>=0; }
 
@@ -6176,7 +6180,7 @@ function fsInit(){
     authMsg("");
     var e=(em.value||"").trim(), p=pw.value||"";
     if(!e||!p){ authMsg("Enter your email and password."); return; }
-    if(!domainAllowed(e)){ authMsg("Use your @chileasing.com account."); return; }
+    if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
     btn.disabled=true; btn.textContent="Signing in\u2026";
     fsAuth.signInWithEmailAndPassword(e,p)["catch"](function(err){
       var c=(err&&err.code)||"";
@@ -6193,7 +6197,7 @@ function fsInit(){
   document.getElementById("authForgot").onclick=function(){
     var e=(em.value||"").trim();
     if(!e){ authMsg("Enter your email above first."); return; }
-    if(!domainAllowed(e)){ authMsg("Use your @chileasing.com account."); return; }
+    if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
     fsAuth.sendPasswordResetEmail(e)
       .then(function(){ authMsg("Reset email sent to "+e+".",true); })
       ["catch"](function(){ authMsg("Could not send the reset email."); });
