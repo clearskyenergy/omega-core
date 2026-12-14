@@ -7542,12 +7542,30 @@
     return "/comed-capacity?" + q.join("&");
   }
 
+  /* ComEd's public hosting capacity viewer, at this site when the point is known. */
+  var COMED_OWN_MAP = "https://exelonutilities.maps.arcgis.com/apps/webappviewer/index.html?id=c4068de162b943c9bd81fe4c4fbfe0ea";
+  function comedOwnUrl(r) {
+    var lat = Number(r && r.lat), lon = Number(r && r.lon);
+    if (r && r.lat != null && r.lon != null && isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      var pt = lon.toFixed(6) + "," + lat.toFixed(6);
+      /* centre and zoom only: a &marker= makes the viewer ask for an Exelon sign-in (checked 2026-12-14) */
+      return COMED_OWN_MAP + "&center=" + pt + "&level=17";
+    }
+    return COMED_OWN_MAP;
+  }
+
   /* The utility's own map for this site: ComEd's Capacity Finder inside its territory;
      anywhere else, the page the utility that answered publishes (none until it has). */
   function utilityMapLink(r) {
     if (!offComed(r)) {
       return '<a class="pri btnLink" id="gaComEd" data-noselect="1" target="_blank" rel="noopener" ' +
-        'href="' + esc(comedUrl(r)) + '" title="Opens the ComEd Capacity Finder centred on this site">Open the ComEd map here</a>';
+        'href="' + esc(comedUrl(r)) + '" title="Opens the ComEd Capacity Finder centred on this site">Open the ComEd map here</a>' +
+        /* BOTH LINKS (2026-12-14, Tommy: "when i click open the comed map here shouldnt it
+           open their hosting cpacity map" … "Show both links"): the first is our Capacity
+           Finder on this site; this one is ComEd's own public viewer, asked to open on the
+           same point (the viewer's own centre and zoom parameters). */
+        ' <a class="btnLink" id="gaComEdOwn" data-noselect="1" target="_blank" rel="noopener noreferrer" ' +
+        'href="' + esc(comedOwnUrl(r)) + '" title="Opens ComEd\u2019s own hosting capacity map in a new tab">ComEd\u2019s own hosting capacity map</a>';
     }
     var n = natOf(r), u = n && /^https:\/\/[^\s"'<>]+$/i.test(String(n.verifyUrl || "")) ? n.verifyUrl : "";
     return u ? '<a class="pri btnLink" id="gaUtility" data-noselect="1" target="_blank" rel="noopener noreferrer" href="' + esc(u) +
