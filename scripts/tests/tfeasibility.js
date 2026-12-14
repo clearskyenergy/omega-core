@@ -1,5 +1,6 @@
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
-   tfeasibility.js — the Feasibility 1 study: the composer's decisions and the door that gathers the readings. */
+   tfeasibility.js — the Feasibility 0 study (the go / no-go) and the Feasibility 1 deck (the PowerPoint): the composer's
+   decisions, the deck's slides, the file the writer makes, and the door that gathers the readings. */
 'use strict';
 var path = require('path'), ROOT = path.join(__dirname, '..', '..');
 var F = require(path.join(ROOT, 'api/_lib/feasibility.js'));
@@ -15,9 +16,10 @@ var CARD = { address: '1 Main St, Columbus, OH', state: 'OH', city: 'Columbus', 
 
 /* 1. a site with everything read: both go on, never a bare "Go" */
 var r = F.compose({ now: '2026-12-10T00:00:00Z', card: CARD, screen: SCREEN, water: WATER, parcel: PARCEL });
-ok('it is called the Feasibility 1 study', r.title === 'Feasibility 1 study');
-ok('a battery section and a compute section', r.decisions.length === 2 && dec(r, 'bess') && dec(r, 'compute'));
-ok('battery goes on with conditions', dec(r, 'bess').decision === 'conditions' && /Feasibility 2/.test(dec(r, 'bess').words), dec(r, 'bess'));
+ok('it is called the Feasibility 0 study', r.title === 'Feasibility 0 study' && r.level === 0);
+ok('a battery, compute, and the two together', r.decisions.length === 3 && dec(r, 'bess') && dec(r, 'compute') && dec(r, 'together'));
+ok('the battery is the primary case, for the Voltus program', dec(r, 'bess').primary === true && dec(r, 'bess').program === 'Voltus' && r.decisions[0].key === 'bess');
+ok('battery goes on with conditions', dec(r, 'bess').decision === 'conditions' && /Feasibility 1/.test(dec(r, 'bess').words), dec(r, 'bess'));
 ok('compute goes on with conditions', dec(r, 'compute').decision === 'conditions');
 ok('no decision is a plain go', r.decisions.every(function (d) { return d.decision !== 'go'; }));
 ok('compute names the largest unit that fits: 500 kW of IT on 900 kW', dec(r, 'compute').unitItKw === 500 && dec(r, 'compute').meterKw === 650, dec(r, 'compute'));
@@ -45,11 +47,58 @@ ok('the smallest compute unit needs about 98 kW at the meter', /98 kW/.test(dec(
 
 /* 4. conditions that matter are named */
 var fl = F.compose({ card: CARD, screen: SCREEN, water: Object.assign({}, WATER, { flood: { status: 'read', zone: 'AE', sfha: true, words: 'inside' } }), parcel: PARCEL });
-ok('a flood hazard zone is a condition on both', fl.decisions.every(function (d) { return /flood zone AE/.test(d.conditions.join(' ')); }));
+ok('a flood hazard zone is a condition on both', fl.decisions.slice(0, 2).every(function (d) { return /flood zone AE/.test(d.conditions.join(' ')); }));
 var nf = F.compose({ card: CARD, screen: Object.assign({}, SCREEN, { fiber: Object.assign({}, SCREEN.fiber, { verdict: 'unlikely' }) }), water: WATER, parcel: PARCEL });
 ok('unlikely fiber is said as the hard gate for compute', /UNLIKELY/.test(dec(nf, 'compute').conditions.join(' ')) && !/UNLIKELY/.test(dec(nf, 'bess').conditions.join(' ')));
 var np = F.compose({ card: CARD, screen: SCREEN, water: WATER, parcel: { ok: false, reason: 'no parcel layer here' } });
 ok('a parcel miss says why', /no parcel layer here/.test(np.sections[1].note) && np.notRead.length === 1);
+
+/* 4b. the two together, the battery first */
+var tg = dec(r, 'together');
+ok('together: the sizer\'s 500 kW battery first, then the largest unit on what it leaves (150 kW of IT on 400 kW)', tg.decision === 'conditions' && tg.batteryKw === 500 && tg.batterySized === true && tg.unitItKw === 150 && tg.meterKw === 195, tg);
+ok('the recommendation is the battery with compute beside it', r.recommendation.key === 'together' && /Voltus/.test(r.recommendation.text) && /Feasibility 1/.test(r.recommendation.words), r.recommendation);
+var un = F.compose({ card: { state: 'OH' }, screen: { hosting: { coverage: 'read', loadKw: 900, storageKw: 1200 }, errors: [] } });
+ok('no battery sized: the largest unit that leaves the battery its floor', dec(un, 'together').unitItKw === 500 && dec(un, 'together').batteryKw === 250 && dec(un, 'together').batterySized === false, dec(un, 'together'));
+var big = F.compose({ card: { state: 'OH', size: { kw: 850, kwh: 3400 } }, screen: { hosting: { coverage: 'read', loadKw: 900, storageKw: 1200 }, errors: [] } });
+ok('a battery that takes the circuit: together is a no-go, the battery alone goes on', dec(big, 'together').decision === 'no-go' && big.recommendation.key === 'bess' && /battery comes first/.test(big.recommendation.text), big.recommendation);
+ok('150 kW of load: one or the other, the battery first', dec(F.compose({ card: { state: 'OH' }, screen: { hosting: { coverage: 'read', loadKw: 150, storageKw: 400 }, errors: [] } }), 'together').decision === 'no-go');
+ok('no battery, compute alone: said as the primary case failing', /primary case/.test(F.compose({ card: { state: 'OH' }, screen: { hosting: { coverage: 'read', loadKw: 900, storageKw: 50 }, errors: [] } }).recommendation.text));
+ok('battery unread is never a go', un && F.compose({ card: { state: 'OH' } }).recommendation.decision === 'unread');
+ok('nothing read: together is not enough read', dec(e, 'together').decision === 'unread');
+
+/* 4c. the presentation: the summary, the review, the gaps, the aerials */
+ok('the executive summary: objective, analysis, strengths, challenges, a recommendation', r.summary.objective.length === 2 && r.summary.analysis.length >= 6 && r.summary.strengths.length >= 3 && r.summary.challenges.length >= 1 && r.summary.recommendation === r.recommendation.text);
+ok('the site review says what a Feasibility 0 does not read', ['Wetlands', 'Topography', 'Site access', 'National Risk Index'].every(function (l) { return r.review.some(function (x) { return x.label === l && x.value === 'Not read' && /Feasibility 0/.test(x.note); }); }));
+ok('the data gaps name who produces each', r.gaps.length >= 9 && r.gaps.every(function (g) { return g.item && g.why && g.who; }));
+var at = F.compose({ card: Object.assign({ lat: 40, lon: -83 }, CARD), screen: SCREEN, water: WATER, parcel: PARCEL, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]],
+  atlas: { radiusKm: 25, substations: [{ name: 'Hilltop', voltageKv: 138, lat: 40.01, lng: -83.01, distanceKm: 1.4 }], lines: [{ voltageKv: 138, distanceKm: 1, name: 'AEP' }, { voltageKv: -999999, distanceKm: 0.2 }], pipelines: [{ gas: true, distanceKm: 3.2, diameterIn: 12, operator: 'Gas Co' }, { gas: false, distanceKm: 1 }] },
+  space: { ok: true, lotSqFt: 108900, buildings: { read: true, count: 1, sqFt: 42000 }, clear: { sqFt: 38000, rect: { wFt: 180, dFt: 90 } }, setbackFt: 10, buildingClearFt: 10, padFt: { w: 60, d: 50 }, fits: true } });
+ok('gas is the mapped pipeline, said as mapped; a liquids line is not gas', /12 in gas pipeline, Gas Co, 2 mi/.test(JSON.stringify(at.infra[2])) && /OpenStreetMap/.test(JSON.stringify(at.infra[2])) && at.facts.gas.length === 1);
+ok('a line with no voltage on record is left out', at.facts.lines.length === 1 && at.facts.lines[0].kv === 138);
+ok('no pipeline mapped is never "no gas"', /not evidence none exists/.test(JSON.stringify(F.compose({ card: CARD, atlas: { pipelines: [], lines: [] } }).infra[2])) && /Not read/.test(JSON.stringify(F.compose({ card: CARD }).infra[2])));
+ok('the lot is measured and the pad judged', /fits that clear ground/.test(at.testfit.constraints[0]) && at.facts.spaceFits === true && /Space:/.test(dec(at, 'compute').conditions.join(' ')));
+ok('the site aerial carries the lot line and the pin inside the picture', at.maps.site.lot.length === 4 && at.maps.site.lot.every(function (p) { return p[0] > 0 && p[0] < 1 && p[1] > 0 && p[1] < 1; }) && /server\.arcgisonline\.com/.test(at.maps.site.url) && /Esri/.test(at.maps.site.credit));
+ok('the regional aerial marks the substation', at.maps.region.marks.length === 1 && /138 kV substation/.test(at.maps.region.marks[0].label));
+ok('no point: no map', F.compose({ card: { state: 'OH' } }).maps === null);
+
+/* 4d. the Feasibility 1 deck: the scope of work's slides, from the same readings */
+var DK = require(path.join(ROOT, 'api/_lib/feasibility-deck.js')), PX = require(path.join(ROOT, 'api/_lib/pptx.js'));
+var s1 = F.compose({ level: 1, now: '2026-12-14T00:00:00Z', card: Object.assign({ lat: 40, lon: -83 }, CARD), screen: SCREEN, water: WATER, parcel: PARCEL, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]], atlas: { pipelines: [], lines: [] } });
+ok('level 1 is the Feasibility 1 study, and goes on to Feasibility 2', s1.title === 'Feasibility 1 study' && /Feasibility 2/.test(dec(s1, 'bess').words));
+var deck = DK.slides(s1, { brand: 'Test Capital', preparedFor: 'Client Co' }), all = JSON.stringify(deck);
+function has(t) { return all.indexOf(t) >= 0; }
+ok('the scope of work is on the slides', ['Executive Summary', 'Go / No-go', 'Opportunities and Constraints', 'Site Review', 'Concept Master Plan: Indicative Test Fit', 'Use Case Evaluation', 'Risks and Data Gaps', 'What Is Possible: Basis of Design', 'Buyers, End Users and Customers', 'Monetisation Model and Off-ramps',
+  'Power Story: What the Grid Shows', 'Power Story: Natural Gas Feasibility', 'Power Story: Preliminary Load Ramp', 'Permitting Plan and Sequence', 'Path to Power: First and Last kW Ready for Service', 'Business Case, Next Steps and Investment Tranches', 'Data Room Index', 'Feasibility Disclaimer'].every(has), deck.slides.length);
+ok('the brand is the workspace\'s, the recommendations its own, and no other firm is named', has('Test Capital recommendations') && has('Prepared for: Client Co') && !/blackbird|clearsky|omega/i.test(all));
+ok('what only people can produce is marked to develop, never invented', has('To develop in Feasibility 1') && !/\$[0-9]/.test(all.replace(/\$900,000/g, '')));
+var d1 = DK.designOf(s1), rp = DK.rampOf(s1, d1);
+ok('the design carried forward is the recommendation\'s: the 500 kW battery and 150 kW of IT', d1.batteryKw === 500 && d1.batterySized && d1.computeItKw === 150 && d1.computeMeterKw === 195, d1);
+ok('the load ramp: the battery, then the unit, against the published free load', rp.steps.length === 2 && rp.steps[0].cumKw === 500 && rp.steps[1].cumKw === 695 && rp.steps[1].share === 77 && rp.freeKw === 900, rp);
+ok('every duration is a planning assumption, said', has('planning assumption') && DK.PLAN.every(function (p) { return p.to > p.from; }));
+ok('the gas demand is the unit\'s at the printed heat rate', has('42.1 MMBtu a day') && has('9,000 Btu per kWh'));
+ok('the test fit carries the lot line and blocks to scale', deck.slides.some(function (sl) { return sl.els.some(function (x) { return x.t === 'poly' && x.pts.length === 4; }) && sl.els.some(function (x) { return /to scale, move me/.test(x.name || ''); }); }));
+var nogo = DK.slides(F.compose({ level: 1, card: { state: 'OH', circuit: { freeKw: 50 } } }), {});
+ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && DK.slides(F.compose({ level: 1, card: {} }), {}).slides.length >= 20 && /No load ramp/.test(JSON.stringify(nogo)));
 
 /* 5. the door: gathers at the point, a part that fails is said and never fails the study */
 (async function () {
@@ -66,13 +115,32 @@ ok('a parcel miss says why', /no parcel layer here/.test(np.sections[1].note) &&
   };
   var out = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH', city: 'Columbus' } }, caller, { headers: {} }, deps);
   var s = out.study;
-  ok('the door answers a study', s && s.title === 'Feasibility 1 study');
+  ok('the door answers a study', s && s.title === 'Feasibility 0 study' && !out.deck);
   ok('the utility and the capacity come from the hosting door', /AEP Ohio/.test(JSON.stringify(s.sections[0])) && dec(s, 'compute').freeKw === 900);
   ok('fiber and water are in it', /Carrier A/.test(JSON.stringify(s.sections[3])) && /City Water/.test(JSON.stringify(s.sections[4])));
   ok('the market is resolved', s.sections[0].rows.some(function (x) { return x.label === 'Wholesale market' && x.value !== 'Not read'; }));
-  ok('a parcel that failed is said, and the study still stands', /county layer down/.test(s.sections[1].note) && s.decisions.length === 2);
+  ok('a parcel that failed is said, and the study still stands', /county layer down/.test(s.sections[1].note) && s.decisions.length === 3);
   var bad = null; try { await H.readFeasibility(null, 'x.example', 0, { card: {} }, caller, { headers: {} }, deps); } catch (err) { bad = err; }
   ok('no point is refused', bad && bad.status === 400);
+  /* 6. the same door at level 1 answers the PowerPoint file */
+  var JSZip = require(path.join(ROOT, 'vendor/screening-jszip.min.js')), asked = [];
+  var deps1 = Object.assign({}, deps, { parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]], apn: '010-1', acres: 2.5, county: 'Franklin', source: 'county' } }); },
+    structures: function () { return Promise.resolve({ ok: true, list: [], source: 'test' }); },
+    image: function (url) { asked.push(url); return asked.length === 1 ? Promise.resolve(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64')) : Promise.reject(new Error('down')); } });
+  var o1 = await H.readFeasibility(null, 'x.example', 0, { level: 1, lat: 40, lng: -83, brand: 'Test <b>Capital', card: { address: '1 Main St', state: 'OH', city: 'Columbus' } }, caller, { headers: {} }, deps1);
+  ok('level 1 answers the study and a .pptx', o1.study.title === 'Feasibility 1 study' && o1.deck && /\.pptx$/.test(o1.deck.name) && o1.deck.slides >= 20 && o1.deck.base64.length > 20000, o1.deck && o1.deck.name);
+  ok('the lot was measured while its outline was in hand', o1.study.maps.site.lot.length === 4 && /sq ft is clear/.test(o1.study.testfit.constraints[0]), o1.study.testfit.constraints);
+  ok('both aerials were asked for; one that fails never fails the deck', asked.length === 2);
+  var zip = await JSZip.loadAsync(Buffer.from(o1.deck.base64, 'base64')), names = Object.keys(zip.files);
+  ok('the file is a PowerPoint package: presentation, master, layout, theme, a slide part per slide', ['[Content_Types].xml', 'ppt/presentation.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/slideLayouts/slideLayout1.xml', 'ppt/theme/theme1.xml'].every(function (n) { return names.indexOf(n) >= 0; }) && names.filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); }).length === o1.deck.slides);
+  ok('the aerial that loaded is inside the file', names.filter(function (n) { return /^ppt\/media\/image\d+\.jpg$/.test(n); }).length === 1);
+  var x1 = await zip.file('ppt/slides/slide1.xml').async('string');
+  ok('the cover wears the brand as text, markup stripped', /Test\s+b\s*Capital/.test(x1) && !/<b>Capital/.test(x1));
+  var bad1 = false;
+  for (var i = 0; i < names.length; i++) if (/\.(xml|rels)$/.test(names[i])) { var xml = await zip.file(names[i]).async('string'); if (!/^<\?xml/.test(xml) || /[\u0000-\u0008]/.test(xml) || (xml.match(/</g) || []).length !== (xml.match(/>/g) || []).length) bad1 = true; }
+  ok('every part is XML with its brackets balanced', !bad1);
+  var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
+  ok('an empty deck is refused', !!empty);
   console.log('tfeasibility: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(function (err) { console.log('FAIL', err && err.stack || err); process.exit(1); });

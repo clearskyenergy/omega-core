@@ -2241,23 +2241,48 @@ show again if it does not load; an approximate position says so and carries
 no pin). `dealOf(r)` is the ONE reading of For sale / For lease / Sale or
 lease and its price, on the card's third tile and the list's Table view
 (`listTableHtml`, the List tab's Cards / Table switch, `cs.listView`).
-**The Feasibility 1 study** (2026-12-10, Tommy: "a button i press on the
-property card that then prints out a pdf with the solela capital header on
-the top and a prepared for date … a section for bess and a section for
-compute"): the card's button posts what the card holds to `/api/site-catalog`
-`feasibility`, which reads the engines at the site's point at once and
-in-process, each under its own gate (Grid Atlas, the national hosting door,
-fiber and water through `readContext`, the parcel; a part that fails is said
-and never fails the study; nothing is stored), and `api/_lib/feasibility.js`
-(pure) judges: a decision for a battery and one for compute (Go to
-Feasibility 2, with conditions · No-go · Not enough read; never a plain Go,
-a no-go only on a figure that was read and is under `FLOOR`), then power,
-parcel, AHJ and permitting (the zoning tracker, the checklists' open
-permits), fiber, water, costs, and the two `grid-atlas-dd.js` checklists.
-The page only draws it, in a window opened on the click, under the
-workspace's own name (`brandName()`, never a literal) with an editable
-Prepared for and the date; the browser's print makes the PDF.
-`scripts/tests/tfeasibility.js`.
+**The Feasibility 0 study and the Feasibility 1 deck** (2026-12-10, Tommy: "a
+button i press on the property card that then prints out a pdf with the solela
+capital header on the top and a prepared for date … a section for bess and a
+section for compute"; split 2026-12-14, of a developer's Feasibility 0 deck: "I
+want it to look like this, I want the feasibility 0 study to be a go no go for
+battery or compute or battery and compute together but primarily is battery for
+the voltus contract … a second button to be the feasibility 1 study … very
+specific to this scope of work … produce a ppt file"). Both buttons post what
+the card holds to `/api/site-catalog` `feasibility` (`level` 0 or 1), which
+reads the engines at the site's point at once and in-process, each under its
+own gate (Grid Atlas with its lines and gas pipelines, the national hosting
+door, fiber and water through `readContext`, the parcel and, while its outline
+is in hand, the lot's clear ground by `assess-space.js`; a part that fails is
+said and never fails the study; nothing is stored, the outline included).
+`api/_lib/feasibility.js` (pure) judges THREE cases on the one circuit: the
+battery (the PRIMARY case, for the Voltus program, whose terms are the
+contract's and are never restated), compute, and the two together, the battery
+first (the sizer's battery, then the largest unit on the load it leaves; no
+battery sized, the largest unit that leaves the battery its floor), and ONE
+recommendation (`recommend`). Never a plain Go: a Feasibility 0 goes to
+Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions; a no-go only
+on a figure that was read and is under `FLOOR`. It also answers the deck's
+words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
+aerials `maps` as Esri export frames with the lot line and marks placed by
+`mapFrame`); what a first study does not read (wetlands, topography, access,
+the National Risk Index) says Not read. **Feasibility 0** is drawn by the page
+as 16:9 pages in a window opened on the click (cover on contour lines, notice,
+executive summary, go / no-go, site review, utilities, test fit, regional
+view, data gaps, the two `grid-atlas-dd.js` checklists), under the workspace's
+own name (`brandName()`, never a literal, never another firm's mark) with an
+editable Prepared for; the browser's print makes the PDF. **Feasibility 1** is
+a PowerPoint file: `api/_lib/feasibility-deck.js` (pure) lays the same
+readings on the scope of work's slides (site evaluation and test fit with
+to-scale blocks to move, use case and typology, risks and data gaps, strategy,
+buyers, monetisation and off-ramps, the power story with natural gas and the
+load ramp, permitting and the path to power, tranches, the data room) and
+`api/_lib/pptx.js` writes it with the vendored JSZip (tables, shapes and
+pictures stay editable). The deck's rule: a figure is the study's or is said
+not read; what only people produce is marked "To develop in Feasibility 1";
+every duration is a planning assumption in ONE table (`PLAN`), every typology
+threshold this study's screening rule (`TYPOLOGY`); no revenue figure is
+stated. `scripts/tests/tfeasibility.js`.
 The rules engine refuses an empty slice, so a site's first row is its own
 case: `scripts/test-sites-rules.js` runs the client's own writes against
 the rule in the emulator (run it after any change to either; rules deploy
