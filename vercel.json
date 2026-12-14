@@ -302,7 +302,7 @@
     "api/portfolio-enrich.js": { "maxDuration": 60 },
     "api/helios-intake.js": { "maxDuration": 30, "includeFiles": "{forms/helios-first-pass.pdf,vendor/pdf-lib/1.17.1/pdf-lib.min.js}" },
     "api/site-crm.js": { "maxDuration": 60, "includeFiles": "{vendor/pdf-lib/1.17.1/pdf-lib.min.js,data/fiber/**,data/fiber-api/**}" },
-    "api/site-catalog.js": { "maxDuration": 60, "includeFiles": "data/{fiber,fiber-api}/**" },
+    "api/site-catalog.js": { "maxDuration": 60, "includeFiles": "{vendor/screening-jszip.min.js,omega-site-pipeline.js,data/fiber/**,data/fiber-api/**}" },
     "api/comed-proxy.js": { "maxDuration": 30 },
     "api/hosting-capacity.js": { "maxDuration": 30 },
     "api/hosting-layer.js": { "maxDuration": 30 },

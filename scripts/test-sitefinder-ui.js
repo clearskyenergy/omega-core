@@ -90,13 +90,16 @@ const rows = [
         if (cb.action==='pins'&&cb.set==='voltus-oh') { await route.fulfill({json:{sets,listingsLabel:'PJM Listings',set:'voltus-oh',version:'v1-oh',total:2,placed:2,unplaced:0,onParcel:0,atAddressPoint:0,betweenLots:0,listingPosition:2,pins:[
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
-        /* the Feasibility 1 study: the real composer, on fixed readings */
+        /* the Feasibility 0 study, and the Feasibility 1 deck: the real composer, deck and PowerPoint writer, on fixed readings */
         if (cb.action==='feasibility') { feasAsks.push(cb);
-          await route.fulfill({json:{study:require('../api/_lib/feasibility.js').compose({now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
+          const feasStudy=require('../api/_lib/feasibility.js').compose({level:cb.level===1?1:0,now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
             screen:{power:{substation:'Test Sub',kv:138,distanceMi:1.1},utility:{name:'Test Power',basis:'territory'},market:{iso:'PJM',label:'PJM',words:'capacity market'},hosting:{coverage:'read',loadKw:900,storageKw:1200,circuit:'F12'},
               fiber:{verdict:'likely',carriers:['Carrier A'],carriersRead:true,route:{operator:'Route Co',mi:0.4},lateralMi:0.4},errors:[]},
             water:{system:{status:'read',name:'Test Water'},flood:{status:'read',zone:'X',sfha:false,words:'outside the mapped floodplain'},surface:{status:'read',name:'Test Creek',distanceM:900}},
-            parcel:{ok:true,apn:'010-1',acres:2.5,zoning:'M-1',county:'Test County',source:'county'}})}}); return; }
+            parcel:{ok:true,apn:'010-1',acres:2.5,zoning:'M-1',county:'Test County',source:'county'}});
+          if (cb.level===1) { const fd=require('../api/_lib/feasibility-deck.js').slides(feasStudy,{brand:cb.brand,preparedFor:cb.preparedFor}); const ff=await require('../api/_lib/pptx.js').build(fd);
+            await route.fulfill({json:{study:feasStudy,deck:{name:'Feasibility 1 - test.pptx',slides:fd.slides.length,base64:ff.toString('base64')}}}); return; }
+          await route.fulfill({json:{study:feasStudy}}); return; }
         if (cb.action==='context') { contextAsks.push(cb.part+':'+(cb.id||'point'));
           await route.fulfill({json:cb.part==='water'
             ? {part:'water',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',system:{status:'read',name:'Columbus Public Water System',pwsid:'OH2504412',population:1305946,connections:284610,others:[],reportUrl:'https://echo.epa.gov/detailed-facility-report?fid=OH2504412&sys=SDWIS'},
@@ -616,20 +619,29 @@ const rows = [
     if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-table.png')});
     await page.locator('#listBar [data-list-view="cards"]').click(); await page.locator('.card').first().waitFor();
     if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'list-cards.png')});
-    /* the Feasibility 1 study: a button on the card, a page to print with the workspace's name on top */
-    const feasBtn=page.locator('.card [data-feas-id]').first(); assert.match(await feasBtn.innerText(),/Feasibility 1 study/);
+    /* the Feasibility 0 study: a button on the card, a deck to print with the workspace's name on its cover; a go / no-go for a battery (the primary case), compute, and the two together */
+    const feasBtn=page.locator('.card [data-feas-id]').first(); assert.match(await feasBtn.innerText(),/Feasibility 0 study/);
     const [study]=await Promise.all([page.context().waitForEvent('page'),feasBtn.click()]);
     await study.locator('.dec').waitFor({timeout:15000});
     const studyText=await study.locator('body').innerText();
-    assert.match(studyText,/Feasibility 1 study/i); assert.match(studyText,/Prepared for/i); assert.match(studyText,/December 10, 2026/);
-    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 2, with conditions/i); assert.match(studyText,/Compute[\s\S]*500 kW of IT/i);
-    for(const h of ['Power and the grid','The parcel','Authority having jurisdiction and permitting','Fiber','Water and flood','Costs']) assert.ok(studyText.toLowerCase().includes(h.toLowerCase()),'the study has '+h);
+    assert.match(studyText,/Feasibility 0/i); assert.match(studyText,/Prepared for/i); assert.match(studyText,/December 10, 2026/); assert.match(studyText,/Private and Confidential/);
+    assert.match(studyText,/Battery storage[\s\S]*Go to Feasibility 1, with conditions/i); assert.match(studyText,/Compute[\s\S]*500 kW of IT/i); assert.match(studyText,/Voltus program/);
+    assert.equal(await study.locator('.dec .dc').count(),3,'a battery, compute, and the two together'); assert.match(await study.locator('.dec .dc').nth(2).innerText(),/Battery and compute together/i);
+    for(const h of ['Executive Summary','Objective & Background','Go / No-go','Site Review','Site Review: Utilities','Indicative Site Test Fit','Regional Perspective','Data Gaps','Feasibility Disclaimer']) assert.ok(studyText.toLowerCase().includes(h.toLowerCase()),'the study has '+h);
     assert.match(studyText,/Test Water/); assert.match(studyText,/Carrier A/); assert.match(studyText,/\$900,000/);
-    assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
-    assert.ok((await study.locator('.hd .br').innerText()).trim().length>0,'the header carries the workspace\'s own name');
-    assert.equal(await study.locator('.facts div').count(),6); assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the study does not scroll sideways');
-    if(process.env.SITEFINDER_SHOTS){ await study.setViewportSize({width:980,height:1100}); await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility-top.png')}); await study.pdf({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.pdf'),format:'Letter',printBackground:true}).catch(()=>{}); }
+    assert.equal(feasAsks.length,1); assert.equal(feasAsks[0].level,0); assert.equal(feasAsks[0].card.costs[0].label,'For sale');
+    assert.ok((await study.locator('.cv .br').first().innerText()).trim().length>0,'the cover carries the workspace\'s own name');
+    assert.ok(!/blackbird/i.test(await study.content()),'no other firm\'s name is on the study');
+    assert.equal(await study.locator('.sl').count(),12); assert.equal(await study.locator('.map svg').count(),2,'the two aerials carry their marks');
+    assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the study does not scroll sideways');
+    if(process.env.SITEFINDER_SHOTS){ await study.setViewportSize({width:1320,height:800}); await study.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility-top.png')}); await study.pdf({path:path.join(process.env.SITEFINDER_SHOTS,'feasibility.pdf'),width:'13.333in',height:'7.5in',printBackground:true}).catch(()=>{}); }
     await study.close(); await page.locator('.card [data-feas-id]:not([disabled])').first().waitFor();
+    /* the Feasibility 1 study: the second button downloads a PowerPoint file; no window is opened */
+    const feas1=page.locator('.card [data-feas1-id]').first(); assert.match(await feas1.innerText(),/Feasibility 1 study \(PowerPoint\)/);
+    const [feasDl]=await Promise.all([page.waitForEvent('download',{timeout:20000}),feas1.click()]);
+    assert.match(feasDl.suggestedFilename(),/^Feasibility 1 - .*\.pptx$/); assert.equal(feasAsks.length,2); assert.equal(feasAsks[1].level,1); assert.ok(feasAsks[1].brand,'the deck is asked for under the workspace\'s name');
+    const pptxPath=await feasDl.path(); assert.equal(fs.readFileSync(pptxPath).slice(0,2).toString(),'PK','the download is a zip package');
+    await page.locator('.card [data-feas1-id]:not([disabled])').first().waitFor(); assert.match(await page.locator('#feasNote').innerText(),/deck is downloaded/);
     await page.locator('[data-view="portfolio"]').click();
     assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
     assert.equal(await page.locator('#stage').isVisible(),false);

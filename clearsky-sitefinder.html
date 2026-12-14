@@ -5070,9 +5070,12 @@
             : '') +
           '<button class="cardCall" data-noselect="1" data-call-id="' + esc(r.id) + '" ' +
             'title="Who to call, what to say, and a place to log the call">Call</button>' +
-          '<button class="cardFeas" data-noselect="1" data-feas-id="' + esc(r.id) + '"' + (_feas[r.id] ? ' disabled' : '') + ' ' +
-            'title="Feasibility 1 study: power, parcel, permitting, fiber, water and costs read for this site, with a go or no-go for a battery and for compute, as a page to print or save as a PDF">' +
-            (_feas[r.id] ? 'Running the study\u2026' : 'Feasibility 1 study') + '</button>' +
+          '<button class="cardFeas" data-noselect="1" data-feas-id="' + esc(r.id) + '"' + (_feas[r.id + ':0'] ? ' disabled' : '') + ' ' +
+            'title="Feasibility 0 study: a go or no-go for a battery (the primary case, for the Voltus program), for compute, and for the two together, from power, parcel, permitting, fiber, water and costs read for this site. A deck to print or save as a PDF">' +
+            (_feas[r.id + ':0'] ? 'Running the study\u2026' : 'Feasibility 0 study') + '</button>' +
+          '<button class="cardFeas cardFeas1" data-noselect="1" data-feas1-id="' + esc(r.id) + '"' + (_feas[r.id + ':1'] ? ' disabled' : '') + ' ' +
+            'title="Feasibility 1 study: the go / no-go presentation as a PowerPoint file: site evaluation and test fit, development and energy strategy, the power story and load ramp, the preliminary schedule, the tranches and the data room">' +
+            (_feas[r.id + ':1'] ? 'Building the deck\u2026' : 'Feasibility 1 study (PowerPoint)') + '</button>' +
           (_estimates[r.id]
             ? '<span class="cardCostVal" title="' +
               esc(_estimates[r.id].estimateClassPlain || _estimates[r.id].estimateClass) + '">'
@@ -7724,7 +7727,8 @@
     })["catch"](function (e) { if (org !== ORG) return; c[part] = { err: (e && e.message) || "no answer" }; drawContext(r); });
   }
 
-  /* THE FEASIBILITY 1 STUDY (2026-12-10, Tommy: "a button i press on the property card that
+  /* THE FEASIBILITY STUDIES (Feasibility 0, the go / no-go, and Feasibility 1, the PowerPoint deck: the split
+     2026-12-14). (2026-12-10, Tommy: "a button i press on the property card that
      then prints out a pdf with the solela capital header on the top and a prepared for date
      and tells us about the ahj and the permitting and the fiber and the water and the parcel
      and costs"). The card sends what it holds; /api/site-catalog `feasibility` reads the
@@ -7749,109 +7753,173 @@
       circuit: { id: circuitName(r), substation: r.sub || '', freeKw: r.nameplate != null ? Math.max(0, r.nameplate - (r.queue || 0)) : null },
       size: pick.kw != null ? { kw: pick.kw, kwh: pick.kwh != null ? pick.kwh : null } : null, costs: costs };
   }
+  /* The study is drawn as a deck of 16:9 pages (2026-12-14, Tommy, of a developer's Feasibility 0 deck:
+     "In the feasibility report I want it to look like this"): a dark cover on contour lines, the notice, the
+     executive summary as a labelled table, the go / no-go, the site review, the utilities beside an aerial, the
+     indicative test fit on the lot, the regional view and the data gaps, then the two checklists. The look is
+     the workspace's own: its name, never another firm's mark. */
+  function feasContours(seed) {
+    var s = 0, i, k, out = '';
+    for (i = 0; i < seed.length; i++) s = (s * 31 + seed.charCodeAt(i)) >>> 0;
+    function rnd() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }
+    for (i = 0; i < 7; i++) {
+      var cx = 200 + rnd() * 1000, cy = 60 + rnd() * 600, a = 0.1 + rnd() * 0.22, b = 0.05 + rnd() * 0.12, p1 = rnd() * 6.28, p2 = rnd() * 6.28, sq = 0.6 + rnd() * 0.7, rings = 5 + Math.floor(rnd() * 6);
+      for (k = 1; k <= rings; k++) {
+        var r0 = k * (22 + rnd() * 9), d = '';
+        for (var t = 0; t <= 72; t++) { var th = t / 72 * 6.2832, rr = r0 * (1 + a * Math.sin(3 * th + p1 + k * 0.2) + b * Math.sin(5 * th + p2)); d += (t ? 'L' : 'M') + (cx + rr * Math.cos(th)).toFixed(1) + ' ' + (cy + rr * sq * Math.sin(th)).toFixed(1); }
+        out += '<path d="' + d + 'Z" fill="none" stroke="' + (k % 4 === 0 ? '#2c3350' : '#3a3a3a') + '" stroke-width="1.2"/>';
+      }
+    }
+    return '<svg class="topo" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + out + '</svg>';
+  }
   function feasDoc(inner, title) {
     return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>' +
-      '@page{size:letter;margin:.6in .65in .7in}' +
-      '*{box-sizing:border-box}body{font:12.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1b2733;margin:0;background:#e9edf1;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.bar{position:sticky;top:0;z-index:5;background:#14202b;color:#fff;padding:10px 20px;display:flex;gap:12px;align-items:center;font-size:13px}' +
-      '.bar button{font:inherit;font-weight:700;padding:7px 16px;border-radius:8px;border:0;cursor:pointer;background:#fff;color:#14202b}.bar small{opacity:.7}' +
-      '.pg{max-width:850px;margin:22px auto 40px;background:#fff;padding:44px 52px 36px;box-shadow:0 2px 18px rgba(20,32,43,.12);border-radius:4px}' +
-      '.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding-bottom:14px;border-bottom:3px solid #14202b}' +
-      '.hd img{max-height:46px;max-width:230px;display:block;margin-bottom:8px}.hd .br{font-size:25px;font-weight:800;letter-spacing:-.2px;line-height:1.1}' +
-      '.hd .mt{font-size:11.5px;color:#5a6978;display:grid;grid-template-columns:auto auto;gap:2px 12px;text-align:left;white-space:nowrap}.hd .mt b{color:#1b2733;font-weight:600}' +
-      '.ttl{margin:22px 0 0}.ttl .k{font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#5a6978}' +
-      'h1{font-size:25px;line-height:1.2;margin:3px 0 4px;letter-spacing:-.3px}.sub{color:#5a6978;margin:0}' +
-      '.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#dfe4e9;border:1px solid #dfe4e9;border-radius:10px;overflow:hidden;margin:18px 0 0}' +
-      '.facts div{background:#f7f9fa;padding:10px 13px}.facts span{display:block;font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#6b7a87}.facts b{font-size:14.5px;font-weight:700}' +
-      '.dec{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.dc{border:1px solid #dfe4e9;border-top:5px solid #9aa7b3;border-radius:10px;padding:14px 16px 12px;break-inside:avoid}' +
-      '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc .k{font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#6b7a87}' +
-      '.dc .v{font-size:16.5px;font-weight:800;line-height:1.25;margin:2px 0 8px}.dc.conditions .v,.dc.go .v{color:#1f6b45}.dc.no-go .v{color:#a03c2a}.dc.unread .v{color:#4a5866}' +
-      '.dc h4{font-size:10.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#6b7a87;margin:10px 0 3px}' +
-      'ul{margin:3px 0 0;padding:0 0 0 17px}li{margin:3px 0}' +
-      'h2{font-size:14.5px;margin:28px 0 0;padding:0 0 6px;border-bottom:2px solid #14202b;display:flex;align-items:baseline;gap:9px;break-after:avoid}h2 i{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:#14202b;border-radius:4px;padding:1px 6px}' +
-      'h3{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#4a5866;margin:16px 0 4px;break-after:avoid}' +
-      'table{width:100%;border-collapse:collapse}td{padding:6px 8px;border-bottom:1px solid #edf0f3;vertical-align:top}tr{break-inside:avoid}' +
-      '.kv td:first-child{width:32%;color:#5a6978}.kv td b{font-weight:600}.kv .nr b{color:#93a0ac;font-weight:500;font-style:italic}small,.nt{color:#6b7a87;font-size:11px;line-height:1.4}small{display:block;margin-top:1px}.nt{margin:7px 0 0}' +
-      '.ck td:first-child{width:40%;font-weight:500}.ck td:nth-child(2){width:112px;white-space:nowrap}' +
+      '@page{size:13.333in 7.5in;margin:0}' +
+      '*{box-sizing:border-box}body{font:11.5px/1.4 "Inter","Segoe UI",-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;color:#1b1b1b;margin:0;background:#2b2d31;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.bar{position:sticky;top:0;z-index:5;background:#111;color:#fff;padding:10px 20px;display:flex;gap:12px;align-items:center;font-size:13px}' +
+      '.bar button{font:inherit;font-weight:700;padding:7px 16px;border-radius:8px;border:0;cursor:pointer;background:#fff;color:#111}.bar small{opacity:.7}' +
+      '.deck{width:1280px;margin:0 auto;transform-origin:top left}' +
+      '.sl{position:relative;width:1280px;min-height:720px;margin:18px 0;background:#fafafa;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 2px 18px rgba(0,0,0,.35);break-after:page;break-inside:avoid}' +
+      '.sl.flow{overflow:visible;break-inside:auto}' +
+      '.sl .in{flex:1;padding:0 34px 14px 34px}' +
+      '.sl h2{font:700 25px/1.15 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;margin:0;padding:46px 0 8px 42px;position:relative;letter-spacing:-.2px}.sl h2:before{content:"";position:absolute;left:0;top:34px;width:8px;height:66px;background:var(--ac,#3d4eff)}' +
+      '.sl .sub{margin:0 34px 10px;background:#ececec;color:#5f6670;font-size:11px;padding:3px 10px}.sl .gap{height:12px}' +
+      '.ftr{display:flex;align-items:center;border-top:1px solid #d9dce1;padding:10px 62px;font-size:10.5px;color:#9aa0a8;min-height:40px}.ftr b{flex:1;text-align:center;color:#1b1b1b;font-weight:700;letter-spacing:.3px}.ftr span{flex:1}.ftr span:last-child{text-align:right}' +
+      '.dk{background:#1b1b1b;color:#fff}.dk .ftr{border-top:0;color:#8a8f97}.dk .ftr b{color:#fff}' +
+      '.topo{position:absolute;inset:0;width:100%;height:100%}' +
+      '.cv{position:relative;flex:1;padding:0 46px}.cv:before{content:"";position:absolute;left:0;top:340px;width:14px;height:190px;background:#3d4eff}' +
+      '.cv .lg{position:absolute;left:46px;top:70px}.cv .lg img{max-height:64px;max-width:300px;display:block}.cv .lg b{font:700 26px "Poppins","Segoe UI",Helvetica,Arial,sans-serif}' +
+      '.cv .tx{position:absolute;left:46px;right:60px;top:336px;font-family:"Poppins","Segoe UI",Helvetica,Arial,sans-serif;font-weight:600}' +
+      '.cv h1{font-size:36px;line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.4px}.cv .k{font-size:21px;margin:0 0 34px}.cv .p{font-size:19px;margin:0 0 6px}.cv .q{font-size:18px;margin:0 0 44px}.cv .r{font:400 17px/1.9 "Inter","Segoe UI",Helvetica,Arial,sans-serif;margin:0}' +
+      '.nt1{position:absolute;left:62px;top:262px;width:600px;font-size:16.5px;line-height:1.25}.nt1 p{margin:0 0 14px}.nt2{position:absolute;left:62px;top:548px}.nt2 b{display:block;font:700 42px "Poppins","Segoe UI",Helvetica,Arial,sans-serif;letter-spacing:.2px}.nt2 i{font-size:11px;display:block;margin-top:26px}' +
+      'table.lt{width:100%;border-collapse:separate;border-spacing:0 2px}table.lt th{width:var(--lw,165px);background:var(--tint,#d9dbff);text-align:left;font:700 13.5px/1.25 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;padding:7px 10px;vertical-align:middle}' +
+      'table.lt td{background:#fff;padding:6px 10px;vertical-align:middle}table.lt td p{margin:0 0 5px}table.lt td p:last-child{margin:0}table.lt tr{break-inside:avoid}' +
+      'table.lt.c{font-size:10.5px;line-height:1.3}table.lt.c th{font-size:12px;padding:3px 10px}table.lt.c td{padding:3px 10px}table.lt.c small{font-size:10px}' +
+      'ul{margin:2px 0 0;padding:0 0 0 18px}li{margin:2.5px 0}.nr{color:#9aa0a8;font-style:italic}small{display:block;color:#5f6670;font-size:10.5px;line-height:1.35;margin-top:1px}' +
+      '.two{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:14px;align-items:start}' +
+      '.map{position:relative;background:#e3e6ea;aspect-ratio:4/3;overflow:hidden}.map img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .cr{position:absolute;right:6px;bottom:4px;font-size:9.5px;color:#fff;text-shadow:0 0 3px #000}.map .no{position:absolute;left:10px;bottom:8px;right:120px;font-size:10.5px;color:#5f6670;font-style:italic}.cap{font-size:10px;color:#9aa0a8;margin:3px 0 0}' +
+      '.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.dc{background:#fff;border:1px solid #d9dce1;border-top:9px solid #9aa0a8;padding:12px 14px 12px}' +
+      '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc .k{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670}' +
+      '.dc .v{font:700 18px/1.25 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;margin:2px 0 8px}.dc.conditions .v,.dc.go .v{color:#2e8b5c}.dc.no-go .v{color:#c2513c}.dc.unread .v{color:#5f6670}' +
+      '.dc h4{font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670;margin:10px 0 2px}.dc .cn li{font-size:10.5px}' +
+      '.rec{margin-top:12px;padding:12px 16px;font-size:13.5px;background:#edf0f3}.rec.conditions,.rec.go{background:#e0f0e7}.rec.no-go{background:#f7e1dc}' +
+      '.hb{background:#3d4eff;color:#fff;font:700 13.5px "Poppins","Segoe UI",Helvetica,Arial,sans-serif;padding:5px 10px;margin:0 0 4px}.hb.g{background:#2e8b5c}.hb.r{background:#c2513c}.col ul{margin-bottom:10px}' +
+      '.pk{background:#fad4de;color:#c2255c;font-style:italic;font-size:10.5px;padding:8px 10px;margin-top:10px}' +
+      'table.gt{width:100%;border-collapse:separate;border-spacing:0 2px;font-size:10.5px}table.gt th{background:#3d4eff;color:#fff;text-align:left;padding:5px 9px;font-weight:700}table.gt td{background:#fff;padding:5px 9px;vertical-align:top}table.gt td:first-child{background:#d9dbff;font-weight:700;width:23%}table.gt tr{break-inside:avoid}' +
+      'h3{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#fff;background:#3d4eff;margin:12px 0 2px;padding:4px 9px;break-after:avoid}' +
+      'table.ck{width:100%;border-collapse:collapse;font-size:10.5px}table.ck td{background:#fff;padding:5px 9px;border-bottom:2px solid #fafafa;vertical-align:top}table.ck td:first-child{width:33%;font-weight:500}table.ck td:nth-child(2){width:120px;white-space:nowrap}table.ck tr{break-inside:avoid}' +
       '.pill{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:#edf0f3;color:#5a6978}' +
       '.pill.pass{background:#e0f0e7;color:#1f6b45}.pill.risk{background:#f7e1dc;color:#a03c2a}.pill.conditional{background:#f6ecd2;color:#80600f}.pill.open{background:#e7eef6;color:#345b85}' +
-      '.tally{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}.verd{margin:8px 0 0;color:#4a5866}' +
-      '[contenteditable]{outline:1px dashed #b8c2cc;outline-offset:2px;border-radius:3px;cursor:text}' +
-      '.ft{margin-top:30px;border-top:1px solid #dfe4e9;padding-top:10px;color:#6b7a87;font-size:10.5px;line-height:1.45}.ft b{color:#4a5866}' +
-      '.brk{break-before:page}.wait{padding:60px 0;text-align:center;color:#5a6978}.wait b{display:block;font-size:17px;color:#1b2733;margin-bottom:6px}' +
-      '@media (max-width:640px){.pg{padding:22px 18px;margin:0}.dec,.facts{grid-template-columns:1fr}.hd{flex-direction:column;align-items:flex-start}}' +
-      '@media print{body{background:#fff;font-size:11px}.bar{display:none}.pg{padding:0;margin:0;max-width:none;box-shadow:none}[contenteditable]{outline:0}h2{margin-top:20px}}' +
-      '</style></head><body>' + inner + '</body></html>';
+      '.tally{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}.verd{margin:0 0 6px;color:#5f6670}' +
+      '[contenteditable]{outline:1px dashed #6b7280;outline-offset:3px;border-radius:3px;cursor:text}' +
+      '.wait{padding:120px 0;text-align:center;color:#c9ccd1;font-size:14px}.wait b{display:block;font-size:20px;color:#fff;margin-bottom:8px}' +
+      '@media print{body{background:#fff}.bar{display:none}.deck{zoom:1!important;margin:0}.sl{margin:0;box-shadow:none}[contenteditable]{outline:0}}' +
+      '</style></head><body>' + inner +
+      '<script>(function(){var d=document.querySelector(".deck");if(!d)return;function z(){d.style.zoom=Math.min(1,(document.documentElement.clientWidth-16)/1280)}z();addEventListener("resize",z);addEventListener("beforeprint",function(){d.style.zoom=1});addEventListener("afterprint",z)})()<\/script>' +
+      '</body></html>';
   }
   function feasHtml(st, r) {
     var t = (window.CLEARSKY_CONFIG && window.CLEARSKY_CONFIG.tenant) || {}, brand = brandName(), logo = (t.exportBrand && t.exportBrand.logoUrl) || t.logoUrl || '';
     logo = /^https:\/\//.test(logo) ? logo : /^\/[^\/]/.test(logo) ? location.origin + logo : '';
     var day = new Date(st.at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     var PILL = { pass: 'Pass', conditional: 'Conditional', risk: 'Risk', open: 'Evidence needed', unknown: 'Not read' };
-    function sec(key) { for (var i = 0; i < st.sections.length; i++) if (st.sections[i].key === key) return st.sections[i]; return { rows: [] }; }
-    function val(key, label) { var rr = sec(key).rows; for (var i = 0; i < rr.length; i++) if (rr[i].label === label) return rr[i].value; return 'Not read'; }
-    function rows(list) {
-      return '<table class="kv">' + list.map(function (x) {
-        return '<tr' + (x.value === 'Not read' ? ' class="nr"' : '') + '><td>' + esc(x.label) + '</td><td><b>' + esc(x.value) + '</b>' + (x.note ? '<small>' + esc(x.note) + '</small>' : '') + '</td></tr>'; }).join('') + '</table>';
+    var place = [st.site.city, st.site.county ? st.site.county + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || r.addr || '', n = 0;
+    function ftr() { n++; return '<div class="ftr"><span>Private and Confidential</span><b>' + esc(brand) + '</b><span>' + esc(day) + ' &nbsp; ' + n + '</span></div>'; }
+    function ul(list) { return '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+    function slide(title, sub, body, opt) { opt = opt || {}; return '<section class="sl' + (opt.flow ? ' flow' : '') + '"' + (opt.ac ? ' style="--ac:' + opt.ac + '"' : '') + '><h2>' + esc(title) + '</h2>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '<div class="gap"></div>') + '<div class="in">' + body + '</div>' + ftr() + '</section>'; }
+    function lt(rows, lw, tint, tight) { return '<table class="lt' + (tight ? ' c' : '') + '" style="' + (lw ? '--lw:' + lw + 'px;' : '') + (tint ? '--tint:' + tint : '') + '">' + rows.map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + x[1] + '</td></tr>'; }).join('') + '</table>'; }
+    function map(m, label) {
+      if (!m) return '<div class="map"><span class="no">No map: the site has no point on file.</span></div>';
+      var W = m.w, H = m.h, sv = '';
+      if (m.lot) sv += '<polygon points="' + m.lot.map(function (p) { return (p[0] * W).toFixed(1) + ',' + (p[1] * H).toFixed(1); }).join(' ') + '" fill="rgba(162,89,230,.14)" stroke="#a259e6" stroke-width="4"/>';
+      (m.marks || []).forEach(function (k) { var x = k.at[0] * W, y = k.at[1] * H, w = 16 + k.label.length * 8.2, lx = Math.min(W - w - 6, x + 12);
+        sv += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7" fill="#3d4eff" stroke="#fff" stroke-width="2"/><rect x="' + lx.toFixed(1) + '" y="' + (y - 13).toFixed(1) + '" width="' + w.toFixed(0) + '" height="26" fill="#3d4eff"/><text x="' + (lx + 8).toFixed(1) + '" y="' + (y + 5).toFixed(1) + '" fill="#fff" font-size="15" font-weight="700" font-family="Arial,sans-serif">' + esc(k.label) + '</text>'; });
+      var px = m.pin[0] * W, py = m.pin[1] * H;
+      sv += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="8" fill="#f03a6b" stroke="#fff" stroke-width="2.5"/>';
+      if (label) sv += '<rect x="' + (px + 12).toFixed(1) + '" y="' + (py + 6).toFixed(1) + '" width="' + (16 + label.length * 8.2).toFixed(0) + '" height="26" fill="#f03a6b"/><text x="' + (px + 20).toFixed(1) + '" y="' + (py + 24).toFixed(1) + '" fill="#fff" font-size="15" font-weight="700" font-family="Arial,sans-serif">' + esc(label) + '</text>';
+      return '<div class="map"><span class="no">The aerial photograph did not load. The outline and the marks are in their true places.</span><img src="' + esc(m.url) + '" alt="Aerial view" referrerpolicy="no-referrer" onerror="this.remove()"><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + sv + '</svg><span class="cr">' + esc(m.credit) + '</span></div>';
     }
-    function decision(d) {
-      return '<div class="dc ' + esc(d.decision) + '"><div class="k">' + esc(d.title) + '</div><div class="v">' + esc(d.words) + '</div>' +
-        '<ul>' + d.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-        (d.conditions.length ? '<h4>Conditions to clear</h4><ul>' + d.conditions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
-    }
-    function checklist(d, n) {
+    var sm = st.summary, maps = st.maps || {}, tf = st.testfit, rg = st.regional;
+    var cover = '<section class="sl dk">' + feasContours(addr || 'site') + '<div class="cv"><div class="lg">' + (logo ? '<img src="' + esc(logo) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '<b class="br">' + esc(brand) + '</b></div>' +
+      '<div class="tx"><h1>' + esc(addr) + '</h1><p class="k">Feasibility 0: ' + esc(st.subtitle) + '</p><p class="p">' + esc(place) + '</p><p class="q">Prepared for: <span contenteditable="true" spellcheck="false">' + esc(brand) + '</span></p>' +
+      '<p class="r">&rarr;&nbsp; Rev 1<br>&nbsp; &nbsp; &nbsp; ' + esc(day) + (ST.rep ? ' &nbsp;·&nbsp; Prepared by ' + esc(ST.rep) : '') + '</p></div></div>' + ftr() + '</section>';
+    var notice = '<section class="sl dk">' + feasContours((addr || 'site') + '2') + '<div class="cv" style="position:relative"><div class="nt1">' + (st.noticeParas || [st.notice]).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' +
+      '<div class="nt2"><b>FEASIBILITY DISCLAIMER</b><i>full text at the end of the document</i></div></div>' + ftr() + '</section>';
+    var exec = slide('Executive Summary', place, lt([
+      ['Objective & Background', sm.objective.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('')],
+      ['Analysis', '<p>This preliminary evaluation assesses the site by the following:</p><ul>' + sm.analysis.map(function (a) { return '<li><b>' + esc(a.label) + ':</b> ' + esc(a.text) + '</li>'; }).join('') + '</ul>'],
+      ['Conclusion', '<b>Strengths:</b>' + ul(sm.strengths.length ? sm.strengths : ['None read.']) + '<b>Challenges:</b>' + ul(sm.challenges)],
+      ['Recommendations', '<b>' + esc(sm.decision) + '. ' + esc(sm.recommendation) + '</b>']], 165, '#ebddf7'), { ac: '#a259e6' });
+    var gng = slide('Go / No-go', 'One circuit, three cases: the battery is the primary case', '<div class="cards dec">' + st.decisions.map(function (d) {
+      return '<div class="dc ' + esc(d.decision) + '"><div class="k">' + esc(d.title) + (d.primary ? ' · primary, ' + esc(d.program) + ' program' : '') + '</div><div class="v">' + esc(d.words) + '</div>' + ul(d.reasons) +
+        (d.conditions.length ? '<h4>Conditions to clear</h4><div class="cn">' + ul(d.conditions) + '</div>' : '') + '</div>'; }).join('') + '</div>' +
+      '<div class="rec ' + esc(st.recommendation.decision) + '"><b>Recommendation:</b> ' + esc(st.recommendation.text) + '</div>');
+    var review = slide('Site Review', place, lt(st.review.map(function (x) { return [x.label, (x.value === 'Not read' ? '<span class="nr">Not read</span>' : '<b>' + esc(x.value) + '</b>') + (x.note ? '<small>' + esc(x.note) + '</small>' : '')]; }), 190, '', true));
+    var infra = slide('Site Review: Utilities', '', '<div class="two" style="--cols:520px 1fr">' + lt(st.infra.map(function (g) { return [g.title, ul(g.points)]; }), 120) +
+      '<div>' + map(maps.region, 'The site') + (maps.region ? '<p class="cap">About ' + esc(maps.region.widthMi) + ' mi across. Substations from federal data.</p>' : '') + '</div></div>');
+    var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)], ['Compute basis of design', ul(tf.compute)], ['Totals', ul(tf.totals)]], 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
+      '<div>' + map(maps.site, '') + (maps.site ? '<p class="cap">About ' + fmt(maps.site.widthFt) + ' ft across.' + (maps.site.lot ? ' Lot line from the parcel record.' : ' The lot line was not read.') + '</p>' : '') + '</div></div>');
+    var costs = (function () { for (var i = 0; i < st.sections.length; i++) if (st.sections[i].key === 'costs') return st.sections[i]; return { rows: [] }; })();
+    var region = slide('Regional Perspective', '', '<div class="two" style="--cols:1fr 1fr 1fr"><div class="col"><div class="hb">Market</div>' + ul(rg.market) + '<div class="hb">Costs</div>' + ul(costs.rows.map(function (x) { return x.value === 'Not read' ? x.note || 'Not priced' : x.label + ': ' + x.value + (x.note ? ' (' + x.note + ')' : ''); })) + '</div>' +
+      '<div class="col"><div class="hb g">Advantages</div>' + ul(rg.advantages.length ? rg.advantages : ['None read in this study.']) + '</div><div class="col"><div class="hb r">Challenges and Considerations</div>' + ul(rg.challenges) + '</div></div>');
+    var gaps = slide('Data Gaps: What ' + st.next + ' Produces', 'Not read in a Feasibility 0, and who produces each', '<table class="gt"><tr><th>Item</th><th>Why it is open</th><th>Who produces it</th></tr>' +
+      st.gaps.map(function (g) { return '<tr><td>' + esc(g.item) + '</td><td>' + esc(g.why) + '</td><td>' + esc(g.who) + '</td></tr>'; }).join('') + '</table>' +
+      (st.notRead.length ? '<div class="pk">Did not answer when the study ran: ' + st.notRead.map(esc).join(' · ') + '</div>' : ''));
+    function checklist(d) {
       var c = d.checklist; if (!c) return '';
       var ty = c.tally || {}, order = ['pass', 'conditional', 'risk', 'open', 'unknown'];
-      return '<h2 class="brk"><i>' + n + '</i>' + esc(d.title) + ': due-diligence checklist</h2>' +
-        '<div class="tally">' + order.filter(function (k) { return ty[k]; }).map(function (k) { return '<span class="pill ' + k + '">' + ty[k] + ' ' + PILL[k] + '</span>'; }).join('') + '</div>' +
-        '<p class="verd">' + esc(c.verdict) + '</p>' + c.sections.map(function (sc) {
+      return slide('Appendix: ' + d.title + ' Checklist', c.verdict, '<div class="tally">' + order.filter(function (k) { return ty[k]; }).map(function (k) { return '<span class="pill ' + k + '">' + ty[k] + ' ' + PILL[k] + '</span>'; }).join('') + '</div>' + c.sections.map(function (sc) {
         return '<h3>' + esc(sc.name) + '</h3><table class="ck">' + sc.items.map(function (it) {
           var shown = it.value && it.status !== 'open' && it.status !== 'unknown' ? it.value : '';
           return '<tr><td>' + esc(it.label) + '</td><td><span class="pill ' + esc(it.status) + '">' + esc(PILL[it.status] || it.status) + '</span></td><td>' +
-            (shown ? '<b>' + esc(shown) + '</b>' : '') + (it.note ? '<small>' + esc(it.note.replace(/^Evidence needed:\s*/, '')) + '</small>' : '') + '</td></tr>'; }).join('') + '</table>'; }).join('');
+            (shown ? '<b>' + esc(shown) + '</b> ' : '') + (it.note ? esc(it.note.replace(/^Evidence needed:\s*/, '')) : '') + '</td></tr>'; }).join('') + '</table>'; }).join(''), { flow: true });
     }
-    var facts = [['Free for a battery', val('power', 'Free for a battery (storage)')], ['Free for new load', val('power', 'Free for new load')], ['Serving utility', val('power', 'Serving utility')],
-      ['Fiber outlook', val('fiber', 'Outlook')], ['FEMA flood zone', val('water', 'FEMA flood zone')], ['Lot', val('parcel', 'Lot')]];
-    var n = 0;
-    var body = '<div class="bar"><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span><button onclick="window.print()">Print or save as PDF</button></div><div class="pg">' +
-      '<div class="hd"><div>' + (logo ? '<img src="' + esc(logo) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '<div class="br">' + esc(brand) + '</div></div>' +
-        '<div class="mt"><span>Prepared for</span><b contenteditable="true" spellcheck="false">' + esc(brand) + '</b><span>Date</span><b>' + esc(day) + '</b>' + (ST.rep ? '<span>Prepared by</span><b>' + esc(ST.rep) + '</b>' : '') + '</div></div>' +
-      '<div class="ttl"><div class="k">' + esc(st.title) + '</div><h1>' + esc(st.site.address || r.addr || '') + '</h1>' +
-        '<p class="sub">' + [st.site.type, 'Battery storage and compute'].filter(Boolean).map(esc).join(' · ') + '</p></div>' +
-      '<div class="facts">' + facts.map(function (f) { return '<div><span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</div>' +
-      '<div class="dec">' + st.decisions.map(decision).join('') + '</div>' +
-      st.sections.map(function (sc) {
-        n++;
-        return '<h2><i>' + n + '</i>' + esc(sc.title) + '</h2>' + rows(sc.rows) +
-          (sc.list && sc.list.length ? '<h3>' + esc(sc.listTitle || '') + '</h3><ul>' + sc.list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
-          (sc.note ? '<p class="nt">' + esc(sc.note) + '</p>' : ''); }).join('') +
-      (st.notRead.length ? '<h2><i>' + (++n) + '</i>Not read in this study</h2><ul>' + st.notRead.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
-      st.decisions.map(function (d) { return checklist(d, ++n); }).join('') +
-      '<p class="ft"><b>' + esc(brand) + ' · ' + esc(st.title) + ' · ' + esc(day) + '.</b> ' + esc(st.disclaimer) + '</p></div>';
-    return feasDoc(body, st.title + ' · ' + (st.site.address || r.addr || ''));
+    var end = slide('Feasibility Disclaimer', '', '<p style="font-size:14px;max-width:900px">' + esc(st.notice) + '</p><p style="font-size:14px;max-width:900px">' + esc(st.disclaimer) + '</p><p style="font-size:14px;max-width:900px">' + esc(tf.disclaimer) + '</p>' +
+      '<p style="font-size:12px;color:#5f6670;max-width:900px">Floors: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery; ' + fmt(st.floors.computeItKw) + ' kW of IT at PUE ' + esc(st.floors.pue) + ' for the smallest compute unit.</p>');
+    var body = '<div class="bar"><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span><button onclick="window.print()">Print or save as PDF</button></div><div class="deck">' +
+      cover + notice + exec + gng + review + infra + fit + region + gaps + st.decisions.map(checklist).join('') + end + '</div>';
+    return feasDoc(body, st.title + ' · ' + addr);
   }
-  function runFeasibility(r) {
-    if (_feas[r.id]) return;
+  /* level 0: the go / no-go, in a window to print. level 1: the same readings as a PowerPoint deck to the scope of
+     work, built by the server and saved by the browser (2026-12-14, Tommy: "a second button to be the feasibility 1
+     study ... produce a ppt file"). */
+  function runFeasibility(r, level) {
+    level = level === 1 ? 1 : 0;
+    var key = r.id + ':' + level, name = level ? 'Feasibility 1 study' : 'Feasibility 0 study';
+    if (_feas[key]) return;
     if (r.lat == null || r.lon == null || r.approx) { showAlert('This pin is the centre of its area, not the address, so a study here would be of another property. Confirm the address first.'); return; }
     var user = window.firebase && firebase.auth().currentUser, org = ORG;
     if (!user) { showAlert('Sign in to run the study.'); return; }
     /* the window is opened on the click itself (a browser blocks one opened a minute later) and shown the study when it lands */
     function blob(doc) { return URL.createObjectURL(new Blob([doc], { type: 'text/html' })); }
-    var w = window.open(blob(feasDoc('<div class="pg"><div class="wait"><b>Feasibility 1 study</b>' + esc(r.addr || '') + '<br><br>Reading power, the parcel, fiber and water for this site\u2026 this takes up to a minute. Keep this tab open.</div></div>', 'Feasibility 1 study')), '_blank');
-    if (!w) { showAlert('The browser blocked the study\u2019s window. Allow pop-ups for this site and press the button again.'); return; }
-    _feas[r.id] = 1; render();
+    function wait(head, words) { return feasDoc('<div class="wait"><b>' + esc(head) + '</b>' + esc(r.addr || '') + '<br><br>' + words + '</div>', name); }
+    var w = null;
+    if (!level) {
+      w = window.open(blob(wait(name, 'Reading power, the parcel, fiber and water for this site… this takes up to a minute. Keep this tab open.')), '_blank');
+      if (!w) { showAlert('The browser blocked the study’s window. Allow pop-ups for this site and press the button again.'); return; }
+    } else showAlert('Building the Feasibility 1 deck for ' + (r.addr || 'this site') + '… this takes up to a minute. The PowerPoint file downloads when it is ready.');
+    _feas[key] = 1; render();
     var set = r.listingSet != null ? r.listingSet : listingPins.setOf[r.id] != null ? listingPins.setOf[r.id] : catalogSet;
-    var body = { orgId: org, action: 'feasibility', lat: r.lat, lng: r.lon, card: feasCard(r) };
+    var body = { orgId: org, action: 'feasibility', level: level, lat: r.lat, lng: r.lon, card: feasCard(r) };
+    if (level) { body.brand = brandName(); body.preparedFor = brandName(); }
     if (r.listed && !/^site:/.test(String(r.id))) { body.id = r.id; body.set = set; }
-    function end(doc) { delete _feas[r.id]; try { w.location.replace(blob(doc)); } catch (e) {} render(); }
+    function end(doc) { delete _feas[key]; if (w && doc) { try { w.location.replace(blob(doc)); } catch (e) {} } render(); }
     user.getIdToken().then(function (token) {
       return fetch('/api/site-catalog', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
     }).then(function (res) { return res.json()['catch'](function () { return {}; }).then(function (d) {
-      if (!res.ok || !d.study) throw new Error(d.error || ('the study returned ' + res.status));
-      _feasLast = { id: r.id, study: d.study };
-      end(feasHtml(d.study, r));
+      if (!res.ok || !d.study || (level && !(d.deck && d.deck.base64))) throw new Error(d.error || ('the study returned ' + res.status));
+      _feasLast = { id: r.id, level: level, study: d.study };
+      if (!level) { end(feasHtml(d.study, r)); return; }
+      var bin = atob(d.deck.base64), bytes = new Uint8Array(bin.length), i;
+      for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: d.deck.type || 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
+      a.href = url; a.download = d.deck.name || 'Feasibility 1.pptx'; a.style.display = 'none'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      end(null); showAlert('The Feasibility 1 deck is downloaded: ' + (d.deck.slides || '') + ' slides, ' + (d.study.recommendation ? d.study.recommendation.words : '') + '. Open it in PowerPoint; every box is editable.');
     }); })['catch'](function (e) {
-      end(feasDoc('<div class="pg"><div class="wait"><b>The study did not run</b>' + esc((e && e.message) || 'no answer') + '<br><br>Close this tab and press the button again.</div></div>', 'Feasibility 1 study'));
+      var msg = (e && e.message) || 'no answer';
+      if (level) { end(null); showAlert('The Feasibility 1 deck was not made: ' + msg + '. Press the button again.'); }
+      else end(wait('The study did not run', esc(msg) + '<br><br>Close this tab and press the button again.'));
     });
   }
   var _feasLast = null;
@@ -9484,7 +9552,9 @@
       return;
     }
     var fb = e.target.closest && e.target.closest("[data-feas-id]");
-    if (fb) { e.preventDefault(); e.stopPropagation(); var fr = ST.byId[fb.getAttribute("data-feas-id")]; if (fr) runFeasibility(fr); return; }
+    if (fb) { e.preventDefault(); e.stopPropagation(); var fr = ST.byId[fb.getAttribute("data-feas-id")]; if (fr) runFeasibility(fr, 0); return; }
+    var fb1 = e.target.closest && e.target.closest("[data-feas1-id]");
+    if (fb1) { e.preventDefault(); e.stopPropagation(); var fr1 = ST.byId[fb1.getAttribute("data-feas1-id")]; if (fr1) runFeasibility(fr1, 1); return; }
     var cb = e.target.closest && e.target.closest("[data-cost-id]");
     if (cb) {
       e.preventDefault(); e.stopPropagation();

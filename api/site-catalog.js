@@ -135,7 +135,8 @@ async function readContext(db,org,set,b,caller,req,deps){
   if(row&&keep)stored=await LX.save(db,org,set,id,LX.record(lat,lng,part,keep));
   return {part:part,cached:false,stored:stored,value:value,error:error||undefined};
 }
-/* THE FEASIBILITY 1 STUDY OF ONE SITE (2026-12-10, Tommy: "a button i press on the property
+/* THE FEASIBILITY STUDY OF ONE SITE: level 0, the go / no-go; level 1, the same readings as a PowerPoint deck
+   (the split 2026-12-14). (2026-12-10, Tommy: "a button i press on the property
    card that then prints out a pdf … connect to the grid atlas api's and the other engines
    needed to make a go no go decison"). Everything is read at the site's own point, at once
    and in-process, each engine under its own plan gate with the caller's own token: Grid
@@ -167,6 +168,18 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
     quiet(function(){return (deps.parcel||function(x){return call(function(){return require('./parcel');},x,25000);})({lat:lat,lng:lng,near:true});}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);})]);
+  /* while the lot's outline is in hand: the buildings on it, and what is clear of both (assess-space.js); the outline is drawn on the study's aerial and never stored */
+  var ring=null,space=null,pb=!rr[2].err&&rr[2].v&&rr[2].v.status===200&&rr[2].v.body&&rr[2].v.body.ok===true?rr[2].v.body:null;
+  if(pb&&Array.isArray(pb.ring)&&pb.ring.length>=3){
+    ring=pb.ring;
+    var SP=require('./_lib/portfolio/assess-space'),built=await quiet(function(){return Promise.race([(deps.structures||function(x){return require('./_lib/portfolio/structures').find(x);})(ring),new Promise(function(ok){setTimeout(function(){ok({ok:false,reason:'the building footprints did not answer in time'});},10000);})]);});
+    try{
+      space=JSON.parse(JSON.stringify(SP.measure(ring,built.err?{ok:false,reason:built.err}:built.v,{})));
+      var fp=require('./_lib/compute-contract').PARTNER.brief.site.footprintFt;   /* a container and its coolers: the upper bound for any smaller unit */
+      if(space.ok){space.padFt={w:Math.max(fp.w,fp.d),d:Math.min(fp.w,fp.d)};space.fits=SP.fitsIn(space,fp.w,fp.d);}
+    }catch(e){space=null;}
+  }
+  var level=Number(b.level)===1?1:0;
   var now=new Date().toISOString(),s={v:G.VERSION,phase:'done',at:now,startedAt:now,notes:[],errors:[],sources:{}};
   var a=rr[0].err?{ok:false,error:rr[0].err}:G.fromAtlas(rr[0].v);
   if(a.ok){s.located=a.located;s.power=a.power;s.sources.substations=a.source;}else s.errors.push({source:'grid-atlas',message:a.error});
@@ -179,9 +192,21 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
   var state=String(row&&row.state||card.state||'').slice(0,2).toUpperCase(),zip=String(row&&row.zip||card.zip||'').slice(0,10);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
-  var study=F.compose({now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,
+  var study=F.compose({level:level,now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,
+    atlas:rr[0].err?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
-  return {study:study};
+  if(level!==1)return {study:study};
+  /* THE FEASIBILITY 1 DECK (2026-12-14, Tommy: "pull this data and produce a ppt file"): the same readings under the
+     scope of work's slides (feasibility-deck.js), written as a PowerPoint file (pptx.js). The two aerials are fetched
+     here so they sit inside the file; one that does not load is said on its slide and never fails the deck. The
+     brand is the workspace's own name as its page shows it: words on the caller's own document, never a lookup. */
+  function text(v,n){return String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,n);}
+  var getImage=deps.image||function(url){return fetch(url,{signal:AbortSignal.timeout(9000)}).then(function(r){if(!r.ok||!/image\/jpe?g/i.test(r.headers.get('content-type')||''))throw new Error('no image');return r.arrayBuffer();}).then(function(a){var buf=Buffer.from(a);if(buf.length<2000||buf.length>3000000)throw new Error('no image');return buf;});};
+  var maps=study.maps||{},im=await Promise.all(['site','region'].map(function(k){return maps[k]?quiet(function(){return getImage(maps[k].url);}):Promise.resolve({err:'no map'});}));
+  var deck=require('./_lib/feasibility-deck').slides(study,{brand:text(b.brand,80),preparedFor:text(b.preparedFor,80),images:{site:im[0].v||null,region:im[1].v||null}});
+  var file=await require('./_lib/pptx').build(deck);
+  var name='Feasibility 1 - '+(text(study.site.address,80).replace(/[^A-Za-z0-9 ,.-]/g,'').replace(/\s+/g,' ').trim()||'site')+'.pptx';
+  return {study:study,deck:{name:name,slides:deck.slides.length,type:'application/vnd.openxmlformats-officedocument.presentationml.presentation',base64:file.toString('base64')}};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
