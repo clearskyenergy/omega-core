@@ -9,6 +9,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || './site-agent/node
 const launchOpts = { headless: true }; if (process.env.SITEFINDER_BROWSER !== 'bundled') launchOpts.channel = 'chrome';
 const root = path.resolve(__dirname, '..');
 const L = require('../api/_lib/site-lease');
+const gaAsks = [];
 const ROWS = [
   { id: 'crexi:126', addr: '5730 W Dempster St', city: 'Morton Grove', state: 'IL', zip: '60053', type: 'Industrial', subtype: 'Retail | Pharmacy/Drug', sqft: 44000, lat: 42.04, lon: -87.78, src: 'crexi-import', listed: { forSale: true, url: 'https://www.crexi.com/properties/126/test', askPrice: null }, geocode: { status: 'matched', accuracy: 'street-interpolated' }, photos: [],
     detail: { unpriced: true, daysOnMarket: 1, headline: 'Walgreens - Morton Grove, IL', noi: 375435, occupancy: 100, leaseType: 'NN', leaseExpiration: '07/31/2028', yearBuilt: 2001, listedBy: 'JLL', brokers: [{ name: 'Alex Geanakos', firm: 'JLL' }, { name: 'Mohsin Mirza', firm: 'JLL', phone: '(312) 555-0142' }], capturedAt: '2026-09-22T12:00:00Z', src: 'crexi-page' } },
@@ -82,6 +83,10 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
           { key: 'aep-ohio', utility: 'AEP Ohio', outcome: 'ok', count: 2, truncated: false },
           { key: 'test-edison', utility: 'Test Edison', outcome: 'timeout', count: 0, truncated: false }],
           rows: [{ t: 'g', u: 0, kw: 1800, c: [[la, lo], [la, lo + 0.01], [la + 0.01, lo + 0.01], [la + 0.01, lo]] }, { t: 'p', u: 0, kw: 300, c: [la + 0.005, lo + 0.005] }] } }); return;
+      }
+      if (url.pathname === '/api/grid-atlas') {
+        gaAsks.push(route.request().postDataJSON()); assert.equal(route.request().headers().authorization, 'Bearer fixture-token');
+        await route.fulfill({ json: { score: 61, substations: [{ name: 'Kanawha River', distanceKm: 3.2, voltageKv: 138 }, { name: 'Far', distanceKm: 9, voltageKv: 345 }], lines: [], findings: [] } }); return;
       }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 503, json: { error: 'off' } }); return; }
       if (url.pathname === '/config.js') { await route.fulfill({ body: '', contentType: 'application/javascript' }); return; }
@@ -189,6 +194,24 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     await page.locator('#viewSite .back').click();
     assert.match(await page.locator('#findList .site').first().innerText(), /4643 s Michigan Ave Chicago il[\s\S]*Looking at now/, 'the looked-up site leads the list');
     assert.equal(await page.locator('#findList .site').count(), 4, 'the listings around it follow');
+    /* no figure from the utility's own feed: the nearest substation from federal data, by itself, said to be so */
+    await page.evaluate(() => {
+      const A = window.__siteApp, r = A.prepare({ id: 'crexi:900', addr: '200 Kanawha Blvd', city: 'Charleston', state: 'WV', zip: '25301', type: 'Industrial', lat: 38.35, lon: -81.63, src: 'crexi-import', score: 40, listed: {}, photos: [],
+        geocode: { status: 'matched' }, circuit: { attempted: true, national: true, status: 'none', coverage: 'not-published', utility: 'Appalachian Power' } });
+      A.ST.byId[r.id] = r; location.hash = '#/site/' + encodeURIComponent(r.id);
+    });
+    await until(page, () => /Kanawha River/.test(document.getElementById('viewSite').innerText), 'the federal substation card');
+    const fed = await page.locator('#gaCard').innerText();
+    assert.match(fed, /Nearest substation · federal public data/i);
+    assert.match(fed, /Not from the utility\. No figure was read from Appalachian Power’s own feed[\s\S]*It is not hosting capacity\. Verify with Appalachian Power\./);
+    assert.match(fed, /Kanawha River · 2 mi[\s\S]*138 kV[\s\S]*345 kV/);
+    assert.doesNotMatch(fed, /kW/, 'never a capacity figure');
+    assert.deepEqual(gaAsks.map(b => [b.lat, b.lng]), [[38.35, -81.63]], 'asked once, at the listing\'s point');
+    assert.equal(await page.locator('#viewSite .pill').first().innerText(), 'No circuit from the utility’s feed here. Verify with the utility');
+    await page.evaluate(() => { location.hash = '#/site/' + encodeURIComponent('crexi:123'); });
+    await until(page, () => /1 Listed Warehouse/.test(document.getElementById('viewSite').innerText), 'a listing with a circuit');
+    assert.equal(await page.locator('#gaCard').count(), 0, 'a listing its utility answered gets no federal card');
+    assert.equal(gaAsks.length, 1, 'and asks nothing');
     /* saved list, account */
     await tab(page, 'saved');
     await page.locator('#savedList .site').waitFor();
