@@ -20,21 +20,22 @@
      8-hour system the fit list keeps proposing — and one of the few places
      where the bigger battery pays for itself twice. */
   var PJM = {
-    price: 325.00,                 /* $/MW-day UCAP */
-    priceRef: "PJM 2028/2029 Base Residual Auction results report, 14 July 2026 — "
-            + "all prices cleared at the $325.00 cap. ComEd was modelled as an LDA "
-            + "and cleared at the RTO price.",
+    price: 337.83,                 /* $/MW-day UCAP */
+    priceRef: "PJM 2029/2030 Base Residual Auction results report, 22 December 2026 — "
+            + "all prices cleared at the $337.83 cap (the ER25-1357 collar\u2019s cap, "
+            + "$256.75/MW-day ICAP; the third consecutive BRA at its cap, after "
+            + "$325.00 in 2028/2029), 131,466.2 MW UCAP cleared in the RTO. ComEd "
+            + "was modelled as an LDA and cleared at the RTO price.",
     priceUrl: "https://www.pjm.com/-/media/DotCom/markets-ops/rpm/rpm-auction-info/"
-            + "2028-2029/2028-2029-bra-results-report.pdf",
+            + "2029-2030/2029-2030-bra-results-report.pdf",
     /* Duration class -> accredited fraction of nameplate. */
-    elcc: [[4, 0.59], [6, 0.68], [8, 0.71], [10, 0.78]],
-    elccRef: "PJM ELCC Class Ratings for the 2028/2029 Base Residual Auction: "
-           + "4-hr storage 59%, 6-hr 68%, 8-hr 71%, 10-hr 78%. PJM has posted LOWER "
-           + "ratings for the 2029/2030 BRA (clears December 2026): 4-hr 57%, 6-hr "
-           + "66%, 8-hr 69%, 10-hr 76% (29-30-bra-elcc-class-ratings.pdf, posted "
-           + "August 2026) — they apply from that auction on.",
+    elcc: [[4, 0.57], [6, 0.66], [8, 0.69], [10, 0.76]],
+    elccRef: "PJM ELCC Class Ratings for the 2029/2030 Base Residual Auction "
+           + "(cleared 22 December 2026, the auction the recorded price is from): "
+           + "4-hr storage 57%, 6-hr 66%, 8-hr 69%, 10-hr 76%. They replaced the "
+           + "2028/2029 ratings (59/68/71/78) from this auction on.",
     elccUrl: "https://www.pjm.com/-/media/DotCom/planning/res-adeq/elcc/"
-           + "28-29-bra-elcc-class-ratings.pdf"
+           + "29-30-bra-elcc-class-ratings.pdf"
   };
 
   /* PJM assigns a class by duration. A 6.5-hour battery does not get the
@@ -248,7 +249,7 @@
       state: "IL", comed: true,
       perKwh: COMED_REBATE.perKwh, resPerKwh: COMED_REBATE.resPerKwh,
       energyCap: IL_REBATE_CAP,
-      tier: "published", asOf: "Rider DG REBATE 11th Revised Sheet No. 245 and Informational Sheet No. 48 (filed 2026-09-04, effective 2026-10-19); Rider SDVPP tariff effective 2026-07-16; read 2026-10-31",
+      tier: "published", asOf: "Rider DG REBATE 11th Revised Sheet No. 245 and Informational Sheet No. 48 (filed 2026-09-04, effective 2026-10-19); Rider SDVPP tariff effective 2026-07-16; read 2026-12-22 (document unchanged, last-modified 2026-11-24)",
       ref: COMED_REBATE.ref, url: COMED_REBATE.url, conditions: COMED_REBATE.conditions
     },
     {
@@ -367,7 +368,7 @@
       id: "de.dnrec.pilot", utility: "DNREC (Delmarva Power territory)", name: "Delaware Solar + Storage Pilot grant",
       state: "DE", nonresidential: true,
       perKwh: 200, capUsd: 30000,
-      tier: "published", asOf: "DNREC Solar + Storage Pilot Program Guidelines and Incentives, effective 2026-08-11; read 2026-10-31",
+      tier: "published", asOf: "DNREC Solar + Storage Pilot Program Guidelines and Incentives, effective 2026-08-11; read 2026-12-10 (every figure matched the document)",
       ref: "Delaware DNREC's Solar + Storage Pilot (an extension of the Green Energy "
          + "Program): $200 per kWh of nameplate storage capacity for a commercial "
          + "system, up to $30,000 (a certified diverse business $225/kWh to $35,000, "
