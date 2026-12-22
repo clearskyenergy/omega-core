@@ -142,15 +142,15 @@ assert.ok(P.stationHtml(stn).indexOf('<div class="lab">Load hosting limit</div><
 assert.match(sh, /Verify with Appalachian Power\. No circuit figure is published here\. The nearest AEP transmission station is EXAMPLE STREET \(138 kV\), about 1\.5 miles away: AEP publishes a load hosting limit of 81\.4 MW there \(2026-10-13\)\. This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it\. Verify with Appalachian Power\./);
 assert.match(P.stationHtml(stn), /href="https:\/\/www\.arcgis\.com\/apps\/mapviewer\/index\.html\?webmap=[0-9a-f]+"/, 'and links AEP\'s own map');
 assert.equal(P.stationHtml(two), '', 'a listing with a circuit shows no station');
-/* BOTH LINKS (2026-12-14): our Capacity Finder and ComEd's own viewer, centred, never a marker. */
+/* BOTH LINKS (2026-12-14): our Capacity Finder and ComEd's own map (its December 2026 app since 2026-12-22). */
 (function () {
   var src = require('fs').readFileSync(require('path').join(__dirname, '../../clearsky-sitefinder.html'), 'utf8');
   var m = /var COMED_OWN_MAP = [^\n]+\n\s*function comedOwnUrl\(r\) \{[\s\S]*?\n  \}/.exec(src);
   assert.ok(m, 'comedOwnUrl is on the page');
   var f = new Function(m[0] + '\nreturn comedOwnUrl;')();
-  assert.equal(f({ lat: 41.80712, lon: -87.646244 }), 'https://exelonutilities.maps.arcgis.com/apps/webappviewer/index.html?id=c4068de162b943c9bd81fe4c4fbfe0ea&center=-87.646244,41.807120&level=17');
-  assert.ok(f({}).indexOf('&') < 0 && f({ lat: 'x', lon: 1 }).indexOf('&') < 0, 'no point, the plain viewer');
-  assert.ok(m[0].replace(/\/\*[\s\S]*?\*\//g, '').indexOf('marker') < 0, 'never a marker: the viewer asks for a sign-in');
+  assert.equal(f({ lat: 41.80712, lon: -87.646244 }), 'https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c', 'ComEd\'s current public map (December 2026): the old viewer asks for a sign-in');
+  assert.equal(f({}), f({ lat: 1, lon: 2 }), 'the new app takes no centre in its address');
+  assert.ok(m[0].indexOf('webappviewer') < 0 && m[0].replace(/\/\*[\s\S]*?\*\//g, '').indexOf('marker') < 0, 'never the retired viewer, never a marker');
   assert.ok(/id="gaComEd"[\s\S]{0,900}id="gaComEdOwn"/.test(src), 'both links, ours first');
 })();
 console.log('tsitefinderside: ok');
