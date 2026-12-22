@@ -251,6 +251,7 @@ function envelope(lat, lng, m) {
 function part(o) { o.upstream = o.upstream || {}; o.flags = o.flags || []; return o; }
 
 function readComEd(a) {
+  a = (CS.legacy({ features: [{ attributes: a }] }), a);   /* ComEd's December 2026 names (FDR, FDR_N, FDR_Q) read as the ones below */
   return part({ id: str(a.Feeder || a.Feeder_N, 40), name: a.Feeder_N ? 'queue report ' + str(a.Feeder_N, 20) : '',
     sub: str(a.SS_N, 40), gen: num(a.PV_HC_kW), load: num(a.EV_HC_kW), storage: num(a.BESS_HC),
     genQueue: num(a.Feeder_Q), refreshed: dateOf(a.Queue_RD) });
