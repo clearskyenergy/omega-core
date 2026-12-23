@@ -373,9 +373,13 @@ test('fiber and water for a listing: read once by the card, a part at a time, ke
   assert.equal(LX.partFor(row,rec,'water',Date.parse('2027-02-01T00:00:00Z')),null,'thirty days');assert.equal(LX.partFor({lat:39.09,lon:-77.153},rec,'water',Date.parse('2026-12-20T00:00:00Z')),null,'the pin moved');
   assert.equal(LX.valid({v:1,at:'T',lat:1,lon:2}),false);assert.equal(LX.valid({v:9,at:'T',lat:1,lon:2,water:{at:'T'}}),false);
   var moved=LX.merge(rec,LX.record(39.5,-77.5,'fiber',{at:'2026-12-10T00:00:00.000Z'}));assert.equal(moved.water,undefined,'a record taken where the pin no longer is gives way whole');
-  /* the deploy carries the fiber service's data files with this endpoint, and names the service in a literal require */
+  /* the deploy carries the fiber service's data files with this endpoint, and names the service in a literal require.
+     Every file the fiber service ships with is among this endpoint's: the endpoint also ships files of its own (the
+     feasibility deck's, since 2026-12-14), so the two lists are no longer the same list. */
   var v=JSON.parse(fs.readFileSync(require.resolve('../vercel.json'),'utf8')).functions;
-  assert.equal(v['api/site-catalog.js'].includeFiles,v['api/network-proximity.js'].includeFiles);
+  var globs=function(s){var m=/^(.*?)\{([^{}]*)\}(.*)$/.exec(s);return m?[].concat.apply([],m[2].split(',').map(function(x){return globs(m[1]+x+m[3]);})):[s];};
+  var mine=globs(v['api/site-catalog.js'].includeFiles),theirs=globs(v['api/network-proximity.js'].includeFiles);
+  assert.ok(theirs.length>=2&&theirs.every(function(g){return mine.indexOf(g)>=0;}),'every file the fiber service ships with ships with this endpoint: '+theirs.join(', '));
   assert.match(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),/require\('\.\/network-proximity'\)/);
 });
 
