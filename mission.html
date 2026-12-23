@@ -413,11 +413,6 @@ button.on{background:rgba(255,60,60,.18);border-color:var(--bad);color:#ff9d9d}
 .room.ran .lamp{fill:var(--good);filter:drop-shadow(0 0 5px var(--good))}
 .room.late .lamp{fill:var(--warn);filter:drop-shadow(0 0 5px var(--warn))}
 .room .paper{fill:#eaf6ff;stroke:#89a9c4;stroke-width:.5}
-.room .rname{font-family:var(--mono);font-size:8.5px;letter-spacing:1.4px;text-transform:uppercase;fill:var(--dim)}
-.room .rwho{font-family:var(--ui);font-size:12.5px;font-weight:600;fill:var(--ink)}
-.room .rstat{font-family:var(--mono);font-size:8px;letter-spacing:1px;fill:var(--dim)}
-.room.ran .rstat{fill:var(--good)}
-.room.late .rstat{fill:var(--warn)}
 .lobby .rf{fill:rgba(0,243,255,.03);stroke:rgba(0,243,255,.18);stroke-dasharray:3 3}
 .lobby .hex{fill:none;stroke:rgba(0,243,255,.4);stroke-width:1}
 .lobby text{font-family:var(--mono);font-size:9px;letter-spacing:1.6px;text-transform:uppercase;fill:var(--dim)}
@@ -1720,7 +1715,7 @@ body.arranging .scroll{pointer-events:none}
 
 body.officeReading::before{display:none!important}
 /* Readable Office workspace; preserve the map as an optional view. */
-[data-view="office"] .officeGrid{grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:20px}
+[data-view="office"] .officeGrid{grid-template-columns:minmax(0,2fr) minmax(320px,1fr);gap:20px}
 .officeMain{min-height:0;padding:4px 4px 20px}.officeHeading h2{font:600 28px system-ui;margin:0;color:#f4f7fc}.officeHeading p{color:#aab9cc;font:15px system-ui;margin:8px 0 20px}
 .officeActions,.officeTabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.officeActions button,.officeTabs button,.officeCard button,.officeWorkRow button,.officeDialog button{font:500 14px system-ui;letter-spacing:0;text-transform:none;padding:10px 14px;border-radius:7px;min-height:40px}
 .officeTabs{border-bottom:1px solid #314258;padding-bottom:12px}.officeTabs button[aria-pressed="true"]{background:#173b4c;border-color:#56c7d8;color:white}
@@ -1775,7 +1770,7 @@ body.officeReading::before{display:none!important}
 .floorEyebrow{font:600 10px/1.5 var(--mono);letter-spacing:2px;color:#89b8cc}
 .floorHeader h3{font:500 22px/1.3 var(--ui);letter-spacing:-.5px;margin:7px 0 0}
 .floorCount{font:500 12px/1.5 var(--ui);color:#c4dce8;border:1px solid #39566a;background:#172c3d;padding:7px 11px;border-radius:20px;white-space:nowrap}
-.floorPanel #officeFloor{height:auto;min-height:0;aspect-ratio:965/535;background:radial-gradient(ellipse at 50% 40%,#24576a45,transparent 66%);padding:14px 0 0;box-sizing:border-box;overflow:visible}
+.floorPanel #officeFloor{height:auto;min-height:0;aspect-ratio:1217/696;background:radial-gradient(ellipse at 50% 40%,#24576a45,transparent 66%);padding:14px 0 0;box-sizing:border-box;overflow:visible}
 #officeFloor .slab{fill:url(#officeSlab);stroke:#3b6075;stroke-width:1.2}
 #officeFloor .slabEdge{fill:#091626;stroke:#244557;stroke-width:1}
 #officeFloor .tile{stroke:#7495ad;stroke-opacity:.09;stroke-width:.8}
@@ -1794,13 +1789,7 @@ body.officeReading::before{display:none!important}
 #officeFloor .room .personBody{fill:#7caabd}
 #officeFloor .room .person{fill:#dfecf4}
 #officeFloor .room .who{animation:none}
-#officeFloor .room .namePlate{fill:#0b1a29;fill-opacity:.93;stroke:#526a80;stroke-opacity:.55;stroke-width:.7}
-#officeFloor .room .rname{fill:var(--department);font:600 13px var(--ui);letter-spacing:.3px;text-transform:none}
-#officeFloor .room .rwho{fill:#f1f7fc;font:600 17px var(--ui)}
-#officeFloor .room .rstat{fill:#aebfd0;font:10px var(--ui);letter-spacing:.15px}
-#officeFloor .room.ran .rstat{fill:#a3e5bd}#officeFloor .room.late .rstat{fill:#f0c487}
 #officeFloor .room:hover .rf,#officeFloor .room:focus .rf,#officeFloor .room.sel .rf{fill:#27475b;stroke-opacity:1;stroke-width:2.5}
-#officeFloor .room:hover .namePlate,#officeFloor .room:focus .namePlate,#officeFloor .room.sel .namePlate{stroke:var(--department);stroke-opacity:1}
 #officeFloor .lobby .rf{fill:#142c3e;stroke:#52788d;stroke-dasharray:none}
 #officeFloor .lobby .hex{fill:#25485d;stroke:#9bc9dc;stroke-width:1.2}
 #officeFloor .lobby text{fill:#d0e4ef;font:500 10px var(--ui);letter-spacing:1.5px}
@@ -1818,7 +1807,7 @@ body.officeReading::before{display:none!important}
 [data-view="office"] .officeTabs{gap:4px;border:0;background:#0a142180;padding:5px;border-radius:12px;width:fit-content;max-width:100%}
 [data-view="office"] .officeTabs button{border-color:transparent;background:transparent;border-radius:8px;color:#b6c8d9}
 [data-view="office"] .officeTabs button[aria-pressed="true"]{background:#294557;color:#effaff;border-color:#4c7082;box-shadow:0 2px 8px #0002}
-@media(max-width:1450px) and (min-width:1101px){.officeDepartmentDock{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1450px) and (min-width:1101px){.officeDepartmentDock{grid-template-columns:repeat(4,minmax(0,1fr))}.officeDepartmentDock button{padding:9px 8px;gap:8px}}
 @media(max-width:620px){.floorHeader{padding:18px 16px 0;gap:8px;align-items:flex-start}.floorHeader h3{font-size:18px}.floorEyebrow{font-size:9px;letter-spacing:1.2px}.floorCount{font-size:10px;padding:5px 7px}.officeDepartmentDock{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 12px 14px}.floorPanel .floorLegend{padding:12px 16px}.floorLegendHint{width:100%;margin:0}[data-view="office"] .officeTabs button{padding:9px 10px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){#officeFloor *, .officeDepartmentDock button{animation:none!important;transition:none!important}}
 
@@ -1838,8 +1827,123 @@ body.officeReading::before{display:none!important}
 #officeFloor .screenLine{stroke:#8bccdf;stroke-width:1.1;opacity:.85}
 #officeFloor .screenStand{stroke:#6c9bb3;stroke-width:2;fill:none}
 #officeFloor .keyboard{fill:#122335;stroke:#8ab2c8;stroke-width:.6}
-#officeFloor .room .rwho{font-size:15px}#officeFloor .room .rname{font-size:11px}
-#officeFloor .room .namePlate{fill:#0b1a29;fill-opacity:.85;stroke-opacity:.35}
+/* The floor is ONE grid (2026-12-22, "very organized and not overlaping"): pods of one size, a row a lane of the board,
+   and a name tag above each colleague in the aisle crossing behind the pod, drawn last so nothing sits on one. */
+.floorScroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+.officeSideHead{flex:none;font:600 11px/1.5 var(--ui);letter-spacing:1.6px;text-transform:uppercase;color:#93a8ba;padding:2px 66px 6px 8px;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.floorSwipe{display:none}
+@media(max-width:620px){.floorPanel #officeFloor{width:760px;max-width:none}.floorPanel .floorHeader{padding-top:34px}.floorSwipe{display:inline}}
+#officeFloor .laneBand{fill:var(--department);fill-opacity:.055;stroke:var(--department);stroke-opacity:.3;stroke-width:1;stroke-dasharray:5 5}
+#officeFloor .laneTag{fill:var(--department);fill-opacity:.92;font:700 19px var(--ui);letter-spacing:4px}
+#officeFloor .deskSign{cursor:pointer}
+#officeFloor .deskSign .plate{fill:#0b1a29;fill-opacity:.96;stroke:var(--department);stroke-opacity:.6;stroke-width:1}
+#officeFloor .deskSign .who{fill:#f1f7fc;font:600 20px var(--ui)}
+#officeFloor .deskSign .dept{fill:var(--department);font:600 14.5px var(--ui);letter-spacing:.2px}
+#officeFloor .deskSign .dot{fill:#7d8fa3}
+#officeFloor .deskSign.ran .dot{fill:#7fe0a5}#officeFloor .deskSign.late .dot{fill:#f0c487}
+#officeFloor .deskSign:hover .plate,#officeFloor .deskSign.hot .plate,#officeFloor .deskSign.sel .plate{stroke-opacity:1;stroke-width:2;fill:#12283a}
+#officeFloor .deskSign.lobbySign{cursor:default}
+/* The board: four seats above the floor, each in its lane's colour. */
+.deskSeat{--department:#83d8e5;font:600 12.5px/1.4 var(--ui);color:var(--department);padding:0 0 10px;letter-spacing:.2px;overflow-wrap:anywhere}
+.floorPanel{container-type:inline-size}
+.officeBoardHead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:10px 22px 0;font:12.5px/1.5 var(--ui);letter-spacing:0;text-transform:none;color:#a9bccd}
+.officeBoardHead b{font:600 11.5px var(--ui);letter-spacing:1.6px;color:#dbe7f2}
+.officeBoardHead .warn{color:#f0c487}
+.officeBoardHead .health{flex-basis:100%;overflow-wrap:anywhere}
+.officeBoard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 20px 4px;letter-spacing:0;text-transform:none}
+.officeBoard .seat{--department:#83d8e5;border:1px solid #30495d;border-top:3px solid var(--department);border-radius:10px;background:#0f2031;padding:7px 11px 8px;min-width:0;display:flex;flex-direction:column;gap:2px;font:12.5px/1.4 var(--ui);color:#dbe7f2}
+.officeBoard .seat{cursor:pointer}
+.officeBoard .seat:hover{border-color:var(--department)}
+.officeBoard .seat:focus-visible{outline:2px solid #c3ebff;outline-offset:2px}
+.officeBoard .seat .top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.officeBoard .seat .short{font:700 14px var(--ui);letter-spacing:2px;color:var(--department)}
+.officeBoard .seat .manage{margin-left:auto;font:500 11px/1.4 var(--ui);color:#9cc7d6;flex:none}
+.officeBoard .seat:hover .manage{color:#fff}
+.officeBoard .seat .holder{font:600 15px/1.3 var(--ui);color:#f3f8fc;overflow-wrap:anywhere}
+.officeBoard .seat .kind{font:11.5px/1.4 var(--ui);color:#a9bccd;overflow-wrap:anywhere}
+.officeBoard .seat .when{font:11px/1.4 var(--ui);color:#93a8ba;overflow-wrap:anywhere;margin-top:auto}
+.officeDialog h3{font:600 15px system-ui;margin:22px 0 4px;color:#f4f7fc}.officeDialog .officeField[hidden]{display:none}
+@container (max-width:700px){.officeBoard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:330px){.officeBoard{grid-template-columns:1fr}}
+@media(max-width:620px){.officeBoard{padding:8px 12px 0}.officeBoardHead{padding:12px 16px 0}}
+/* ── Landman: site host leases. A fixed table and wrapped words, so no cell ever runs into the next. ── */
+.view[data-view="land"]{overflow-y:auto;overflow-x:hidden}
+.landWrap{display:flex;flex-direction:column;gap:14px;font:14px/1.5 system-ui;color:#dbe7f2;padding:4px 4px 28px;min-width:0}
+.landHead{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.landHead h2{font:500 30px system-ui;letter-spacing:-.8px;margin:0;color:#f4f8fc}
+.landHead p{margin:4px 0 0;color:#a9bccd;font:14px/1.5 system-ui}
+.landHead .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.landBtn{font:500 13px system-ui;letter-spacing:0;text-transform:none;border:1px solid #3a556a;border-radius:7px;background:#12263a;color:#dcebf5;padding:8px 12px;min-height:36px;cursor:pointer}
+.landBtn:hover{border-color:#7fc8d8}.landBtn:disabled{opacity:.5;cursor:default}
+.landBtn.go{background:#b7e5ed;border-color:#b7e5ed;color:#112534}
+.landNote{font:13px/1.55 system-ui;color:#a9bccd;overflow-wrap:anywhere;margin:0}
+.landNote.warn{color:#f0c487}
+.landLadder{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:6px}
+.landStage{display:flex;flex-direction:column;text-align:left;border:1px solid #30495d;border-top:3px solid #30495d;border-radius:9px;background:#0f2031;color:#dbe7f2;padding:7px 10px 8px;min-width:0;cursor:pointer;font:12px/1.35 system-ui;letter-spacing:0;text-transform:none}
+.landStage .n{display:block;font:600 22px/1.15 system-ui;color:#f4f8fc;font-variant-numeric:tabular-nums}
+.landStage .l{display:block;color:#cfe0ec;overflow-wrap:anywhere}
+.landStage .g{display:block;margin-top:auto;padding-top:2px;font:10.5px/1.3 system-ui;color:#8ea4b7;letter-spacing:.4px;text-transform:uppercase;overflow-wrap:anywhere}
+.landStage.thomas{border-top-color:#e4c38c}
+.landStage[aria-pressed="true"]{background:#1f3a4e;border-color:#7fc8d8}
+.landStage.zero .n{color:#6f8499}
+.landGrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(330px,1fr);gap:16px;align-items:start}
+.landCol{min-width:0;display:flex;flex-direction:column;gap:16px}
+.landPanel{border:1px solid #30495d;border-radius:12px;background:#0f1f30;padding:14px 16px;min-width:0}
+.landPanel[hidden]{display:none}
+.landPanel h3{font:600 12px system-ui;letter-spacing:1.4px;text-transform:uppercase;color:#9fd3df;margin:0 0 10px}
+.landTabs{display:flex;gap:4px;background:#0a142180;padding:4px;border-radius:10px;width:fit-content;max-width:100%;flex-wrap:wrap;margin-bottom:12px}
+.landTabs button{font:500 13px system-ui;letter-spacing:0;text-transform:none;border:1px solid transparent;border-radius:7px;background:transparent;color:#b6c8d9;padding:7px 12px;cursor:pointer;min-height:34px}
+.landTabs button[aria-pressed="true"]{background:#294557;color:#effaff;border-color:#4c7082}
+.landTabs button[data-stage]{color:#8ea4b7;font-size:12px}
+.landTable{width:100%;border-collapse:collapse;table-layout:fixed;font:13px/1.4 system-ui}
+.landTable th{font:600 10.5px/1.35 system-ui;letter-spacing:1px;text-transform:uppercase;color:#8ea4b7;text-align:left;vertical-align:bottom;padding:6px 8px;border-bottom:1px solid #30495d}
+.landTable td{padding:8px;border-bottom:1px solid #1f3346;vertical-align:top;overflow:hidden;overflow-wrap:anywhere;color:#e6eef6}
+.landTable tr[data-id]{cursor:pointer}.landTable tr[data-id]:hover td{background:#152b3e}.landTable tr.sel td{background:#1b3549}
+.landTable tr[data-id]:focus-visible{outline:2px solid #c3ebff;outline-offset:-2px}
+.landTable td small{display:block;color:#8ea4b7;font-size:11.5px}
+.landTable .landNum{text-align:right;font-variant-numeric:tabular-nums}
+.landTable .landZone{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.landChip{display:inline-block;font:500 11.5px/1.5 system-ui;border-radius:5px;padding:1px 7px;background:#223449;color:#dbe8f7;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+.landChip.good{background:#173d2d;color:#a8e9c2}.landChip.warn{background:#44351a;color:#f3cf93}.landChip.bad{background:#472329;color:#f3b0b6}.landChip.thomas{background:#3d3420;color:#f0d7a6}
+.landEmpty{padding:18px 4px;color:#a9bccd;font:14px/1.6 system-ui;margin:0}
+.landKV{display:grid;grid-template-columns:128px minmax(0,1fr);gap:5px 10px;font:13px/1.45 system-ui;margin:8px 0 0}
+.landKV dt{color:#8ea4b7}.landKV dd{margin:0;color:#e6eef6;overflow-wrap:anywhere}
+.landSec{margin-top:14px;padding-top:12px;border-top:1px solid #24394c}
+.landSec h4{font:600 11px system-ui;letter-spacing:1.3px;text-transform:uppercase;color:#9fd3df;margin:0 0 8px}
+.landRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.landRow input,.landRow select,.landForm input,.landForm select{box-sizing:border-box;font:13px/1.4 system-ui;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:6px;padding:7px 9px;min-width:0;min-height:34px}
+.landRow input[type="text"]{flex:1 1 170px}
+.landCheck{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font:13px/1.4 system-ui;border-bottom:1px solid #1c2f41}
+.landCheck .box{flex:none;width:16px;height:16px;border-radius:4px;border:1px solid #4d667b;display:grid;place-items:center;font-size:11px;color:#0b1a29;margin-top:1px}
+.landCheck.done .box{background:#7fe0a5;border-color:#7fe0a5}
+.landCheck small{display:block;color:#8ea4b7}
+.landHist{font:12.5px/1.45 system-ui;color:#c5d3e0;margin:6px 0 0;padding:0;list-style:none;max-height:230px;overflow:auto}
+.landHist li{padding:4px 0;border-bottom:1px solid #1c2f41;overflow-wrap:anywhere}.landHist time{color:#8ea4b7;margin-right:6px}
+.landMsg{font:13px/1.45 system-ui;color:#f0c487;overflow-wrap:anywhere}
+.landMsg.ok{color:#a8e9c2}
+.landForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 6px}
+.landForm label{display:flex;flex-direction:column;gap:4px;font:12px/1.3 system-ui;color:#a9bccd;min-width:0}
+.landForm .wide{grid-column:1/-1}
+.landStudy{border:1px solid #2a4155;border-radius:10px;padding:10px 12px;margin:10px 0 0;background:#0c1a29;min-width:0}
+.landStudy h5{font:600 14px/1.4 system-ui;margin:0 0 4px;color:#f1f7fc;overflow-wrap:anywhere}
+.landStudy p{margin:3px 0;font:13px/1.5 system-ui;color:#c5d3e0;overflow-wrap:anywhere}
+.landStudy details{margin-top:6px;font:13px system-ui;color:#a9bccd}.landStudy pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,monospace;color:#c5d3e0;margin:6px 0 0;max-height:320px;overflow:auto}
+.landPanel{container-type:inline-size}
+@container (max-width:700px){
+  .landTable,.landTable tbody,.landTable td{display:block}
+  .landTable colgroup,.landTable thead{display:none}
+  .landTable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 14px;padding:12px 8px;border-bottom:1px solid #1f3346;border-radius:8px}
+  .landTable td{padding:0;border:0;overflow:visible;min-width:0}
+  .landTable td::before{content:attr(data-label);display:block;font:600 10px system-ui;letter-spacing:.9px;text-transform:uppercase;color:#8ea4b7;margin-bottom:2px}
+  .landTable td:first-child{grid-column:1/-1;font-size:14.5px;font-weight:600}
+  .landTable td:first-child::before{display:none}
+  .landTable .landNum{text-align:left}
+  .landTable .landZone{white-space:normal;overflow:visible}
+  .landTable tr[data-id]:hover td,.landTable tr.sel td{background:transparent}
+  .landTable tr[data-id]:hover{background:#152b3e}.landTable tr.sel{background:#1b3549}
+}
+@media(max-width:1250px){.landGrid{grid-template-columns:1fr}.landLadder{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.landForm{grid-template-columns:1fr}.landHead h2{font-size:24px}.landHead .acts{margin-left:0}.landKV{grid-template-columns:104px minmax(0,1fr)}}
 #officeFloor .coreRing{fill:none;stroke:#6bbdd7;stroke-width:1;stroke-opacity:.5}
 #officeFloor .coreRing.upper{stroke:#a4e9fa;stroke-opacity:.8}
 
@@ -1899,6 +2003,20 @@ body.officeReading::before{display:none!important}
  :root[data-mode="silver"] .main > .talkBar{border-radius:14px 14px 0 0}
 }
 
+
+/* ── the command palette (⌘K): one box to go anywhere, open a desk, hand a
+   desk a task or ask Jarvis. Over the page, never in its flow. ── */
+#pal{position:fixed;inset:0;z-index:9990;display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;background:rgba(2,8,19,.72);backdrop-filter:blur(3px)}
+#pal.on{display:flex}
+#palBox{width:min(640px,100%);max-height:70vh;display:flex;flex-direction:column;background:#0b1726;border:1px solid #3c6072;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:hidden}
+#palIn{font:17px/1.4 var(--ui);color:var(--ink);background:transparent;border:0;border-bottom:1px solid #27414f;padding:16px 18px;outline:none;width:100%}
+#palList{overflow-y:auto;padding:6px}
+#palList button{display:flex;width:100%;align-items:center;gap:12px;text-align:left;font:15px/1.35 var(--ui);letter-spacing:0;text-transform:none;color:var(--ink);background:transparent;border:0;border-radius:8px;padding:10px 12px;cursor:pointer}
+#palList button .pk{flex:none;width:74px;font:10px/1 var(--mono);letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
+#palList button .ps{margin-left:auto;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+#palList button.sel{background:#1d3a4b}
+#palFoot{font:11px/1 var(--mono);letter-spacing:1px;color:var(--dim);padding:9px 14px;border-top:1px solid #27414f}
+@media(max-width:700px){#palOpen{display:none}#pal{padding-top:6vh}}
 </style>
 </head>
 <body>
@@ -1939,6 +2057,7 @@ body.officeReading::before{display:none!important}
       <button class="navItem" data-view="clients">◈  Clients<span class="pill" id="nClients"></span></button>
       <button class="navItem" data-view="sales">◆  Sales<span class="pill" id="nSales"></span></button>
       <button class="navItem" data-view="office">▣  Office<span class="pill" id="nOffice"></span></button>
+      <button class="navItem" data-view="land">⌖  Landman<span class="pill" id="nLand"></span></button>
       <button class="navItem" data-view="platform">⬡  Platform<span class="pill" id="nPlat"></span></button>
       <button class="navItem" data-view="logic">⬢  Omega Logic<span class="pill" id="nLogic"></span></button>
       <button class="navItem" data-view="board">▦  Board<span class="pill" id="nBoard"></span></button>
@@ -1991,6 +2110,7 @@ body.officeReading::before{display:none!important}
         <div class="badge" id="badge">CONNECTING</div>
         <button id="mic">🎙 VOICE OFF</button>
         <button id="readingToggle" aria-pressed="true" title="Toggle reading comfort">Comfort on</button>
+        <button id="palOpen" title="Go anywhere, open a desk, hand over a task (⌘K or Ctrl+K)" aria-haspopup="dialog">⌘K</button>
         <button id="refresh">REFRESH</button>
         <button id="resetLayout" hidden title="Put every panel back where the page puts it">↺ LAYOUT</button>
       </div>
@@ -2507,9 +2627,11 @@ body.officeReading::before{display:none!important}
     </section>
 
     <!-- ========== OFFICE ==========
-         The Agent Office as a FLOOR: six rooms, one a desk, each a Claude
-         Code Routine on a schedule whose job note is jarvis/agents/office/
-         <team>.md. Nothing runs from here. A room is READ off the sales log
+         The Agent Office as a FLOOR: one pod a desk on ONE grid, a row a
+         lane of the board, so where a desk sits says who it reports to (the
+         board's four seats are the cards above the floor). Each desk is a
+         job on a schedule whose note is jarvis/agents/office/<team>.md.
+         Nothing runs from here. A room is READ off the sales log
          (every run logs `agent-run`; every entry carries the desk's name
          first) and lit by it. Clicking a room opens the department on the
          right: the week's plan Ada proposed on Sunday (Approve, Change and
@@ -2523,13 +2645,43 @@ body.officeReading::before{display:none!important}
         <div class="officeGrid">
           <div class="officeMain scroll"><div id="officeWorkspace"></div><div class="panel floorPanel" hidden>
             <div class="floorHeader"><div><span class="floorEyebrow">JARVIS / WORKSPACE</span><h3>Your team, in one place.</h3></div><span id="floorRunCount" class="floorCount"></span></div>
-            <svg id="officeFloor" viewBox="35 30 965 535" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The office floor: one room a department. Click a room to open it."></svg>
+            <div class="officeBoardHead" id="officeBoardHead"></div>
+            <div id="officeBoard" class="officeBoard" aria-label="The board: four seats, and the desks that report to each"></div>
+            <div class="floorScroll"><svg id="officeFloor" viewBox="-4 -4 1217 696" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The office floor: one pod a desk, a row a lane of the board. Click a desk to open it."></svg></div>
             <div id="officeDepartmentDock" class="officeDepartmentDock" aria-label="Office departments"></div>
-            <div class="floorLegend"><span><i style="background:var(--good)"></i>ran on schedule</span><span><i style="background:var(--warn)"></i>overdue</span><span><i style="background:var(--dim)"></i>never ran</span><span class="floorLegendHint">Select a department to step inside ↗</span></div>
+            <div class="floorLegend"><span><i style="background:var(--good)"></i>ran on schedule</span><span><i style="background:var(--warn)"></i>overdue</span><span><i style="background:var(--dim)"></i>never ran</span><span class="floorLegendHint"><span class="floorSwipe">Swipe the floor sideways to see every desk. </span>Select a department to step inside ↗</span></div>
           </div>
-          </div><div class="panel" style="min-height:0;display:flex;flex-direction:column">
+          </div><div class="panel officeSidePanel" style="min-height:0;display:flex;flex-direction:column">
+            <!-- a title row of its own, as every panel has: the panel's two corner controls (expand, minimise) sit in it, so nothing the drawer scrolls ever passes under them -->
+            <div class="officeSideHead" id="officeSideHead">Overview</div>
             <div id="officeSide" class="scroll" style="flex:1;min-height:0"></div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== LANDMAN ==========
+         Site host leases for the battery programme. ONE book, read from the
+         Mac (GET /land/book on the brain, which runs scripts/land-book.js):
+         the candidate sheet and its screen, the desk's log of what happened,
+         and Thomas's own three approvals. The page holds no rule and no
+         contract term: a stage, what a lease still needs and whether a move
+         is allowed are the book's answers. The third tab is Dev Co's site
+         studies (scripts/feasibility-run.js, Site Finder's own study). -->
+    <section class="view" data-view="land">
+      <div class="landWrap">
+        <div class="landHead">
+          <div><h2>Landman</h2><p>Site host leases for the battery programme: every parcel on one ladder, from the first screen to a signed lease.</p></div>
+          <div class="acts"><button class="landBtn" id="landRefresh" type="button">Refresh</button><button class="landBtn" id="landScreen" type="button" disabled>Run the screen again</button><button class="landBtn go" id="landTask" type="button">Hand Cole a task</button></div>
+        </div>
+        <div class="landNote" id="landNote">Reading the land book…</div>
+        <div class="landLadder" id="landLadder" aria-label="The lease ladder: one stage a parcel"></div>
+        <div class="landGrid">
+          <div class="landCol">
+            <div class="landPanel"><div class="landTabs" id="landTabs"></div><div id="landMain"></div></div>
+            <div class="landPanel" id="landZonesPanel" hidden><h3>By zone</h3><div id="landZones"></div></div>
+          </div>
+          <div class="landPanel" id="landSide"></div>
         </div>
       </div>
     </section>
@@ -2647,6 +2799,13 @@ body.officeReading::before{display:none!important}
   <div id="captext"></div>
 </div>
 
+<div id="pal" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div id="palBox">
+    <input id="palIn" type="text" autocomplete="off" spellcheck="false" placeholder="Go to a screen, open a desk, hand over a task, or ask Jarvis…" aria-controls="palList">
+    <div id="palList" role="listbox"></div>
+    <div id="palFoot">↑↓ MOVE · ENTER RUN · ESC CLOSE</div>
+  </div>
+</div>
 <script src="assets/vendor/three-r128/three.min.js"></script>
 <script src="assets/vendor/three-r128/GLTFLoader.js"></script>
 <script src="omega-doom.js?v=20260922-figures-8"></script>
@@ -4744,7 +4903,7 @@ async function load(){
     });
     log.scrollTop=log.scrollHeight;
 
-    el('foot').textContent='LAST READ '+new Date(s.now).toLocaleTimeString()+
+    el('foot').textContent='LAST READ '+(isNaN(new Date(s.now))?new Date():new Date(s.now)).toLocaleTimeString()+
       '  ·  every figure measured, none simulated';
   }catch(e){
     badge.className='status-badge err'; badge.textContent='● '+e.message;
@@ -6734,6 +6893,7 @@ function showView(name){
   if(name==='logic'){ loadLogic(false); }
   if(name==='sales'){ wireSales(); loadSales(false); }
   if(name==='office'){ loadOffice(false); }
+  if(name==='land'){ loadLand(false); }
   if(name==='system'){ loadAIProvider(); }
   if(name==='brain'){ bpoke(); loadBrainInventory(); loadBrainEvidence(); loadBrain().catch(e=>{el('brainHint').textContent='Relationship graph unavailable: '+e.message;}); }
   if(name==='index'){ loadIndex(); }
@@ -8785,7 +8945,7 @@ function wireSales(){
 }
 
 /* ── THE OFFICE ──────────────────────────────────────────────────────────
-   Six teams, each a Claude Code Routine on a schedule (jarvis/agents/office),
+   The teams, each a Claude Code Routine on a schedule (jarvis/agents/office),
    each with a name and a role mailbox on clearsky-usa.com (the roster's
    "The people" is the one list and this is its copy). A desk is read, never
    driven: every run logs `agent-run` to the sales log, every entry a desk
@@ -8802,45 +8962,114 @@ function wireSales(){
    a `note` entry the desk reads before it works), a NOTE <DESK>: … line
    (the same), and the Sales agent's own switch (sales_config). */
 const OFFICE_DESKS=[
-  {key:'sales', name:'Sales', who:'Nora', last:'Hale', mail:'sales@clearsky-usa.com', sched:'weekdays 8:05', days:[1,2,3,4,5], perDay:1, grace:30, room:{x:1,y:1,w:7,d:6},
+  {key:'sales', name:'Sales', who:'Nora', last:'Hale', mail:'sales@clearsky-usa.com', sched:'weekdays 8:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[0,1], seat:'cgo',
    role:'Answers demo requests, works the accounts, follows up, researches prospects, and emails Thomas ten LinkedIn people a day to connect with (the note and the message written).',
    may:'Sends email as Thomas and books 30-minute demos, 8:30–2:30 Central, for Thomas or Mike, with Thomas and Andrew on every invitation.', sends:true,
    tools:'Gmail · Google Calendar · Google Drive'},
-  {key:'offtake', name:'Compute Offtake', who:'Elena', last:'Marsh', mail:'offtake@clearsky-usa.com', sched:'weekdays 9:00 · 11:30 · 2:30 · 4:30', days:[1,2,3,4,5], perDay:4, grace:30, room:{x:9,y:17,w:7,d:5},
+  {key:'offtake', name:'Compute Offtake', who:'Elena', last:'Marsh', mail:'offtake@clearsky-usa.com', sched:'weekdays 9:00 · 11:30 · 2:30 · 4:30', days:[1,2,3,4,5], perDay:4, grace:30, cell:[2,1], seat:'cgo',
    role:'Works every neocloud, GPU marketplace, aggregator and inference operator that could buy the distributed compute capacity: one conversation ladder per company, from introduction to qualification to a pilot to a term sheet, in USD only.',
    may:'Writes to companies with a published supplier or partnerships route and keeps every conversation moving; a price, a volume, a date, a site or a supplier application is an APPROVAL to Thomas first.', sends:true, tools:'Gmail · Google Calendar · Google Drive'},
-  {key:'projectdev', name:'Compute Project Dev', who:'Owen', last:'Takahashi', mail:'projectdev@clearsky-usa.com', sched:'weekdays 9:30 · 3:00', days:[1,2,3,4,5], perDay:2, grace:30, room:{x:17,y:17,w:7,d:5},
+  {key:'projectdev', name:'Compute Project Dev', who:'Owen', last:'Takahashi', mail:'projectdev@clearsky-usa.com', sched:'weekdays 9:30 · 3:00', days:[1,2,3,4,5], perDay:2, grace:30, cell:[3,0], seat:'coo', short:'Compute Project Dev',
    role:'Works the EVCS site list: how much compute each site carries, how many skids and pods, the configuration and the tech stack an offtaker needs, and what each site still lacks (power, fiber, site rights), in tandem with Elena.',
    may:'Runs the platform’s placement rule and keeps the shared placement document; anything sent to EVCS, a host, a utility or a county is an APPROVAL to Thomas first.', tools:'Gmail · Google Drive · OMEGA'},
-  {key:'marketing', name:'Marketing', who:'Mila', last:'Sorensen', mail:'marketing@clearsky-usa.com', sched:'weekdays 10:05', days:[1,2,3,4,5], perDay:1, grace:30, room:{x:9,y:0,w:7,d:5},
+  /* Thomas, 2026-12-22: "a landman department ... identify all large parcels
+     of land in the pjm territory that i can put bess on for this voltus
+     contract and to find the owners and secure a lease agreement with them
+     it needs to ahve land in areas by substations". The job note is
+     jarvis/agents/office/land.md; the screen is scripts/land-screen.js; the
+     contract's own terms are a file the desk reads, never this page. */
+  {key:'land', name:'Land', who:'Cole', last:'Hartley', mail:'land@clearsky-usa.com', sched:'weekdays 8:50 · 3:20', days:[1,2,3,4,5], perDay:2, grace:30, cell:[0,2], seat:'cso',
+   role:'The landman for the battery capacity contract: works outward from substations in the PJM zones the contract buys in, checks the power at each parcel (the serving utility, the nearest substations and what the utility’s own map publishes), screens it by one rule, finds the owner of record from public records, and moves each owner from a first letter toward a site lease. Every parcel is on one ladder in the land book (the Landman tab).',
+   may:'Researches, checks power and screens on its own. A first letter to an owner, any rent or term, a utility request and anything to a county is an APPROVAL to Thomas first; three stages are Thomas’s alone (the letter approved, the LOI approved, signed); a lease is read by Legal and signed only by Thomas. The contract, its price and the counterparty are never named to an owner.', sends:true, tools:'Gmail · Google Calendar · Google Drive · OMEGA power check, land screen and land book'},
+  /* Thomas, 2026-12-22: "a dev co desk that can take and address and run it
+     in site finder and do a feasibility study report so we can have that ppt
+     on the site and what we can do on the site basically go no go". The job
+     note is jarvis/agents/office/devco.md; the study is Site Finder's own
+     (scripts/feasibility-run.js on api/_lib/feasibility.js), never re-judged
+     by the desk or by this page. Dev Co has no mailbox. */
+  {key:'devco', name:'Dev Co', who:'Rhea', last:'Donovan', mail:'', lead:'Site feasibility · no mailbox', sched:'weekdays 10:20', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,2], seat:'cso',
+   role:'Takes an address and runs Site Finder’s feasibility study on it: the grid screen, the serving utility and what its map publishes, the parcel and its clear ground, fiber, water and flood. Brings back the go / no-go for a battery, compute or both, the conditions, and the deck.',
+   may:'Runs studies and files each deck on its own. It never re-judges the study and never tells an owner, a utility or a customer a result: the recommendation goes to Thomas, and each condition is handed to the desk that closes it.', sends:true, tools:'OMEGA Site Finder · Gmail · Google Drive'},
+  {key:'marketing', name:'Marketing', who:'Mila', last:'Sorensen', mail:'marketing@clearsky-usa.com', sched:'weekdays 10:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,1], seat:'cgo',
    role:'The press desk and the campaigns: pitches the Omega-Core story to the trade press on the beat, builds one campaign at a time for Thomas to approve, and one update to accounts when something ships. The LinkedIn post is its own routine, 7:57.',
    may:'Pitches outlets, never a price; an expense, an interview, a quote or an exclusive waits for Thomas’s APPROVE by email.', sends:true, tools:'Gmail · Typefully'},
-  {key:'software', name:'Software', who:'Theo', last:'Varga', mail:'dev@clearsky-usa.com', sched:'daily 8:00', days:[0,1,2,3,4,5,6], perDay:1, grace:30, room:{x:17,y:1,w:7,d:6},
+  {key:'software', name:'Software', who:'Theo', last:'Varga', mail:'dev@clearsky-usa.com', sched:'daily 8:00', days:[0,1,2,3,4,5,6], perDay:1, grace:30, cell:[0,0], seat:'coo',
    role:'The steward: tests, production, the bugs Sam hands over, a pull request for what is small and obviously right.',
    may:'Opens pull requests and answers Sam’s handoffs. Never merges, never deploys.', tools:'GitHub · Gmail',
    ext:'https://github.com/clearskyenergy/omega-core/pulls', extText:'also reports on GitHub'},
-  {key:'support', name:'Support', who:'Sam', last:'Okafor', mail:'support@clearsky-usa.com', sched:'weekdays 8:35 · 1:35', days:[1,2,3,4,5], perDay:2, grace:30, room:{x:1,y:9,w:7,d:6},
+  {key:'support', name:'Support', who:'Sam', last:'Okafor', mail:'support@clearsky-usa.com', sched:'weekdays 8:35 · 1:35', days:[1,2,3,4,5], perDay:2, grace:30, cell:[1,0], seat:'coo',
    role:'Reads what customers asked, answers from the manuals, hands a bug to Theo as an issue and tells the customer.',
    may:'Sends how-to answers as Thomas. A refund, a credit or anything angry waits for Thomas.', sends:true, tools:'Gmail · GitHub'},
-  {key:'billing', name:'Billing', who:'June', last:'Castellano', mail:'billing@clearsky-usa.com', sched:'weekdays 9:35', days:[1,2,3,4,5], perDay:1, grace:30, room:{x:17,y:9,w:7,d:6},
+  {key:'billing', name:'Billing', who:'June', last:'Castellano', mail:'billing@clearsky-usa.com', sched:'weekdays 9:35', days:[1,2,3,4,5], perDay:1, grace:30, cell:[3,1], seat:'cfo',
    role:'A/R aging and open invoices from QuickBooks, billing questions answered, reminders at 7 and 14 days, and the weekly P&L to Thomas on Monday.',
    may:'Sends the first two reminders. 30+ days, a dispute, a refund or a credit waits for Thomas’s APPROVE. Never changes an invoice, never charges a card.', sends:true, tools:'QuickBooks · Gmail'},
-  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, room:{x:9,y:12,w:7,d:5},
+  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,2], seat:'ceo',
    role:'Your day, personal finances, and follow-through across every department. Ada keeps the brief short: bills to verify, cash to reserve, and the next income or savings action.',
    may:'Weekday money check, Monday review and Friday look-ahead. Household sources must be verified; scheduled payments are not confirmed payments. You approve transactions.', tools:'Private twin · Gmail · Google Calendar · Office reports'},
-  {key:'legal', name:'Legal', who:'Legal', last:'assistant', lead:'Scott Henry · General Counsel', mail:'scott@clearsky-usa.com', sched:'weekdays 9:05', days:[1,2,3,4,5], perDay:1, grace:30, room:{x:1,y:17,w:7,d:5},
+  {key:'legal', name:'Legal', who:'Legal', last:'assistant', lead:'Scott Henry · General Counsel', mail:'scott@clearsky-usa.com', sched:'weekdays 9:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,0], seat:'coo',
    role:'Sends approved standard NDAs, reads contracts before you sign, and gives you short feedback with the changes and decisions that matter.',
    may:'If a real lawyer is needed, the assistant sends you the proposed referral for approval first. Only after your approval does it send that packet to Scott Henry at scott@clearsky-usa.com. It never signs or accepts terms for you. Sending needs an available authorized email connection.', tools:'Office intake · Gmail · Google Drive'}
 ];
-const OFFICE_LOBBY={x:9,y:6,w:7,d:5};
-const OFFICE_DESK_RE=/^\s*(SALES|OFFTAKE|PROJECTDEV|MARKETING|SOFTWARE|SUPPORT|BILLING|ADMIN|LEGAL)\b[:\s·—–-]*/i;
-const OFFICE_PLAN_RE=/^\s*PLAN\s+(\d{4}-W\d{2})\s+(SALES|OFFTAKE|PROJECTDEV|MARKETING|SOFTWARE|SUPPORT|BILLING|ADMIN|LEGAL)\s*:\s*(proposed|approved|changed|skipped)\b\s*[—–:-]*\s*([\s\S]*)$/i;
-const OFFICE_NOTE_RE=/^\s*NOTE\s+(SALES|OFFTAKE|PROJECTDEV|MARKETING|SOFTWARE|SUPPORT|BILLING|ADMIN|LEGAL)\s*:\s*([\s\S]*)$/i;
+/* ONE grid (Thomas, 2026-12-22, over a floor whose name tags ran across each
+   other: "make sure as well this is very organized and not overlaping").
+   Every desk is a pod of one size on one pitch, and a row is a lane of the
+   board, so where a desk sits says who it reports to; a desk has exactly ONE
+   seat. The aisles are as wide as a name tag, which is what lets every tag
+   float clear above its own colleague: OFFICE_POD and OFFICE_TAG change
+   together or the tags meet (scripts/render-mission-sales.js measures them). */
+const OFFICE_POD={w:5,d:4,ax:5,ay:5,left:1,back:1,right:1,front:3};
+const OFFICE_COLS=4, OFFICE_ROWS=3;
+const OFFICE_WIDTH=OFFICE_POD.left+OFFICE_COLS*OFFICE_POD.w+(OFFICE_COLS-1)*OFFICE_POD.ax+OFFICE_POD.right;   /* 37 tiles */
+const OFFICE_DEPTH=OFFICE_POD.back+OFFICE_ROWS*OFFICE_POD.d+(OFFICE_ROWS-1)*OFFICE_POD.ay+OFFICE_POD.front;   /* 26 tiles */
+const OFFICE_TAG={w:184,h:46,lift:38};
+function officeCell(c,r){ return {x:OFFICE_POD.left+c*(OFFICE_POD.w+OFFICE_POD.ax), y:OFFICE_POD.back+r*(OFFICE_POD.d+OFFICE_POD.ay), w:OFFICE_POD.w, d:OFFICE_POD.d}; }
+OFFICE_DESKS.forEach(d=>{ d.room=officeCell(d.cell[0],d.cell[1]); });
+const OFFICE_LOBBY=officeCell(3,2);   /* Thomas's own pod, beside Ada */
+/* The board (Thomas, 2026-12-22: "an exec board that is my COO, CFO, CSO and
+   CGO, and that i can have either agents or eventually asign real people to
+   these roles and connect them via their gmail account"). A copy of
+   jarvis_office.EXEC_SEATS, as the roster above is a copy of the job notes:
+   the runner's answer (who holds a seat, whether its run is on, its last
+   brief) wins wherever it is read. A colour is a lane, on the card, the
+   carpet and the tags alike. */
+const OFFICE_SEATS=[
+  {key:'coo', short:'COO', title:'Chief Operating Officer', agent:'Victor Lang', color:'#8cbafa', lane:'Delivery: the software, the customers we already have, the paper and the projects in build.'},
+  {key:'cfo', short:'CFO', title:'Chief Financial Officer', agent:'Priya Raman', color:'#e4c38c', lane:'Money: what is owed and paid, the rate book the models stand on, and what each deal costs and returns.'},
+  {key:'cso', short:'CSO', title:'Chief Strategy Officer', agent:'Iris Calloway', color:'#a8dc9c', lane:'Sites: where we build. Land under control and every address judged go or no-go.'},
+  {key:'cgo', short:'CGO', title:'Chief Growth Officer', agent:'Marcus Bell', color:'#f0b6a0', lane:'Revenue: new accounts, the market’s attention and who buys the compute.'}
+];
+const OFFICE_CEO={key:'ceo', short:'CEO', title:'Your own office', color:'#c5b8f5'};
+const OFFICE_ROUTINES={incentive:'Incentive scout', linkedin:'LinkedIn post'};   /* report to a seat, have no desk on the floor */
+const OFFICE_ADA_RUNS={chief:'the Chief of Staff’s end-of-day run', plan:'the Chief of Staff’s weekly plan'};   /* Ada’s other two runs: no pod of their own */
+/* a run's name as a person reads it, from the runner's job key: a desk, a seat's brief, a routine, or one of Ada's own runs */
+function officeRunName(job){
+  const d=OFFICE_DESKS.find(x=>x.key===job), s=OFFICE_SEATS.find(x=>x.key===job);
+  return d?d.name:s?'the '+s.short+'’s brief':OFFICE_ROUTINES[job]||OFFICE_ADA_RUNS[job]||String(job||'a run');
+}
+function officeLane(seat){ return OFFICE_SEATS.find(s=>s.key===seat)||OFFICE_CEO; }
+function officeLanes(){
+  const out=[];
+  OFFICE_SEATS.concat([OFFICE_CEO]).forEach(L=>{
+    const rooms=OFFICE_DESKS.filter(d=>officeLane(d.seat).key===L.key).map(d=>d.room);
+    if(L.key==='ceo') rooms.push(OFFICE_LOBBY);
+    if(rooms.length) out.push({lane:L, rooms:rooms});
+  });
+  return out;
+}
+function officeFloorOrder(){ return OFFICE_DESKS.slice().sort((a,b)=>a.cell[1]-b.cell[1]||a.cell[0]-b.cell[0]); }
+/* ONE alternation, built from the roster: a desk added above is known to
+   every line reader below. (The approval and handoff readers once carried
+   their own shorter list, so Elena's and Owen's approvals were never
+   counted.) */
+const OFFICE_KEYS=OFFICE_DESKS.map(d=>d.key.toUpperCase()).join('|');
+const OFFICE_DESK_RE=new RegExp('^\\s*('+OFFICE_KEYS+')\\b[:\\s·—–-]*','i');
+const OFFICE_PLAN_RE=new RegExp('^\\s*PLAN\\s+(\\d{4}-W\\d{2})\\s+('+OFFICE_KEYS+')\\s*:\\s*(proposed|approved|changed|skipped)\\b\\s*[—–:-]*\\s*([\\s\\S]*)$','i');
+const OFFICE_NOTE_RE=new RegExp('^\\s*NOTE\\s+('+OFFICE_KEYS+')\\s*:\\s*([\\s\\S]*)$','i');
 /* the office protocol (jarvis/agents/office/protocol.md): a desk asks Thomas by
    email and logs `<DESK>: APPROVAL #<ID> requested — …`, then `done` or
    `declined`; work between desks is `<DESK>: HANDOFF #<ID> → <desk>: …`. */
-const OFFICE_APPROVAL_RE=/^\s*(SALES|MARKETING|SOFTWARE|SUPPORT|BILLING|ADMIN|LEGAL)\s*:\s*APPROVAL\s+#?([A-Z]+-\d{8}-\d+)\s*(requested|done|declined)\b\s*[—–:-]*\s*([\s\S]*)$/i;
-const OFFICE_HANDOFF_RE=/^\s*(SALES|MARKETING|SOFTWARE|SUPPORT|BILLING|ADMIN|LEGAL)\s*:\s*HANDOFF\s+#?([A-Z]+-\d{8}-\d+)\s*(?:→|->)\s*(\w+)\s*:\s*([\s\S]*)$/i;
+const OFFICE_APPROVAL_RE=new RegExp('^\\s*('+OFFICE_KEYS+')\\s*:\\s*APPROVAL\\s+#?([A-Z]+-\\d{8}-\\d+)\\s*(requested|done|declined)\\b\\s*[—–:-]*\\s*([\\s\\S]*)$','i');
+const OFFICE_HANDOFF_RE=new RegExp('^\\s*('+OFFICE_KEYS+')\\s*:\\s*HANDOFF\\s+#?([A-Z]+-\\d{8}-\\d+)\\s*(?:→|->)\\s*(\\w+)\\s*:\\s*([\\s\\S]*)$','i');
 let officeActs=null, officeAt=0, officeBusy=false, officeSel=null;
 /* Firestore hands a timestamp back three ways (an ISO string, millis, or
    {_seconds}); the dashboard payload normalises, the activity view does not. */
@@ -8880,12 +9109,13 @@ async function officeFetchActivity(){
 function officeTeamOf(summary){ const m=OFFICE_DESK_RE.exec(summary||''); return m?m[1].toLowerCase():null; }
 async function loadOffice(force){
   if(officeBusy) return;
-  if(officeActs && !force && Date.now()-officeAt<SALES_EVERY){ renderOffice(); return; }
+  if(officeActs && !force && Date.now()-officeAt<SALES_EVERY){ renderOffice(true); officeExecRefresh(); return; }
   officeBusy=true;
   try{
     if(!salesData) await loadSales(false);
     officeActs=await officeFetchActivity(); await officeReadBook(); officeAt=Date.now();
-    renderOffice();
+    renderOffice(!force);
+    officeExecRefresh();
   }catch(e){
     const who=(auth.currentUser||{}).email||'?';
     const note=el('officeNote');
@@ -8928,7 +9158,7 @@ function officeState(){
   });
   return {by, week, runs:acts.filter(a=>a.kind==='agent-run'), approvals, handoffs};
 }
-/* ── the floor ── an isometric room a desk; iso() is the city's projection */
+/* ── the floor ── an isometric pod a desk; iso() is the city's projection */
 function officeIso(x,y,z){ return [500+(x-y)*19, 70+(x+y)*9.5-(z||0)]; }
 function officePoly(pts,cls){ const p=document.createElementNS('http://www.w3.org/2000/svg','polygon'); p.setAttribute('points',pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')); if(cls) p.setAttribute('class',cls); return p; }
 function officeText(x,y,cls,txt,anchor){ const t=document.createElementNS('http://www.w3.org/2000/svg','text'); t.setAttribute('x',x.toFixed(1)); t.setAttribute('y',y.toFixed(1)); t.setAttribute('class',cls); t.setAttribute('text-anchor',anchor||'middle'); t.textContent=txt; return t; }
@@ -8945,41 +9175,56 @@ function officeShape(parent,tag,attrs){
 function renderOfficeFloor(st){
   const svg=el('officeFloor'); if(!svg) return;
   svg.textContent='';
-  const NS='http://www.w3.org/2000/svg';
+  const NS='http://www.w3.org/2000/svg', W=OFFICE_WIDTH, D=OFFICE_DEPTH;
   svg.innerHTML='<defs><linearGradient id="officeSlab" x2="0" y2="1"><stop stop-color="#254255"/><stop offset="1" stop-color="#122b3e"/></linearGradient><linearGradient id="officeRoom" x2="0" y2="1"><stop stop-color="#294658"/><stop offset="1" stop-color="#193144"/></linearGradient><linearGradient id="officeGlass" x2="0" y2="1"><stop stop-color="#7cb6cc" stop-opacity=".28"/><stop offset="1" stop-color="#3c6a84" stop-opacity=".08"/></linearGradient><linearGradient id="officeDesk" x2="0" y2="1"><stop stop-color="#5c8299"/><stop offset="1" stop-color="#2b4d66"/></linearGradient></defs>';
-  const colors={sales:'#80d8e8',marketing:'#c5b2f0',software:'#8cbafa',support:'#91d8ba',billing:'#e4c38c',admin:'#aebcfa',legal:'#b9cedb'};
   el('floorRunCount').textContent=OFFICE_DESKS.filter(d=>st.by[d.key].cls==='ran').length+' of '+OFFICE_DESKS.length+' on schedule';
+  /* a phone pans the floor inside its panel: it opens on the middle, so both cut edges say there is more */
+  { const sc=svg.parentElement; if(sc && !sc.dataset.centred && sc.scrollWidth>sc.clientWidth+1){ sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)/2; sc.dataset.centred='1'; } }
+  /* the dock under the floor, in the floor's own order: a lane's desks together */
   const dock=el('officeDepartmentDock');dock.textContent='';
-  OFFICE_DESKS.forEach(d=>{
-    const status=st.by[d.key],button=officeH('button');button.type='button';button.style.setProperty('--department',colors[d.key]);
+  officeFloorOrder().forEach(d=>{
+    const status=st.by[d.key],button=officeH('button'),lane=officeLane(officeSeatOf(d));button.type='button';button.dataset.desk=d.key;button.dataset.seat=lane.key;button.style.setProperty('--department',lane.color);
     button.setAttribute('aria-pressed',String(officeSel===d.key));button.setAttribute('aria-label','Open '+d.name+' · '+d.who+' '+d.last);
     button.appendChild(officeH('span','departmentIcon',d.key==='legal'?'GC':d.who.charAt(0)+d.last.charAt(0)));
-    const copy=officeH('span','departmentCopy');copy.appendChild(officeH('strong','',d.name));copy.appendChild(officeH('small','',status.cls==='ran'?'On schedule':status.cls==='late'?'Overdue':'No run recorded'));button.appendChild(copy);
+    /* one short word a desk, so a line never wraps; the sentence is the tooltip. "Off" only where the runner says so. */
+    const off=officeJobOn(d.key)===false&&status.cls!=='ran', word=status.cls==='ran'?'On time':off?'Off':status.cls==='late'?'Overdue':'No run yet';
+    button.title=d.name+' · '+(status.cls==='ran'?'a run is recorded inside its window':off?'not switched on in the office’s config on the Mac':status.cls==='late'?'overdue: its last recorded run is older than its window':'no run recorded yet');
+    const copy=officeH('span','departmentCopy');copy.appendChild(officeH('strong','',d.name));copy.appendChild(officeH('small','',lane.short+' · '+word));button.appendChild(copy);
     button.addEventListener('click',()=>officeSelect(d.key));dock.appendChild(button);
   });
   /* A raised foundation gives the floor weight; activity lights remain factual. */
-  svg.appendChild(officePoly([officeIso(0,23),officeIso(25,23),officeIso(25,23,-16),officeIso(0,23,-16)],'slabEdge'));
-  svg.appendChild(officePoly([officeIso(25,0),officeIso(25,23),officeIso(25,23,-16),officeIso(25,0,-16)],'slabEdge'));
+  svg.appendChild(officePoly([officeIso(0,D),officeIso(W,D),officeIso(W,D,-16),officeIso(0,D,-16)],'slabEdge'));
+  svg.appendChild(officePoly([officeIso(W,0),officeIso(W,D),officeIso(W,D,-16),officeIso(W,0,-16)],'slabEdge'));
   /* the slab and its tiles */
-  svg.appendChild(officePoly([officeIso(0,0),officeIso(25,0),officeIso(25,23),officeIso(0,23)],'slab'));
+  svg.appendChild(officePoly([officeIso(0,0),officeIso(W,0),officeIso(W,D),officeIso(0,D)],'slab'));
   const tiles=document.createElementNS(NS,'g');
-  for(let i=0;i<=25;i++){ const a=officeIso(i,0), b=officeIso(i,23); const l=document.createElementNS(NS,'line'); l.setAttribute('x1',a[0]); l.setAttribute('y1',a[1]); l.setAttribute('x2',b[0]); l.setAttribute('y2',b[1]); l.setAttribute('class','tile'); tiles.appendChild(l); }
-  for(let j=0;j<=23;j++){ const a=officeIso(0,j), b=officeIso(25,j); const l=document.createElementNS(NS,'line'); l.setAttribute('x1',a[0]); l.setAttribute('y1',a[1]); l.setAttribute('x2',b[0]); l.setAttribute('y2',b[1]); l.setAttribute('class','tile'); tiles.appendChild(l); }
+  for(let i=0;i<=W;i++){ const a=officeIso(i,0), b=officeIso(i,D); const l=document.createElementNS(NS,'line'); l.setAttribute('x1',a[0]); l.setAttribute('y1',a[1]); l.setAttribute('x2',b[0]); l.setAttribute('y2',b[1]); l.setAttribute('class','tile'); tiles.appendChild(l); }
+  for(let j=0;j<=D;j++){ const a=officeIso(0,j), b=officeIso(W,j); const l=document.createElementNS(NS,'line'); l.setAttribute('x1',a[0]); l.setAttribute('y1',a[1]); l.setAttribute('x2',b[0]); l.setAttribute('y2',b[1]); l.setAttribute('class','tile'); tiles.appendChild(l); }
   svg.appendChild(tiles);
-  /* the lobby: Thomas's desk and the mark, in the middle of the floor */
+  /* the lanes: one carpet under a seat's desks, and the seat's letters standing
+     in the aisle in front of the first. Where they stand is the one window the
+     name tags of the row in front leave free (the tag over the pod in front
+     ends just left of them; the next one along passes above their far end). */
+  officeLanes().forEach(x=>{
+    const L=x.lane, y=x.rooms[0].y, d=x.rooms[0].d, x1=Math.min.apply(null,x.rooms.map(r=>r.x))-1, x2=Math.max.apply(null,x.rooms.map(r=>r.x+r.w))+1;
+    const band=officePoly([officeIso(x1,y-1),officeIso(x2,y-1),officeIso(x2,y+d+2.4),officeIso(x1,y+d+2.4)],'laneBand'); band.style.setProperty('--department',L.color); band.dataset.lane=L.key; svg.appendChild(band);
+    const at=officeIso(x1+2.2,y+d+1.2), tag=officeText(0,0,'laneTag',L.short,'start'); tag.style.setProperty('--department',L.color); tag.dataset.lane=L.key;
+    tag.setAttribute('transform','matrix(.894,.447,0,1,'+at[0].toFixed(1)+','+at[1].toFixed(1)+')'); svg.appendChild(tag);
+  });
+  /* the lobby: Thomas's own pod, the mark on its floor */
   const L=OFFICE_LOBBY, lob=document.createElementNS(NS,'g'); lob.setAttribute('class','lobby');
   lob.appendChild(officePoly([officeIso(L.x,L.y),officeIso(L.x+L.w,L.y),officeIso(L.x+L.w,L.y+L.d),officeIso(L.x,L.y+L.d)],'rf'));
-  const c=officeIso(L.x+L.w/2,L.y+L.d/2), hex=[]; for(let k=0;k<6;k++){ const a=Math.PI/3*k; hex.push([c[0]+Math.cos(a)*30, c[1]+Math.sin(a)*15]); }
-  officeShape(lob,'ellipse',{cx:c[0],cy:c[1],rx:45,ry:22,class:'coreRing'});
-  officeShape(lob,'ellipse',{cx:c[0],cy:c[1]-7,rx:37,ry:18,class:'coreRing upper'});
+  const c=officeIso(L.x+L.w/2,L.y+L.d/2), hex=[]; for(let k=0;k<6;k++){ const a=Math.PI/3*k; hex.push([c[0]+Math.cos(a)*26, c[1]+Math.sin(a)*13]); }
+  officeShape(lob,'ellipse',{cx:c[0],cy:c[1],rx:40,ry:20,class:'coreRing'});
+  officeShape(lob,'ellipse',{cx:c[0],cy:c[1]-7,rx:33,ry:16,class:'coreRing upper'});
   lob.appendChild(officePoly(hex,'hex'));
   lob.appendChild(officeText(c[0],c[1]+3,'','OMEGA'));
-  lob.appendChild(officeText(c[0],c[1]+30,'','Thomas · the office'));
   svg.appendChild(lob);
-  /* the rooms, back to front */
+  /* the pods, back to front */
+  const pods={};
   OFFICE_DESKS.slice().sort((a,b)=>(a.room.x+a.room.y)-(b.room.x+b.room.y)).forEach(d=>{
     const s=st.by[d.key], R=d.room, g=document.createElementNS(NS,'g');
-    g.style.setProperty('--department',colors[d.key]);g.setAttribute('class','room '+s.cls+(officeSel===d.key?' sel':'')); g.dataset.desk=d.key; g.setAttribute('tabindex','0'); g.setAttribute('role','button');
+    g.style.setProperty('--department',officeLane(d.seat).color);g.setAttribute('class','room '+s.cls+(officeSel===d.key?' sel':'')); g.dataset.desk=d.key; g.setAttribute('tabindex','0'); g.setAttribute('role','button');
     const stat=s.last?(s.cls==='ran'?'ran '+sStamp(new Date(s.last.ms).toISOString()):'last '+sStamp(new Date(s.last.ms).toISOString())+' · overdue'):(d.ext?'reports on GitHub':'never ran');
     g.setAttribute('aria-label',d.who+' '+d.last+' · '+d.name+' · '+stat);
     const title=document.createElementNS(NS,'title'); title.textContent=d.who+' '+d.last+' · '+d.name+' · '+d.sched+' · '+stat; g.appendChild(title);
@@ -8999,7 +9244,8 @@ function renderOfficeFloor(st){
     /* Stylized seated colleagues are always visible; only status lamps encode runs. */
     const dx=R.x+R.w/2-1.7, dy=R.y+1.8, ch=officeIso(dx+0.6,dy-0.1,0);
     const who=document.createElementNS(NS,'g');who.setAttribute('class','who seatedColleague');who.setAttribute('transform','translate('+ch[0]+','+ch[1]+')');
-    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70'}[d.key];
+    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70',offtake:'#c98f6e',projectdev:'#e2b796',land:'#d3a37f',devco:'#a8765a'}[d.key]||'#d9a580';
+    const longHair=['admin','marketing','offtake','devco'].indexOf(d.key)>=0;
     officeShape(who,'ellipse',{cx:0,cy:4,rx:22,ry:9,fill:'#06121d',opacity:.45});
     officeShape(who,'path',{d:'M0 -5 L0 8 M-13 12 L0 8 L14 13 M0 8 L4 17',class:'chairFrame'});
     officeShape(who,'rect',{x:-15,y:-39,width:29,height:33,rx:10,class:'seatBack'});
@@ -9009,7 +9255,7 @@ function renderOfficeFloor(st){
     officeShape(who,'circle',{cx:-3,cy:-14,r:3,fill:skin});officeShape(who,'circle',{cx:29,cy:-17,r:3,fill:skin});
     officeShape(who,'rect',{x:-3,y:-42,width:7,height:7,rx:2,fill:skin});
     officeShape(who,'ellipse',{cx:0,cy:-49,rx:8.5,ry:10,fill:skin,class:'avatarFace'});
-    officeShape(who,'path',{d:d.key==='admin'||d.key==='marketing'?'M-9 -47 Q-13 -63 0 -62 Q14 -61 10 -43 L6 -50 L-4 -55 L-7 -43 Z':'M-9 -50 Q-9 -63 3 -60 Q11 -59 9 -51 L3 -54 L-5 -53 Z',fill:d.key==='admin'?'#c7a173':d.key==='billing'?'#727780':'#263240'});
+    officeShape(who,'path',{d:longHair?'M-9 -47 Q-13 -63 0 -62 Q14 -61 10 -43 L6 -50 L-4 -55 L-7 -43 Z':'M-9 -50 Q-9 -63 3 -60 Q11 -59 9 -51 L3 -54 L-5 -53 Z',fill:d.key==='admin'?'#c7a173':d.key==='billing'?'#727780':d.key==='devco'?'#5a3b2a':'#263240'});
     officeShape(who,'path',{d:'M3 -50 L7 -49 M4 -44 L7 -44',stroke:'#654d46','stroke-width':.8,fill:'none'});
     officeShape(who,'path',{d:'M-10 -30 L-10 -17',stroke:'#deeff7','stroke-width':1.2,opacity:.7});
     g.appendChild(who);
@@ -9026,15 +9272,33 @@ function renderOfficeFloor(st){
     const keys=officeIso(dx+1.8,dy+1.1,14);officeShape(g,'path',{d:'M'+(keys[0]-10)+' '+(keys[1]-4)+' l15 7 -5 3 -15 -7 Z',class:'keyboard'});
     const papers=Math.min(6,s.today),pb=officeIso(dx+3.1,dy+1.1,14);
     for(let k=0;k<papers;k++)officeShape(g,'rect',{x:pb[0]-4,y:pb[1]-4-k*1.6,width:8,height:5,class:'paper'});
-    /* Low nameplates keep the seated people and their screens in view. */
-    const lb=officeIso(R.x+R.w/2,R.y+R.d-0.7,0);
-    officeShape(g,'rect',{x:lb[0]-81,y:lb[1]-1,width:162,height:37,rx:6,class:'namePlate'});
-    g.appendChild(officeText(lb[0],lb[1]+13,'rwho',d.who+' '+d.last));
-    g.appendChild(officeText(lb[0],lb[1]+27,'rname',d.name));
     g.addEventListener('click',()=>officeSelect(d.key));
     g.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); officeSelect(d.key); } });
-    svg.appendChild(g);
+    svg.appendChild(g); pods[d.key]=g;
   });
+  /* The name tags, LAST, so nothing is ever drawn over one: each floats above
+     its colleague in the crossing of the two aisles behind the pod, which is
+     why the aisles are as wide as a tag. A name wider than its plate is
+     squeezed to fit, never left to run out of it. */
+  const signs=document.createElementNS(NS,'g'); signs.setAttribute('class','deskSigns'); svg.appendChild(signs);
+  const sign=(R,cls,who,dept,color,dot)=>{
+    const t=officeIso(R.x,R.y,0), g=document.createElementNS(NS,'g'), top=-(OFFICE_TAG.lift+OFFICE_TAG.h), fit=OFFICE_TAG.w-20;
+    g.setAttribute('class','deskSign '+cls); g.setAttribute('transform','translate('+t[0].toFixed(1)+','+t[1].toFixed(1)+')'); g.style.setProperty('--department',color);
+    officeShape(g,'rect',{x:-OFFICE_TAG.w/2,y:top,width:OFFICE_TAG.w,height:OFFICE_TAG.h,rx:8,class:'plate'});
+    const a=officeText(0,top+21.5,'who',who), b=officeText(0,top+38,'dept','');
+    if(dot){ const sp=document.createElementNS(NS,'tspan'); sp.setAttribute('class','dot'); sp.textContent='\u25cf '; b.appendChild(sp); }
+    b.appendChild(document.createTextNode(dept));
+    g.appendChild(a); g.appendChild(b); signs.appendChild(g);
+    [a,b].forEach(tx=>{ let n=0; try{ n=tx.getComputedTextLength(); }catch(_){} if(n>fit){ tx.setAttribute('textLength',String(fit)); tx.setAttribute('lengthAdjust','spacingAndGlyphs'); } });
+    return g;
+  };
+  OFFICE_DESKS.forEach(d=>{
+    const s=st.by[d.key], g=sign(d.room,s.cls+(officeSel===d.key?' sel':''),d.who+' '+d.last,d.short||d.name,officeLane(d.seat).color,true);
+    g.dataset.desk=d.key; g.setAttribute('aria-hidden','true');
+    g.addEventListener('click',()=>officeSelect(d.key));
+    const pod=pods[d.key]; if(pod){ pod.addEventListener('mouseenter',()=>g.classList.add('hot')); pod.addEventListener('mouseleave',()=>g.classList.remove('hot')); pod.addEventListener('focus',()=>g.classList.add('hot')); pod.addEventListener('blur',()=>g.classList.remove('hot')); }
+  });
+  sign(OFFICE_LOBBY,'lobbySign','Thomas Gilmer','CEO · your office',OFFICE_CEO.color,false).setAttribute('aria-hidden','true');
 }
 function officeSelect(key){ officeSel=(officeSel===key)?null:key; renderOffice(); }
 /* ── the side: the overview, or one department ── */
@@ -9088,6 +9352,12 @@ function renderOfficeSide(st){
   const d=OFFICE_DESKS.find(x=>x.key===officeSel), s=st.by[d.key], DESK=d.key.toUpperCase();
   const hd=officeH('div','drawerHead'); hd.appendChild(officeH('span','big',d.who+' '+d.last+' · '+d.name)); hd.appendChild(officeH('span','sub',(d.lead||d.mail)+' · '+d.sched));
   const back=officeH('button',null,'◀ Office'); back.id='officeBack'; back.addEventListener('click',()=>officeSelect(d.key)); hd.appendChild(back); host.appendChild(hd);
+  /* one seat a desk: who this desk reports to, in its lane's colour */
+  const seatLine=officeH('div','deskSeat',officeSeatLine(d)); seatLine.id='deskSeatLine'; seatLine.style.setProperty('--department',officeLane(d.seat).color); host.appendChild(seatLine);
+  /* Dev Co's own work is one panel (the same one the Landman tab mounts); the Land desk's is the land book */
+  if(d.key==='devco'){ const sv=officeH('div','dsec'); sv.id='deskStudies'; sv.appendChild(officeH('h4',null,'Study a site · go / no-go')); host.appendChild(sv); studiesDraw(sv); if(brainOn && !landStudies) studiesLoad(); }
+  if(d.key==='land'){ const lv=officeH('div','dsec'); lv.appendChild(officeH('h4',null,'The land book')); lv.appendChild(officeH('p',null,'Every parcel Cole works is on one ladder, from the first screen to a signed lease: its power, its owner, its lease and what it still needs.'));
+    const da=officeH('div','dacts'), go=officeH('button',null,'Open the Landman tab'); go.id='deskLandGo'; go.addEventListener('click',()=>showView('land')); da.appendChild(go); lv.appendChild(da); host.appendChild(lv); }
   const stat=s.last?(s.cls==='ran'?'Ran '+sStamp(new Date(s.last.ms).toISOString())+'.':'Last ran '+sStamp(new Date(s.last.ms).toISOString())+', overdue.'):(d.ext?'Reports on GitHub, not here.':'Never logged a run.');
   const intro=officeH('details','dsec');intro.appendChild(officeH('summary',null,'Responsibilities and last run'));intro.appendChild(officeH('p',null,d.role+' '+d.may+' '+stat));
   if(d.key==='admin') renderChiefOfStaff(host,st);
@@ -9116,6 +9386,40 @@ function renderOfficeSide(st){
   } else {
     sec.appendChild(officeH('p',null,'No plan proposed for '+st.week+'. Ada writes one every Sunday at 7:05 PM and emails it to you; the desk runs its standing job until then.'));
   }
+  /* A task, now. Thomas, 2026-12-22: "more of a workhorse and AI agent for
+     me". The standing job runs on its schedule and a NOTE waits for the next
+     run; this hands the desk one task that the runner on the Mac picks up at
+     its next tick (jarvis_office.assign: a trigger with words). The desk
+     works under its own permission policy, so an approval is still an
+     approval. Read here, never invented: what is waiting and how the last
+     ones ended come from the runner's own queue and ledger. */
+  const ts=officeH('div','dsec'); ts.id='deskTaskSec'; ts.appendChild(officeH('h4',null,'Do this now · a task for '+d.who)); host.appendChild(ts);
+  const tacts=officeH('div','dacts'); const tta=officeH('textarea'); tta.id='deskTask'; tta.maxLength=2000; tta.placeholder='One task, in your words. '+d.who+' starts within a minute or two, works it end to end, and reports back with the evidence.'; tacts.appendChild(tta);
+  const tgo=officeH('button',null,'Hand it to '+d.who); tgo.id='deskTaskGo'; const tmsg=officeH('span','sMsg',''); tmsg.id='deskTaskMsg'; tacts.appendChild(tgo); tacts.appendChild(tmsg); ts.appendChild(tacts);
+  const tlist=officeH('div'); tlist.id='deskTaskList'; ts.appendChild(tlist);
+  const deskKey=d.key;
+  const drawTasks=q=>{
+    if(officeSel!==deskKey || !tlist.isConnected) return;
+    tlist.textContent='';
+    const waiting=(q.waiting||[]).filter(w=>w.job===deskKey), recent=(q.recent||[]).filter(r=>r.job===deskKey).slice(0,5);
+    waiting.forEach(w=>{ const r=officeH('div','row'); r.appendChild(officeH('span','k',w.task)); r.appendChild(officeH('span','v','waiting · '+(w.at?sStamp(w.at):''))); tlist.appendChild(r); });
+    recent.forEach(x=>{ const r=officeH('div','row'); const k=officeH('span','k',x.task); if(x.summary){ k.appendChild(document.createElement('br')); k.appendChild(officeH('small',null,x.summary)); } r.appendChild(k);
+      const word=x.status==='completed'?'done':x.status==='running'?'working':x.status==='needs_review'?'needs your review':x.status==='blocked'?'blocked':x.status==='failed'?'did not start':String(x.status||'');
+      r.appendChild(officeH('span','v',word+(x.finishedAt?' · '+sStamp(x.finishedAt):''))); tlist.appendChild(r); });
+  };
+  const readTasks=()=>fetch(BRAIN+'/office/queue',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(new Error('HTTP '+r.status))).then(q=>{ drawTasks(q); return q; });
+  if(brainOn){ readTasks().catch(()=>{ tmsg.textContent='The runner on this Mac does not answer the queue yet. Restart JARVIS to load it.'; }); }
+  else { tgo.disabled=true; tta.disabled=true; tmsg.textContent='The Mac is not answering. A task is handed over on the Mac that runs the office; a routine instruction below still reaches the desk.'; }
+  if(brainOn && officeJobOn(deskKey)===false) tmsg.textContent=d.who+'’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is.';
+  tgo.addEventListener('click',()=>{
+    const w=tta.value.trim(); if(w.length<8){ tmsg.textContent='Say what you want done.'; return; }
+    tgo.disabled=true; tmsg.textContent='handing it over…';
+    fetch(BRAIN+'/office/assign',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({job:deskKey,task:w})})
+      .then(r=>r.json().then(j=>({ok:r.ok&&j.ok,j})))
+      .then(o=>{ if(!o.ok) throw new Error(o.j.error||'refused'); tta.value=''; tmsg.textContent='Queued. '+d.who+' picks it up at the next tick.'; return readTasks(); })
+      .catch(e=>{ tmsg.textContent='Not queued: '+e.message; })
+      .finally(()=>{ tgo.disabled=false; });
+  });
   /* a note to the desk */
   const ns=officeH('div','dsec'); ns.appendChild(officeH('h4',null,'Next routine · instruction for '+d.who)); host.appendChild(ns);
   if(d.key==='legal') ns.appendChild(officeH('p','officeHint','Shared intake: a short request or document reference only. Keep contract text and confidential legal advice in the private review channel.'));
@@ -9273,7 +9577,7 @@ function renderOfficeWorkspace(st){
   const heading=officeH('div','officeHeading');heading.appendChild(officeH('h2','','Your office'));heading.appendChild(officeH('p','','People, accounts and the next action.'));host.appendChild(heading);
   const actions=officeH('div','officeActions');officeButton(actions,'+ Add agent',()=>officeAgentForm());officeButton(actions,'+ Assign activity',()=>officeTaskForm());officeButton(actions,'Import accounts',officeImport);host.appendChild(actions);
   const tabs=officeH('div','officeTabs');[['floor','Office map'],['team','Team'],['activities','Activities'],['accounts','Accounts']].forEach(x=>{const b=officeButton(tabs,x[1],()=>{officeMode=x[0];renderOffice();});b.setAttribute('aria-pressed',String(officeMode===x[0]));});host.appendChild(tabs);
-  const floor=el('officeFloor').parentElement;floor.hidden=officeMode!=='floor';
+  const floor=el('officeFloor').closest('.floorPanel');floor.hidden=officeMode!=='floor';
   if(officeBook.capped)host.appendChild(officeH('p','officeFeedback','Showing the first 1,000 Office records. Older work may be outside this view.'));
   if(officeAccounts.length>=500)host.appendChild(officeH('p','officeHint','Showing up to 500 CRM accounts.'));
   if(officeBookError)host.appendChild(officeH('p','officeFeedback','Agent management unavailable: '+officeBookError));
@@ -9281,7 +9585,7 @@ function renderOfficeWorkspace(st){
   if(officeMode==='team'){
     const grid=officeH('div','officeCards');host.appendChild(grid);
     OFFICE_DESKS.forEach(d=>{const s=st.by[d.key],card=officeH('article','officeCard');
-      const tag=officeH('span','officeBadge',s.last?'Last run '+sStamp(new Date(s.last.ms).toISOString()):'No run recorded');card.appendChild(tag);
+      const tag=officeH('span','officeBadge',s.last?'Last run '+sStamp(new Date(s.last.ms).toISOString()):officeJobOn(d.key)===false?'Not switched on':'No run recorded');card.appendChild(tag);
       card.appendChild(officeH('h3','',d.who+' '+d.last));card.appendChild(officeH('p','officeDepartment',d.name));if(d.lead)card.appendChild(officeH('p','',d.lead));card.appendChild(officeH('p','',d.role));card.appendChild(officeH('p','officeHint',d.sched+' · Central'));officeButton(card,'View desk',()=>officeSelect(d.key));grid.appendChild(card);});
     officeBook.agents.forEach(p=>{const card=officeH('article','officeCard custom'),tasks=officeBook.tasks.filter(t=>t.agentId===p.id);
       card.appendChild(officeH('span','officeBadge',p.enabled?'Active · '+p.desk+' routine':'Paused'));card.appendChild(officeH('h3','',p.name));card.appendChild(officeH('p','officeDepartment',p.desk==='sales'?'Business development':'Marketing'));card.appendChild(officeH('p','',p.instructions||'Add responsibilities to guide this agent.'));card.appendChild(officeH('p','officeHint',p.sender||'Mailbox not connected'));card.appendChild(officeH('p','officeHint',tasks.filter(t=>t.status!=='completed').length+' open activities · CC '+p.cc.join(', ')));officeButton(card,'Edit agent',()=>officeAgentForm(p));officeButton(card,'Assign work',()=>officeTaskForm(p));grid.appendChild(card);});
@@ -9441,10 +9745,495 @@ function renderChiefOfStaff(host,st){
   });sec.appendChild(msg);
 }
 
-function renderOffice(){
+/* ── the board ── four seats above the floor. Read from the runner on the Mac
+   (who holds a seat, whether its run is switched on, how its last brief
+   ended) and drawn from this page's copy when the Mac does not answer, which
+   the card then says. Naming a person writes ONE record on the Mac: the
+   seat's briefs go to that address with Thomas in copy, and mail from it is
+   read as the seat's priorities. It is an address, never a sign-in, and it
+   never moves an approval. */
+let officeExec=null, officeExecErr='';
+/* One call to the runner on the Mac, on brainJson: it throws on a refusal with
+   the runner's own words and the status (404 is a brain older than the route).
+   An answer of 200 with ok:false is the caller's to read: the land book says
+   why it refused a move, and that sentence is the result. */
+async function brainAsk(path, body, ms){
+  let o;
+  try{ o=await brainJson(path, body===undefined?null:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}, ms||20000); }
+  catch(e){ throw new Error(e&&e.name==='AbortError'?'the Mac did not answer in time':'the Mac is not answering'); }
+  if(o.code<200 || o.code>=300){ const e=new Error(o.j.error||('HTTP '+o.code)); e.status=o.code; throw e; }
+  return o.j;
+}
+async function loadOfficeExec(){
+  officeExecErr='';
+  if(!brainOn){ try{ await probeBrain(); }catch(_){ } }
+  if(!brainOn){ officeExec=null; officeExecErr='offline'; return; }
+  try{ officeExec=await brainAsk('/office/exec'); }
+  catch(e){ officeExec=null; officeExecErr=e.status===404?'old':(e.message||'unreadable'); }
+}
+/* The board is the runner's, on the Mac: read after the floor is up, never in its way, and the floor is drawn again
+   only when what the runner says has changed (who holds a seat, what is switched on, a seat's last brief). */
+function officeExecRefresh(){
+  const was=JSON.stringify(officeExec)+'|'+officeExecErr;
+  return loadOfficeExec().then(()=>{ if(JSON.stringify(officeExec)+'|'+officeExecErr!==was) renderOffice(true); });
+}
+/* Whether a desk's runs are switched on in the office's config on the Mac: true or false as the runner says it, and
+   null when it has not said (the Mac not answering, or a runner from before the list). "No run recorded" alone never
+   means off: a desk that is on may simply not have run yet. */
+function officeJobOn(key){ return officeExec&&Array.isArray(officeExec.jobsOn)?officeExec.jobsOn.includes(key):null; }
+function officeSeatRows(){
+  const live=officeExec&&Array.isArray(officeExec.seats)?officeExec.seats:null;
+  return OFFICE_SEATS.map(s=>{
+    const b=live?live.find(x=>x.key===s.key):null;
+    return {key:s.key, short:s.short, title:(b&&b.title)||s.title, lane:(b&&b.lane)||s.lane, color:s.color, agent:s.agent,
+      desks:(b&&b.desks)||officeFloorOrder().filter(d=>d.seat===s.key).map(d=>d.key),
+      holder:(b&&b.holder)||{kind:'agent',name:s.agent}, live:!!b, enabled:!!(b&&b.enabled), times:(b&&b.times)||[], days:(b&&b.days)||[], lastRun:b?b.lastRun:null};
+  });
+}
+function officeSeatSched(s){
+  const DAY=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], clock=t=>{ const p=String(t).split(':'), h=+p[0]; return ((h+11)%12+1)+':'+p[1]+(h<12?' AM':' PM'); };
+  return s.live?s.days.map(d=>DAY[d]||'').filter(Boolean).join(' & ')+' '+s.times.map(clock).join(' · '):'';
+}
+function officeSeatState(s){
+  if(!s.live) return '';
+  if(!s.enabled) return 'not switched on yet';
+  return s.lastRun&&s.lastRun.finishedAt?'last brief '+sStamp(s.lastRun.finishedAt)+(s.lastRun.status&&s.lastRun.status!=='completed'?' ('+String(s.lastRun.status).replace('_',' ')+')':''):'no brief yet';
+}
+function officeSeatWhen(s){ return s.live?officeSeatSched(s)+' · '+officeSeatState(s):''; }
+/* which seat a desk reports to: the runner's own list when the Mac answers, this page's roster until then */
+function officeSeatOf(d){
+  const live=officeExec&&Array.isArray(officeExec.seats)?officeExec.seats.find(s=>Array.isArray(s.desks)&&s.desks.indexOf(d.key)>=0):null;
+  return live&&OFFICE_SEATS.some(s=>s.key===live.key)?live.key:d.seat;
+}
+/* desks the runner files under another seat than this page draws them in: said on the board, never silent */
+function officeSeatDrift(){ return officeExec&&Array.isArray(officeExec.seats)?OFFICE_DESKS.filter(d=>d.seat!=='ceo' && officeSeatOf(d)!==d.seat).map(d=>d.name):[]; }
+function officeSeatLine(d){
+  const L=officeLane(officeSeatOf(d));
+  if(L.key==='ceo') return 'Your own office · reports to you, and keeps the board’s minutes';
+  const s=officeSeatRows().find(x=>x.key===L.key);
+  return 'Reports to the '+L.short+' · '+(s?s.holder.name:L.agent)+(s&&s.holder.kind==='person'?'':' (AI officer)');
+}
+function renderOfficeBoard(){
+  const host=el('officeBoard'), head=el('officeBoardHead'); if(!host) return;
+  host.textContent='';
+  const line=el('deskSeatLine'), open=officeSel?OFFICE_DESKS.find(x=>x.key===officeSel):null; if(line && open) line.textContent=officeSeatLine(open);
+  if(head){ head.textContent=''; head.appendChild(officeH('b',null,'THE BOARD')); head.appendChild(officeH('span',null,'Four seats under you. Every desk reports to exactly one; Ada is your own office.'));
+    if(!officeExec && officeExecErr) head.appendChild(officeH('span','warn',officeExecErr==='old'?'Restart JARVIS on the Mac to load the board; shown as designed until then.':'Shown as designed: the Mac that runs the office is not answering.')); }
+  const drift=officeSeatDrift();
+  if(head && drift.length) head.appendChild(officeH('span','warn','The runner files '+drift.join(', ')+' under another seat than this floor draws: the runner decides, and the floor needs redrawing.'));
+  /* Is the office producing? The runner's own ledger says: three runs or more stopped on an error with no answer from a provider
+     between them is said here, with the words the last one stopped on. Without it a dead sign-in reads as desks that are merely late. */
+  const hl=officeExec&&officeExec.health, stop=hl&&hl.lastStop;
+  if(head && stop && hl.stoppedSince>=3){
+    const line=officeH('span','warn health',(hl.lastAnswered?'No run has had an answer from an AI provider since '+sStamp(hl.lastAnswered):'No run has had an answer from an AI provider yet')+': '+hl.stoppedSince+' have stopped on an error since. The last, '+officeRunName(stop.job)+' on '+sStamp(stop.at)+', stopped on: '+stop.error);
+    line.id='officeHealth'; head.appendChild(line);
+  }
+  /* one slim card a seat: who holds it and where it stands. Its desks are listed ONCE, under the floor, a lane together */
+  officeSeatRows().forEach(s=>{
+    const card=officeH('article','seat'); card.dataset.seat=s.key; card.style.setProperty('--department',s.color);
+    const who=s.holder.name||s.agent, desks=s.desks.filter(k=>OFFICE_DESKS.some(x=>x.key===k)), extra=s.desks.filter(k=>!OFFICE_DESKS.some(x=>x.key===k)).map(k=>OFFICE_ROUTINES[k]||k);
+    card.tabIndex=0; card.setAttribute('role','button'); card.setAttribute('aria-label','Manage the '+s.short+' seat · '+s.title+' · '+who); card.title=s.title+' · '+s.lane;
+    const top=officeH('div','top'); top.appendChild(officeH('span','short',s.short)); top.appendChild(officeH('span','manage','Manage ›')); card.appendChild(top);
+    card.appendChild(officeH('div','holder',who));
+    card.appendChild(officeH('div','kind',String(s.lane).split(':')[0]+' · '+(s.holder.kind==='person'?(s.holder.email||'a person')+', staffed by '+s.agent:'AI officer')));
+    card.appendChild(officeH('div','when',[desks.length+' desk'+(desks.length===1?'':'s')+(extra.length?' + '+extra.join(', '):''),officeSeatState(s)].filter(Boolean).join(' · ')));
+    const open=()=>officeSeatDialog(s.key);
+    card.addEventListener('click',open); card.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); open(); } });
+    host.appendChild(card);
+  });
+}
+function officeSeatDialog(key){
+  const s=officeSeatRows().find(x=>x.key===key); if(!s) return;
+  officeDialog(s.short+' · '+s.title,(form,msg,dialog)=>{
+    form.appendChild(officeH('p','',s.lane));
+    if(s.live) form.appendChild(officeH('p','officeHint','Briefs you '+officeSeatSched(s)+' · '+officeSeatState(s)+'.'));
+    form.appendChild(officeH('p','officeHint','Reports to this seat: '+s.desks.map(k=>{ const d=OFFICE_DESKS.find(x=>x.key===k); return d?d.name+' ('+d.who+')':(OFFICE_ROUTINES[k]||k); }).join(', ')+'.'));
+    if(!s.live){ form.appendChild(officeH('p','officeFeedback',officeExecErr==='old'?'The runner on this Mac does not know the board yet. Restart JARVIS to load it.':'The Mac that runs the office is not answering. Who holds a seat is recorded there, so nothing can be changed from here right now.')); return; }
+    const kind=officeField(form,'Who holds the seat',s.holder.kind==='person'?'person':'agent','select',[['agent','The AI officer · '+s.agent],['person','A person I name']]); kind.id='seatKind';
+    const name=officeField(form,'Their name',s.holder.kind==='person'?s.holder.name:'','text'); name.id='seatName'; name.maxLength=80;
+    const mail=officeField(form,'Their Gmail or Google Workspace address',s.holder.kind==='person'?s.holder.email:'','email'); mail.id='seatMail'; mail.maxLength=120;
+    const explain=officeH('p','officeHint',''); explain.id='seatExplain'; form.appendChild(explain);
+    const show=()=>{ const p=kind.value==='person'; name.parentElement.hidden=!p; mail.parentElement.hidden=!p;
+      explain.textContent=p?'The seat becomes theirs and '+s.agent+' becomes its staff: the seat’s brief goes to this address with you in copy, and what they write back from it is handed to the seat’s desks as priorities. It is an address, not a sign-in: it gives them no access to this dashboard or to your mail. They approve nothing; an approval stays yours.'
+        :s.agent+' holds the seat: two briefs a week to you and priorities to its own desks. It approves nothing.'; };
+    kind.addEventListener('change',show); show();
+    const save=officeButton(form,'Save who holds the seat',async()=>{
+      if(kind.value==='person' && (!name.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.value.trim()))){ msg.textContent='Give their name and the address their mail comes from.'; return; }
+      save.disabled=true; msg.textContent='saving…';
+      try{ officeExec=await brainAsk('/office/exec/assign',{seat:s.key,kind:kind.value,name:name.value.trim(),email:mail.value.trim()}); dialog.close(); renderOfficeBoard(); }
+      catch(e){ msg.textContent='Not saved: '+e.message; save.disabled=false; }
+    }); save.id='seatSave';
+    /* a task for the seat, now: the same queue a desk's task goes to */
+    form.appendChild(officeH('h3','','Hand the seat a task now'));
+    const task=officeField(form,'One task, in your words','','textarea'); task.id='seatTask'; task.maxLength=2000;
+    const go=officeButton(form,'Hand it to the '+s.short,async()=>{
+      const w=task.value.trim(); if(w.length<8){ msg.textContent='Say what you want done.'; return; }
+      go.disabled=true; msg.textContent='handing it over…';
+      try{ await brainAsk('/office/assign',{job:s.key,task:w}); task.value=''; msg.textContent='Queued. The seat picks it up at the next tick.'; }
+      catch(e){ msg.textContent='Not queued: '+e.message; }
+      finally{ go.disabled=false; }
+    }); go.id='seatTaskGo';
+  });
+}
+
+/* ══ LANDMAN ═══════════════════════════════════════════════════════════════
+   Thomas, 2026-12-22: "we shold probably have a landman tab as well specific
+   to getting land leases and contracts for site host leases for bess".
+   ONE book, read from the Mac (jarvis_sites.land_book, which runs
+   scripts/land-book.js in omega-core): the candidate sheet and its screen,
+   Cole's log of what happened, and Thomas's own three approvals, which are
+   kept in a file the desk cannot write. This page holds NO rule: a parcel's
+   stage, what its lease still needs and whether a move is allowed are the
+   book's answers, and a refusal is shown in the book's words. The contract's
+   terms are a file on the Mac; none of them is in this page.
+   The third tab is Dev Co (Thomas: "take and address and run it in site
+   finder and do a feasibility study report ... basically go no go"): the
+   study is Site Finder's own, run on the Mac by scripts/feasibility-run.js. */
+let landBook=null, landErr='', landAt=0, landBusy=false, landSel=null, landTab='pipeline', landStageF=null, landSay=null, landWired=false;
+let landStudies=null, studiesErr='', studyTimer=null; const studyLists=new Set();
+const LAND_SHOW=200;
+function landWire(){
+  if(landWired) return; landWired=true;
+  el('landRefresh').addEventListener('click',()=>loadLand(true));
+  el('landScreen').addEventListener('click',landRunScreen);
+  el('landTask').addEventListener('click',landTaskDialog);
+}
+async function loadLand(force){
+  if(landBusy) return;
+  if(landBook && !force && Date.now()-landAt<60000){ renderLand(); return; }
+  landBusy=true; landErr='';
+  try{
+    if(!brainOn) await probeBrain();
+    if(!brainOn){ landBook=null; landErr='offline'; }
+    else{
+      landBook=await brainAsk('/land/book'); landAt=Date.now();
+      if(force||!officeExec) await loadOfficeExec();   /* whether Cole's desk is switched on is the runner's to say */
+      try{ landStudies=await brainAsk('/devco/studies'); studiesErr=''; }catch(e){ landStudies=null; studiesErr=e.status===404?'old':(e.message||'unreadable'); }
+    }
+  }catch(e){ landBook=null; landErr=e.status===404?'old':(e.message||'unreadable'); }
+  finally{ landBusy=false; }
+  renderLand();
+}
+function landKw(kw){ return kw==null||kw===''||isNaN(kw)?dash:(kw>=1000?(Math.round(kw/100)/10)+' MW':Math.round(kw)+' kW'); }
+function landDay(iso){ if(!iso) return ''; const s=String(iso), d=new Date(s.length<=10?s+'T12:00:00':s); return isNaN(d)?s:d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function landStageOf(key){ return landBook&&landBook.stages?landBook.stages.find(s=>s.key===key):null; }
+function landChip(p){ const st=landStageOf(p.stage), cls=p.stage==='signed'?'good':(p.stage==='declined'||p.stage==='dropped'||p.stage==='out')?'bad':(st&&st.who==='thomas')?'thomas':''; return officeH('span','landChip'+(cls?' '+cls:''),p.stageLabel||p.stage); }
+function landName(p){ return p.address||p.id; }
+function landTd(tr,text,small,cls){ const td=officeH('td',cls||null); if(text&&text.nodeType) td.appendChild(text); else td.appendChild(document.createTextNode(text==null||text===''?dash:String(text))); if(small) td.appendChild(officeH('small',null,small)); tr.appendChild(td); return td; }
+function landTable(cols){ const t=officeH('table','landTable'), cg=document.createElement('colgroup'), th=officeH('thead'), hr=officeH('tr'); cols.forEach(c=>{ const col=document.createElement('col'); col.style.width=c[1]; cg.appendChild(col); const h=officeH('th',c[2]||null,c[0]); h.title=c[0]; hr.appendChild(h); }); t.appendChild(cg); th.appendChild(hr); t.appendChild(th); const tb=officeH('tbody'); t.appendChild(tb); return {table:t, body:tb, cols:cols}; }
+/* on the page: every cell carries its column's name, which a narrow panel shows above it (the table becomes one card a row) */
+function landMount(parent,t){ [].forEach.call(t.body.rows,r=>[].forEach.call(r.cells,(c,i)=>{ if(t.cols[i]) c.dataset.label=t.cols[i][0]; })); parent.appendChild(t.table); }
+function landSelect(id){ landSel=(landSel===id)?null:id; landSay=null; renderLand(); if(landSel && window.matchMedia('(max-width:1250px)').matches){ const s=el('landSide'); if(s) s.scrollIntoView({block:'start',behavior:'smooth'}); } }
+async function landUpdate(change, done){
+  landSay={text:'recording…',ok:true}; landPaintSay();
+  try{
+    const r=await brainAsk('/land/update',change);
+    if(r.book && r.book.ready){ landBook=r.book; landAt=Date.now(); }
+    const why=String(r.message||'').replace(/^REFUSED:\s*/,'').split('\n')[0].trim();
+    landSay={text:r.ok?(done||'Recorded.'):('Not recorded: '+(why||'the land book refused that')+'.').replace(/\.\.$/,'.'), ok:!!r.ok};
+  }catch(e){ landSay={text:'Not recorded: '+e.message, ok:false}; }
+  renderLand();
+}
+function landPaintSay(){ const m=el('landSay'); if(m){ m.textContent=landSay?landSay.text:''; m.className='landMsg'+(landSay&&landSay.ok?' ok':''); } }
+async function landRunScreen(){
+  const b=el('landScreen'), note=el('landNote'); b.disabled=true; const was=note.textContent; note.textContent='Running the screen over the sheet…';
+  try{ const r=await brainAsk('/land/screen',{}); if(r.book && r.book.ready){ landBook=r.book; landAt=Date.now(); } renderLand(); if(!r.ok) el('landNote').textContent='The screen did not finish: '+(r.message||'no reason given'); }
+  catch(e){ note.textContent=was; note.className='landNote warn'; note.textContent='The screen was not run: '+e.message; b.disabled=false; }
+}
+function landTaskDialog(){
+  officeDialog('Hand Cole a task',(form,msg)=>{
+    form.appendChild(officeH('p','officeHint','One task, in your words. Cole starts within a minute or two under the Land desk’s own rules: a first letter to an owner, any number and any utility request still come to you as an approval.'));
+    if(officeJobOn('land')===false) form.appendChild(officeH('p','landNote warn','Cole’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is.'));
+    const task=officeField(form,'The task','','textarea'); task.id='landTaskText'; task.maxLength=2000; task.placeholder='Work Will County this week: every substation, parcels of an acre and up within a mile.';
+    const go=officeButton(form,'Hand it to Cole',async()=>{
+      const w=task.value.trim(); if(w.length<8){ msg.textContent='Say what you want done.'; return; }
+      go.disabled=true; msg.textContent='handing it over…';
+      try{ await brainAsk('/office/assign',{job:'land',task:w}); task.value=''; msg.textContent='Queued. Cole picks it up at the next tick.'; }
+      catch(e){ msg.textContent='Not queued: '+e.message; }
+      finally{ go.disabled=false; }
+    }); go.id='landTaskGo';
+  });
+}
+function renderLand(){
+  landWire();
+  const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), main=el('landMain'), side=el('landSide'), zones=el('landZones'), pill=el('nLand');
+  if(!note) return;
+  [ladder,tabs,main,side,zones].forEach(n=>{ n.textContent=''; });
+  const b=landBook, ready=!!(b&&b.ready);
+  el('landScreen').disabled=!(ready&&b.sheet&&b.termsOnFile); el('landTask').disabled=!brainOn;
+  note.className='landNote'+(ready?'':' warn'); note.textContent='';
+  if(pill) pill.textContent=ready&&b.due?String(b.due):'';
+  el('landZonesPanel').hidden=!ready;
+  if(!ready){
+    note.textContent=!b?(landErr==='offline'?'The Mac that runs the office is not answering. The land book is one folder on that Mac (the sheet, the screen, the log of what happened), so nothing is shown here rather than an empty pipeline.'
+        :landErr==='old'?'The runner on this Mac does not know the land book yet. Restart JARVIS to load it.'
+        :'The land book could not be read: '+landErr+'.')
+      :(b.why||'The land book is not ready on this Mac.');
+    landTabsDraw(tabs,false);
+    if(landTab==='studies') studiesDraw(main); else main.appendChild(officeH('p','landEmpty','Nothing to show until the land book answers.'));
+    landSideIdle(side); return;
+  }
+  const n=b.parcels.length;
+  note.appendChild(document.createTextNode('As of '+sStamp(b.at)+'. '+(b.contract?b.contract+'. ':'')+n+' parcel'+(n===1?'':'s')+' in the book'+(b.screenAt?' · screened '+sStamp(b.screenAt):' · not screened yet')+'.'));
+  const warn=[];
+  if(!b.termsOnFile) warn.push('The contract’s terms file is not on the Mac, so nothing can be screened.');
+  const coleOff=officeJobOn('land')===false;
+  if(!b.sheet) warn.push(coleOff?'There is no candidate sheet yet, and Cole’s desk is not switched on in the office’s config, so no run is coming until it is.'
+    :'There is no candidate sheet yet: Cole starts one on his first run, or hand him a county.');
+  else if(coleOff) warn.push('Cole’s desk is not switched on in the office’s config, so nobody is working this book: it changes only when you change it here.');
+  if(b.claimed) warn.push(b.claimed+' stage claim'+(b.claimed===1?'':'s')+' in the desk’s log '+(b.claimed===1?'was':'were')+' ignored: your three stages are read only from your own approvals.');
+  if(b.badLines||b.skipped) warn.push(((b.badLines||0)+(b.skipped||0))+' line(s) in the log were not understood and are left out.');
+  warn.forEach(w=>{ const s=officeH('div','landNote warn',w); note.appendChild(s); });
+  /* the ladder */
+  b.stages.forEach(s=>{
+    const c=b.counts[s.key]||0, t=officeH('button','landStage'+(s.who==='thomas'?' thomas':'')+(c?'':' zero')); t.type='button'; t.dataset.stage=s.key;
+    t.setAttribute('aria-pressed',String(landStageF===s.key)); t.title=s.what+(s.who==='thomas'?' · yours to set':s.who==='derived'?' · read off the screen':' · the desk records it');
+    t.appendChild(officeH('span','n',String(c))); t.appendChild(officeH('span','l',s.label)); t.appendChild(officeH('span','g',s.who==='thomas'?'you · '+s.gate:s.gate));
+    t.addEventListener('click',()=>{ landStageF=(landStageF===s.key)?null:s.key; landTab='pipeline'; renderLand(); });
+    ladder.appendChild(t);
+  });
+  landTabsDraw(tabs,true);
+  if(landTab==='leases') landLeasesDraw(main); else if(landTab==='studies') studiesDraw(main); else landPipelineDraw(main);
+  /* by zone */
+  if(!b.zones.length) zones.appendChild(officeH('p','landEmpty','No parcel has a zone on the record yet.'));
+  else{
+    const t=landTable([['Zone','14%'],['Cap on file','15%','landNum'],['Lease through','19%'],['Screened','13%','landNum'],['In talks','13%','landNum'],['Signed','11%','landNum'],['Signed size','15%','landNum']]); t.table.classList.add('landZones');
+    b.zones.forEach(z=>{ const tr=officeH('tr'); landTd(tr,z.zone); landTd(tr,z.capKw==null?'not on file':landKw(z.capKw),null,'landNum'); landTd(tr,landDay(z.leaseThrough)||dash); landTd(tr,String(z.screened),null,'landNum'); landTd(tr,String(z.inTalks),z.pipelineKw?landKw(z.pipelineKw):null,'landNum'); landTd(tr,String(z.signed),null,'landNum'); landTd(tr,z.signedKw?landKw(z.signedKw):dash,null,'landNum'); t.body.appendChild(tr); });
+    landMount(zones,t);
+    zones.appendChild(officeH('p','landNote','Sizes are each parcel at the contract’s per-site figure, a planning number until a utility answers. A cap “not on file” is blank in the agreement as drafted; nothing here assumes one.'));
+  }
+  const p=landSel?b.parcels.find(x=>x.id===landSel):null;
+  if(p) landSideParcel(side,p); else { landSel=null; landSideIdle(side); }
+}
+function landTabsDraw(tabs,ready){
+  const b=landBook, live=ready?b.parcels.filter(p=>p.stage!=='out').length:0, st=landStudies&&landStudies.studies?landStudies.studies.length:0;
+  [['pipeline','Pipeline'+(ready?' · '+live:'')],['leases','Leases & contracts'+(ready?' · '+b.leases:'')],['studies','Site studies'+(st?' · '+st:'')]].forEach(x=>{
+    const t=officeH('button',null,x[1]); t.type='button'; t.dataset.tab=x[0]; t.setAttribute('aria-pressed',String(landTab===x[0])); t.addEventListener('click',()=>{ landTab=x[0]; renderLand(); }); tabs.appendChild(t);
+  });
+  if(!ready) return;
+  [['declined','Owner declined'],['dropped','Dropped'],['out','Out at the screen']].forEach(x=>{
+    const c=b.counts[x[0]]||0; if(!c && landStageF!==x[0]) return;
+    const t=officeH('button',null,x[1]+' · '+c); t.type='button'; t.dataset.stage=x[0]; t.setAttribute('aria-pressed',String(landStageF===x[0])); t.addEventListener('click',()=>{ landStageF=(landStageF===x[0])?null:x[0]; landTab='pipeline'; renderLand(); }); tabs.appendChild(t);
+  });
+}
+function landPipelineDraw(main){
+  const b=landBook, rows=b.parcels.filter(p=>landStageF?p.stage===landStageF:p.stage!=='out');
+  if(landStageF){ const st=landStageOf(landStageF), r=officeH('div','landRow'); r.appendChild(officeH('span','landNote','Showing '+rows.length+' at “'+(st?st.label:landStageF)+'”'+(st?': '+st.what.toLowerCase()+'.':'.'))); const c=officeH('button','landBtn','Show all'); c.type='button'; c.addEventListener('click',()=>{ landStageF=null; renderLand(); }); r.appendChild(c); main.appendChild(r); }
+  if(!rows.length){ main.appendChild(officeH('p','landEmpty',b.parcels.length?'No parcel is at that stage.':'No parcels yet. Cole works outward from substations one county at a time'+(officeJobOn('land')===false?', once his desk is switched on.':': hand him a county to start, or wait for his first run.')+' A list from a county or a property-data export goes in through the intake and lands here.')); return; }
+  const t=landTable([['Parcel','22%'],['Zone','10%'],['Acres','9%','landNum'],['Substation','17%'],['Power','14%'],['Stage','13%'],['Next step','15%']]);
+  rows.slice(0,LAND_SHOW).forEach(p=>{
+    const tr=officeH('tr',landSel===p.id?'sel':null); tr.dataset.id=p.id; tr.tabIndex=0;
+    landTd(tr,landName(p),[p.county,p.state].filter(Boolean).join(', ')+(p.apn?' · APN '+p.apn:p.address?' · '+p.id:''));
+    landTd(tr,p.zone||dash,null,'landZone').title=p.zone||'';
+    landTd(tr,p.acres==null?dash:String(Math.round(p.acres*10)/10),null,'landNum');
+    landTd(tr,p.substation||dash,[p.substationMiles==null?'':(Math.round(p.substationMiles*100)/100)+' mi',p.subKv?p.subKv+' kV':''].filter(Boolean).join(' · '));
+    landTd(tr,p.power||(p.onScreen?'not checked':dash));
+    landTd(tr,landChip(p),p.stageAt?'since '+landDay(p.stageAt):(p.stage==='identified'&&p.missing.length?'missing '+p.missing.length+' fact'+(p.missing.length===1?'':'s'):''));
+    const nx=landTd(tr,p.next?p.next.text:dash,p.next&&p.next.due?'due '+landDay(p.next.due):''); if(p.late){ nx.appendChild(document.createTextNode(' ')); nx.appendChild(officeH('span','landChip warn','late')); }
+    tr.addEventListener('click',()=>landSelect(p.id)); tr.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); landSelect(p.id); } });
+    t.body.appendChild(tr);
+  });
+  landMount(main,t);
+  if(rows.length>LAND_SHOW) main.appendChild(officeH('p','landNote','Showing the first '+LAND_SHOW+' of '+rows.length+'. Pick a stage above to narrow it.'));
+}
+function landLeasesDraw(main){
+  const b=landBook, at=['loi','diligence','lease-drafted','signed'], rows=b.parcels.filter(p=>at.indexOf(p.stage)>=0);
+  main.appendChild(officeH('p','landNote','Every parcel from an LOI on: the kind of agreement, the term against what the contract needs in that zone, the documents on file and the site-control rights the lease must grant. A lease is read by Legal and signed only by you.'));
+  if(!rows.length){ main.appendChild(officeH('p','landEmpty','Nothing is at LOI yet. A parcel arrives here when you approve its LOI; from then on its option, its lease and its site-control checklist are tracked here.')); return; }
+  const t=landTable([['Parcel','22%'],['Owner','16%'],['Stage','12%'],['Agreement','17%'],['Docs','6%','landNum'],['Site control','10%','landNum'],['Still needed','17%']]);
+  rows.forEach(p=>{
+    const tr=officeH('tr',landSel===p.id?'sel':null); tr.dataset.id=p.id; tr.tabIndex=0;
+    landTd(tr,landName(p),[p.county,p.state].filter(Boolean).join(', ')+(p.zone?' · '+p.zone:''));
+    landTd(tr,p.owner||dash);
+    landTd(tr,landChip(p),p.stageAt?'since '+landDay(p.stageAt):'');
+    landTd(tr,p.lease.kind?p.lease.kind.replace('-',' '):'not recorded',(p.lease.termThrough?'through '+landDay(p.lease.termThrough):'term not recorded')+(p.leaseThrough?' · needs '+landDay(p.leaseThrough):''));
+    landTd(tr,String(p.lease.docs.length),null,'landNum');
+    landTd(tr,p.lease.done+' of '+p.lease.of,null,'landNum');
+    const g=p.lease.gaps; landTd(tr,g.length?g[0]:(p.stage==='signed'?'Signed':'Nothing: ready for your signature'),g.length>1?'+ '+(g.length-1)+' more':'');
+    tr.addEventListener('click',()=>landSelect(p.id)); tr.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); landSelect(p.id); } });
+    t.body.appendChild(tr);
+  });
+  landMount(main,t);
+}
+/* ── Dev Co: an address in, a go / no-go and a deck out. ONE panel, mounted in
+   the Landman tab and in the Dev Co desk's drawer. It carries no ids, so the
+   two never collide, and only the list under the form is repainted while a
+   study runs, so what is being typed is never wiped. ── */
+function studiesRepaint(){
+  studyLists.forEach(l=>{ if(!l.isConnected) studyLists.delete(l); else studiesList(l); });
+  const t=document.querySelector('#landTabs [data-tab="studies"]'), n=landStudies&&landStudies.studies?landStudies.studies.length:0;
+  if(t) t.textContent='Site studies'+(n?' · '+n:'');
+  clearTimeout(studyTimer);
+  if(landStudies&&(landStudies.running||[]).some(j=>j.status==='running')) studyTimer=setTimeout(studiesLoad,4000);
+}
+async function studiesLoad(){
+  if(!brainOn){ landStudies=null; studiesRepaint(); return; }
+  try{ landStudies=await brainAsk('/devco/studies'); studiesErr=''; }catch(e){ landStudies=null; studiesErr=e.status===404?'old':(e.message||'unreadable'); }
+  studiesRepaint();
+}
+async function studyStart(body, say, then){
+  say.className='landMsg ok'; say.textContent='starting…';
+  try{ const r=await brainAsk('/devco/study',body); say.textContent='Started for '+r.address+'. It takes about a minute. '+(then||'The result appears below.'); await studiesLoad(); return true; }
+  catch(e){ say.className='landMsg'; say.textContent='Not started: '+e.message; return false; }
+}
+function studiesDraw(main){
+  main.appendChild(officeH('p','landNote','Give Dev Co an address. It runs Site Finder’s own feasibility study on the Mac (the grid screen, the serving utility and what its map publishes, the parcel and its clear ground, fiber, water and flood) and brings back the go / no-go for a battery, compute or both, with the deck. A screening from public records on the day it ran: never an interconnection answer or an offer.'));
+  const f=officeH('div','landForm'); f.dataset.studies='form';
+  const field=(text,node,key,wide)=>{ const l=officeH('label',wide?'wide':null,text); node.dataset.f=key; l.appendChild(node); f.appendChild(l); return node; };
+  const addr=field('Site address (street, city, state, ZIP)',document.createElement('input'),'address',true); addr.type='text'; addr.maxLength=200; addr.placeholder='1000 Channahon Rd, Joliet, IL 60436';
+  const brand=field('Whose study it is (the name on the cover)',document.createElement('input'),'brand'); brand.type='text'; brand.maxLength=80;
+  const pf=field('Prepared for (optional)',document.createElement('input'),'for'); pf.type='text'; pf.maxLength=80;
+  const lvl=field('Which study',document.createElement('select'),'level'); [['1','Feasibility 1 · the go / no-go and the deck'],['0','Feasibility 0 · the quick go / no-go, no deck']].forEach(o=>{ const x=document.createElement('option'); x.value=o[0]; x.textContent=o[1]; lvl.appendChild(x); });
+  const go=officeH('button','landBtn go','Run the study'); go.type='button'; go.dataset.f='go'; const cell=officeH('label',null,'\u00a0'); cell.appendChild(go); f.appendChild(cell);
+  main.appendChild(f);
+  const say=officeH('div','landMsg'); say.dataset.f='say'; main.appendChild(say);
+  go.disabled=!brainOn;
+  go.addEventListener('click',()=>{ const a=addr.value.trim(); if(a.length<8 || !/\d/.test(a)){ say.className='landMsg'; say.textContent='Give the street address with its number, the city and the state.'; return; }
+    go.disabled=true; studyStart({address:a,brand:brand.value.trim(),preparedFor:pf.value.trim(),level:Number(lvl.value)},say).then(ok=>{ go.disabled=false; if(ok) addr.value=''; }); });
+  const list=officeH('div','studyList'); main.appendChild(list); studyLists.add(list); studiesList(list);
+}
+function studiesList(list){
+  list.textContent='';
+  const s=landStudies;
+  if(!brainOn){ list.appendChild(officeH('p','landEmpty','The Mac that runs the studies is not answering, so none can be started or shown.')); return; }
+  if(!s){ list.appendChild(officeH('p','landEmpty',studiesErr==='old'?'The runner on this Mac does not know Dev Co yet. Restart JARVIS to load it.':'The studies on file could not be read from the Mac'+(studiesErr?': '+studiesErr:'')+'.')); return; }
+  if(!s.ready && s.why) list.appendChild(officeH('p','landNote warn',s.why));
+  (s.running||[]).forEach(j=>{ const c=officeH('div','landStudy'); c.dataset.job=j.id; c.appendChild(officeH('h5',null,j.address)); c.appendChild(officeH('p',j.status==='running'?null:'landMsg',j.status==='running'?'Running… started '+sStamp(j.startedAt):'Did not finish: '+(j.error||'no reason given'))); list.appendChild(c); });
+  if(!(s.studies||[]).length && !(s.running||[]).length) list.appendChild(officeH('p','landEmpty','No study on file yet.'));
+  (s.studies||[]).forEach(x=>{
+    const c=officeH('div','landStudy'); c.dataset.study=x.id;
+    const h=officeH('h5',null,(x.address||x.id)+' '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
+    c.appendChild(officeH('p','landNote',[x.title,x.at?sStamp(x.at):'',x.gaps?x.gaps+' thing'+(x.gaps===1?'':'s')+' not read or still to close':''].filter(Boolean).join(' · ')));
+    if(x.text) c.appendChild(officeH('p',null,x.text));
+    (x.cases||[]).forEach(k=>{ c.appendChild(officeH('p',null,(k.title||k.key)+(k.primary?' (primary)':'')+': '+(k.words||k.decision||''))); });
+    const acts=officeH('div','landRow');
+    const show=officeH('button','landBtn',x.deck?'Show the deck in Finder':'Show the memo in Finder'); show.type='button'; const sm=officeH('span','landMsg');
+    show.addEventListener('click',async()=>{ show.disabled=true; try{ const r=await brainAsk('/devco/reveal',{id:x.id}); sm.className='landMsg ok'; sm.textContent='Shown in Finder: '+r.shown; }catch(e){ sm.className='landMsg'; sm.textContent='Not shown: '+e.message; } show.disabled=false; });
+    acts.appendChild(show); if(x.deck) acts.appendChild(officeH('span','landNote',x.deck)); acts.appendChild(sm); c.appendChild(acts);
+    if(x.memo){ const d=officeH('details'); d.appendChild(officeH('summary',null,'The go / no-go memo')); d.appendChild(officeH('pre',null,x.memo)); c.appendChild(d); }
+    list.appendChild(c);
+  });
+}
+/* ── the side: what needs you, or one parcel ── */
+function landSideIdle(side){
+  side.appendChild(officeH('h3',null,'What needs you'));
+  const b=landBook;
+  if(!b||!b.ready){ side.appendChild(officeH('p','landNote','Nothing can be read yet.')); return; }
+  const at=k=>b.parcels.filter(p=>p.stage===k), rows=[];
+  const ready=at('lease-drafted').filter(p=>!p.lease.gaps.length), late=b.parcels.filter(p=>p.late);
+  if(ready.length) rows.push([ready.length+' lease'+(ready.length===1?' is':'s are')+' drafted with nothing missing: yours to sign.','lease-drafted']);
+  if(at('talking').length) rows.push([at('talking').length+' owner'+(at('talking').length===1?' is':'s are')+' talking: the terms and the LOI are your decision, after a site study.','talking']);
+  if(at('screened').length) rows.push([at('screened').length+' parcel'+(at('screened').length===1?' passes':'s pass')+' the screen: Cole sends you each first letter to approve.','screened']);
+  if(late.length) rows.push([late.length+' next step'+(late.length===1?' is':'s are')+' past its date.',null]);
+  if(!rows.length) side.appendChild(officeH('p','landNote',b.parcels.length?'Nothing is waiting on you in the land book.':'The book is empty: nothing is waiting on you.'));
+  rows.forEach(r=>{ const d=officeH('div','sSug act',r[0]); if(r[1]){ d.style.cursor='pointer'; d.addEventListener('click',()=>{ landStageF=r[1]; landTab='pipeline'; renderLand(); }); } side.appendChild(d); });
+  const how=officeH('div','landSec'); how.appendChild(officeH('h4',null,'How a parcel moves'));
+  how.appendChild(officeH('p','landNote','Identified and Screened are read off the sheet. Three stages are yours and are set only here: the first letter approved, the LOI approved, and signed. Cole records the rest as it happens. Nothing goes to an owner before the letter is approved, and a parcel is not signed until its lease is on file, runs through the date the contract needs in that zone, and every site-control right is ticked against the document.'));
+  how.appendChild(officeH('p','landNote','The small word under each stage is the gate it counts toward: Identify, Qualify, LOI, Diligence, then SHA, the site host agreement.'));
+  side.appendChild(how);
+  side.appendChild(officeH('p','landNote','Pick a parcel to see its facts, its lease and its history.'));
+}
+function landSideParcel(side,p){
+  const b=landBook, st=landStageOf(p.stage);
+  const hd=officeH('div','landRow'); const h=officeH('h3',null,landName(p)); h.style.cssText='margin:0;flex:1 1 200px;text-transform:none;letter-spacing:0;font:600 17px system-ui;color:#f4f8fc;overflow-wrap:anywhere'; hd.appendChild(h); hd.appendChild(landChip(p));
+  const x=officeH('button','landBtn','Close'); x.type='button'; x.id='landClose'; x.addEventListener('click',()=>landSelect(p.id)); hd.appendChild(x); side.appendChild(hd);
+  side.appendChild(officeH('p','landNote',[p.id,[p.county,p.state].filter(Boolean).join(', '),p.apn?'APN '+p.apn:'',p.onScreen?'':'no longer on the sheet'].filter(Boolean).join(' · ')));
+  const say=officeH('div','landMsg'); say.id='landSay'; side.appendChild(say); landPaintSay();
+  const dl=officeH('dl','landKV'), kv=(k,v)=>{ if(v==null||v==='') return; dl.appendChild(officeH('dt',null,k)); dl.appendChild(officeH('dd',null,String(v))); };
+  kv('Where it stands',(p.stageLabel||p.stage)+(st&&st.gate?' · gate: '+st.gate:'')+(p.stageAt?' · since '+landDay(p.stageAt):''));
+  if(p.closedWhy) kv('Why',p.closedWhy);
+  kv('Screen',p.verdict?(p.verdict+(p.reasons.length?': '+p.reasons.join('; '):'')+(p.missing.length?' · missing: '+p.missing.join(', '):'')):'');
+  kv('Zone',p.zone); kv('Acres',p.acres==null?'':Math.round(p.acres*100)/100); kv('Zoning',p.zoning); kv('Flood zone',p.floodZone);
+  kv('Substation',p.substation?(p.substation+[p.subKv?' · '+p.subKv+' kV':'',p.substationMiles==null?'':' · '+(Math.round(p.substationMiles*100)/100)+' mi'].join('')):'');
+  kv('Utility',p.utility); kv('Power',p.power?(p.power+(p.hostingAsOf?' · as of '+landDay(p.hostingAsOf):'')):'');
+  kv('Owner of record',p.owner); kv('Mailing address',p.ownerMailing);
+  kv('Battery, planning size',p.siteKw?landKw(p.siteKw):''); kv('Lease must run through',landDay(p.leaseThrough));
+  side.appendChild(dl);
+  const closed=p.stage==='declined'||p.stage==='dropped';
+  /* move it */
+  const mv=officeH('div','landSec'); mv.appendChild(officeH('h4',null,'Move it')); side.appendChild(mv);
+  const mine={screened:['letter-approved','Approve the first letter'],talking:['loi','LOI approved and out'],'lease-drafted':['signed','Signed: site control held']}[p.stage];
+  if(mine){ const r=officeH('div','landRow'), go=officeH('button','landBtn go',mine[1]); go.type='button'; go.id='landMine'; go.addEventListener('click',()=>landUpdate({id:p.id,stage:mine[0],note:mine[1]})); r.appendChild(go); r.appendChild(officeH('span','landNote','Yours alone. The book checks it and says so if it cannot stand.')); mv.appendChild(r); }
+  const r2=officeH('div','landRow'), sel=document.createElement('select'); sel.id='landMoveTo';
+  b.stages.filter(s=>s.who!=='derived').concat(b.closed).forEach(s=>{ const o=document.createElement('option'); o.value=s.key; o.textContent=s.label+(s.who==='thomas'?' (yours)':''); sel.appendChild(o); });
+  { const order=b.stages.filter(s=>s.who!=='derived').map(s=>s.key), i=order.indexOf(p.stage); sel.value=order[Math.min(i+1,order.length-1)]; }
+  const why=document.createElement('input'); why.type='text'; why.id='landMoveNote'; why.maxLength=300; why.placeholder='What happened (needed to close a parcel or move it back)';
+  const rec=officeH('button','landBtn','Record'); rec.type='button'; rec.id='landMoveGo'; rec.addEventListener('click',()=>landUpdate({id:p.id,stage:sel.value,note:why.value.trim()}));
+  r2.appendChild(sel); r2.appendChild(why); r2.appendChild(rec); mv.appendChild(r2);
+  /* next step */
+  const nx=officeH('div','landSec'); nx.appendChild(officeH('h4',null,'Next step')); side.appendChild(nx);
+  if(p.next){ const cur=officeH('p','landNote',p.next.text+(p.next.due?' · due '+landDay(p.next.due):'')+' '); if(p.late) cur.appendChild(officeH('span','landChip warn','late')); nx.appendChild(cur); }
+  const r3=officeH('div','landRow'), nt=document.createElement('input'); nt.type='text'; nt.id='landNext'; nt.maxLength=300; nt.placeholder=p.next?'Replace it, or leave blank to clear':'The one thing that moves it'; const nd=document.createElement('input'); nd.type='date'; nd.id='landNextDue';
+  const ns=officeH('button','landBtn','Save'); ns.type='button'; ns.id='landNextGo'; ns.addEventListener('click',()=>{ const c={id:p.id,next:nt.value.trim()}; if(nd.value) c.due=nd.value; landUpdate(c,nt.value.trim()?'Next step saved.':'Next step cleared.'); });
+  r3.appendChild(nt); r3.appendChild(nd); r3.appendChild(ns); nx.appendChild(r3);
+  /* contact */
+  const ct=officeH('div','landSec'); ct.appendChild(officeH('h4',null,'Contact with the owner · '+p.contacts)); side.appendChild(ct);
+  if(p.lastContact) ct.appendChild(officeH('p','landNote','Last: '+p.lastContact.channel+' · '+landDay(p.lastContact.at)+(p.lastContact.text?' · '+p.lastContact.text:'')));
+  const r4=officeH('div','landRow'), ch=document.createElement('select'); ch.id='landChannel'; b.contactChannels.forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=k; ch.appendChild(o); });
+  const cn=document.createElement('input'); cn.type='text'; cn.id='landContactNote'; cn.maxLength=300; cn.placeholder='What was said, in their words';
+  const cs=officeH('button','landBtn','Log it'); cs.type='button'; cs.id='landContactGo'; cs.addEventListener('click',()=>landUpdate({id:p.id,contact:ch.value,note:cn.value.trim()},'Contact logged.'));
+  r4.appendChild(ch); r4.appendChild(cn); r4.appendChild(cs); ct.appendChild(r4);
+  if(['identified','screened','out'].indexOf(p.stage)>=0) ct.appendChild(officeH('p','landNote','The book refuses a contact before you have approved the first letter.'));
+  /* the lease */
+  const ls=officeH('div','landSec'); ls.id='landLease'; ls.appendChild(officeH('h4',null,'Lease & site control')); side.appendChild(ls);
+  const L=p.lease, open=['loi','diligence','lease-drafted','signed'].indexOf(p.stage)>=0;
+  if(!open && !closed) ls.appendChild(officeH('p','landNote','Opens when an LOI is out. Until then there is no agreement to record.'));
+  else{
+    const dl2=officeH('dl','landKV'), kv2=(k,v)=>{ dl2.appendChild(officeH('dt',null,k)); dl2.appendChild(officeH('dd',null,v)); };
+    kv2('Agreement',L.kind?L.kind.replace('-',' '):'not recorded'); kv2('Runs through',L.termThrough?landDay(L.termThrough):'not recorded'); kv2('Needs',p.leaseThrough?landDay(p.leaseThrough):'no date on file for this zone'); ls.appendChild(dl2);
+    const r5=officeH('div','landRow'), lk=document.createElement('select'); lk.id='landLeaseKind'; b.leaseKinds.forEach(k=>{ const o=document.createElement('option'); o.value=k; o.textContent=k.replace('-',' '); if(k===L.kind) o.selected=true; lk.appendChild(o); });
+    const lt=document.createElement('input'); lt.type='date'; lt.id='landLeaseThrough'; lt.value=L.termThrough||'';
+    const lsv=officeH('button','landBtn','Save'); lsv.type='button'; lsv.id='landLeaseGo'; lsv.addEventListener('click',()=>{ const c={id:p.id,leaseKind:lk.value}; if(lt.value) c.leaseThrough=lt.value; landUpdate(c,'Agreement saved.'); });
+    r5.appendChild(lk); r5.appendChild(lt); r5.appendChild(lsv); ls.appendChild(r5);
+    if(L.docs.length){ const ul=officeH('ul','landHist'); L.docs.forEach(d=>{ const li=officeH('li'); li.appendChild(officeH('time',null,landDay(d.at))); li.appendChild(document.createTextNode(d.ref)); ul.appendChild(li); }); ls.appendChild(ul); }
+    const r6=officeH('div','landRow'), dc=document.createElement('input'); dc.type='text'; dc.id='landDoc'; dc.maxLength=300; dc.placeholder='A document on file: its Drive link or its name';
+    const ds=officeH('button','landBtn','Add'); ds.type='button'; ds.id='landDocGo'; ds.addEventListener('click',()=>{ if(!dc.value.trim()){ landSay={text:'Name the document.',ok:false}; landPaintSay(); return; } landUpdate({id:p.id,leaseDoc:dc.value.trim()},'Document on file.'); });
+    r6.appendChild(dc); r6.appendChild(ds); ls.appendChild(r6);
+    if(!L.checks.length) ls.appendChild(officeH('p','landNote','No site-control items are on file in the contract’s terms, so there is no checklist to tick.'));
+    L.checks.forEach(c=>{
+      const row=officeH('div','landCheck'+(c.done?' done':'')); row.dataset.check=c.key; row.appendChild(officeH('span','box',c.done?'✓':''));
+      const body=officeH('div'); body.style.cssText='flex:1;min-width:0'; body.appendChild(document.createTextNode(c.label)); if(c.done) body.appendChild(officeH('small',null,[c.note,c.by,landDay(c.at)].filter(Boolean).join(' · '))); row.appendChild(body);
+      const tb=officeH('button','landBtn',c.done?'Untick':'Tick'); tb.type='button'; tb.style.minHeight='28px'; tb.style.padding='3px 9px';
+      tb.addEventListener('click',()=>{ if(c.done){ landUpdate({id:p.id,check:c.key,undo:true},'Unticked.'); return; } const sec=el('landCheckNote').value.trim(); landUpdate({id:p.id,check:c.key,note:sec},'Ticked.'); });
+      row.appendChild(tb); ls.appendChild(row);
+    });
+    if(L.checks.length){ const r7=officeH('div','landRow'), sn=document.createElement('input'); sn.type='text'; sn.id='landCheckNote'; sn.maxLength=200; sn.placeholder='Before you tick: the section of the document that grants it'; r7.appendChild(sn); ls.appendChild(r7); }
+    if(L.gaps.length){ ls.appendChild(officeH('p','landNote warn','Still needed before it can be signed:')); const ul=officeH('ul','landHist'); L.gaps.forEach(g=>ul.appendChild(officeH('li',null,g))); ls.appendChild(ul); }
+    else if(p.stage!=='signed') ls.appendChild(officeH('p','landNote','Nothing is missing on the record.'));
+  }
+  /* a study of this site */
+  const sv=officeH('div','landSec'); sv.appendChild(officeH('h4',null,'Site study · Dev Co')); side.appendChild(sv);
+  const mineS=landStudies&&landStudies.studies?landStudies.studies.filter(s=>p.address&&s.address&&s.address.toLowerCase().indexOf(p.address.toLowerCase().slice(0,18))===0):[];
+  if(mineS.length) sv.appendChild(officeH('p','landNote','On file: '+(mineS[0].words||mineS[0].decision)+' · '+sStamp(mineS[0].at)));
+  const r8=officeH('div','landRow'), sg=officeH('button','landBtn','Run the go / no-go on this site'); sg.type='button'; sg.id='landStudyGo'; const ss=officeH('span','landMsg');
+  if(!p.address){ sg.disabled=true; ss.textContent='No street address on the sheet for this parcel.'; }
+  sg.addEventListener('click',()=>{ sg.disabled=true; studyStart({address:p.address+(p.state&&!new RegExp('\\b'+p.state+'\\b').test(p.address)?', '+p.state:''),level:1},ss,'The result appears under Site studies.').then(()=>{ sg.disabled=false; }); });
+  r8.appendChild(sg); r8.appendChild(ss); sv.appendChild(r8);
+  /* history */
+  const hs=officeH('div','landSec'); hs.appendChild(officeH('h4',null,'History')); side.appendChild(hs);
+  if(!p.history.length) hs.appendChild(officeH('p','landNote','Nothing recorded yet.'));
+  else{ const ul=officeH('ul','landHist'); p.history.slice().reverse().forEach(e=>{ const li=officeH('li'); li.appendChild(officeH('time',null,landDay(e.at))); li.appendChild(document.createTextNode((e.by==='thomas'?'You: ':'')+e.text)); ul.appendChild(li); }); hs.appendChild(ul); }
+}
+
+/* The drawer is rebuilt whole on a redraw, and the floor redraws itself once a minute. Words a person has typed and
+   not sent yet (a task, a note, an address) are never redrawn away: while there are any, or the cursor is in a field,
+   a PASSIVE redraw (the minute's refresh, coming back to the tab, the runner's board arriving) leaves the drawer as
+   it is. A redraw that follows something the person did always rebuilds it. */
+function officeSideBusy(){
+  const host=el('officeSide'); if(!host) return false;
+  const a=document.activeElement;
+  if(a&&host.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+  return [].some.call(host.querySelectorAll('input,textarea,select'),f=>!/^(checkbox|radio|button|submit|file)$/.test(f.type||'')&&!f.disabled&&(f.dataset.init===undefined?f.value!=='':f.value!==f.dataset.init));
+}
+function renderOffice(passive){
   const st=officeState();
+  { const h=el('officeSideHead'), d=officeSel?OFFICE_DESKS.find(x=>x.key===officeSel):null; if(h) h.textContent=d?d.name+' · '+d.who+' '+d.last:'Overview'; }
+  renderOfficeBoard();
   renderOfficeFloor(st);
-  renderOfficeSide(st);
+  if(!(passive===true && officeSideBusy())){
+    renderOfficeSide(st);
+    const side=el('officeSide'); if(side) side.querySelectorAll('input,textarea,select').forEach(f=>{ f.dataset.init=f.value; });   /* what each field held when it was drawn */
+  }
   renderOfficeWorkspace(st);
   const ran=OFFICE_DESKS.filter(d=>st.by[d.key].cls==='ran').length;
   const waiting=OFFICE_DESKS.filter(d=>st.by[d.key].plan && st.by[d.key].plan.plan.status==='proposed').length;
@@ -10356,6 +11145,7 @@ const IX_VIEWS=[
   ['brain','Brain','how it all connects'],
   ['board','Board','post-its for the loose thinking'],
   ['office','Office','the departments: people, work and decisions'],
+  ['land','Landman','site host leases: every parcel from the first screen to a signed lease'],
   ['trading','Trading City','the paper-trading bots, on this Mac — fake money'],
   ['openwork','Open work','Active Priorities and Decisions, from the vault'],
   ['messages','Messages','your iMessage threads, and a reply box'],
@@ -12335,6 +13125,78 @@ async function sendToGlass(){
   const b = el('glassSend'), i = el('glassMsg');
   if(b) b.addEventListener('click', sendToGlass);
   if(i) i.addEventListener('keydown', e=>{ if(e.key==='Enter') sendToGlass(); });
+})();
+
+/* ── THE COMMAND PALETTE ─────────────────────────────────────────────────
+   Thomas, 2026-12-22: "a huge upgrade". Twenty-one screens and ten desks on
+   one rail is a lot of clicking; ⌘K (Ctrl+K, or "/" outside a field) is one
+   box for all of it. It holds no list of its own: the screens are the
+   rail's buttons, the desks are OFFICE_DESKS, the quick commands are QUICK,
+   and anything else typed is asked of Jarvis through the same submit() the
+   bar uses. */
+(function(){
+  const pal=el('pal'), input=el('palIn'), list=el('palList'), opener=el('palOpen');
+  if(!pal||!input||!list) return;
+  let rows=[], sel=0, lastFocus=null;
+  function openDesk(key, task){
+    officeSel=key; showView('office');
+    const ready=()=>{ try{ renderOffice(); }catch(_){} if(task){ let n=0; const t=setInterval(()=>{ const f=el('deskTask'); if(f||++n>40){ clearInterval(t); if(f){ f.scrollIntoView({block:'center'}); if(!f.disabled) f.focus(); } } },100); } };
+    try{ Promise.resolve(loadOffice(false)).then(ready,ready); }catch(_){ ready(); }
+  }
+  function items(){
+    const out=[];
+    document.querySelectorAll('#nav .navItem').forEach(b=>{
+      const name=b.firstChild?String(b.firstChild.textContent||'').replace(/^[^A-Za-z]+/,'').trim():b.dataset.view;
+      const pill=b.querySelector('.pill'); const n=pill?pill.textContent.trim():'';
+      out.push({kind:'Go to', label:name, sub:n&&n!=='—'?n+' waiting':'', words:name+' '+b.dataset.view, run:()=>showView(b.dataset.view)});
+    });
+    OFFICE_DESKS.forEach(d=>{
+      out.push({kind:'Desk', label:d.name+' · '+d.who+' '+d.last, sub:d.sched, words:d.name+' '+d.who+' '+d.last+' '+d.key+' office desk', run:()=>openDesk(d.key,false)});
+      out.push({kind:'Task', label:'Hand '+d.who+' a task now', sub:d.name, words:'task assign do now hand '+d.name+' '+d.who+' '+d.key, run:()=>openDesk(d.key,true)});
+    });
+    QUICK.forEach(([label,msg])=>out.push({kind:'Ask', label:label, sub:'“'+msg+'”', words:label+' '+msg, run:()=>submit(msg)}));
+    return out;
+  }
+  function score(it,q){
+    const hay=(it.label+' '+it.words).toLowerCase(), words=q.split(/\s+/).filter(Boolean);
+    let s=0;
+    for(const w of words){ const i=hay.indexOf(w); if(i<0) return -1; s+=(i===0?4:hay[i-1]===' '?2:1); }
+    if(it.label.toLowerCase().startsWith(q)) s+=6;
+    return s;
+  }
+  function draw(){
+    const q=input.value.trim().toLowerCase(), all=items();
+    rows=q?all.map(it=>({it,s:score(it,q)})).filter(x=>x.s>=0).sort((a,b)=>b.s-a.s).map(x=>x.it):all.filter(it=>it.kind!=='Task');
+    rows=rows.slice(0,40);
+    if(q.length>=3){ const said=input.value.trim(); rows.push({kind:'Ask', label:'Ask Jarvis: '+said, sub:'', run:()=>submit(said)}); }
+    if(sel>=rows.length) sel=Math.max(0,rows.length-1);
+    list.textContent='';
+    rows.forEach((it,i)=>{
+      const b=document.createElement('button'); b.type='button'; b.setAttribute('role','option'); b.setAttribute('aria-selected',String(i===sel)); if(i===sel) b.className='sel';
+      const k=document.createElement('span'); k.className='pk'; k.textContent=it.kind; b.appendChild(k);
+      const l=document.createElement('span'); l.textContent=it.label; b.appendChild(l);
+      if(it.sub){ const u=document.createElement('span'); u.className='ps'; u.textContent=it.sub; b.appendChild(u); }
+      b.addEventListener('click',()=>run(i)); b.addEventListener('mousemove',()=>{ if(sel!==i){ sel=i; mark(); } });
+      list.appendChild(b);
+    });
+  }
+  function mark(){ [...list.children].forEach((b,i)=>{ b.classList.toggle('sel',i===sel); b.setAttribute('aria-selected',String(i===sel)); if(i===sel) b.scrollIntoView({block:'nearest'}); }); }
+  function open(){ if(pal.classList.contains('on')) return; lastFocus=document.activeElement; pal.classList.add('on'); input.value=''; sel=0; draw(); input.focus(); }
+  function close(back){ if(!pal.classList.contains('on')) return; pal.classList.remove('on'); if(back&&lastFocus&&lastFocus.focus) try{ lastFocus.focus(); }catch(_){} }
+  function run(i){ const it=rows[i]; if(!it) return; close(false); try{ it.run(); }catch(e){ console.error(e); } }
+  input.addEventListener('input',()=>{ sel=0; draw(); });
+  input.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'){ e.preventDefault(); sel=Math.min(rows.length-1,sel+1); mark(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); sel=Math.max(0,sel-1); mark(); }
+    else if(e.key==='Enter'){ e.preventDefault(); run(sel); }
+    else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(true); }
+  });
+  pal.addEventListener('mousedown',e=>{ if(e.target===pal) close(true); });
+  if(opener) opener.addEventListener('click',open);
+  document.addEventListener('keydown',e=>{
+    if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&String(e.key).toLowerCase()==='k'){ e.preventDefault(); pal.classList.contains('on')?close(true):open(); return; }
+    if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){ const t=e.target, tag=t&&t.tagName; if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||(t&&t.isContentEditable)) return; e.preventDefault(); open(); }
+  });
 })();
 
 </script>
