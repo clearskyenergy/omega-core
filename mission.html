@@ -649,8 +649,10 @@ details.sSet summary{cursor:pointer;font-family:var(--mono);font-size:10px;lette
 /* transform:none matters. The older .coreLabel rule centres a SMALL box with
    translate(-50%,-50%); inherit that on a box stretched to inset:0 and it
    shifts itself up and left by half the whole layer, which parks the title on
-   top of the brand. Specificity won the position and lost the transform. */
-.coreLayer .coreLabel{position:absolute;inset:0;transform:none;
+   top of the brand. Specificity won the position and lost the transform.
+   The only shift it takes is the one seatCoreName() measures, to keep the
+   name inside the hole the centre column leaves open; nothing by default. */
+.coreLayer .coreLabel{position:absolute;inset:0;transform:translate(var(--coreLabelX,0px),var(--coreLabelY,0px));
                       display:flex;flex-direction:column;
                       align-items:center;justify-content:center;gap:2px;
                       text-shadow:0 0 18px rgba(2,8,19,.9)}
@@ -824,8 +826,12 @@ body.arranging .scroll{pointer-events:none}
 .dot.warn{background:var(--warn);box-shadow:0 0 6px var(--warn)}
 .dot.bad{background:var(--bad);box-shadow:0 0 6px var(--bad)}
 .dot.off{background:var(--dim)}
-.conn .who{flex:1;min-width:0}
-.conn .why{color:var(--dim);font-size:11px;text-align:right;white-space:nowrap}
+/* The name keeps its width and the reading takes the rest, on as many lines
+   as it needs. It was the other way round (the name gave way, the reading
+   never wrapped), so a long reading in a 280px column pressed its name down
+   to nothing and the two were drawn through each other. */
+.conn .who{flex:none}
+.conn .why{flex:1;min-width:0;color:var(--dim);font-size:11px;text-align:right;overflow-wrap:anywhere}
 .ptitle{display:flex;align-items:center}
 
 /* The feed: one line each, tagged by what kind of thing it is. Every line is
@@ -1168,6 +1174,30 @@ body.arranging .scroll{pointer-events:none}
 :root[data-mode="quantum"] .cName{font-size:18px;letter-spacing:5px;opacity:.75}
 
 .col{display:flex;flex-direction:column;gap:14px;min-height:0}
+/* A Command Center column can hold more than the window is tall: the left one
+   is five panels, about 1,300 px of them, in a column of 620 on a laptop. It
+   ran on under the Ask bar and off the foot of the window, and the timeline,
+   the one panel that gives way, was squeezed down to its heading. So each
+   column scrolls inside itself (Silver Orbit's already did, by its own rule
+   further down, which is left as it is); a panel keeps the height of what it
+   holds, and the two that give way keep a floor and take what is left when
+   the window is tall.
+   The padding and the equal negative margin widen only the box that clips: a
+   panel's shadow is not cut at its own edge, and the scrollbar stands in the
+   gap between columns instead of on a panel. scrollbar-gutter keeps the three
+   columns the widths the grid gave them whether or not one is scrolling.
+   Nothing here holds a zoomed panel: that one is position:fixed, which a
+   scrolling ancestor does not clip. */
+@media(min-width:1281px){
+  :root:not([data-mode="silver"]) .view[data-view="command"] .col{overflow-y:auto;overflow-x:hidden;
+    scrollbar-gutter:stable;padding:0 7px 0 12px;margin:0 -12px}
+  :root:not([data-mode="silver"]) .view[data-view="command"] .col::-webkit-scrollbar{width:5px}
+  :root:not([data-mode="silver"]) .view[data-view="command"] .col::-webkit-scrollbar-thumb{background:rgba(0,243,255,.3);border-radius:4px}
+  :root[data-mode="quantum"] .view[data-view="command"] .col::-webkit-scrollbar-thumb{background:rgba(255,195,92,.3)}
+  .view[data-view="command"] .col>.panel{flex-shrink:0}
+  .view[data-view="command"] .col>[data-widget="schedule"]:not(.zoom){flex:1 0 180px!important}
+  .view[data-view="command"] .col>[data-widget="conversation"]:not(.zoom){flex:1 0 140px!important}
+}
 /* Panels float rather than sit in boxes. The heavy version — a solid edge all
    the way round, a filled inset glow, and 2px corner braces — drew a rectangle
    first and the content second, which is why the whole page read as a grid of
@@ -5776,7 +5806,9 @@ function tradeLine(){
   if(!tradeState) return 'off';
   const a=tradeState.account||{}, day=(a.dayRealized||0)+(a.dayUnrealized||0);
   const open=(tradeState.risk||{}).openPositions||0;
-  return tcMoney(a.equity).replace(/^\+?/,'$')+' · today '+tcMoney(day)+(open?' · '+open+' open':'')+(tradeState.source==='alpaca-paper'?' · Alpaca paper':' · demo prices');
+  /* tcMoney already writes the dollar sign, after a plus for a gain: the
+     balance drops the plus and adds nothing (it read "$$317.82"). */
+  return tcMoney(a.equity).replace(/^\+/,'')+' · today '+tcMoney(day)+(open?' · '+open+' open':'')+(tradeState.source==='alpaca-paper'?' · Alpaca paper':' · demo prices');
 }
 function renderTrade(){
   const pill=el('nTrade'); if(pill) pill.textContent = tradeOn ? ((tradeState.risk||{}).openPositions||'') : '';
@@ -6913,6 +6945,74 @@ function showView(name){
 [...document.querySelectorAll('.navItem')].forEach(b=>{
   b.addEventListener('click',()=>showView(b.dataset.view));
 });
+/* ── the core's name keeps to the hole ─────────────────────────────────────
+   The core is a layer behind the whole main area, and each mode puts its name
+   where the art wants it: across the middle of the layer, or at its foot,
+   under the sphere or the figure. Neither place is promised to be open. On a
+   laptop the middle is behind Quick commands, and the foot is behind the last
+   panel and the Ask bar, where a strip of the name showed in the gap between
+   the two.
+
+   So the name stays where its mode puts it whenever that is inside the hole
+   the centre column leaves open, and otherwise moves the least distance that
+   brings it wholly inside. When the hole is too small for it, or has been
+   scrolled out of its column, the name is not drawn: half a name is worse
+   than none. The stacked layouts follow the same rule: there the layer is as
+   long as the page, and its foot is behind the last panel and the Ask bar. */
+(function seatCoreName(){
+  const layer=el('coreLayer'), label=layer&&layer.querySelector('.coreLabel');
+  if(!label) return;
+  const PAD=8, credit=el('missionDoomCredit');
+  let at={x:0,y:0}, creditAt=0, queued=false;
+  function put(x,y,show){
+    if(x!==at.x||y!==at.y){ at={x,y}; layer.style.setProperty('--coreLabelX',x+'px'); layer.style.setProperty('--coreLabelY',y+'px'); }
+    const v=show?'':'hidden'; if(label.style.visibility!==v) label.style.visibility=v;
+  }
+  function putCredit(y){ if(credit&&y!==creditAt){ creditAt=y; credit.style.transform=y?'translateY('+y+'px)':''; } }
+  function seat(){
+    queued=false;
+    const hole=document.querySelector('.view.on[data-view="command"] .coreHole');
+    if(!hole||!layer.classList.contains('on')){ put(0,0,true); putCredit(0); return; }
+    /* where the two lines are drawn now, less what this has already moved them */
+    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+    [...label.children].forEach(c=>{ const q=c.getBoundingClientRect(); if(!q.width||!q.height) return;
+      l=Math.min(l,q.left); t=Math.min(t,q.top); r=Math.max(r,q.right); b=Math.max(b,q.bottom); });
+    if(l===Infinity){ put(0,0,true); putCredit(0); return; }
+    l-=at.x; r-=at.x; t-=at.y; b-=at.y;
+    /* the open part of the hole: what its column shows of it, less a margin.
+       On a phone the columns are display:contents and have no box of their
+       own; there the hole is its own bound. */
+    const H=hole.getBoundingClientRect(), col=hole.closest('.col');
+    let C=col?col.getBoundingClientRect():H; if(!C.width||!C.height) C=H;
+    const A={l:Math.max(H.left,C.left)+PAD, r:Math.min(H.right,C.right)-PAD, t:Math.max(H.top,C.top)+PAD, b:Math.min(H.bottom,C.bottom)-PAD};
+    /* A figure's credit line stands at the foot of the layer as well, and it is
+       a licence's attribution: it has to be readable. It takes the foot of the
+       hole and the name sits above it. */
+    if(credit&&getComputedStyle(credit).display!=='none'){
+      const q=credit.getBoundingClientRect();
+      if(q.height&&A.b-A.t>q.height+4){ putCredit(Math.round(A.b-q.height-(q.top-creditAt))); A.b-=q.height+4; }
+      else putCredit(0);
+    } else putCredit(0);
+    if(A.b-A.t<b-t||A.r-A.l<r-l){ put(at.x,at.y,false); return; }
+    const dx = l<A.l ? A.l-l : r>A.r ? A.r-r : 0, dy = t<A.t ? A.t-t : b>A.b ? A.b-b : 0;
+    put(Math.round(dx),Math.round(dy),true);
+  }
+  function ask(){ if(!queued){ queued=true; requestAnimationFrame(seat); } }
+  window.addEventListener('resize',ask);
+  document.addEventListener('scroll',ask,true);   /* a column scrolling its hole away */
+  if(window.ResizeObserver){
+    const ro=new ResizeObserver(ask); ro.observe(layer);
+    document.querySelectorAll('.view[data-view="command"] .coreHole, .view[data-view="command"] .col').forEach(n=>ro.observe(n));
+  }
+  /* the mode, the figure and the reading size each move the name or resize it */
+  new MutationObserver(ask).observe(document.documentElement,{attributes:true,attributeFilter:['data-mode','data-figure','data-reading','data-text']});
+  new MutationObserver(ask).observe(layer,{attributes:true,attributeFilter:['class']});
+  /* a panel dragged, folded or refilled can move the hole without resizing it */
+  const grid=document.querySelector('.view[data-view="command"] .cmdGrid');
+  if(grid) new MutationObserver(ask).observe(grid,{childList:true,subtree:true});
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(ask);
+  ask();
+})();
 /* ── THE PHONE BAR ── */
 function moreOpen(open){
   el('moreBack').hidden=!open; el('moreSheet').hidden=!open;
