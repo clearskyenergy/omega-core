@@ -25,12 +25,20 @@
    signup and the request in Needs you, logging a reply (the double holds
    it), and the settings refusing a gmail.com sender and saving a
    clearsky-usa.com one. Then the OFFICE view on the same book: the floor's
-   seven rooms back to front, Sales lit off a run minutes old, Billing amber
-   off one three days old, the rest dark; the overview's runs and needs
+   eleven pods on ONE grid, a row a lane of the board, Sales lit off a run
+   minutes old, Billing amber off one three days old, the rest dark, and
+   every name tag MEASURED clear of every other tag, pod and colleague
+   (Thomas, 2026-12-22: "very organized and not overlaping"); the board's
+   four seats read from the Mac's runner (stood in here) and a person named
+   to one; the overview's runs and needs
    (the plan waiting, the cold-email block, the overdue desk); clicking the
    Sales room opens Nora's drawer with the week's proposed plan, Approve
    writes the PLAN line to the double, a note to the desk writes the NOTE
    line, the numbers read 1 of 5 runs, and ◀ Office returns the overview.
+   Then the LANDMAN tab on the REAL land-book rule (scripts/land-book.js on
+   a temp folder, stand-in terms): the ladder, the pipeline, a letter
+   approved, a contact the book refuses, the lease's gaps, and a Dev Co
+   study started and filed.
    Not on the npm test chain: needs Chromium.
    ═══════════════════════════════════════════════════════════════════════════ */
 'use strict';
@@ -40,6 +48,130 @@ var PW = process.env.PLAYWRIGHT || (function () { try { return require.resolve('
 var chromium; try { chromium = require(PW).chromium; } catch (e) { console.log('render-mission-sales: Playwright not found (' + PW + '); skipped'); process.exit(0); }
 var shotsAt = (function () { var i = process.argv.indexOf('--shots'); return i >= 0 ? (process.argv[i + 1] || os.tmpdir()) : null; })();
 if (shotsAt && !fs.existsSync(shotsAt)) fs.mkdirSync(shotsAt, { recursive: true });
+
+/* ── the Mac's brain, stood in ──
+   The land book is the REAL rule: scripts/land-book.js on a temp folder whose
+   screen the real scripts/_lib/land-screen.js made, mapped from the request
+   as jarvis_sites.land_update maps it. Stand-in terms only: a counterparty's
+   clauses, dates and prices are never in the repository. */
+var LSCREEN = require('./_lib/land-screen'), LANDCLI = require('./land-book');
+var LAND_TERMS = { contract: 'Stand-in capacity contract', zones: ['COMED'], maxIcapKw: 1000, leaseThrough: { COMED: '2099-05-31' }, caps: { COMED: 3000 },
+  siteControl: [{ key: 'access', label: 'Stand-in right of access' }, { key: 'assign', label: 'Stand-in survives a sale' }] };
+var LAND_BASE = { id: 'P1', address: '1 Test Rd', county: 'Will', state: 'IL', apn: '1', lat: 41.5, lng: -88.1, acres: 6, zoning: 'I-2', floodZone: 'X', utility: 'ComEd', substation: 'S', subLat: 41.505, subLng: -88.1, subKv: 34.5, owner: 'O LLC', ownerMailing: 'PO Box 1' };
+var LAND = null;
+function landRun(args, who) { return LANDCLI.main(['--dir', LAND.dir, '--terms', LAND.terms, '--approvals', LAND.approvals].concat(args), who === 'thomas' ? { LAND_BOOK_BY: 'thomas' } : {}); }
+function landReset() {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-land-')), appr = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-land-appr-'));
+  LAND = { dir: dir, terms: path.join(appr, 'terms.json'), approvals: path.join(appr, 'approvals.jsonl') };
+  function row(o) { return Object.assign({}, LAND_BASE, o); }
+  fs.writeFileSync(LAND.terms, JSON.stringify(LAND_TERMS));
+  fs.writeFileSync(path.join(dir, 'candidates.csv'), LSCREEN.toSheet([row({}), row({ id: 'P2', address: '22 Sample Ave', apn: '2', owner: 'Second Owner Trust' }),
+    row({ id: 'LONG', address: '123456 Extraordinarily Long Industrial Parkway Boulevard North, Building 12B', apn: '3', owner: 'A Very Long Owner Name Holdings Limited Liability Company of Illinois' }),
+    row({ id: 'GAP', address: '4 Missing Owner Ln', apn: '4', owner: '' }), row({ id: 'OUT', address: '5 Too Small Ct', apn: '5', acres: 0.2 })]));
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'land-screen.js'), '--candidates', path.join(dir, 'candidates.csv'), '--terms', LAND.terms, '--out', dir], { stdio: 'pipe' });
+  /* P2 has been worked up to an LOI: the approvals are Thomas's, the rest is the desk's log */
+  [[['--id', 'P2', '--stage', 'letter-approved', '--note', 'Letter approved'], 'thomas'], [['--id', 'P2', '--stage', 'contacted', '--note', 'Letter mailed'], 'desk'],
+   [['--id', 'P2', '--contact', 'call', '--note', 'Owner called back, open to a lease'], 'desk'], [['--id', 'P2', '--stage', 'talking', '--note', 'Owner is open to it'], 'desk'],
+   [['--id', 'P2', '--stage', 'loi', '--note', 'LOI approved'], 'thomas'], [['--id', 'P2', '--lease-kind', 'option', '--lease-doc', 'Drive: Sample Ave option v1'], 'desk'],
+   [['--id', 'P2', '--next', 'Send the LOI countersigned', '--due', '2020-01-02'], 'desk']
+  ].forEach(function (x) { var r = landRun(x[0], x[1]); if (r.code !== 0) throw new Error('land fixture: ' + r.out); });
+}
+function landBook() { var v = JSON.parse(landRun(['--json']).out); return Object.assign(v, { ok: true, ready: true, home: LAND.dir, termsOnFile: true, sheet: true, screened: true }); }
+/* The first run on the Mac: the terms are on file and nothing else is. The REAL book on an empty folder, wrapped
+   the way the brain wraps it (jarvis_sites.land_book: no sheet, no screen). */
+function landBookEmpty() {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-land-empty-')), appr = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-land-empty-appr-'));
+  var r = LANDCLI.main(['--dir', dir, '--terms', LAND.terms, '--approvals', path.join(appr, 'approvals.jsonl'), '--json'], {});
+  if (r.code !== 0) throw new Error('land fixture (empty): ' + r.out);
+  return Object.assign(JSON.parse(r.out), { ok: true, ready: true, home: dir, termsOnFile: true, sheet: false, screened: false });
+}
+function landUpdate(b) {
+  var FIELDS = { stage: '--stage', next: '--next', due: '--due', contact: '--contact', leaseKind: '--lease-kind', leaseThrough: '--lease-through', leaseDoc: '--lease-doc', check: '--check' }, args = ['--id', String(b.id || '')];
+  Object.keys(FIELDS).forEach(function (k) { if (b[k] == null) return; var v = String(b[k]).trim(); if (k === 'next') args = args.concat(v ? [FIELDS[k], v] : [FIELDS[k]]); else if (v) args = args.concat([FIELDS[k], v]); });
+  if (b.undo === true && b.check != null) args.push('--undo');
+  if (b.note) args = args.concat(['--note', String(b.note)]);
+  var r = landRun(args, 'thomas');
+  return { ok: r.code === 0, refused: r.code === 3, message: String(r.out || '').trim(), book: landBook() };
+}
+/* ONE general rule for "nothing overlaps": inside `sel`, no two pieces of drawn text share space. A piece is an
+   element with text and no element children; what is measured is its TEXT, a line at a time, cut down to what is
+   really drawn (a scroller, an ellipsis or a closed fold-out hides the rest). SVG has its own measured check.
+   Returns what collides, in words. Runs in the page. */
+function TEXT_COLLISIONS(sel) {
+  var root = document.querySelector(sel); if (!root) return ['nothing matches ' + sel];
+  var boxes = [];
+  [].forEach.call(root.querySelectorAll('*'), function (e) {
+    if (e.children.length || !e.textContent.trim() || e.closest('svg') || e.tagName === 'OPTION') return;
+    var clips = [], p, s;
+    for (p = e; p && p !== document.documentElement; p = p.parentElement) {
+      s = getComputedStyle(p);
+      if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) return;
+      if (p.tagName === 'DETAILS' && !p.open && !(e.closest('summary') && e.closest('summary').parentElement === p)) return;   /* folded away */
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') clips.push({ q: p.getBoundingClientRect(), x: s.overflowX !== 'visible', y: s.overflowY !== 'visible' });
+    }
+    var range = document.createRange(); range.selectNodeContents(e);
+    [].forEach.call(range.getClientRects(), function (r) {
+      var l = r.left, t = r.top, rr = r.right, bb = r.bottom;
+      clips.forEach(function (c) { if (c.x) { l = Math.max(l, c.q.left); rr = Math.min(rr, c.q.right); } if (c.y) { t = Math.max(t, c.q.top); bb = Math.min(bb, c.q.bottom); } });
+      if (rr - l > 1 && bb - t > 1) boxes.push({ e: e, l: l, t: t, r: rr, b: bb });
+    });
+  });
+  var bad = [], i, j, a, b;
+  for (i = 0; i < boxes.length; i++) for (j = i + 1; j < boxes.length; j++) {
+    a = boxes[i]; b = boxes[j]; if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) bad.push('"' + a.e.textContent.trim().slice(0, 28) + '" is drawn over "' + b.e.textContent.trim().slice(0, 28) + '"');
+  }
+  return bad.filter(function (x, k) { return bad.indexOf(x) === k; }).slice(0, 8);
+}
+var SEAT_LANE = { coo: 'Delivery: the software, the customers we already have, the paper and the projects in build.', cfo: 'Money: what is owed and paid, the rate book the models stand on, and what each deal costs and returns.',
+  cso: 'Sites: where we build. Land under control and every address judged go or no-go.', cgo: 'Revenue: new accounts, the market\u2019s attention and who buys the compute.' };
+function execFresh() {
+  function seat(key, short, title, agent, desks, time, on, last) { return { key: key, short: short, title: title, lane: SEAT_LANE[key], desks: desks, holder: { kind: 'agent', name: agent }, enabled: on, times: [time], days: [0, 3], lastRun: last }; }
+  return { ok: true, officeEnabled: true, ceoOffice: ['admin', 'plan', 'chief'],
+    jobsOn: ['admin', 'billing', 'chief', 'coo', 'incentive', 'land', 'legal', 'plan', 'projectdev', 'sales', 'software', 'support'],   /* Dev Co, Marketing and Offtake are off */
+    health: { lastAnswered: new Date(Date.now() - 3600000).toISOString(), stoppedSince: 0, lastStop: null },                        /* the office is producing */
+    seats: [
+    seat('coo', 'COO', 'Chief Operating Officer', 'Victor Lang', ['software', 'support', 'legal', 'projectdev'], '16:40', true, { finishedAt: new Date(Date.now() - 36e5).toISOString(), status: 'completed', summary: 'Brief sent' }),
+    seat('cfo', 'CFO', 'Chief Financial Officer', 'Priya Raman', ['billing', 'incentive'], '16:45', false, null),
+    seat('cso', 'CSO', 'Chief Strategy Officer', 'Iris Calloway', ['land', 'devco'], '16:50', false, null),
+    seat('cgo', 'CGO', 'Chief Growth Officer', 'Marcus Bell', ['sales', 'marketing', 'linkedin', 'offtake'], '16:55', false, null)] };
+}
+var STUDY_ON_FILE = { id: '2026-12-22-9-filed-st', at: new Date(Date.now() - 864e5).toISOString(), address: '9 Filed St, Joliet, IL', title: 'Feasibility 1', decision: 'go-conditional', words: 'Go to Feasibility 2, with conditions',
+  text: 'Stand-in recommendation: the battery case carries the site.', cases: [{ key: 'bess', title: 'Battery', decision: 'go', words: 'Go, with conditions', primary: true }, { key: 'compute', title: 'Compute', decision: 'no-go', words: 'No-go: under the floor', primary: false }],
+  gaps: 3, deck: 'Feasibility-1-9-Filed-St.pptx', memo: '# Go / no-go\nStand-in memo.' };
+/* one answer from the stood-in brain. B is the page's own state: { exec, studies, running, asked } */
+function brainStub(route, u, B) {
+  var req = route.request(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  var body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch (e) { /* a GET */ }
+  var p = u.replace(/^.*:8795/, '').replace(/\?.*$/, '');
+  function send(code, obj) { return route.fulfill({ status: code, contentType: 'application/json', headers: cors, body: JSON.stringify(obj) }); }
+  if (req.method() === 'POST') B.asked.push({ path: p, body: body });
+  if (p === '/office/exec') return send(200, B.exec);
+  if (p === '/office/exec/assign') {
+    var seat = B.exec.seats.filter(function (s) { return s.key === body.seat; })[0];
+    if (!seat) return send(400, { ok: false, error: 'That is not a seat on the board.' });
+    if (body.kind === 'person' && (!String(body.name || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email || '')))) return send(400, { ok: false, error: 'A person needs a name and the address their mail comes from.' });
+    seat.holder = body.kind === 'person' ? { kind: 'person', name: body.name, email: String(body.email).toLowerCase() } : { kind: 'agent', name: { coo: 'Victor Lang', cfo: 'Priya Raman', cso: 'Iris Calloway', cgo: 'Marcus Bell' }[seat.key] };
+    return send(200, Object.assign({}, B.exec, { ok: true, holder: seat.holder }));
+  }
+  if (p === '/land/book') return B.land === 'old' ? send(404, { ok: false, error: 'not found' }) : send(200, B.land === 'empty' ? landBookEmpty() : landBook());
+  if (p === '/land/update') return send(200, landUpdate(body));
+  if (p === '/land/screen') return send(200, { ok: true, message: 'Screened 5 parcels.', book: landBook() });
+  if (p === '/devco/studies') {
+    /* a study is seen running once, and is on file the next time the page asks */
+    var out = { ok: true, ready: true, running: B.running.filter(function (j) { return !j.filed; }).map(function (j) { return { id: j.id, address: j.address, status: 'running', startedAt: j.startedAt, error: '' }; }), studies: B.studies.slice(), home: '/stand-in/devco', why: '' };
+    B.running.forEach(function (j) { if (!j.filed && j.seen) { j.filed = true; B.studies.unshift(Object.assign({}, STUDY_ON_FILE, { id: '2026-12-23-' + j.id, at: new Date().toISOString(), address: j.address })); } j.seen = true; });
+    return send(200, out);
+  }
+  if (p === '/devco/study') {
+    if (!/\d/.test(String(body.address || ''))) return send(400, { ok: false, error: 'Give the street address with its city and state, or the parcel\u2019s latitude and longitude.' });
+    var job = { id: 'study-' + (B.running.length + 1), address: body.address, startedAt: new Date().toISOString() }; B.running.push(job);
+    return send(200, { ok: true, id: job.id, address: job.address });
+  }
+  if (p === '/devco/reveal') return send(200, { ok: true, shown: STUDY_ON_FILE.deck });
+  return send(404, { ok: false, error: 'no such route' });
+}
 
 /* ── the server side: the real endpoint on the double ── */
 var FD = require('./_lib/firestore-double');
@@ -140,8 +272,11 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   var browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {});
   for (var vp of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 'phone', width: 390, height: 844 }]) {
     reset();   /* each viewport starts from the same book */
+    landReset();
+    var B = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [] };
     var page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     var errors = [], restoredTask = false;
+    var brainTasks = [];
     var twinState = JSON.parse(TWIN);
     twinState.draftList=[{id:'draft-test',subject:'Buyer proposal',to:'buyer@buyerco.example',emailContext:{state:'linked',threadId:'abc123',latestAt:new Date().toISOString(),direction:'in',changedSinceDraft:true}}];
 
@@ -151,6 +286,15 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await page.route('**/*', function (route) {
       var u = route.request().url();
       if (u.indexOf(base) === 0) return route.continue();
+      if (/127\.0\.0\.1:8795\/office\/queue/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, waiting: brainTasks, recent: [{ job: 'sales', task: 'Call back the Joliet buyer', status: 'completed', finishedAt: new Date().toISOString(), summary: 'Booked Thursday 10:00' }, { job: 'billing', task: 'not this desk', status: 'completed' }] }) });
+      if (/127\.0\.0\.1:8795\/office\/assign/.test(u)) {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'POST' } });
+        var asked = JSON.parse(route.request().postData() || '{}');
+        if (/refuse me/.test(asked.task)) return route.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: false, error: asked.job + ' is not switched on in the office config; nothing was queued.' }) });
+        brainTasks.push({ job: asked.job, task: asked.task, at: new Date().toISOString(), id: 'task-1' });
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, job: asked.job, task: asked.task }) });
+      }
+      if (/127\.0\.0\.1:8795\/(office\/exec|land\/|devco\/)/.test(u)) return brainStub(route, u, B);
       if (/127\.0\.0\.1:8795\/health/.test(u)) return route.fulfill({status:200,contentType:'application/json',body:'{\"ok\":true}'});
       if (/gstatic\.com\/firebasejs\/.*firebase-app\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_APP });
       if (/gstatic\.com\/firebasejs\/.*firebase-auth\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_AUTH });
@@ -238,12 +382,123 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       };
     });
     ok(await page.isVisible('#officeFloor') && await page.getByRole('button',{name:'Office map',exact:true}).getAttribute('aria-pressed')==='true', 'the Office floor opens by default');
-    ok(await page.locator('#officeFloor .seatedColleague').count()===9, 'every department has a seated colleague regardless of run history');
+    ok(await page.locator('#officeFloor .seatedColleague').count()===11, 'every department has a seated colleague regardless of run history');
     ok(o.view === 'office', 'the Office view opens' + (vp.name === 'phone' ? ' from More' : ''), o.view);
-    ok(o.rooms.join(',') === 'sales:ran,marketing:never,support:never,software:never,legal:never,admin:never,offtake:never,billing:late,projectdev:never', 'nine rooms back to front: Sales lit, Billing amber, the rest dark', o.rooms);
+    ok(o.rooms.join(',') === 'software:never,sales:ran,support:never,land:never,marketing:never,legal:never,devco:never,offtake:never,projectdev:never,admin:never,billing:late', 'eleven pods back to front: Sales lit, Billing amber, the rest dark', o.rooms);
+    ok(await page.locator('#officeFloor g.room[data-desk="land"]').getAttribute('aria-label').then(function (t) { return /Cole Hartley · Land · never ran/.test(t); }) && await page.locator('#officeDepartmentDock button[aria-label="Open Land · Cole Hartley"]').count() === 1, 'the Land desk has its room and its place in the dock');
+    ok(await page.locator('#officeFloor g.room[data-desk="devco"]').getAttribute('aria-label').then(function (t) { return /Rhea Donovan · Dev Co · never ran/.test(t); }), 'Dev Co has its pod');
+    /* ONE grid, nothing on top of anything (Thomas, over a floor whose name tags ran across each other:
+       "make sure as well this is very organized and not overlaping"). Measured on the drawn boxes, in floor
+       units, so the same rule holds on a desktop and on a phone. */
+    await page.waitForFunction(function () { return document.querySelectorAll('#officeBoard .seat .when').length > 0; }, null, { timeout: 8000 }).catch(function () {});
+    if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-office-first-' + vp.name + '.png') });   /* the first glance, before anything scrolls */
+    var oc = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="office"]');
+    ok(!oc.length, 'no two pieces of text overlap anywhere in the Office view', oc);
+    /* the rule is only worth having if it sees a collision: two words pulled over each other are caught, by name */
+    await page.evaluate(function () { var h = document.querySelector('.floorHeader'), w = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span'); w.className = 'overlapProbe'; w.style.position = 'relative'; a.textContent = 'probe one'; b.textContent = 'probe two'; b.style.cssText = 'position:absolute;left:8px;top:0'; w.appendChild(a); w.appendChild(b); h.parentElement.insertBefore(w, h.nextSibling); });
+    var probe = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="office"]');
+    await page.evaluate(function () { [].forEach.call(document.querySelectorAll('.overlapProbe'), function (e) { e.remove(); }); });
+    ok(probe.some(function (x) { return /probe one/.test(x) && /probe two/.test(x); }), 'and the rule does catch two words drawn over each other', probe);
+    await page.locator('#officeFloor').scrollIntoViewIfNeeded();
+    var fl = await page.evaluate(function () {
+      var svg = document.getElementById('officeFloor'), sr = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = sr.width / vb.width;
+      function box(e) { var r = e.getBoundingClientRect(); return { l: (r.left - sr.left) / k, t: (r.top - sr.top) / k, r: (r.right - sr.left) / k, b: (r.bottom - sr.top) / k }; }
+      function gap(a, b) { return Math.max(Math.max(a.l - b.r, b.l - a.r), Math.max(a.t - b.b, b.t - a.b)); }   /* under 0: the boxes overlap */
+      var signs = [].map.call(svg.querySelectorAll('.deskSign'), function (g) { return { desk: g.dataset.desk || 'lobby', plate: box(g.querySelector('.plate')), texts: [].map.call(g.querySelectorAll('text'), function (t) { return { s: t.textContent, b: box(t) }; }) }; });
+      var pods = [].map.call(svg.querySelectorAll('g.room, g.lobby'), function (g) { return { desk: g.dataset.desk || 'lobby', parts: [].map.call(g.querySelectorAll('polygon, polyline, rect, circle, ellipse, path, line, text'), function (e) { return { c: e.getAttribute('class') || e.tagName, b: box(e) }; }) }; });
+      var worst = { tagTag: 1e9, tagPod: 1e9, tagOwn: 1e9, text: 1e9, textY: 1e9, edge: 1e9, laneTag: 1e9 }, bad = [];
+      signs.forEach(function (a, i) {
+        signs.forEach(function (b, j) { if (j <= i) return; var g = gap(a.plate, b.plate); worst.tagTag = Math.min(worst.tagTag, g); if (g < 1.5) bad.push(a.desk + ' tag meets ' + b.desk + ' tag (' + g.toFixed(1) + ')'); });
+        pods.forEach(function (p) { p.parts.forEach(function (q) { var g = gap(a.plate, q.b), key = p.desk === a.desk ? 'tagOwn' : 'tagPod'; worst[key] = Math.min(worst[key], g); if (g < 1.5) bad.push(a.desk + ' tag meets ' + p.desk + ' ' + q.c + ' (' + g.toFixed(1) + ')'); }); });
+        a.texts.forEach(function (t) { var mx = Math.min(t.b.l - a.plate.l, a.plate.r - t.b.r), my = Math.min(t.b.t - a.plate.t, a.plate.b - t.b.b); worst.text = Math.min(worst.text, mx); worst.textY = Math.min(worst.textY, my);
+          if (mx < 4 || my < 0) bad.push('"' + t.s + '" runs out of its tag (' + mx.toFixed(1) + ' sideways, ' + my.toFixed(1) + ' up and down)'); });
+        var e = Math.min(a.plate.l, a.plate.t, vb.width - a.plate.r, vb.height - a.plate.b); worst.edge = Math.min(worst.edge, e); if (e < 0) bad.push(a.desk + ' tag is cut by the edge of the floor');
+      });
+      /* a lane's letters stand in its own aisle: clear of every tag, and nothing drawn on top of them */
+      var lanes = [].map.call(svg.querySelectorAll('.laneTag'), function (t) {
+        t.scrollIntoView({ block: 'center', inline: 'center' }); sr = svg.getBoundingClientRect();
+        var b = box(t), r = t.getBoundingClientRect(), hit = [];
+        signs.forEach(function (a) { var g = gap(a.plate, b); worst.laneTag = Math.min(worst.laneTag, g); if (g < 1.5) bad.push('the ' + t.textContent + ' lane letters meet the ' + a.desk + ' tag (' + g.toFixed(1) + ')'); });
+        [[.5, .5], [.2, .3], [.8, .7], [.3, .5], [.7, .5]].forEach(function (f) { var e = document.elementFromPoint(r.left + r.width * f[0], r.top + r.height * f[1]); if (e && e.closest && e.closest('g.room, g.lobby, .deskSign')) hit.push((e.closest('g.room, g.lobby, .deskSign').dataset.desk || 'lobby')); });
+        if (hit.length) bad.push('the ' + t.textContent + ' lane letters are covered by ' + hit.join(','));
+        return t.textContent;
+      });
+      /* one size of pod, and every desk in the lane of the seat it reports to */
+      var sizes = {}; [].forEach.call(svg.querySelectorAll('g.room .rf, g.lobby .rf'), function (p) { var b = box(p); sizes[Math.round(b.r - b.l) + 'x' + Math.round(b.b - b.t)] = 1; });
+      function inLane(desk, lane) {
+        var band = svg.querySelector('.laneBand[data-lane="' + lane + '"]'), rf = svg.querySelector(desk === 'lobby' ? 'g.lobby .rf' : 'g.room[data-desk="' + desk + '"] .rf'); if (!band || !rf) return false;
+        var b = box(rf), pt = svg.createSVGPoint(); pt.x = (b.l + b.r) / 2 + vb.x; pt.y = (b.t + b.b) / 2 + vb.y; return band.isPointInFill(pt);
+      }
+      var seats = {}, seen = {}, twice = [], astray = [];
+      [].forEach.call(document.querySelectorAll('#officeDepartmentDock button[data-desk]'), function (b) { var s = b.dataset.seat; if (s === 'ceo') return; (seats[s] = seats[s] || []).push(b.dataset.desk); });
+      Object.keys(seats).forEach(function (s) { seats[s].forEach(function (d) { if (seen[d]) twice.push(d); seen[d] = s; if (!inLane(d, s)) astray.push(d + ' is not in the ' + s + ' lane'); }); });
+      /* a seat's card counts the desks the dock lists under it */
+      [].forEach.call(document.querySelectorAll('#officeBoard .seat'), function (c) { var n = +(/(\d+) desks?/.exec(c.querySelector('.when').textContent) || [])[1]; if (n !== (seats[c.dataset.seat] || []).length) astray.push('the ' + c.dataset.seat + ' card counts ' + n + ' desks, the dock lists ' + (seats[c.dataset.seat] || []).length); });
+      if (document.querySelectorAll('#officeBoard .seat').length !== Object.keys(seats).length) astray.push('a seat has no desk in the dock');
+      if (!inLane('admin', 'ceo')) astray.push('admin is not in the ceo lane'); if (!inLane('lobby', 'ceo')) astray.push('the lobby is not in the ceo lane');
+      var floorDesks = [].map.call(svg.querySelectorAll('g.room'), function (g) { return g.dataset.desk; });
+      return { signs: signs.length, names: signs.map(function (s) { return s.texts.map(function (t) { return t.s; }).join(' / '); }), worst: worst, bad: bad, lanes: lanes, bands: svg.querySelectorAll('.laneBand').length, sizes: Object.keys(sizes),
+        twice: twice, astray: astray, unseated: floorDesks.filter(function (d) { return d !== 'admin' && !seen[d]; }),
+        dock: [].map.call(document.querySelectorAll('#officeDepartmentDock button'), function (b) { return b.getAttribute('aria-label').replace(/^Open | · .*$/g, ''); }) };
+    });
+    ok(fl.signs === 12 && fl.names.indexOf('Nora Hale / \u25cf Sales') >= 0 && fl.names.indexOf('Owen Takahashi / \u25cf Compute Project Dev') >= 0 && fl.names.indexOf('Thomas Gilmer / CEO · your office') >= 0, 'a name tag a desk, and one for Thomas', fl.names);
+    ok(!fl.bad.length, 'no name tag touches another tag, a pod, a colleague or the lane letters, and every name fits its tag', fl.bad.slice(0, 8));
+    await page.waitForFunction(function () { var b = document.querySelector('#officeDepartmentDock button[data-desk="devco"] small'); return b && /Off$/.test(b.textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var dockSays = await page.evaluate(function () { var o = { lines: [] }; [].forEach.call(document.querySelectorAll('#officeDepartmentDock button[data-desk]'), function (b) { var s = b.querySelector('small'); o[b.dataset.desk] = s.textContent; o[b.dataset.desk + 'Title'] = b.title;
+      var r = document.createRange(); r.selectNodeContents(s); var tops = {}; [].forEach.call(r.getClientRects(), function (q) { tops[Math.round(q.top)] = 1; }); if (Object.keys(tops).length !== 1) o.lines.push(b.dataset.desk + ' (' + Object.keys(tops).length + ' lines)'); }); return o; });
+    ok(dockSays.sales === 'CGO · On time' && dockSays.billing === 'CFO · Overdue' && dockSays.land === 'CSO · No run yet' && dockSays.software === 'COO · No run yet' && dockSays.admin === 'CEO · No run yet'
+      && dockSays.devco === 'CSO · Off' && dockSays.marketing === 'CGO · Off' && dockSays.offtake === 'CGO · Off' && /not switched on in the office’s config on the Mac/.test(dockSays.devcoTitle) && /no run recorded yet/.test(dockSays.landTitle),
+      'the dock says which desks are off, as the runner says it; a desk that is on and has not run yet is not called off', dockSays);
+    ok(!dockSays.lines.length, 'each desk\'s status in the dock is one line', dockSays.lines);
+    /* Is the office producing? The runner's ledger says, and the board repeats it: a dead sign-in must not read as desks that are merely late. */
+    var reread = function () { return page.evaluate(function () { document.querySelector('.navItem[data-view="office"]').click(); }); };
+    ok(!(await page.$('#officeHealth')), 'an office that is producing says nothing about it');
+    var healthWas = B.exec.health;
+    B.exec.health = { lastAnswered: '2026-10-26T18:40:20+00:00', stoppedSince: 452, lastStop: { job: 'chief', at: '2026-12-22T23:45:18+00:00',
+      error: 'claude: authentication_failed: Not logged in · Please run /login; chatgpt: Error running remote compact task: unexpected status 402 Payment Required: Payment Required, url: https://chatgpt.com/backend-api/codex/responses, cf-ray: a6e191f88cd990c6-ORD' } };
+    await reread(); await page.waitForSelector('#officeHealth', { timeout: 8000 }).catch(function () {});
+    var hs = await page.evaluate(function () { var n = document.getElementById('officeHealth'); return n ? n.textContent : ''; });
+    ok(/^No run has had an answer from an AI provider since Oct 26 [\d: APM]+: 452 have stopped on an error since\. The last, the Chief of Staff’s end-of-day run on Dec 22 [\d: APM]+, stopped on: claude: authentication_failed: Not logged in · Please run \/login; chatgpt: /.test(hs),
+      'an office that has stopped says since when, how many runs, and the words the last one stopped on', hs);
+    var hov = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="office"]'); ok(!hov.length, 'nothing overlaps with that line showing', hov);
+    ok(await page.evaluate(function () { return document.documentElement.scrollWidth <= window.innerWidth + 1; }), 'and the line never pushes the page sideways (the error carries a long address)');
+    if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-office-stopped-' + vp.name + '.png'), fullPage: vp.name === 'phone' });
+    B.exec.health = { lastAnswered: null, stoppedSince: 2, lastStop: { job: 'land', at: '2026-12-22T23:45:18+00:00', error: 'one bad morning' } };
+    await reread(); await page.waitForFunction(function () { return !document.getElementById('officeHealth'); }, null, { timeout: 8000 }).catch(function () {});
+    ok(!(await page.$('#officeHealth')), 'two stops are not yet a stopped office: the line waits for three in a row');
+    B.exec.health = healthWas; await reread(); await page.waitForTimeout(300);
+    ok(fl.worst.tagTag >= 1.5 && fl.worst.tagPod >= 1.5 && fl.worst.tagOwn >= 1.5 && fl.worst.laneTag >= 1.5 && fl.worst.text >= 4 && fl.worst.textY >= 0 && fl.worst.edge >= 0, 'the clearances, in floor units', fl.worst);
+    ok(fl.sizes.length === 1, 'every pod is one size: one grid', fl.sizes);
+    ok(fl.bands === 5 && fl.lanes.slice().sort().join(',') === 'CEO,CFO,CGO,COO,CSO', 'five lanes on the floor, each lettered', fl.lanes);
+    ok(!fl.twice.length && !fl.unseated.length && !fl.astray.length, 'one seat a desk, and every desk sits in its own seat\'s lane', [fl.twice, fl.unseated, fl.astray]);
+    ok(fl.dock.join(',') === 'Software,Support,Legal,Compute Project Dev,Sales,Marketing,Compute Offtake,Billing,Land,Dev Co,Chief of Staff', 'the dock is in the floor\'s own order, a lane together', fl.dock);
+    /* every panel carries two small controls in its top right corner (expand, minimise): the floor's counter keeps clear of them */
+    var corner = await page.evaluate(function () {
+      var p = document.querySelector('.floorPanel'), c = document.getElementById('floorRunCount').getBoundingClientRect(), sc = document.getElementById('officeFloor').parentElement;
+      var hit = [].filter.call(p.querySelectorAll(':scope > .zoomBtn, :scope > .minBtn'), function (b) { var r = b.getBoundingClientRect(); return !(r.right <= c.left || c.right <= r.left || r.bottom <= c.top || c.bottom <= r.top); }).length;
+      return { controls: p.querySelectorAll(':scope > .zoomBtn, :scope > .minBtn').length, hit: hit, pans: sc.scrollWidth > sc.clientWidth + 1, left: sc.scrollLeft, swipe: getComputedStyle(document.querySelector('.floorSwipe')).display };
+    });
+    ok(corner.controls === 2 && corner.hit === 0, 'the floor\'s counter is clear of the panel\'s two corner controls', corner);
+    var sideLane = await page.evaluate(function () {
+      var p = document.querySelector('.officeSidePanel'), s = document.getElementById('officeSide').getBoundingClientRect();
+      return { head: document.getElementById('officeSideHead').textContent, under: [].filter.call(p.querySelectorAll(':scope > .zoomBtn, :scope > .minBtn'), function (b) { var r = b.getBoundingClientRect(); return r.bottom > s.top + .5; }).length };
+    });
+    ok(sideLane.head === 'Overview' && sideLane.under === 0, 'the side panel has a title row of its own: nothing it scrolls passes under the corner controls', sideLane);
+    if (vp.name === 'phone') ok(corner.pans && corner.left > 20 && corner.swipe !== 'none', 'on a phone the floor keeps its size and pans inside its panel, opening on the middle, and says so', corner);
+    else ok(!corner.pans && corner.swipe === 'none', 'on a desktop the whole floor is in view', corner);
+    if (shotsAt) await page.locator('.floorPanel').screenshot({ path: path.join(shotsAt, 'mission-office-floor-' + vp.name + '.png') });
+    /* the board: four seats, read from the runner */
+    var bd = await page.evaluate(function () { return [].map.call(document.querySelectorAll('#officeBoard .seat'), function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); }); });
+    ok(bd.length === 4 && /^COO\s*Manage ›\s*Victor Lang\s*Delivery · AI officer\s*4 desks · last brief /.test(bd[0]) && /^CFO\s*Manage ›\s*Priya Raman\s*Money · AI officer\s*1 desk \+ Incentive scout · not switched on yet$/.test(bd[1])
+      && /^CSO\s*Manage ›\s*Iris Calloway\s*Sites · AI officer\s*2 desks · not switched on yet$/.test(bd[2]) && /^CGO\s*Manage ›\s*Marcus Bell\s*Revenue · AI officer\s*3 desks \+ LinkedIn post · not switched on yet$/.test(bd[3]),
+      'the board is one slim strip: COO, CFO, CSO, CGO, each with its lane, who holds it, how many desks and where it stands', bd);
+    ok(await page.locator('#officeBoard .seat[data-seat="cso"]').getAttribute('aria-label') === 'Manage the CSO seat · Chief Strategy Officer · Iris Calloway' && await page.locator('#officeBoard button').count() === 0, 'a seat\'s card is the one control for the seat, and names its title; no desk is listed twice');
+    ok(await page.evaluate(function () { var b = document.getElementById('officeBoard'), kids = [].slice.call(b.children), r = kids.map(function (c) { return c.getBoundingClientRect(); });
+      for (var i = 0; i < r.length; i++) for (var j = i + 1; j < r.length; j++) if (!(r[i].right <= r[j].left + .5 || r[j].right <= r[i].left + .5 || r[i].bottom <= r[j].top + .5 || r[j].bottom <= r[i].top + .5)) return false;
+      return kids.every(function (c) { return c.scrollWidth <= c.clientWidth + 1; }); }), 'the board\'s cards never overlap and nothing runs out of one');
     ok(o.papers === 1, 'one paper on the Sales desk for today\'s entry', o.papers);
     ok(/Sales: answered 1 demo request/.test(o.side) && /2 LATEST/.test(o.side) && /Cold email is blocked/.test(o.side) && /1 desk is overdue/.test(o.side) && !/No desk has logged/.test(o.side) && /1 desk has a plan for/.test(o.side), 'the overview: the runs, the needs, the plan waiting', o.side.slice(0, 700));
-    ok(new RegExp('1 of 9 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
+    ok(new RegExp('1 of 11 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
     ok(/1 approval is waiting on you: #BILLING-20261006-1 \(billing: credit of one month/.test(o.side) && !/SALES-20261004-1/.test(o.side) && /1 handoff between desks this week: support → theo #SUPPORT-20261006-1/.test(o.side), 'the protocol: the open approval named (the declined one not), the handoff counted', o.side.slice(0, 1200));
     ok(o.pill === '2', 'the pill counts the two actions: the plan to approve and the approval waiting', o.pill);
     if (vp.name === 'phone') ok(o.sw <= o.vw + 1, 'no sideways scroll on a phone (office)', [o.sw, o.vw]);
@@ -255,6 +510,9 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await page.waitForSelector('#officeBack', { timeout: 8000 }).catch(function () {});
     var dr = await page.evaluate(function () { var e = document.getElementById('officeSide'); return { text: e ? e.textContent.replace(/\s+/g, ' ').trim() : '', sel: !!document.querySelector('#officeFloor g.room.sel[data-desk="sales"]') }; });
     ok(dr.sel && /Nora Hale · Sales/.test(dr.text) && /sales@clearsky-usa.com/.test(dr.text), 'the Sales room opens Nora Hale\'s drawer and stays lit as selected', dr.text.slice(0, 200));
+    var oc2 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="office"]');
+    ok(!oc2.length, 'nor with a desk\'s drawer open', oc2);
+    ok(/Reports to the CGO · Marcus Bell \(AI officer\)/.test(dr.text) && await page.locator('#officeFloor .deskSign.sel[data-desk="sales"]').count() === 1, 'the drawer says which seat the desk reports to, and its name tag is lit too', dr.text.slice(0, 260));
     ok(/proposed/.test(dr.text) && /3 demos booked/.test(dr.text), 'the week\'s proposed plan is shown', dr.text.slice(0, 600));
     ok(/Runs · 7d1 of 5/.test(dr.text) && /Runs · 30d1 of 2[0-3]/.test(dr.text), 'the numbers: one run of the five a week expected', dr.text.slice(0, 900));
     ok(/Switch the agent off/.test(dr.text) && /Mailbox/.test(dr.text) && /Job note/.test(dr.text), 'the decisions: the switch and the doors', dr.text.slice(-500));
@@ -298,6 +556,26 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       var noteRow = Array.from(db.data.entries()).filter(function (e) { return /^sales_activity\//.test(e[0]) && e[1].kind === 'note' && e[1].summary === 'NOTE SALES: Focus on Joliet this week'; });
       ok(noteRow.length === 1, 'a note to the desk writes the NOTE line', noteRow.map(function (e) { return e[1]; }));
       ok(/Focus on Joliet this week/.test(await page.textContent('#deskNotes')), 'the note is listed under Tell Nora');
+      /* a task, now: handed to the runner on the Mac, read back from its queue */
+      await page.waitForFunction(function () { return /Call back the Joliet buyer/.test((document.getElementById('deskTaskList') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+      var tl = await page.textContent('#deskTaskList');
+      ok(/Call back the Joliet buyer/.test(tl) && /Booked Thursday 10:00/.test(tl) && /done/.test(tl) && !/not this desk/.test(tl), 'the desk lists its own assigned tasks with how they ended', tl);
+      await page.fill('#deskTask', 'refuse me please');
+      await page.click('#deskTaskGo');
+      await page.waitForFunction(function () { return /Not queued/.test(document.getElementById('deskTaskMsg').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(/Not queued: sales is not switched on/.test(await page.textContent('#deskTaskMsg')) && brainTasks.length === 0, 'a refused task says why and queues nothing');
+      await page.fill('#deskTask', 'Draft replies to every demo request from this week');
+      await page.click('#deskTaskGo');
+      await page.waitForFunction(function () { return /Queued\./.test(document.getElementById('deskTaskMsg').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(brainTasks.length === 1 && brainTasks[0].job === 'sales' && /Draft replies to every demo request/.test(await page.textContent('#deskTaskList')) && /waiting/.test(await page.textContent('#deskTaskList')), 'a task is handed to the desk by its key and shows as waiting', brainTasks);
+      /* the floor redraws itself once a minute (and whenever the tab is opened again): that never takes away words still being typed */
+      await page.fill('#deskTask', 'Half a task I am still typing');
+      await page.evaluate(function () { document.getElementById('deskTask').blur(); document.getElementById('deskTaskSec').dataset.probe = 'kept'; });
+      await page.click('.navItem[data-view="office"]'); await page.waitForTimeout(300);
+      ok(await page.inputValue('#deskTask') === 'Half a task I am still typing' && await page.getAttribute('#deskTaskSec', 'data-probe') === 'kept', 'a redraw nobody asked for leaves a half-typed task where it is');
+      await page.fill('#deskTask', ''); await page.evaluate(function () { document.getElementById('deskTask').blur(); });
+      await page.click('.navItem[data-view="office"]'); await page.waitForTimeout(300);
+      ok(await page.getAttribute('#deskTaskSec', 'data-probe') === null && await page.locator('#deskTask').count() === 1, 'and with nothing typed the drawer is redrawn as before');
       await page.click('#officeBack');
       await page.waitForTimeout(200);
       ok(/2 LATEST/.test(await page.textContent('#officeSide')) && !(await page.$('#officeBack')), '◀ Office returns the overview');
@@ -351,6 +629,228 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(Array.from(db.data.values()).some(function(x){return x.kind==='call'&&x.prospectId==='acme.example'&&/Thomas called Jane/.test(x.summary);}), 'outcome appears on the CRM account');
     await page.getByRole('button',{name:'Team',exact:true}).click();
     if(shotsAt) await page.screenshot({path:path.join(shotsAt,'office-team-'+vp.name+'.png'),fullPage:vp.name==='phone'});
+
+    if (vp.name === 'desktop') {
+      await page.getByRole('button', { name: 'Office map', exact: true }).click();
+      /* a person named to a seat: ONE record on the Mac, and the page says what an address is and is not */
+      await page.click('#officeBoard .seat[data-seat="cfo"] .manage');
+      await page.waitForSelector('.officeDialog #seatKind');
+      var seatDlg = (await page.textContent('.officeDialog')).replace(/\s+/g, ' ');
+      ok(/CFO · Chief Financial Officer/.test(seatDlg) && /Money: what is owed and paid/.test(seatDlg) && /Reports to this seat: Billing \(June\), Incentive scout\./.test(seatDlg) && /Briefs you Mon & Thu 4:45 PM · not switched on yet\./.test(seatDlg), 'the seat\'s dialog says its lane, who reports to it and when it briefs', seatDlg.slice(0, 400));
+      await page.selectOption('#seatKind', 'person');
+      var dc = await page.evaluate(TEXT_COLLISIONS, '.officeDialog');
+      ok(!dc.length, 'nothing overlaps in the seat\'s dialog', dc);
+      var seatWords = await page.textContent('#seatExplain');
+      ok(/It is an address, not a sign-in/.test(seatWords) && /They approve nothing/.test(seatWords) && /with you in copy/.test(seatWords), 'naming a person says what the address does and does not do', seatWords);
+      await page.click('#seatSave');
+      ok(/Give their name and the address/.test(await page.textContent('.officeDialog')) && !B.asked.some(function (a) { return a.path === '/office/exec/assign'; }), 'a person with no name or address is never sent');
+      await page.fill('#seatName', 'Dana Reyes'); await page.fill('#seatMail', 'dana.reyes@example.com');
+      await page.click('#seatSave');
+      await page.waitForFunction(function () { return /Dana Reyes/.test(document.querySelector('#officeBoard .seat[data-seat="cfo"]').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      var cfoCard = (await page.textContent('#officeBoard .seat[data-seat="cfo"]')).replace(/\s+/g, ' ');
+      var sent = B.asked.filter(function (a) { return a.path === '/office/exec/assign'; });
+      ok(sent.length === 1 && sent[0].body.seat === 'cfo' && sent[0].body.kind === 'person' && sent[0].body.email === 'dana.reyes@example.com' && /Dana Reyes/.test(cfoCard) && /dana\.reyes@example\.com, staffed by Priya Raman/.test(cfoCard) && !(await page.$('.officeDialog')),
+        'a person is named to the CFO seat: one record on the Mac, and the card says who staffs it', [sent, cfoCard]);
+      await page.click('#officeFloor g.room[data-desk="billing"]');
+      ok(/Reports to the CFO · Dana Reyes$/.test((await page.textContent('#deskSeatLine')).trim()), 'the Billing desk reports to the person who holds the seat', await page.textContent('#deskSeatLine'));
+      await page.click('#officeBack');
+      /* a task for a seat that is not switched on is refused out loud */
+      await page.click('#officeBoard .seat[data-seat="cfo"] .manage');
+      await page.waitForSelector('.officeDialog #seatTask');
+      await page.fill('#seatTask', 'refuse me: this seat is off');
+      await page.click('#seatTaskGo');
+      await page.waitForFunction(function () { return /Not queued/.test(document.querySelector('.officeDialog').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(/Not queued: cfo is not switched on/.test(await page.textContent('.officeDialog')) && brainTasks.length === 1, 'a task for a seat that is not switched on says so and queues nothing', brainTasks.length);
+      await page.click('.officeDialog .officeClose');
+      /* the dock opens a desk: Dev Co, whose own work is one panel */
+      await page.click('#officeDepartmentDock button[data-desk="devco"]');
+      await page.waitForSelector('#deskStudies [data-f="address"]', { timeout: 8000 }).catch(function () {});
+      await page.waitForFunction(function () { return /9 Filed St/.test((document.getElementById('deskStudies') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+      var dv = (await page.textContent('#officeSide')).replace(/\s+/g, ' ');
+      ok(await page.textContent('#officeSideHead') === 'Dev Co · Rhea Donovan', 'the side panel\'s title follows the open desk');
+      ok(/Rhea Donovan · Dev Co/.test(dv) && /Site feasibility · no mailbox/.test(dv) && /Reports to the CSO · Iris Calloway \(AI officer\)/.test(dv) && !/Mailbox ↗/.test(dv), 'Dev Co opens from the dock: Rhea, no mailbox, reports to the CSO', dv.slice(0, 260));
+      ok(/9 Filed St, Joliet, IL Go to Feasibility 2, with conditions/.test(dv) && /Battery \(primary\): Go, with conditions/.test(dv) && /Compute: No-go: under the floor/.test(dv) && /3 things not read or still to close/.test(dv), 'the study on file reads its go / no-go, case by case', dv.slice(260, 900));
+      ok(/Rhea’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is\./.test(await page.textContent('#deskTaskMsg')) && !(await page.isDisabled('#deskTask')),
+        'a desk that is not switched on says so before a task is typed, and is never locked (the runner is what refuses)', await page.textContent('#deskTaskMsg'));
+      await page.fill('#deskStudies [data-f="address"]', 'Somewhere near Joliet');
+      await page.click('#deskStudies [data-f="go"]');
+      ok(/Give the street address with its number/.test(await page.textContent('#deskStudies [data-f="say"]')) && !B.running.length, 'an address with no street number is not sent');
+      await page.fill('#deskStudies [data-f="address"]', '77 Stand-in Rd, Joliet, IL 60436');
+      await page.fill('#deskStudies [data-f="brand"]', 'Stand-in Dev Co');
+      await page.click('#deskStudies [data-f="go"]');
+      await page.waitForFunction(function () { return /Running/.test(document.getElementById('deskStudies').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      var started = B.asked.filter(function (a) { return a.path === '/devco/study'; });
+      ok(started.length === 1 && started[0].body.address === '77 Stand-in Rd, Joliet, IL 60436' && started[0].body.brand === 'Stand-in Dev Co' && started[0].body.level === 1 && /Started for 77 Stand-in Rd/.test(await page.textContent('#deskStudies [data-f="say"]')) && /Running/.test(await page.textContent('#deskStudies')),
+        'a study is started on the Mac and shown running', started);
+      await page.waitForFunction(function () { return document.querySelectorAll('#deskStudies .landStudy[data-study]').length === 2; }, null, { timeout: 12000 }).catch(function () {});
+      ok(await page.locator('#deskStudies .landStudy[data-study]').count() === 2 && !/Running/.test(await page.textContent('#deskStudies')) && /77 Stand-in Rd, Joliet, IL 60436 Go to Feasibility 2/.test((await page.textContent('#deskStudies')).replace(/\s+/g, ' ')), 'when it finishes it is on file, without a reload');
+      await page.locator('#deskStudies .landStudy[data-study] .landBtn').first().click();
+      await page.waitForFunction(function () { return /Shown in Finder/.test(document.getElementById('deskStudies').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(/Shown in Finder: Feasibility-1-9-Filed-St\.pptx/.test(await page.textContent('#deskStudies')), 'the deck is shown in Finder on the Mac');
+      var oc3 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="office"]');
+      ok(!oc3.length, 'nothing overlaps with the Dev Co panel open and a study on file', oc3);
+      if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-office-devco-desktop.png') });
+      /* the Land desk's own work is the land book: its drawer is the door */
+      await page.click('#officeBack');
+      await page.click('#officeFloor .deskSign[data-desk="land"]');
+      await page.waitForSelector('#deskLandGo', { timeout: 8000 }).catch(function () {});
+      ok(/Cole Hartley · Land/.test(await page.textContent('#officeSide')), 'a name tag opens its desk, as the pod does');
+      await page.click('#deskLandGo');
+      ok(await page.evaluate(function () { return document.querySelector('.view.on').dataset.view === 'land'; }), 'the Land desk\'s drawer opens the Landman tab');
+    }
+
+    /* ── LANDMAN: site host leases, on the real land-book rule ── */
+    if (vp.name === 'phone') { await page.click('#moreTab'); await page.click('#moreList .navItem[data-view="land"]'); }
+    else await page.click('.navItem[data-view="land"]');
+    await page.waitForSelector('#landLadder .landStage', { timeout: 15000 }).catch(function () {});
+    await page.waitForTimeout(300);
+    function landRead() {
+      return page.evaluate(function () {
+        function t(sel) { var e = document.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }
+        return { view: (document.querySelector('.view.on') || {}).dataset.view, note: t('#landNote'), pill: t('#nLand'), side: t('#landSide'), zones: t('#landZones'), tabs: t('#landTabs'),
+          ladder: [].map.call(document.querySelectorAll('#landLadder .landStage'), function (b) { return b.querySelector('.l').textContent + ':' + b.querySelector('.n').textContent + (b.classList.contains('thomas') ? ':yours' : ''); }),
+          rows: [].map.call(document.querySelectorAll('#landMain tr[data-id]'), function (r) { return r.dataset.id + '=' + (r.querySelector('.landChip') || {}).textContent; }),
+          main: t('#landMain'), sw: document.documentElement.scrollWidth, vw: window.innerWidth };
+      });
+    }
+    var ld = await landRead();
+    ok(ld.view === 'land' && /Stand-in capacity contract/.test(ld.note) && /5 parcels in the book · screened [A-Z][a-z]{2} \d/.test(ld.note) && !/not screened yet/.test(ld.note), 'the Landman tab opens on the land book, and says when the sheet was last screened' + (vp.name === 'phone' ? ' from More' : ''), ld.note);
+    ok(ld.ladder.join(',') === 'Identified:1,Screened:2,Letter approved:0:yours,Contacted:0,Talking:0,LOI out:1:yours,Diligence:0,Lease drafted:0,Signed:0:yours', 'ONE ladder, nine stages, three of them Thomas\'s', ld.ladder);
+    ok(ld.rows.slice().sort().join(',') === 'GAP=Identified,LONG=Screened,P1=Screened,P2=LOI out' && /Out at the screen · 1/.test(ld.tabs), 'the pipeline lists every live parcel at its one stage; what the screen put out is a count', [ld.rows, ld.tabs]);
+    ok(/Pipeline · 4/.test(ld.tabs) && /Leases & contracts · 1/.test(ld.tabs) && /Site studies · /.test(ld.tabs), 'three tabs: the pipeline, the leases, the site studies', ld.tabs);
+    ok(/COMED\s*3 MW\s*May 31, 2099/.test(ld.zones) && /nothing here assumes one/i.test(ld.zones), 'by zone: the cap on file and the lease-through date, from the terms', ld.zones);
+    ok(/2 parcels pass the screen/.test(ld.side) && /1 next step is past its date/.test(ld.side) && ld.pill === '1', 'what needs Thomas, and the pill counts the late next step', [ld.side.slice(0, 300), ld.pill]);
+    var lo = await page.evaluate(function () {
+      var bad = [];
+      function clear(list, what) { var r = list.map(function (e) { return e.getBoundingClientRect(); }); for (var i = 0; i < r.length; i++) for (var j = i + 1; j < r.length; j++) if (!(r[i].right <= r[j].left + .5 || r[j].right <= r[i].left + .5 || r[i].bottom <= r[j].top + .5 || r[j].bottom <= r[i].top + .5)) bad.push(what + ' overlap: "' + list[i].textContent.slice(0, 24) + '" and "' + list[j].textContent.slice(0, 24) + '"'); }
+      function whole(list, what) { list.forEach(function (w) { if (w.scrollWidth > w.clientWidth + 1) bad.push(what + ' cut short: "' + w.textContent.slice(0, 40) + '" (' + w.scrollWidth + ' in ' + w.clientWidth + ')'); }); }
+      function all(sel) { return [].slice.call(document.querySelectorAll(sel)); }
+      var view = '.view[data-view="land"] ';
+      clear(all('#landLadder .landStage'), 'ladder tiles');
+      whole(all('#landLadder .landStage, #landLadder .landStage .l, #landLadder .landStage .g'), 'a stage');
+      whole(all(view + '.landTable th'), 'a heading'); whole(all(view + '.landTable td'), 'a cell'); whole(all(view + '.landChip'), 'a chip'); whole(all('#landTabs button'), 'a tab');
+      all(view + '.landTable').forEach(function (t) { if (t.getBoundingClientRect().right > t.parentElement.getBoundingClientRect().right + 1) bad.push('a table runs out of its panel'); [].forEach.call(t.rows, function (r) { clear([].slice.call(r.cells), 'cells'); }); });
+      clear(all(view + '.landPanel'), 'panels'); clear(all('#landTabs button'), 'tabs'); clear(all(view + '.landHead .acts button'), 'buttons');
+      return bad;
+    });
+    ok(!lo.length, 'nothing overlaps or is cut short in the Landman tab: the ladder\'s tiles, the tables\' cells and headings, a long address', lo.slice(0, 8));
+    var lt = await page.evaluate(function () {
+      /* a table is a table: every cell lays out as a cell (a class borrowed from elsewhere on the page once boxed the numbers and stacked a row) */
+      var cells = [].slice.call(document.querySelectorAll('.view[data-view="land"] .landTable th, .view[data-view="land"] .landTable td'));
+      var notCells = cells.filter(function (c) { var s = getComputedStyle(c); return s.display !== 'table-cell' || parseFloat(s.borderLeftWidth) > 0 || parseFloat(s.borderRightWidth) > 0; }).map(function (c) { return c.textContent.slice(0, 20); });
+      var tables = [].map.call(document.querySelectorAll('.view[data-view="land"] .landTable'), function (t) {
+        var heads = [].slice.call(t.tHead.rows[0].cells), tops = heads.map(function (h) { return Math.round(h.getBoundingClientRect().top); });
+        return { cols: heads.length, oneRow: tops.every(function (y) { return y === tops[0]; }), rows: [].every.call(t.tBodies[0].rows, function (r) { var y = [].map.call(r.cells, function (c) { return Math.round(c.getBoundingClientRect().top); }); return r.cells.length === heads.length && y.every(function (v) { return v === y[0]; }); }) };
+      });
+      var zones = [].map.call(document.querySelectorAll('#landMain td.landZone'), function (td) { var r = document.createRange(); r.selectNodeContents(td); return r.getClientRects().length; });
+      /* a narrow panel: one card a row, the parcel across the top and every other value under its own column's name */
+      var cards = [].map.call(document.querySelectorAll('.view[data-view="land"] .landTable tbody tr'), function (r) {
+        var first = r.cells[0].getBoundingClientRect(), box = r.getBoundingClientRect();
+        return { wide: first.width >= box.width - 20, labels: [].every.call(r.cells, function (c, i) { return !!c.dataset.label && (i === 0 || getComputedStyle(c, '::before').content.replace(/"/g, '') === c.dataset.label); }) };
+      });
+      return { notCells: notCells, tables: tables, zones: zones, cards: cards, headShown: getComputedStyle(document.querySelector('#landMain .landTable thead')).display !== 'none' };
+    });
+    if (vp.name === 'desktop') {
+      ok(!lt.notCells.length && lt.headShown && lt.tables.length === 2 && lt.tables[0].cols === 7 && lt.tables[1].cols === 7 && lt.tables.every(function (t) { return t.oneRow && t.rows; }), 'both tables are tables: seven columns on one line each, every cell a cell', lt);
+      ok(lt.zones.length === 4 && lt.zones.every(function (n) { return n === 1; }), 'a zone is read on one line', lt.zones);
+    } else ok(!lt.headShown && lt.cards.length === 5 && lt.cards.every(function (c) { return c.wide && c.labels; }), 'on a phone a row is a card: the parcel across the top, each value under its column\'s name', lt.cards);
+    var lc = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]');
+    ok(!lc.length, 'no two pieces of text overlap anywhere in the Landman tab', lc);
+    await page.click('#landMain tr[data-id="P2"]');
+    await page.waitForSelector('#landLease', { timeout: 8000 }).catch(function () {});
+    var lc2 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]');
+    ok(!lc2.length && await page.locator('#landSide #landMoveTo').count() === 1, 'nor with a parcel open beside the table', lc2);
+    await page.click('#landClose');
+    if (vp.name === 'phone') ok(ld.sw <= ld.vw + 1, 'no sideways scroll on a phone (landman)', [ld.sw, ld.vw]);
+    if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-land-' + vp.name + '.png'), fullPage: vp.name === 'phone' });
+    if (vp.name === 'desktop') {
+      function said(re) { return page.waitForFunction(function (src) { return new RegExp(src).test((document.getElementById('landSay') || {}).textContent || ''); }, re.source, { timeout: 8000 }).catch(function () {}); }
+      await page.click('#landMain tr[data-id="P1"]');
+      await page.waitForSelector('#landMine', { timeout: 8000 }).catch(function () {});
+      var p1 = (await page.textContent('#landSide')).replace(/\s+/g, ' ');
+      ok(/The book refuses a contact before you have approved the first letter/.test(p1) && await page.inputValue('#landMoveTo') === 'letter-approved', 'before the letter: the contact rule is said, and Move it opens on the next stage');
+      ok(/1 Test Rd/.test(p1) && /Owner of record\s*O LLC/.test(p1) && /Lease must run through\s*May 31, 2099/.test(p1) && /Opens when an LOI is out/.test(p1), 'a parcel opens beside the table: its facts, its owner, what its lease must run through', p1.slice(0, 500));
+      /* the book refuses, in its own words: no contact before the letter is approved */
+      await page.selectOption('#landChannel', 'call'); await page.fill('#landContactNote', 'Spoke with the owner');
+      await page.click('#landContactGo'); await said(/Not recorded/);
+      ok(/Not recorded: no contact is recorded before Thomas has approved the first letter\./.test(await page.textContent('#landSay')), 'a contact before the letter is approved is refused in the book\'s own words', await page.textContent('#landSay'));
+      /* Thomas's own stage, kept outside the desk's folder */
+      await page.click('#landMine'); await said(/Recorded/);
+      var appr = fs.readFileSync(LAND.approvals, 'utf8').trim().split('\n').map(function (l) { return JSON.parse(l); }).filter(function (e) { return e.id === 'P1'; });
+      var deskLog = fs.readFileSync(path.join(LAND.dir, 'book.jsonl'), 'utf8');
+      ok(appr.length === 1 && appr[0].stage === 'letter-approved' && appr[0].by === 'thomas' && !/"id":"P1"/.test(deskLog) && (await landRead()).rows.indexOf('P1=Letter approved') >= 0, 'Approve the first letter writes Thomas\'s stage to his approvals file, never the desk\'s log, and the row moves', appr);
+      await page.fill('#landNext', 'Mail the letter'); await page.fill('#landNextDue', '2099-02-01');
+      await page.click('#landNextGo'); await said(/Next step saved/);
+      ok(/Mail the letter/.test((await page.textContent('#landMain tr[data-id="P1"]'))) && /due Feb 1, 2099/.test(await page.textContent('#landMain tr[data-id="P1"]')), 'the next step and its date are on the row');
+      /* leases & contracts: what a lease still needs before it can be signed */
+      await page.click('#landTabs button[data-tab="leases"]');
+      var ls = (await page.textContent('#landMain')).replace(/\s+/g, ' ');
+      ok(/22 Sample Ave/.test(ls) && /Second Owner Trust/.test(ls) && /option/.test(ls) && /0 of 2/.test(ls) && /the lease term is not recorded/.test(ls) && /needs May 31, 2099/.test(ls), 'Leases & contracts: the agreement, its documents, the site-control count and what is still needed', ls.slice(0, 600));
+      await page.click('#landMain tr[data-id="P2"]');
+      await page.waitForSelector('#landLease .landCheck', { timeout: 8000 }).catch(function () {});
+      ok(!/The book refuses a contact before/.test(await page.textContent('#landSide')) && await page.inputValue('#landMoveTo') === 'diligence', 'after the letter the contact rule is not repeated, and an LOI\'s next stage is Diligence');
+      await page.fill('#landCheckNote', 'Section 4.2');
+      await page.locator('#landLease .landCheck[data-check="access"] button').click(); await said(/Ticked/);
+      var lease = (await page.textContent('#landLease')).replace(/\s+/g, ' ');
+      ok(/Stand-in right of access/.test(lease) && /Section 4\.2/.test(lease) && await page.locator('#landLease .landCheck.done').count() === 1 && /not confirmed in the lease: Stand-in survives a sale/.test(lease), 'a site-control right is ticked against the section that grants it; the other is still needed', lease.slice(0, 500));
+      await page.selectOption('#landMoveTo', 'signed'); await page.click('#landMoveGo'); await said(/Not recorded/);
+      ok(/Not recorded: not signed yet: the lease term is not recorded; not confirmed in the lease: Stand-in survives a sale\./.test(await page.textContent('#landSay')), 'a lease with gaps cannot be marked signed, and the book says which gaps', await page.textContent('#landSay'));
+      var lc3 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]');
+      ok(!lc3.length, 'nothing overlaps on Leases & contracts with a lease open', lc3);
+      if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-land-lease-desktop.png') });
+      await page.click('#landScreen');
+      await page.waitForFunction(function () { return !document.getElementById('landScreen').disabled; }, null, { timeout: 8000 }).catch(function () {});
+      ok(B.asked.filter(function (a) { return a.path === '/land/screen'; }).length === 1, 'Run the screen again asks the Mac once');
+      await page.click('#landTask'); await page.waitForSelector('.officeDialog #landTaskText');
+      await page.fill('#landTaskText', 'Work Will County this week, substation by substation'); await page.click('#landTaskGo');
+      await page.waitForFunction(function () { return /Queued/.test(document.querySelector('.officeDialog').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(brainTasks.some(function (t) { return t.job === 'land' && /Will County/.test(t.task); }), 'Hand Cole a task goes to the Land desk\'s own queue');
+      await page.click('.officeDialog .officeClose');
+      await page.click('#landTabs button[data-tab="studies"]');
+      ok(await page.locator('#landMain .landStudy[data-study]').count() === 2 && await page.locator('#landMain [data-f="address"]').count() === 1 && /Site studies · 2/.test(await page.textContent('#landTabs')), 'Site studies is the same Dev Co panel, with the studies on file');
+      var lc4 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]');
+      ok(!lc4.length, 'nothing overlaps on Site studies', lc4);
+      /* the Mac not answering, and a brain older than the route, are said, never drawn as an empty pipeline */
+      B.land = 'old'; await page.click('#landRefresh');
+      await page.waitForFunction(function () { return /Restart JARVIS/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      ok(/does not know the land book yet\. Restart JARVIS/.test(await page.textContent('#landNote')) && !(await page.$('#landLadder .landStage')) && (await page.textContent('#nLand')) === '', 'a brain older than the land book is said, and no empty pipeline is drawn', await page.textContent('#landNote'));
+      B.land = ''; await page.click('#landRefresh');
+      await page.waitForSelector('#landLadder .landStage', { timeout: 8000 }).catch(function () {});
+      ok(await page.locator('#landLadder .landStage').count() === 9, 'and it reads again when the Mac answers');
+    }
+
+    /* the first run on the Mac: the terms are on file and no parcel is. That is said, with what starts it, and nothing is drawn broken */
+    B.land = 'empty'; await page.click('#landTabs button[data-tab="pipeline"]'); await page.click('#landRefresh');
+    await page.waitForFunction(function () { return /0 parcels in the book/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var le = await landRead();
+    ok(/0 parcels in the book · not screened yet/.test(le.note) && /There is no candidate sheet yet/.test(le.note) && /^No parcels yet\./.test(le.main) && le.pill === '' && !le.rows.length
+      && le.ladder.length === 9 && le.ladder.every(function (x) { return /:0(:yours)?$/.test(x); }), 'a book with no parcel yet says so, and what starts it', [le.note, le.main, le.ladder]);
+    ok(await page.isDisabled('#landScreen') && !(await page.isDisabled('#landTask')), 'with no sheet there is nothing to screen, and Cole can still be handed a county');
+    ok(/No parcel has a zone on the record yet\./.test(le.zones) && !/undefined|NaN|null|\[object/.test([le.note, le.main, le.side, le.zones, le.tabs].join(' ')), 'no stray word on an empty book', [le.zones, le.side, le.tabs]);
+    var lce = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]');
+    ok(!lce.length && le.sw <= le.vw + 1, 'nothing overlaps on an empty book, and nothing scrolls sideways', [lce, le.sw, le.vw]);
+    if (shotsAt) { await page.evaluate(function () { window.scrollTo(0, 0); }); await page.screenshot({ path: path.join(shotsAt, 'mission-land-empty-' + vp.name + '.png'), fullPage: true }); }
+    ok(/Cole starts one on his first run/.test(le.note) && /wait for his first run/.test(le.main), 'with Cole\'s desk on, his first run is what starts the sheet');
+    await page.click('#landTabs button[data-tab="leases"]');
+    ok(/Nothing is at LOI yet\./.test(await page.textContent('#landMain')), 'and Leases & contracts says what brings a parcel there');
+    /* the same book with Cole's desk NOT switched on (how it stands on the Mac until Thomas switches it on): no run is promised */
+    var jobsWere = B.exec.jobsOn; B.exec.jobsOn = jobsWere.filter(function (j) { return j !== 'land'; });
+    await page.click('#landTabs button[data-tab="pipeline"]'); await page.click('#landRefresh');
+    await page.waitForFunction(function () { return /not switched on/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var lo2 = await landRead();
+    ok(/There is no candidate sheet yet, and Cole’s desk is not switched on in the office’s config, so no run is coming until it is\./.test(lo2.note) && /one county at a time, once his desk is switched on\./.test(lo2.main) && !/first run/.test(lo2.note + lo2.main),
+      'with Cole\'s desk off, the empty book promises no run', [lo2.note, lo2.main]);
+    await page.click('#landTask'); await page.waitForSelector('.officeDialog #landTaskText');
+    ok(/Cole’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is\./.test(await page.textContent('.officeDialog')) && !(await page.isDisabled('#landTaskGo')), 'and the task dialog says so before anything is typed');
+    var lcd = await page.evaluate(TEXT_COLLISIONS, '.officeDialog'); ok(!lcd.length, 'nothing overlaps in that dialog', lcd);
+    await page.click('.officeDialog .officeClose');
+    B.land = ''; await page.click('#landRefresh');
+    await page.waitForSelector('#landMain tr[data-id]', { timeout: 8000 }).catch(function () {});
+    ok(await page.locator('#landMain tr[data-id]').count() >= 4 && /Cole’s desk is not switched on in the office’s config, so nobody is working this book/.test(await page.textContent('#landNote')), 'a book with parcels and the desk off says nobody is working it');
+    var lcf = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!lcf.length, 'and nothing overlaps with that line showing', lcf);
+    B.exec.jobsOn = jobsWere; await page.click('#landRefresh');
+    await page.waitForFunction(function () { return !/not switched on/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(!/not switched on/.test(await page.textContent('#landNote')) && await page.locator('#landMain tr[data-id]').count() >= 4, 'switched on again, the line goes and the book reads as before');
 
     if (vp.name === 'desktop') {
       /* the Command Center: the Sales panel and its door, and Needs you */

@@ -2585,6 +2585,168 @@ agent is `.claude/agents/sales-agent.md` + `/sales`; it drafts in Gmail and
 never sends, posts or approves. JARVIS runs the same agent and draws the
 same data (mission.html › Sales, `npm run check:sales`).
 
+## The Land desk, Dev Co, the board and JARVIS's task queue (2026-12-22)
+
+**A landman for the battery capacity contract** (Tommy: "a landman
+department ... identify all large parcels of land in the pjm territory that
+i can put bess on for this voltus contract and to find the owners and
+secure a lease agreement with them it needs to ahve land in areas by
+substations"). The desk is Cole Hartley, `land`, one of eleven pods on
+Mission Control's Office floor (`mission.html` `OFFICE_DESKS`); its job note
+is the jarvis repo's `agents/office/land.md`. ONE row a parcel moves through
+four scripts, each offline or read-only, none deployed (`scripts/` never
+ships) and none of them calling an owner or a utility:
+- **Intake**, `scripts/land-intake.js` (the mapper is `land-screen.js`
+  `fromExport` / `merge`): a county's or a property-data export's CSV onto
+  the candidate sheet. Blanks are filled and a cell a person wrote stands;
+  the owner of record and a mailing address are carried, never a phone or an
+  email. A licensed source (Reonomy, not subscribed yet) comes in as the
+  export a PERSON makes there or its API under its own keys: its terms bar a
+  robot in the web app, and no desk ever signs in anywhere.
+- **Power**, `scripts/land-power.js` on `scripts/_lib/land-power.js` (Tommy:
+  "have power nearby so it needs to also then look at the utility and maps
+  or nearby substations"): where the parcel is, the nearest substation on
+  the federal record, the serving utility only where the territory layers
+  name one with confidence, and what that utility's own hosting map
+  publishes. Every lookup is the platform's own engine through
+  `scripts/_lib/site-engines.js`, the ONE place a local script reaches Grid
+  Atlas (`api/grid-atlas.js` hands out `_lookups`), the national hosting
+  door, the parcel, fiber and water readers, in this process and never a
+  second copy. `scripts/_lib/local-caller.js` answers the sign-in for that
+  one caller on ClearSky's own machine: it is no key, refuses a serverless
+  runtime, and opens no metered source (the licensed parcel data needs
+  `--licensed` AND the key in the person's own environment).
+  `scripts/tests/tlandpower.js`.
+- **Screen**, `scripts/land-screen.js` on `scripts/_lib/land-screen.js`
+  (pure, `scripts/tests/tlandscreen.js`): three verdict words
+  (`screen-pass`, `needs-facts`, `out`), a blank never defaulted, never
+  "qualified", interconnection never judged. It stamps when it ran (`at`).
+- **The land book**, `scripts/land-book.js` on `scripts/_lib/land-book.js`
+  (pure, `scripts/tests/tlandbook.js`): ONE ladder and ONE status a parcel.
+  Identified and Screened are read off the screen, never set by hand; Letter
+  approved, LOI out and Signed are Thomas's alone; Contacted, Talking,
+  Diligence and Lease drafted are the desk's; Owner declined and Dropped
+  close a parcel with a reason. The log is append-only, a line a change. The
+  book refuses, in words the page shows: a contact before the first letter
+  is approved, diligence before an LOI, and Signed while the lease has a gap
+  (its kind, a document on file, a term through the date the contract needs
+  in that zone, every site-control right ticked against the document).
+  Thomas's stages live in an approvals file OUTSIDE the desk's folder and
+  are written only under `LAND_BOOK_BY=thomas` (Mission Control's brain);
+  the same stage in the desk's own log is ignored and counted (`claimed`).
+
+**The contract's terms are a FILE, never the repository**:
+`~/jarvis/.jarvis/office/inputs/land/terms.json` (the zones, the per-site
+maximum, the lease-through dates, the site-control rights, the screen's own
+thresholds, the caps when Voltus fills them). The tests use stand-ins and
+fail on a price or a cap in the source. ONE home on the Mac, under
+`.jarvis/office/`: `inputs/land/` (the terms, the approvals), `data/land/`
+(the sheet, the screen, the book), `data/devco/<day>-<site>/` (a study).
+First contact with an owner, any number and any utility request are
+APPROVALs; a lease is Legal's to read and Thomas's to sign.
+
+**Dev Co** (Tommy: "a dev co desk that can take and address and run it in
+site finder and do a feasibility study report so we can have that ppt on
+the site and what we can do on the site basically go no go"): Rhea Donovan,
+`devco`. `scripts/feasibility-run.js` is Site Finder's own study run from
+this machine: `api/site-catalog.js` `readFeasibility`, the judge
+`api/_lib/feasibility.js` and the deck writer, on the same site engines,
+nothing re-derived. An address that resolves only to a town or a ZIP is
+refused (a study there would be of another property); the cover's brand has
+no default. `scripts/tests/tfeasibilityrun.js`.
+
+**The board** (Tommy: "a c suite staff, meaning an exec board that is my
+COO, CFO, CSO and CGO, and that i can have either agents or eventually
+asign real people to these roles and connect them via their gmail
+account"): four seats in the jarvis runner (`jarvis_office.py`
+`EXEC_SEATS`; CSO is read as Chief Strategy Officer), every desk under
+exactly ONE, and Ada the CEO's own office. A seat is held by its AI officer
+or by a person named with an address (`exec.json`, its history beside it).
+The address is where the seat's brief goes and whose replies set its desks'
+priorities: it is never a sign-in, and a seat approves nothing.
+
+**Mission Control** (`mission.html`) reads all of it from the brain on the
+Mac (`/office/exec`, `/office/exec/assign`, `/land/book`, `/land/update`,
+`/land/screen`, `/devco/studies`, `/devco/study`, `/devco/reveal`), never a
+second copy of a rule. A Mac that does not answer, or a brain older than a
+route, is said; no empty pipeline is drawn in its place.
+- **One grid, nothing on anything** (Tommy, over a floor whose name tags ran
+  across each other: "make sure as well this is very organized and not
+  overlaping"): `OFFICE_POD`, `OFFICE_COLS` and `officeCell`, a pod a desk
+  (`cell: [col, row]`, `seat`), a row a lane lettered with its seat, the
+  name tags drawn last in one layer (`OFFICE_TAG`). A phone keeps the
+  floor's size and pans it inside its panel. The board is one slim strip
+  above the floor; a seat's desks are listed ONCE, in the dock under the
+  floor, in the floor's own order. `officeSeatOf` reads the runner's lists,
+  and a desk the runner files under another seat than the floor draws is
+  said on the board. The side panel has a title row, as every panel does,
+  so nothing it scrolls passes under the panel's two corner controls.
+- **"Not switched on" is the runner's word, never a guess**: the board's
+  answer carries `jobsOn` (the config's own list), `officeJobOn(key)` reads
+  it (null when the runner has not said), and only then does the dock, a
+  desk's task field, the Landman note and Cole's task dialog say a desk is
+  off. The dock gives each desk ONE short word that never wraps (On time,
+  Overdue, No run yet, Off) with the sentence as its tooltip; a desk that
+  is on and has not run yet is never called off. A control is never locked
+  on it: the runner is what refuses.
+- **A stopped office says so**: the board's answer carries `health`, read
+  off the runner's own ledger (`office_health`: the last run an AI provider
+  answered, how many have stopped on an error since, the last one's words),
+  and three stops in a row put ONE line on the board with those words. A
+  dead sign-in must never read as desks that are merely late (no run was
+  answered from 2026-10-26 to 2026-12-23 and the page showed "Overdue").
+  `officeRunName` names a run from its job key (a desk, a seat's brief, a
+  routine, Ada's end-of-day run or weekly plan).
+- **A redraw nobody asked for never takes typed words away**: the floor
+  redraws itself once a minute, so `renderOffice(passive)` leaves the drawer
+  alone while a field in it holds unsent words or the cursor
+  (`officeSideBusy`); a redraw that follows something the person did
+  rebuilds it. The board is read again each time (`officeExecRefresh`) and
+  the floor redrawn only when the runner's answer changed.
+- **Landman is its own tab** (Tommy: "a landman tab as well specific to
+  getting land leases and contracts for site host leases for bess"): the
+  ladder with its counts, Pipeline · Leases & contracts · Site studies, the
+  zones, and the parcel open beside the table with the book's own refusals.
+  A narrow panel turns a row into a card (a container query, so a squeezed
+  window gets it too). Site studies is the ONE Dev Co panel, also in the Dev
+  Co desk's drawer.
+- **A desk takes a task now**: the drawer's *Do this now* (and a seat's
+  dialog) posts to the brain (`POST /office/assign`, `GET /office/queue`;
+  jarvis `jarvis_office.assign` / `queue`: a trigger file with words,
+  claimed once, run under the desk's own policy, kept on the ledger). The
+  page reads the queue and never invents a status; with the Mac not
+  answering the control is off and says so. **⌘K** (Ctrl+K, or "/" outside
+  a field) is the command palette: the rail's screens, every desk, *Hand
+  <who> a task now*, the quick commands, and anything else asked of Jarvis
+  through `submit()`; it holds no list of its own.
+- The desk-name readers on the page (`OFFICE_KEYS`) are built from the
+  roster, so a desk added to `OFFICE_DESKS` is known to the plan, note,
+  approval and handoff lines at once (the approval and handoff readers once
+  carried a shorter list and never counted Offtake's or Project Dev's).
+
+**The runner is live from the jarvis folder**: launchd runs `bin/office
+tick` there every minute, so a change to the runner or a job note is in
+force on the next tick, committed or not; only the brain needs a restart.
+`api/_lib/brain-evidence.js forDesk` has a feed for ten desks and the runner
+asks it for those alone: any other desk (Land, Dev Co, the seats, Project
+Dev, the Chief of Staff) runs without the evidence block. It once failed on
+that step, every run (jarvis `tests/test_knowledge.py`).
+
+`npm run check:sales` (`scripts/render-mission-sales.js`) holds the page on
+a desktop and a 390 px phone. The land book behind it is the REAL CLI on a
+temp folder the real screen made, with stand-in terms. The floor's name tags
+are MEASURED, in floor units, clear of every other tag, pod, colleague and
+lane letter, and every pod is one size. `TEXT_COLLISIONS` (no two pieces of
+drawn text share space; it carries its own proof that it catches one) runs
+over the Office and Landman views, a drawer, a dialog and each Landman tab,
+and over the book as it stands on a first run (terms on file, no parcel).
+A table cell must lay out as a cell: `.num` is the quick-pick badge
+elsewhere on the page and once boxed the tables' numbers, which are
+`landNum`. **Nothing here is switched on by a merge**: a desk or a seat
+runs only when it is named in `.jarvis/office/config.json` `jobs`, the
+brain serves a new route only after a restart, and a desk's checkout
+tracks `origin/main`, so a script reaches a desk only once it is merged.
+
 ## Silmarillion 2.0 — joint development
 
 The OMEGA operating system is named **Silmarillion 2.0**. Today it is an

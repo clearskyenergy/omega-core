@@ -49,7 +49,7 @@
    console showed a new build stamp while the serverless function was still the
    previous one, and nothing in the reply said so. Bump this whenever the file
    changes and the answer is visible from any response. */
-const BUILD = '2026-10-02.screening-request-isolation';
+const BUILD = '2026-12-22.lookups-for-scripts';
 
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
    Every site request owns its mutable source, trace and OSM bundle state. */
@@ -1051,7 +1051,7 @@ function applyCors(req, res) {
   res.setHeader('Access-Control-Max-Age', '86400');
 }
 
-return async function handler(req, res) {
+async function handler(req, res) {
   applyCors(req, res);
   /* Preflight. Must answer before the method check below, which used to
      reject OPTIONS with a 405 and stop every cross-origin call dead. */
@@ -1235,5 +1235,12 @@ return async function handler(req, res) {
    the same site opened in the page. Worth closing, not urgent.
    ───────────────────────────────────────────────────────────────────────────── */
 
+/* ONE LAYER AT A POINT, for a script on ClearSky's own machine (scripts/_lib/site-engines.js: the Land desk's
+   power check asks for the substations around a parcel, not the whole screen). The same lookups the handler
+   runs, on a closure of their own, so a script's read shares no state with a request. No gate is passed here
+   because none is opened: this is not reachable over HTTP. */
+handler.lookups = { geocode: geocode, findSubstations: findSubstations, sources: function () { return Object.assign({}, SOURCES); } };
+return handler;
 }
 module.exports = function (req, res) { return createRequestHandler()(req, res); };
+module.exports._lookups = function () { return createRequestHandler().lookups; };
