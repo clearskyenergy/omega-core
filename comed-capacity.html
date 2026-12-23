@@ -117,10 +117,18 @@
   .repchip.none .av{background:var(--red)}
   /* ── SIGN-IN GATE ───────────────────────────────────────────── */
   #authWrap{position:fixed;inset:0;z-index:2000;display:none;align-items:center;
-    justify-content:center;background:linear-gradient(135deg,#0B1E35 0%,#1B4F8A 55%,#0D2440 100%)}
+    justify-content:center;overflow-y:auto;background:linear-gradient(135deg,#0B1E35 0%,#1B4F8A 55%,#0D2440 100%)}
   #authWrap.open{display:flex}
-  #authBox{background:#fff;border-radius:16px;width:min(390px,94vw);padding:34px 30px;
+  /* margin:auto, not the wrap's centring alone: a card taller than the screen
+     (a small phone, a phone on its side) then starts at the top and scrolls,
+     where a centred one had its top cut off out of reach. */
+  #authBox{background:#fff;border-radius:16px;width:min(390px,94vw);padding:34px 30px;margin:auto;
     box-shadow:0 30px 70px rgba(0,0,0,.35);text-align:center}
+  @media (max-height:640px){
+    #authBox{padding:20px 24px}
+    #authBox .a-mark{width:40px;height:40px;margin-bottom:8px;border-radius:11px;font-size:20px}
+    #authBox .a-sub{margin-bottom:12px}
+  }
   #authBox .a-mark{width:56px;height:56px;margin:0 auto 14px;border-radius:14px;
     background:linear-gradient(135deg,#08384F,#006F9A);color:#fff;
     display:flex;align-items:center;justify-content:center;font:700 28px/1 inherit}
@@ -136,6 +144,8 @@
     color:#fff;font:600 14px/1 inherit;cursor:pointer;margin-top:6px}
   #authBox .a-btn:hover{background:#006F9A}
   #authBox .a-btn:disabled{opacity:.6;cursor:default}
+  #authBox .a-btn.alt{background:#fff;color:#08384F;border:1.5px solid var(--line);margin-top:9px}
+  #authBox .a-btn.alt:hover{background:#f3f7fa;border-color:#0a6ed1}
   #authBox .a-link{font-size:12px;color:#0a6ed1;cursor:pointer;margin-top:11px}
   #authBox .a-link:hover{text-decoration:underline}
   #authBox .a-msg{font-size:12px;margin-top:11px;min-height:16px;color:#c0392b}
@@ -430,6 +440,15 @@
      an unattributed call log is worse than an interrupted one, and with
      Firestore behind it an unauthenticated session cannot read anything
      anyway.
+
+     2026-12-23: Continue with Google. The gate took a password and nothing
+     else, and nobody here makes a password account for a new person, so a
+     colleague who opened this page first (a bookmark, a link from the Site
+     Finder) had no way in, though Solela's own front door lets the same
+     person in with Google. The three domains this tool allows all keep their
+     mail with Google, so a work account is one click, its address is one
+     Google has verified, and nobody types or forgets a password. Who may
+     come in is unchanged: the same domains, checked the same way.
      ══════════════════════════════════════════════════════════════════ -->
 <div id="authWrap">
   <div id="authBox">
@@ -444,10 +463,11 @@
       <label for="authPass">Password</label>
       <input id="authPass" type="password" autocomplete="current-password" placeholder="••••••••">
     </div>
-    <button class="a-btn" id="authBtn">Sign in</button>
+    <button class="a-btn" id="authBtn" type="button">Sign in</button>
+    <button class="a-btn alt" id="authGoogle" type="button">Continue with Google</button>
     <div class="a-link" id="authForgot">Forgot password?</div>
-    <div class="a-msg" id="authMsg"></div>
-    <div class="a-note">Access restricted to <b>@solelacapital.com</b> accounts</div>
+    <div class="a-msg" id="authMsg" role="status" aria-live="polite"></div>
+    <div class="a-note">Access restricted to <b>@solelacapital.com</b> accounts.<br>New here? Continue with Google using your work account.</div>
   </div>
 </div>
 
@@ -6130,7 +6150,14 @@ var ALLOWED_DOMAINS=["solelacapital.com","chileasing.com","clearsky-usa.com"];
 function domainOf(e){ return String(e||"").split("@")[1]?String(e).split("@")[1].toLowerCase():""; }
 function domainAllowed(e){ return ALLOWED_DOMAINS.indexOf(domainOf(e))>=0; }
 
-function showAuth(){ document.getElementById("authWrap").className="open"; }
+function showAuth(){
+  document.getElementById("authWrap").className="open";
+  /* A password sign-in leaves its button switched off and reading
+     "Signing in…". After a sign-out the gate came back with it still off,
+     and nobody could sign in again without reloading the page. */
+  var b=document.getElementById("authBtn"); if(b){ b.disabled=false; b.textContent="Sign in"; }
+  var g=document.getElementById("authGoogle"); if(g) g.disabled=false;
+}
 function hideAuth(){ document.getElementById("authWrap").className=""; }
 function authMsg(t,ok){
   var el=document.getElementById("authMsg");
@@ -6161,7 +6188,9 @@ function fsInit(){
       crmLoad(function(){ crmRefresh(); diag("crm: firestore \u00b7 "+ORG); });
     } else {
       if(u&&!domainAllowed(u.email)){
-        authMsg("That account is not provisioned for this workspace.");
+        /* named, so somebody who picked a personal Google account sees which
+           one was refused and which one to pick instead */
+        authMsg((u.email?u.email+" is":"That account is")+" not on this workspace. Use your @solelacapital.com account.");
         fsAuth.signOut();
       }
       fsUser=null; FS_READY=false; REP="";
@@ -6176,17 +6205,30 @@ function fsInit(){
   var btn=document.getElementById("authBtn");
   var em=document.getElementById("authEmail");
   var pw=document.getElementById("authPass");
+  var goog=document.getElementById("authGoogle");
+  /* Firebase starts a moment after the page (fsInit waits for the SDK and
+     /config.js); a click before then said nothing and threw. */
+  function ready(){
+    if(fsAuth) return true;
+    authMsg("Still loading. Try again in a moment.");
+    return false;
+  }
   function submit(){
     authMsg("");
     var e=(em.value||"").trim(), p=pw.value||"";
     if(!e||!p){ authMsg("Enter your email and password."); return; }
     if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
+    if(!ready()) return;
     btn.disabled=true; btn.textContent="Signing in\u2026";
     fsAuth.signInWithEmailAndPassword(e,p)["catch"](function(err){
       var c=(err&&err.code)||"";
+      /* a wrong password and no account read the same (the sign-in service
+         does not say which), so the message covers the person who was never
+         given a password as well */
       authMsg(c==="auth/invalid-email"?"That email address looks invalid.":
               c==="auth/too-many-requests"?"Too many attempts. Try again shortly.":
-              "Incorrect email or password.");
+              c==="auth/network-request-failed"?"Could not reach the sign-in service. Check your connection and try again.":
+              "Incorrect email or password. No password yet? Continue with Google.");
       btn.disabled=false; btn.textContent="Sign in";
     });
   }
@@ -6194,13 +6236,59 @@ function fsInit(){
   [em,pw].forEach(function(f){
     f.addEventListener("keydown",function(ev){ if(ev.key==="Enter") submit(); });
   });
+
+  /* CONTINUE WITH GOOGLE. A pop-up, never a redirect: this page's auth helper
+     is on clearsky-portal.firebaseapp.com, and a redirect through another
+     site loses its result to the browser's storage partitioning. Who is
+     allowed in is decided where it always was, in onAuthStateChanged: an
+     account outside ALLOWED_DOMAINS is named, refused and signed out. */
+  function googleSaid(c){
+    return /popup-closed-by-user|cancelled-popup-request|user-cancelled/.test(c)?"":
+           /popup-blocked|operation-not-supported|web-storage/.test(c)?"Your browser blocked the Google window. Allow pop-ups for this site and try again, or sign in with your password.":
+           c==="auth/unauthorized-domain"?"Google sign-in is not switched on at this address yet. Sign in with your email and password.":
+           c==="auth/network-request-failed"?"Could not reach Google. Check your connection and try again.":
+           c==="auth/account-exists-with-different-credential"?"That address already has a password here. Sign in with it, or use Forgot password? to set a new one.":
+           c==="auth/user-disabled"?"That account has been switched off. Ask your workspace administrator.":
+           "Google sign-in did not finish. Try again, or sign in with your password.";
+  }
+  if(goog) goog.onclick=function(){
+    authMsg("");
+    if(!ready()) return;
+    var G=typeof firebase!=="undefined"&&firebase.auth&&firebase.auth.GoogleAuthProvider;
+    if(!G||typeof fsAuth.signInWithPopup!=="function"){ authMsg(googleSaid("")); return; }
+    var p=new G();
+    if(p.setCustomParameters) p.setCustomParameters({prompt:"select_account"});
+    goog.disabled=true;
+    function done(){ goog.disabled=false; }
+    try{
+      fsAuth.signInWithPopup(p).then(done,function(err){
+        done();
+        var said=googleSaid((err&&err.code)||"");
+        if(said) authMsg(said);
+      });
+    }catch(e){ done(); authMsg(googleSaid("")); }
+  };
+
   document.getElementById("authForgot").onclick=function(){
     var e=(em.value||"").trim();
     if(!e){ authMsg("Enter your email above first."); return; }
     if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
+    if(!ready()) return;
+    /* The sign-in service answers "sent" whether or not the address has an
+       account (it will not say which addresses exist), so "Reset email sent"
+       was untrue for a person with no account, who then waited for a mail
+       that was never coming. Say what is known, and the way in that needs no
+       password. */
     fsAuth.sendPasswordResetEmail(e)
-      .then(function(){ authMsg("Reset email sent to "+e+".",true); })
-      ["catch"](function(){ authMsg("Could not send the reset email."); });
+      .then(function(){ authMsg("If "+e+" has an account here, a reset email is on its way. Nothing in a few minutes? Check spam, or continue with Google.",true); })
+      ["catch"](function(err){
+        var c=(err&&err.code)||"";
+        authMsg(c==="auth/invalid-email"?"That email address looks invalid.":
+                c==="auth/too-many-requests"?"Too many attempts. Try again in a few minutes.":
+                c==="auth/user-not-found"?"There is no account for "+e+" yet. Continue with Google using your work account.":
+                c==="auth/network-request-failed"?"Could not reach the sign-in service. Check your connection and try again.":
+                "The reset email could not be sent just now. Try again in a minute, or continue with Google.");
+      });
   };
 })();
 

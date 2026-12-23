@@ -2290,6 +2290,25 @@ by hand). Held by
 `scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
 pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
 
+**The ComEd Capacity Finder keeps its own sign-in gate** (2026-12-23, from
+the Support desk: a new colleague at an allowed domain who opened the page
+first had no way in). `comed-capacity.html` never sends a person to
+`/login`, so the gate carries both ways in itself: a password, and Continue
+with Google as a POP-UP (never a redirect: its auth helper is on
+clearsky-portal.firebaseapp.com and the result would be lost). Who may come
+in is unchanged and judged in one place (`ALLOWED_DOMAINS`, in
+`onAuthStateChanged`): an account outside it is named, refused and signed
+out, whichever way it signed in. The page makes NO password account (an
+address nobody proved would be inside a workspace whose rules go by the
+email domain), and *Forgot password?* never says a mail was sent: the
+sign-in service answers "sent" for an address with no account too.
+Solela's portal (`portal.solelacapital.com`, the `solela-workspace`
+repository) serves THIS page through its middleware, repainted, so a change
+here is what Solela's people see once it is deployed.
+`scripts/tests/tcomedgate.js` (in `npm test`) runs the page's own block on
+the Firebase double; `scripts/render-comed-gate.js` (in
+`test:sitefinder-ui`) measures the gate in Chromium on four screens.
+
 ## VPP Earnings Simulator (2026-09-29)
 
 `vpp-earnings.html` (`vppsim`, Finance cell) is INCLUDED WITH EVERY ACCOUNT
