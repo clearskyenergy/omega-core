@@ -2742,6 +2742,21 @@ route, is said; no empty pipeline is drawn in its place.
   roster, so a desk added to `OFFICE_DESKS` is known to the plan, note,
   approval and handoff lines at once (the approval and handoff readers once
   carried a shorter list and never counted Offtake's or Project Dev's).
+- **A Command Center column scrolls inside itself** (2026-12-23, Tommy's
+  installed app at a laptop window, 1440 x 830: the timeline, Connections
+  and Messages ran on under the Ask bar and their words through each
+  other). The left column is five panels, about 1,300 px, in 620: from
+  1281 px wide each column is its own scroller (Silver Orbit's own rule is
+  left as it is), a panel keeps the height of what it holds, and the two
+  that give way (the timeline, the conversation) keep a floor. A
+  Connections NAME keeps its width and the reading wraps; it was the other
+  way round. The core's name stays where its mode puts it while that is
+  inside the hole the centre column leaves open, else moves the least
+  distance that brings it wholly inside, else is not drawn
+  (`seatCoreName`, every layout); the layer's middle and foot are behind
+  panels on a laptop. A figure's credit line is a licence's attribution: it
+  takes the foot of the hole and the name sits above it (it was under the
+  Ask bar, drawn through the name). `tcMoney` writes its own dollar sign.
 
 **The runner is live from the jarvis folder**: launchd runs `bin/office
 tick` there every minute, so a change to the runner or a job note is in
@@ -2759,6 +2774,13 @@ lane letter, and every pod is one size. `TEXT_COLLISIONS` (no two pieces of
 drawn text share space; it carries its own proof that it catches one) runs
 over the Office and Landman views, a drawer, a dialog and each Landman tab,
 and over the book as it stands on a first run (terms on file, no parcel).
+Its last pass is the Command Center at 1440 x 830 and 1366 x 700 in the
+gold, default, silver and a figure mode (`COMMAND_FIT`): the page no taller
+than its window, every column above the Ask bar, no panel drawn under it,
+each Connections name with the room its text needs, no text on text down
+the left column, the core's name (and a figure's credit line) inside the
+hole, and a panel expanded out of a scrolling column still filling the
+window. It fails 37 times on the page as it was.
 A table cell must lay out as a cell: `.num` is the quick-pick badge
 elsewhere on the page and once boxed the tables' numbers, which are
 `landNum`. **Nothing here is switched on by a merge**: a desk or a seat

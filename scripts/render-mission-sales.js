@@ -39,6 +39,19 @@
    a temp folder, stand-in terms): the ladder, the pipeline, a letter
    approved, a contact the book refuses, the lease's gaps, and a Dev Co
    study started and filed.
+   Last, the COMMAND CENTER at the size of the installed app's window on a
+   laptop (1440 x 830, and a shorter one), in the gold, default and silver
+   modes, with the Mac's board off and its trading bot answering (both stood
+   in): the page no taller than its window, every column ending above the
+   Ask bar and scrolling inside itself when it holds more than it shows, no
+   panel drawn under the bar, the timeline with room for its rows, every
+   Connections name with the room its text needs, one dollar sign on the
+   Trading City line, no text on text anywhere down the left column, the
+   core's name wholly inside the hole the centre column leaves open (and,
+   in a figure mode, its credit line readable under it), and a panel
+   expanded out of a scrolling column still filling the window
+   (Thomas, 2026-12-23, of that screen: the timeline, Connections and
+   Messages ran on under the Ask bar and their words through each other).
    Not on the npm test chain: needs Chromium.
    ═══════════════════════════════════════════════════════════════════════════ */
 'use strict';
@@ -122,6 +135,48 @@ function TEXT_COLLISIONS(sel) {
     if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 2 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 2) bad.push('"' + a.e.textContent.trim().slice(0, 28) + '" is drawn over "' + b.e.textContent.trim().slice(0, 28) + '"');
   }
   return bad.filter(function (x, k) { return bad.indexOf(x) === k; }).slice(0, 8);
+}
+/* The Command Center, measured. Facts only; the pass below judges them. A panel is taken as DRAWN: its box
+   cut to what the scrolling boxes above it let through, so a panel scrolled out of its column is not "under
+   the bar", and one that is position:fixed (expanded) is taken whole. */
+function COMMAND_FIT() {
+  var view = document.querySelector('.view[data-view="command"]'), bar = document.querySelector('.talkBar').getBoundingClientRect();
+  function shown(e) { var s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden'; }
+  function drawn(p) {
+    var q = p.getBoundingClientRect(), o = { left: q.left, right: q.right, top: q.top, bottom: q.bottom }, c, k;
+    if (getComputedStyle(p).position === 'fixed') return o;
+    for (c = p.parentElement; c && c !== document.documentElement; c = c.parentElement) if (getComputedStyle(c).overflowY !== 'visible') { k = c.getBoundingClientRect(); o.top = Math.max(o.top, k.top); o.bottom = Math.min(o.bottom, k.bottom); }
+    return o;
+  }
+  function textBox(e) { var g = document.createRange(), o = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity, lines: 0 }; g.selectNodeContents(e);
+    [].forEach.call(g.getClientRects(), function (q) { if (q.width < 1 || q.height < 1) return; o.lines++; o.left = Math.min(o.left, q.left); o.top = Math.min(o.top, q.top); o.right = Math.max(o.right, q.right); o.bottom = Math.max(o.bottom, q.bottom); });
+    return o; }
+  var panels = [].filter.call(view.querySelectorAll('.cmdGrid .panel'), shown), sched = view.querySelector('[data-widget="schedule"]');
+  var layer = document.getElementById('coreLayer'), label = layer.querySelector('.coreLabel'), hole = view.querySelector('.coreHole').getBoundingClientRect(), core = { shown: false };
+  if (getComputedStyle(layer).visibility !== 'hidden' && +getComputedStyle(layer).opacity > 0 && getComputedStyle(label).visibility !== 'hidden') {
+    var n = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    [].forEach.call(label.children, function (c) { var q = textBox(c); if (!q.lines) return; n.left = Math.min(n.left, q.left); n.top = Math.min(n.top, q.top); n.right = Math.max(n.right, q.right); n.bottom = Math.max(n.bottom, q.bottom); });
+    core = { shown: true, text: label.textContent.replace(/\s+/g, ' ').trim(), box: [n.left, n.top, n.right, n.bottom].map(Math.round), hole: [hole.left, hole.top, hole.right, hole.bottom].map(Math.round),
+      inHole: n.left >= hole.left - 1 && n.right <= hole.right + 1 && n.top >= hole.top - 1 && n.bottom <= hole.bottom + 1,
+      behind: panels.concat([document.querySelector('.talkBar')]).filter(function (p) { var q = p.classList.contains('talkBar') ? p.getBoundingClientRect() : drawn(p); return Math.min(n.right, q.right) - Math.max(n.left, q.left) > 1 && Math.min(n.bottom, q.bottom) - Math.max(n.top, q.top) > 1; }).map(function (p) { return p.dataset.widget || 'the Ask bar'; }) };
+  }
+  var cr = document.getElementById('missionDoomCredit'), credit = { shown: false };
+  if (core.shown && cr && getComputedStyle(cr).display !== 'none') {
+    var g2 = document.createRange(); g2.selectNodeContents(cr); var c2 = g2.getBoundingClientRect();
+    credit = { shown: true, box: [c2.left, c2.top, c2.right, c2.bottom].map(Math.round),
+      inHole: c2.left >= hole.left - 1 && c2.right <= hole.right + 1 && c2.top >= hole.top - 1 && c2.bottom <= hole.bottom + 1,
+      onName: Math.min(c2.right, core.box[2]) - Math.max(c2.left, core.box[0]) > 1 && Math.min(c2.bottom, core.box[3]) - Math.max(c2.top, core.box[1]) > 1,
+      behind: panels.concat([document.querySelector('.talkBar')]).filter(function (p) { var q = p.classList.contains('talkBar') ? p.getBoundingClientRect() : drawn(p); return Math.min(c2.right, q.right) - Math.max(c2.left, q.left) > 1 && Math.min(c2.bottom, q.bottom) - Math.max(c2.top, q.top) > 1; }).map(function (p) { return p.dataset.widget || 'the Ask bar'; }) };
+  }
+  return {
+    pageTaller: document.documentElement.scrollHeight - window.innerHeight, pageWider: document.documentElement.scrollWidth - window.innerWidth, barTop: Math.round(bar.top),
+    cols: [].map.call(view.querySelectorAll('.cmdGrid > .col'), function (c) { var s = getComputedStyle(c); return { bottom: Math.round(c.getBoundingClientRect().bottom), scrolls: s.overflowY === 'auto' || s.overflowY === 'scroll', holds: c.scrollHeight, shows: c.clientHeight }; }),
+    under: panels.filter(function (p) { var q = drawn(p); return q.bottom - q.top > 1 && q.bottom > bar.top + 1; }).map(function (p) { return p.dataset.widget; }),
+    timeline: sched && shown(sched) ? Math.round(sched.getBoundingClientRect().height) : null,
+    names: [].map.call(document.querySelectorAll('#conns .conn'), function (d) { var w = d.querySelector('.who'), q = textBox(w); return { who: w.textContent, lines: q.lines, room: Math.round(w.getBoundingClientRect().width), needs: Math.round(q.right - q.left) }; }),
+    city: ([].map.call(document.querySelectorAll('#conns .conn'), function (d) { return d.textContent; }).filter(function (t) { return /^Trading City/.test(t); })[0] || ''),
+    core: core, credit: credit
+  };
 }
 var SEAT_LANE = { coo: 'Delivery: the software, the customers we already have, the paper and the projects in build.', cfo: 'Money: what is owed and paid, the rate book the models stand on, and what each deal costs and returns.',
   cso: 'Sites: where we build. Land under control and every address judged go or no-go.', cgo: 'Revenue: new accounts, the market\u2019s attention and who buys the compute.' };
@@ -914,6 +969,78 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(!errors.length, 'no uncaught page error', errors);
     console.log(JSON.stringify({ viewport: vp.name, tiles: v.tiles.length, today: (v.today.match(/TODAY|SOON/gi) || []).length, errors: errors.length }));
     await page.close();
+  }
+
+  /* ── the Command Center at the installed app's window on a laptop ──────────────────────────────────────
+     The passes above run at 1440 x 1000, where less runs over. The left column is five panels, about 1,300 px
+     of them; at 830 px of window it has 620. The Mac's board is off here and its trading bot answers, which are
+     the two longest readings Connections draws. */
+  var CITY = JSON.stringify({ bots: [], account: { equity: 317.82, dayRealized: 0, dayUnrealized: 0, start: 350, allTime: -32.18 }, risk: { openPositions: 0 }, source: 'alpaca-paper' });
+  var busyTwin = JSON.parse(TWIN);
+  busyTwin.counts = { backlog: 3, drafts: 56, meetings: 91, queued: 25, people: 239 };
+  busyTwin.features = [{ id: 'chat', label: 'Chat', enabled: true }, { id: 'voice', label: 'Voice', enabled: false }, { id: 'sms', label: 'Text', enabled: true, blocked: 'A2P in review' }, { id: 'build', label: 'Build', enabled: true }, { id: 'routines', label: 'Routines', enabled: true }];
+  busyTwin.twilio = { from: '+13125550100' };
+  for (var cc of [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }]) {
+    var tag = cc.w + ' x ' + cc.h + ' ' + cc.mode;
+    reset(); landReset();
+    var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [] };
+    cPage.on('pageerror', function (e) { cErrors.push(e.message); });
+    await cPage.addInitScript(function (m) { try { localStorage.setItem('jarvisMode', m); } catch (e) { /* no storage: the default mode */ } }, cc.mode);
+    await cPage.route('**/*', function (route) {
+      var u = route.request().url(), cors = { 'Access-Control-Allow-Origin': '*' };
+      if (u.indexOf(base) === 0) return route.continue();
+      if (/127\.0\.0\.1:8765\/api\/state/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: CITY });
+      if (/127\.0\.0\.1:8795\/office\/queue/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true,"waiting":[],"recent":[]}' });
+      if (/127\.0\.0\.1:8795\/(office\/exec|land\/|devco\/)/.test(u)) return brainStub(route, u, cB);
+      if (/127\.0\.0\.1:8795\/health/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
+      if (/gstatic\.com\/firebasejs\/.*firebase-app\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_APP });
+      if (/gstatic\.com\/firebasejs\/.*firebase-auth\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_AUTH });
+      if (/gstatic\.com\/firebasejs\/.*firebase-firestore\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_FS });
+      if (/cloudfunctions\.net\/twinChat/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(busyTwin) });
+      return route.abort();   /* the board (8794) with the rest: it is off */
+    });
+    console.log('\ncommand center, ' + tag);
+    await cPage.goto(base + '/mission.html?view=command', { waitUntil: 'load' });
+    await cPage.waitForFunction(function () { var c = document.getElementById('conns'); return c && c.querySelectorAll('.conn').length >= 8 && /Alpaca paper/.test(c.textContent) && /PROSPECTS OPEN/.test(document.getElementById('ccSales').textContent); }, null, { timeout: 15000 }).catch(function () {});
+    /* a figure mode loads its model; without a GPU it may not, and then there is no credit line to judge */
+    if (cc.mode === 'doom') await cPage.waitForFunction(function () { return document.getElementById('coreLayer').classList.contains('characterReady'); }, null, { timeout: 12000 }).catch(function () {});
+    await cPage.waitForTimeout(500);   /* the name is seated on the next frame; the layer fades in */
+    var f = await cPage.evaluate(COMMAND_FIT);
+    ok((cc.mode === 'ironman' ? '' : cc.mode) === await cPage.evaluate(function () { return document.documentElement.dataset.mode || ''; }), tag + ': the page is in the mode asked for');
+    ok(f.pageTaller <= 0 && f.pageWider <= 0, tag + ': the page is no taller and no wider than its window', [f.pageTaller, f.pageWider]);
+    ok(f.cols.length === 3 && f.cols.every(function (c) { return c.bottom <= f.barTop && (c.holds <= c.shows + 1 || c.scrolls); }), tag + ': every column ends above the Ask bar, and one that holds more than it shows scrolls inside itself', { bar: f.barTop, cols: f.cols });
+    ok(f.cols[0].holds > f.cols[0].shows + 200, tag + ': (the left column does hold more than it shows here, so the rule above is being tested)', f.cols[0]);
+    ok(!f.under.length, tag + ': no panel is drawn under or below the Ask bar', f.under);
+    ok(f.timeline >= 120, tag + ': the timeline keeps room for its rows', f.timeline);
+    ok(f.names.length >= 8 && f.names.every(function (n) { return n.lines === 1 && n.room >= n.needs - 1; }), tag + ': every Connections name has the room its text needs, on one line', f.names.filter(function (n) { return n.lines !== 1 || n.room < n.needs - 1; }));
+    ok(/^Glass boardoff/.test((await cPage.textContent('#conns')).replace(/^.*?(Glass board)/, '$1')) && /^Trading City\$317\.82 · today \$0\.00 · Alpaca paper/.test(f.city), tag + ': the board reads off, and the Trading City line writes one dollar sign', f.city);
+    /* down the left column: what is scrolled out is not judged, so it is judged at the top, at Connections and at the foot */
+    for (var stop of ['top', 'conns', 'foot']) {
+      await cPage.evaluate(function (where) { var col = document.querySelector('.view[data-view="command"] .cmdGrid > .col'), c = document.querySelector('.panel[data-widget="conns"]');
+        col.scrollTop = where === 'top' ? 0 : where === 'foot' ? col.scrollHeight : Math.max(0, c.offsetTop - col.offsetTop - 20); }, stop);
+      await cPage.waitForTimeout(120);
+      var over = await cPage.evaluate(TEXT_COLLISIONS, '.view[data-view="command"]');
+      ok(!over.length, tag + ': no text on text with the left column at its ' + stop, over);
+      if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-command-' + cc.mode + '-' + stop + '.png') });
+    }
+    var foot = await cPage.evaluate(function () { var col = document.querySelector('.view[data-view="command"] .cmdGrid > .col'), last = [].filter.call(col.children, function (k) { return getComputedStyle(k).display !== 'none'; }).pop();
+      return { scrolled: col.scrollTop, last: last.dataset.widget, lastBottom: Math.round(last.getBoundingClientRect().bottom), colBottom: Math.round(col.getBoundingClientRect().bottom) }; });
+    ok(foot.scrolled > 100 && foot.lastBottom <= foot.colBottom + 1, tag + ': the column scrolls to the foot of its last panel', foot);
+    f = await cPage.evaluate(COMMAND_FIT);
+    if (cc.mode === 'silver') ok(!f.core.shown, tag + ': Silver Orbit draws its own identity in the hole; the layer\u2019s name is not shown', f.core);
+    else ok(f.core.shown && f.core.inHole && !f.core.behind.length, tag + ': the core\u2019s name is wholly inside the hole, behind no panel and clear of the Ask bar', f.core);
+    if (f.credit.shown) ok(f.credit.inHole && !f.credit.behind.length && !f.credit.onName, tag + ': the figure\u2019s credit line is readable: inside the hole, behind nothing, under the name', f.credit);
+    else if (cc.mode === 'doom') console.log('  --  ' + tag + ': the figure did not load here, so there is no credit line to judge');
+    /* a panel expanded out of a scrolling column is not held by it */
+    await cPage.evaluate(function () { document.querySelector('.panel[data-widget="sales"] > .zoomBtn').click(); });
+    await cPage.waitForTimeout(250);
+    var big = await cPage.evaluate(function () { var p = document.querySelector('.panel[data-widget="sales"]'), q = p.getBoundingClientRect(); return { zoom: p.classList.contains('zoom'), w: Math.round(q.width), h: Math.round(q.height), top: Math.round(q.top), left: Math.round(q.left) }; });
+    ok(big.zoom && big.w >= cc.w - 40 && big.h >= cc.h - 40 && big.top <= 20 && big.left <= 20, tag + ': a panel expanded out of a scrolling column fills the window', big);
+    await cPage.keyboard.press('Escape');
+    await cPage.waitForTimeout(200);
+    ok(!(await cPage.evaluate(function () { return document.querySelector('.panel[data-widget="sales"]').classList.contains('zoom'); })), tag + ': Escape puts it back');
+    ok(!cErrors.length, tag + ': no uncaught page error', cErrors);
+    await cPage.close();
   }
   await browser.close();
   server.close();
