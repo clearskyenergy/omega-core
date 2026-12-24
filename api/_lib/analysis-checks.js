@@ -55,8 +55,8 @@ function run(opts) {
   var pjm = cap && cap.streams.filter(function (s) { return s.id === 'pjm.capacity'; })[0];
   add({
     id: 'ref.pjm.capacity.4h',
-    ok: pjm && Math.abs(pjm.usd - 69988.75) < 0.01,
-    message: '1 MW, 4-hour storage: 59% ELCC × $325/MW-day × 365 = $69,988.75',
+    ok: pjm && Math.abs(pjm.usd - 70285.53) < 0.01,
+    message: '1 MW, 4-hour storage: 57% ELCC × $337.83/MW-day × 365 = $70,285.53',
     detail: { usd: pjm && pjm.usd }
   });
 
