@@ -86,6 +86,9 @@ var REP = { email: 'rep@chileasing.com', password: 'right-pass', providerId: 'pa
   ['authWrap', 'authBox', 'authEmail', 'authPass', 'authBtn', 'authGoogle', 'authForgot', 'authMsg'].forEach(function (id) { ok('the gate has #' + id, !!TAGS[id]); });
   ok('Continue with Google is a button that submits nothing', /^<button\b/.test(TAGS.authGoogle || '') && attr(TAGS.authGoogle || '', 'type') === 'button' && /Continue with Google/.test(MARKUP));
   ok('the gate tells a new person what to do', /New here\? Continue with Google using your work account\./.test(MARKUP));
+  ok('the notice carries no domain of its own: it is written from ALLOWED_DOMAINS, never a second copy',
+     !!TAGS.authNote && !/@[a-z0-9-]+\.[a-z]{2,}/i.test(/<div class="a-note">[\s\S]*?<\/div>/.exec(MARKUP)[0]),
+     /<div class="a-note">[\s\S]*?<\/div>/.exec(MARKUP)[0]);
   ok('the message line is announced to a screen reader', attr(TAGS.authMsg || '', 'aria-live') === 'polite');
   ok('the page makes no password account: an address nobody proved would be inside a workspace whose rules go by the email domain', !/createUserWithEmailAndPassword/.test(src));
   ok('Google is never a redirect on this page (its auth helper is on another site, and the result would be lost)', !/signInWithRedirect/.test(src));
@@ -112,6 +115,19 @@ var REP = { email: 'rep@chileasing.com', password: 'right-pass', providerId: 'pa
   /* ── 4. signed out, the gate is up ───────────────────────────────────── */
   await p.load();
   ok('signed out: the gate is shown and nothing is loaded', p.open() && p.t.state().ready === false && p.calls.crmLoad === 0, p.t.state());
+
+  /* The notice names the domains ALLOWED_DOMAINS really holds. It used to
+     carry one domain of its own in the markup while the list held three, so
+     a Chi Leasing rep was told only @solelacapital.com was allowed and the
+     gate would have let them in (Support #SUPPORT-20261223-2). Written from
+     the list, the words cannot drift from the rule: this fails if a domain
+     is added to the list and the sentence is not. */
+  ok('the notice names every allowed domain, and no other',
+     p.els.authNote.textContent === 'Access restricted to @solelacapital.com, @chileasing.com and @clearsky-usa.com accounts.',
+     p.els.authNote.textContent);
+  ok('every domain on the list is in the sentence it shows',
+     Array.prototype.slice.call(p.t.list).every(function (d) { return p.els.authNote.textContent.indexOf('@' + d) >= 0; }),
+     { note: p.els.authNote.textContent, list: p.t.list });
 
   /* ── 5. Google, a work account at an allowed domain ──────────────────── */
   p = page({ popupUser: SOLELA }); await p.load();
