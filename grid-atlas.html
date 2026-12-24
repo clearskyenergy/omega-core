@@ -2608,11 +2608,13 @@ function analyze(ll){
     '<div class="gm"><div class="gk">'+esc(k)+'</div><div class="gv">'+esc(v)+'</div></div><span class="go">›</span></div>'; }
   var g='<div class="glance"><div class="gt">At a glance</div>';
   var gPowerSeen=!!(sub||tx);
+  /* the utility's own published figure rides the Power line whether or not a substation was found nearby */
+  var gHc=(hcSm?(hcSm.read?" · "+hcSm.words+" (the utility’s published figure"+(hcSm.verify?"; not confirmed for this address, verify":"")+")":" · "+hcSm.words):hcState.loading&&hcState.k===hcKey(ll)?" · asking the utility’s published hosting capacity…":hcState.err&&hcState.k===hcKey(ll)?(hcState.signIn?" · sign in to read the utility’s published hosting capacity":" · the utility’s hosting capacity check did not answer"):"");
   g+=gRow(!gPowerSeen?"off":score>=70?"ok":score>=45?"warn":"bad","Power",
      !gPowerSeen?(pg.loading?"Finding the nearest substation and line…"
          :(LAYERS.substations.on||LAYERS.transmission.on)?"No substation within ~30 km or line within ~15 km in the public data — a long extension; ask the utility."
-         :"Not measured — choose what you are siting so the grid layers load.")
-       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+(hcSm?(hcSm.read?" · "+hcSm.words+" (the utility’s published figure"+(hcSm.verify?"; not confirmed for this address, verify":"")+")":" · "+hcSm.words):hcState.loading&&hcState.k===hcKey(ll)?" · asking the utility’s published hosting capacity…":hcState.err&&hcState.k===hcKey(ll)?(hcState.signIn?" · sign in to read the utility’s published hosting capacity":" · the utility’s hosting capacity check did not answer"):"")+" · capacity is the utility's to confirm","power",true);
+         :"Not measured — choose what you are siting so the grid layers load.")+gHc
+       :verdict+(sub?" · substation "+fmtKm(sub.km)+(subV?" ("+subV+" kV)":""):"")+gHc+" · capacity is the utility's to confirm","power",true);
   if(typeof cfLad!=="undefined"&&cfLad){
     g+=gRow(cfLad.reached===2?"ok":cfLad.reached===1?"warn":"off","Fiber",
        bdcState.loading?"Asking the FCC data who serves this address…"
