@@ -467,7 +467,7 @@
     <button class="a-btn alt" id="authGoogle" type="button">Continue with Google</button>
     <div class="a-link" id="authForgot">Forgot password?</div>
     <div class="a-msg" id="authMsg" role="status" aria-live="polite"></div>
-    <div class="a-note">Access restricted to <b>@solelacapital.com</b> accounts.<br>New here? Continue with Google using your work account.</div>
+    <div class="a-note"><span id="authNote">Access restricted to work accounts.</span><br>New here? Continue with Google using your work account.</div>
   </div>
 </div>
 
@@ -6150,8 +6150,26 @@ var ALLOWED_DOMAINS=["solelacapital.com","chileasing.com","clearsky-usa.com"];
 function domainOf(e){ return String(e||"").split("@")[1]?String(e).split("@")[1].toLowerCase():""; }
 function domainAllowed(e){ return ALLOWED_DOMAINS.indexOf(domainOf(e))>=0; }
 
+/* 2026-12-23 (Support #SUPPORT-20261223-2): the sign-in card named ONE domain
+   in its own markup while this list allowed three, so a Chi Leasing rep was
+   told, in the only sentence about who may come in, that only
+   @solelacapital.com accounts were allowed — and the gate would in fact have
+   let them in. It was harmless while the card only took a password; once it
+   also invited a new person to Continue with Google, the rep most likely to
+   need that button was the one the notice told to go away. The notice is now
+   written FROM this list, so the words cannot drift from the rule again. The
+   markup's fallback says nothing a domain could contradict. */
+function paintAuthNote(){
+  var el=document.getElementById("authNote"); if(!el) return;
+  var d=[],i; for(i=0;i<ALLOWED_DOMAINS.length;i++) d.push("@"+ALLOWED_DOMAINS[i]);
+  if(!d.length) return;
+  var list=d.length>1?d.slice(0,d.length-1).join(", ")+" and "+d[d.length-1]:d[0];
+  el.textContent="Access restricted to "+list+" accounts.";
+}
+
 function showAuth(){
   document.getElementById("authWrap").className="open";
+  paintAuthNote();
   /* A password sign-in leaves its button switched off and reading
      "Signing in…". After a sign-out the gate came back with it still off,
      and nobody could sign in again without reloading the page. */
