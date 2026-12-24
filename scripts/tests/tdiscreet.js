@@ -191,7 +191,13 @@ function everyFile() {
   var out = [];
   (function walk(rel) {
     fs.readdirSync(path.join(ROOT, rel || '.')).forEach(function (name) {
-      if (name === '.git' || name === 'node_modules' || name === '.vercel' || name === '.claude') return;
+      /* work/ is the office desks' scratch, gitignored and never deployed
+         (.gitignore, .vercelignore). A desk run writes triage notes and even
+         whole stale copies of the tree there, so scanning it reports hits
+         that are not in the repo and not on the site — the walk is the
+         product's, not the workspace's. Top level only, so a nested product
+         directory named work/ is unaffected. */
+      if (name === '.git' || name === 'node_modules' || name === '.vercel' || name === '.claude' || (!rel && name === 'work')) return;
       var r = rel ? rel + '/' + name : name, st = fs.statSync(path.join(ROOT, r));
       if (st.isDirectory()) { walk(r); return; }
       if ((TEXT.test(name) || /\.(rules|py|sh)$/.test(name)) && st.size < 20 * 1024 * 1024) out.push(r);
@@ -255,6 +261,16 @@ function everyFile() {
 /* ── .vercelignore, read correctly ─────────────────────────────────────── */
 ok('.vercelignore: scripts/, docs/ and every .md are off the site; OSA\'s .md and config.js are on it',
    ignored('scripts/x.js') && ignored('docs/a.md') && ignored('README.md') && !ignored('tenants/osa/PROCESS.md') && ignored('tenants/walters/config.js') && !ignored('tenants/osa/config.js'));
+
+/* The office desks write their deliverables into work/ on every scheduled
+   run, and they name customers, past-due amounts and prospects. It is
+   gitignored, so it is normally absent from a deployment checkout — but
+   Vercel serves the repo root, so one mistaken commit would publish it.
+   Keep both lines: deleting either is how this becomes a URL. */
+ok('★ the desks\' work/ scratch is NOT served and cannot be committed',
+   ignored('work/') && ignored('work/software-2026-01-01/npm-test.log')
+   && /^work\/$/m.test(read('.gitignore')),
+   { vercelignoredDir: ignored('work/'), vercelignoredFile: ignored('work/software-2026-01-01/npm-test.log'), gitignored: /^work\/$/m.test(read('.gitignore')) });
 
 /* ── LIVE-1: what tenants/cleancell/ serves ─────────────────────────────── */
 var CC = 'tenants/cleancell/';
