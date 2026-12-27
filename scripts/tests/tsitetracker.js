@@ -420,6 +420,9 @@ async function doorTests() {
   /* C11. a board that is not the template's */
   reset({ omit: ['PJM zone', 'VPP'], retype: { Substation: 'status' } }); var c2 = await connectNow(OWNER);
   ok('connecting says what the board lacks', c2.board.ready === false && c2.board.missingColumns.join() === 'PJM zone,VPP');
+  var rd = await call({ action: 'board' }, MEMBER), muts = MON.mutations;
+  ok('anyone who may send can read what the board lacks, and reading writes nothing', rd.board.ready === false && rd.board.missingColumns.join() === 'PJM zone,VPP' && rd.tracker.connected && JSON.stringify(rd).indexOf(TOKEN) < 0 && MON.mutations === muts);
+  e = await refused(call({ action: 'board' }, VIEWER)); ok('a viewer does not', e && e.status === 403);
   var odd = await sendNow(MEMBER);
   ok('a send says which columns the board lacks and which it could not hold', odd.missing.sort().join() === 'PJM zone,VPP' && odd.skipped.length === 1 && odd.skipped[0].column === 'Substation' && odd.item.created === true);
 

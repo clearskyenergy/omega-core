@@ -16,6 +16,8 @@
    GET  ?orgId=                      is a board connected, and may I send
    POST { action: 'connect', token, board }      owner, administrator, staff
    POST { action: 'disconnect' }                 the same
+   POST { action: 'board' }          what the connected board has and lacks
+                                     (read only; anyone who may send)
    POST { action: 'setup' }          add the groups and columns the board
                                      lacks (the same people; nothing on the
                                      board is renamed, moved or removed)
@@ -159,6 +161,13 @@ async function boardOf(c, conn) {
   return { cl: cl, board: board, ix: M.indexBoard(board) };
 }
 /* add what the board lacks, in the pipeline's order; nothing on the board is renamed, moved or removed */
+/* read only: what the connected board has, and which of the pipeline's groups and columns it lacks */
+async function board(c) {
+  if (!c.can.manager && !c.can.sender) throw A.httpError(403, c.can.why || 'Not allowed');
+  var conn = await load(c.db, c.org); if (!conn) throw A.httpError(409, 'No board is connected.');
+  var x = await boardOf(c, conn);
+  return { ok: true, tracker: publicOf(conn), board: boardReport(x.ix, M.compare(x.ix)) };
+}
 async function setup(c) {
   if (!c.can.manager) throw A.httpError(403, 'Only a workspace owner or administrator, or ClearSky staff, sets up the board.');
   var conn = await load(c.db, c.org); if (!conn) throw A.httpError(409, 'No board is connected.');
@@ -346,7 +355,7 @@ module.exports = A.handler(async function (req, res) {
   var action = req.method === 'GET' ? 'status' : String(b.action || '');
   if (action === 'status') return { ok: true, tracker: publicOf(await load(db, org)), can: { connect: can.manager, send: can.sender, why: can.why } };
   require('./_lib/embed').rateLimit('tracker:' + (caller.uid || caller.email || org), PER_MINUTE);
-  var run = action === 'connect' ? connect : action === 'disconnect' ? disconnect : action === 'setup' ? setup : action === 'preview' ? preview : action === 'send' ? send : null;
+  var run = action === 'connect' ? connect : action === 'disconnect' ? disconnect : action === 'setup' ? setup : action === 'board' ? board : action === 'preview' ? preview : action === 'send' ? send : null;
   if (!run) throw A.httpError(400, 'Unknown action');
   try { return await run(c, b); } catch (e) { throw upstream(e); }
 });
