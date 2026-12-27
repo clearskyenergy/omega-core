@@ -97,6 +97,12 @@ var fb = g.firebase, db = fb.firestore(), auth = fb.auth();
   await t1['delete']();
   await new Promise(function (r) { setTimeout(r, 5); });
   eq('after unsubscribe nothing fires', fired, [0, 1, 1]);
+  /* the SDK also takes (options, next, error), as omega-site-saves.js listens: the options are not the observer */
+  var optFired = [], optErr = [], unsub3 = db.collection('team_todos').where('orgId', '==', 'northstar.example').onSnapshot({ includeMetadataChanges: true }, function (snap) { optFired.push(snap.size); }, function (e) { optErr.push(e); });
+  var optDoc = [], unsub4 = db.doc('omega_orgs/northstar.example').onSnapshot({ includeMetadataChanges: true }, function (s) { optDoc.push(s.exists); });
+  await new Promise(function (r) { setTimeout(r, 5); });
+  eq('a listener given options first fires on its second argument', [optFired, optErr.length, optDoc], [[0], 0, [true]]);
+  unsub3(); unsub4();
   var docFired = [], unsub2 = db.doc('omega_orgs/northstar.example').onSnapshot(function (s) { docFired.push(s.data().name); });
   await new Promise(function (r) { setTimeout(r, 5); });
   await db.doc('omega_orgs/northstar.example').update({ status: 'active' });   /* same value: no change */

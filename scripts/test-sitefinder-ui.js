@@ -20,6 +20,23 @@ const rows = [
   { id: 'fixture-b', addr: '200 Test Factory', city: 'Test city', state: 'IL', zip: '00000', lat: 41.851, lon: -87.711, type: 'Industrial', sqft: 60000, lotAcres: 3, annualKwh: { value: 1000000, src: 'modelled' }, feederId: 'TEST-B', nameplate: 600, queue: 100, owner: { name: 'Test Owner Two LLC' }, photos: [], src: 'test' },
   { id: 'fixture-c', addr: '300 Unknown Site', city: 'Test city', state: 'IL', zip: '00000', lat: 41.852, lon: -87.712, type: 'Industrial', sqft: null, lotAcres: 2, annualKwh: null, feederId: '', nameplate: null, owner: { name: '' }, photos: [], src: 'test' }
 ];
+/* The site tracker's door for real, in this process: its sign-in is answered here (admin.js needs the Admin SDK), its Firestore is
+   the double, and the only host it calls, Monday's, is the stand-in board (scripts/_lib/monday-double.js). */
+const FSD = require('./_lib/firestore-double.js'), MD = require('./_lib/monday-double.js'), FBD = require('./_lib/firebase-double.js');
+const TRK = { page: null, db: null, mon: null, admins: ['u1'], calls: [], creates: [], auth: { uid: 'u1', email: 'olive@example.com', orgId: 'example.com', staff: false, claims: { name: 'Olive Owner', email_verified: true } } };
+FSD.mock('../api/_lib/admin.js', { handler: fn => fn, httpError: (st, m) => { const e = new Error(m); e.status = st; return e; }, authenticate: () => Promise.resolve(JSON.parse(JSON.stringify(TRK.auth))), db: () => TRK.db,
+  safeOrg: v => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(String(v || '')) ? String(v) : '', canActInOrg: (c, org) => Promise.resolve(!!c.staff || c.orgId === org), clientAdmin: c => Promise.resolve(TRK.admins.indexOf(c.uid) >= 0) });
+FSD.mock('../api/site-score.js', { _helpers: { entitle: () => Promise.resolve(true) } });
+FSD.mock('../api/_lib/embed.js', { rateLimit() {} });
+const trackerDoor = require('../api/site-tracker.js');
+const realFetch = global.fetch;
+global.fetch = (u, init) => /^https:\/\/api\.monday\.com\//.test(String(u)) && TRK.mon ? TRK.mon.fetch(u, init) : realFetch(u, init);
+/* the stand-in battery site of scripts/_lib/bess-fixtures.js, as the list shows it, and two neighbours */
+const standins = [
+  { id: 'standin-a', addr: '1 Sample Way', city: 'Elburn', state: 'IL', zip: '60119', lat: 41.9, lon: -88.4, type: 'Industrial', sqft: 42000, lotAcres: 2.75, annualKwh: { value: 1800000, src: 'metered' }, feederId: 'W4512', sub: 'Stand-in TSS', nameplate: 3500, queue: 400, owner: { name: 'Stand-in Farms LLC' }, photos: [], src: 'test' },
+  { id: 'standin-b', addr: '200 Sample Parkway', city: 'Elburn', state: 'IL', zip: '60119', lat: 41.903, lon: -88.396, type: 'Warehouse', sqft: 30000, lotAcres: 1.9, annualKwh: { value: 900000, src: 'modelled' }, feederId: 'W4513', sub: 'Stand-in TSS', nameplate: 900, queue: 300, owner: { name: 'Stand-in Storage LLC' }, photos: [], src: 'test' },
+  { id: 'standin-c', addr: '350 Sample Road', city: 'Elburn', state: 'IL', zip: '60119', lat: 41.897, lon: -88.405, type: 'Vacant Land', sqft: null, lotAcres: 4.2, annualKwh: null, feederId: '', nameplate: null, owner: { name: '' }, photos: [], src: 'test' }
+];
 (async function () {
   const browser = await chromium.launch(launchOpts);
   try {
@@ -39,7 +56,7 @@ const rows = [
     let natCase=null;        /* what the utility answers for a searched point, when a case sets it */
     const geoAsks=[];       /* what the address search asked the public geocoders */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
-    await page.route('**/*', async route => {
+    const serve = async route => {
       const url = new URL(route.request().url());
       if (url.hostname === 'cdnjs.cloudflare.com' && url.pathname.includes('/leaflet/')) {
         /* LEAFLET_DIR serves a local copy where the sandbox has no CDN access. */
@@ -64,13 +81,23 @@ const rows = [
           await route.fulfill({json:[{lat:'40.7357',lon:'-74.1724',class:'building',display_name:'500 Broad St, Newark, New Jersey',address:{house_number:'500',state:'New Jersey','ISO3166-2-lvl4':'US-NJ'}}]}); return; }
         await route.fulfill({json:/\bIL\b/.test(q)?[{lat:'41.6924',lon:'-87.5357',class:'place',display_name:'Chicago, Illinois',address:{state:'Illinois','ISO3166-2-lvl4':'US-IL'}}]:[]}); return;
       }
+      /* A NEW starred site is made through Firestore's own REST door (create only: omega-site-saves.js createOnly). Answered from the
+         page's store, which is where its listener then finds it. */
+      if (url.hostname === 'firestore.googleapis.com' && TRK.page) {
+        const cors={'access-control-allow-origin':'*'}, id=url.searchParams.get('documentId'), sent=route.request().postDataJSON()||{};
+        const plain=v=>'nullValue' in v?null:'stringValue' in v?v.stringValue:'booleanValue' in v?v.booleanValue:'doubleValue' in v?v.doubleValue:'arrayValue' in v?(v.arrayValue.values||[]).map(plain):Object.fromEntries(Object.entries((v.mapValue||{}).fields||{}).map(([k,x])=>[k,plain(x)]));
+        if (route.request().method()!=='POST' || !/\/projects\/demo-sitefinder\/databases\/\(default\)\/documents\/sites$/.test(decodeURIComponent(url.pathname)) || !id || !/^Bearer double-token-/.test(route.request().headers().authorization||'')) { await route.fulfill({status:400,headers:cors,json:{error:{message:'not the create the page makes'}}}); return; }
+        const made=await TRK.page.evaluate(([docId,data])=>{const ref=window.firebase.firestore().collection('sites').doc(docId);return ref.get().then(snap=>snap.exists?false:ref.set(data).then(()=>true));},[id,plain({mapValue:{fields:sent.fields||{}}})]);
+        TRK.creates.push(id);
+        await route.fulfill(made?{headers:cors,json:{}}:{status:409,headers:cors,json:{error:{message:'Document already exists'}}}); return;
+      }
       if (url.hostname !== 'sitefinder.test') { await route.fulfill({ status: 200, body: '', contentType: 'application/javascript' }); return; }
       if (url.pathname === '/api/site-score') {
         const body = route.request().postDataJSON();
         const scored = (body.rows || []).map(r => {
           const capacity = body.circuits[r.id];
-          const kw = r.id === 'fixture-a' ? 300 : r.id === 'fixture-b' ? 200 : null;
-          return { id: r.id, score: r.id === 'fixture-a' ? 85 : r.id === 'fixture-b' ? 55 : 10,
+          const kw = r.id === 'fixture-a' ? 300 : r.id === 'fixture-b' ? 200 : r.id === 'standin-a' ? 2000 : r.id === 'standin-b' ? 500 : null;
+          return { id: r.id, score: r.id === 'fixture-a' ? 85 : r.id === 'fixture-b' ? 55 : r.id === 'standin-a' ? 88 : r.id === 'standin-b' ? 61 : 10,
             loadScore: 50, kw, kwh: kw == null ? null : kw * 4, hours: 4, peakKw: 2000,
             loadCeiling: kw, circuitCeiling: capacity && capacity.known ? capacity.sellable : null,
             circuitLimited: false, binds: 'load', basis: { loadFactor: 0.5 } };
@@ -91,6 +118,12 @@ const rows = [
           ['crexi:9901',39.96,-82.99,0,null,0,0,4,1],['crexi:lease-9902',39.76,-84.19,1,null,0,0,4,1]]}}); return; }
         /* A listing outside ComEd is read from its own utility when it opens: the server asks the national door and keeps the answer. */
         /* the Feasibility 0 study, and the Feasibility 1 deck: the real composer, deck and PowerPoint writer, on fixed readings */
+        if (cb.action==='feasibility'&&cb.scope==='bess') { feasAsks.push(cb);
+          const BX=require('./_lib/bess-fixtures.js'),SPm=require('../api/_lib/portfolio/assess-space.js'),lot=BX.ring(),flat=x=>JSON.parse(JSON.stringify(x));
+          const bessStudy=require('../api/_lib/feasibility.js').compose({level:0,scope:'bess',now:'2026-12-27T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),screen:BX.screen(),water:BX.water(),parcel:BX.parcel(),
+            zoningData:require('../data/zoning/measures.json'),ring:lot,space:flat(SPm.measure(lot,{ok:true,list:[],source:'test'},{})),spaceStatute:flat(SPm.measure(lot,{ok:true,list:[],source:'test'},{setbackFt:50})),
+            vicinity:BX.vicinity(),atlas:{radiusKm:25,substations:[],lines:[],pipelines:[]}});
+          await route.fulfill({json:{study:bessStudy}}); return; }
         if (cb.action==='feasibility') { feasAsks.push(cb);
           const feasStudy=require('../api/_lib/feasibility.js').compose({level:cb.level===1?1:0,now:'2026-12-10T12:00:00Z',card:Object.assign({},cb.card,{lat:cb.lat,lon:cb.lng}),
             screen:{power:{substation:'Test Sub',kv:138,distanceMi:1.1},utility:{name:'Test Power',basis:'territory'},market:{iso:'PJM',label:'PJM',words:'capacity market'},hosting:{coverage:'read',loadKw:900,storageKw:1200,circuit:'F12'},
@@ -171,6 +204,19 @@ const rows = [
         fs.writeFileSync(path.join(process.env.SITEFINDER_WALKTHROUGH,'example-estimate.json'),JSON.stringify(result,null,2));
         await route.fulfill({json:result});return;
       }
+      /* the site tracker: the REAL door (api/site-tracker.js) on the Firestore double, the stand-in Monday behind it. The page's own
+         starred sites live in its browser store, so each call carries them to the door and brings back what the door wrote on them. */
+      if (url.pathname === '/api/site-tracker' && TRK.page) {
+        const rq=route.request(), method=rq.method(), sent=method==='POST'?(rq.postDataJSON()||{}):{};
+        const docs=await TRK.page.evaluate(()=>window.firebase.firestore().collection('sites').get().then(snap=>{const o={};snap.forEach(d=>{o[d.id]=JSON.parse(JSON.stringify(d.data()));});return o;}));
+        const before={}; Object.keys(docs).forEach(id=>{TRK.db.seed('sites/'+id,docs[id]);before[id]=JSON.stringify(docs[id]);});
+        let out,status=200;
+        try { out=await trackerDoor({method,headers:rq.headers(),body:sent,query:Object.fromEntries(url.searchParams)},{}); } catch(e) { status=e.status||500; out={error:e.message}; if(!e.status) console.error(e); }
+        const wrote={}; Object.keys(before).forEach(id=>{const now=TRK.db.data.get('sites/'+id); if(now&&JSON.stringify(now)!==before[id]) wrote[id]={tracker:now.tracker,activity:now.activity,updatedAt:now.updatedAt};});
+        if(Object.keys(wrote).length) await TRK.page.evaluate(w=>Promise.all(Object.keys(w).map(id=>window.firebase.firestore().collection('sites').doc(id).update(w[id]))),JSON.parse(JSON.stringify(wrote)));
+        TRK.calls.push({action:method==='GET'?'status':sent.action,status,body:sent});
+        await route.fulfill({status,json:out}); return;
+      }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 503, json: { error: 'Deliberate test service failure' } }); return; }
       const file = path.join(root, decodeURIComponent(url.pathname));
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -183,7 +229,8 @@ const rows = [
             'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView,map:map};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
-    });
+    };
+    await page.route('**/*', serve);
     /* the tools the Site Finder frames are other pages with their own checks: a blank stands in for each here */
     await page.route(/\/(portfolio|grid-atlas)\.html(\?.*)?$/, r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>framed tool</title>' }));
     await page.goto('http://sitefinder.test/clearsky-sitefinder.html', { waitUntil: 'domcontentloaded' });
@@ -540,7 +587,8 @@ const rows = [
     await page.locator('#pipeBar [data-pipe-who="mine"]').waitFor();
     const line=await page.locator('.card[data-id="fixture-a"] .pipeLine').innerText();
     assert.match(line,/Development/); assert.match(line,/Yours/); assert.match(line,/Next: LOA sent to the utility · 2\/13/);
-    assert.equal(await page.evaluate(()=>{const b=document.getElementById('pipeBar').getBoundingClientRect(),c=document.getElementById('cards').getBoundingClientRect();return b.height>20&&b.bottom<=c.top+1;}),true,'the filter bar sits above the cards');
+    /* measured with the list at its top: the bar is sticky, so cards scrolled under it are not a bar drawn over them */
+    assert.equal(await page.evaluate(()=>{document.getElementById('listPane').scrollTop=0;const b=document.getElementById('pipeBar').getBoundingClientRect(),c=document.getElementById('cards').getBoundingClientRect();return b.height>20&&b.bottom<=c.top+1;}),true,'the filter bar sits above the cards');
     if(process.env.SITEFINDER_SHOTS){await page.evaluate(()=>document.getElementById('pipeBar').scrollIntoView({block:'center'}));await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'pipeline-starred.png')});}
     const csvText=await page.evaluate(()=>new Promise(res=>{const orig=URL.createObjectURL;URL.createObjectURL=function(b){b.text().then(res);URL.createObjectURL=orig;return 'blob:test';};document.getElementById('expCsv').click();}));
     const csvRows=csvText.split('\n').map(l=>{const out=[];let cur='',q=false;for(let k=0;k<l.length;k++){const ch=l[k];if(q){if(ch==='"'&&l[k+1]==='"'){cur+='"';k++;}else if(ch==='"')q=false;else cur+=ch;}else if(ch==='"')q=true;else if(ch===','){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;});
@@ -642,6 +690,8 @@ const rows = [
     assert.match(feasDl.suggestedFilename(),/^Feasibility 1 - .*\.pptx$/); assert.equal(feasAsks.length,2); assert.equal(feasAsks[1].level,1); assert.ok(feasAsks[1].brand,'the deck is asked for under the workspace\'s name');
     const pptxPath=await feasDl.path(); assert.equal(fs.readFileSync(pptxPath).slice(0,2).toString(),'PK','the download is a zip package');
     await page.locator('.card [data-feas1-id]:not([disabled])').first().waitFor(); assert.match(await page.locator('#feasNote').innerText(),/deck is downloaded/);
+    assert.match(await page.locator('.card [data-feasb-id]').first().innerText(),/Battery Feasibility 0 \(the three gates\)/,'the battery\'s own study is a third button on the card');
+    assert.equal(await page.locator('.card [data-mon-send]').count(),0,'nothing offers a send before a battery study has run');
     await page.locator('[data-view="portfolio"]').click();
     assert.match(await page.locator('#toolPortfolio').getAttribute('src'),/^\/portfolio\.html$/); assert.equal(await page.locator('#toolPortfolio').isVisible(),true,'the portfolio opens inside the Site Finder');
     assert.equal(await page.locator('#stage').isVisible(),false);
@@ -723,7 +773,168 @@ const rows = [
     for(let t=0;t<50&&!geoAsks.includes('3048 E 112th St, IL, USA');t++) await page.waitForTimeout(100);
     assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'),'at home, Illinois is still the default: '+geoAsks.join(' | '));
     await page.locator('#dClose').click();
+    /* ── THE BATTERY'S OWN STUDY, THE THREE GATES, AND THE APPROVED SITE ON THE BOARD ─────────────────────────────────
+       A second page, signed in to a workspace whose starred sites are shared (the Firebase double), so a starred site
+       is a record the tracker's door can find. The study is the real judge on the stand-in battery site; the door is
+       the real one; Monday is the stand-in board. SITEFINDER_SHOTS keeps a picture of each step. */
+    {
+      const shots=process.env.SITEFINDER_SHOTS, shot=async(pg,name,o)=>{ if(shots) await pg.screenshot(Object.assign({path:path.join(shots,name+'.png')},o||{})); };
+      const page2=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:shots?2:1});
+      const errors2=[],dialogs2=[];
+      page2.on('pageerror',e=>{errors2.push(e.message);console.error('Browser error (battery flow):',e.stack||e.message);});
+      page2.on('dialog',d=>{dialogs2.push(d.message());d.dismiss().catch(()=>{});});
+      page2.context().on('page',pg=>{pg.on('dialog',d=>{dialogs2.push(d.message());d.dismiss().catch(()=>{});});pg.on('pageerror',e=>{errors2.push('study window: '+e.message);});});
+      await page2.addInitScript({content:FBD.source()});
+      await page2.addInitScript(()=>{ window.FirebaseDouble.install(window,{user:{uid:'u1',email:'olive@example.com',displayName:'Olive Owner'},docs:{},latency:2});
+        window.__firebaseDouble.db.app={name:'[DEFAULT]',options:{projectId:'demo-sitefinder'}}; localStorage.setItem('cs.repName','Olive Owner'); });
+      await page2.route('**/*',serve);
+      await page2.route(/\/(portfolio|grid-atlas)\.html(\?.*)?$/,r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>framed tool</title>'}));
+      TRK.page=page2; TRK.db=new FSD.DB(); TRK.mon=MD.Monday(); TRK.calls.length=0;
+      /* a board that lacks two of the pipeline's columns and one of its groups: Set up the board adds them */
+      MD.templateBoard(TRK.mon,{omit:['PJM zone','G1: Fire truck access']});
+      const board=TRK.mon.boards[MD.BOARD_ID], lostGroup=board.groups.pop(), allColumns=board.columns.length+2;
+      TRK.db.seed('omega_orgs/example.com',{status:'active',domains:['sitefinder.test']});
+      await page2.goto('http://sitefinder.test/clearsky-sitefinder.html?org=example.com',{waitUntil:'domcontentloaded'});
+      await page2.waitForFunction(()=>window.__siteTest);
+      await page2.evaluate(rows=>new Promise(done=>{
+        window.OmegaListings.parcelAt=(lat,lon,cb)=>cb(null,null);
+        window.OmegaComEdLayers.probePoint=(lat,lon,cb)=>cb(null,{rows:[],serviceFailed:true});
+        window.OmegaSiteSaves.init('example.com',window.firebase.auth().currentUser,function(){done();},window.firebase.firestore());
+        window.OmegaSiteSaves.onChange(window.__siteTest.syncSavedView);
+        /* the list shows what is in the map's view: look at the stand-in site's town */
+        document.getElementById('fFollow').checked=false; window.__siteTest.map.setView([41.9,-88.4],14,{animate:false});
+        window.__siteTest.ingest(rows); window.__siteTest.render();
+      }),standins);
+      assert.equal(await page2.evaluate(()=>window.OmegaSiteSaves.state().mode),'shared','the starred sites are the workspace\'s shared records');
+      await page2.waitForFunction(()=>window.__siteTest.ST.rows.every(r=>r.scoreState==='ready'));
+      /* 1. find a site, 2. see what its circuit has */
+      await page2.locator('[data-view="split"]').click();
+      const card=page2.locator('.card[data-id="standin-a"]'); await card.waitFor();
+      await shot(page2,'bess-01-find-a-site');
+      await card.click(); await page2.locator('#drawer.open').waitFor(); await page2.locator('#siteCircuit').scrollIntoViewIfNeeded();
+      await shot(page2,'bess-02-capacity');
+      await page2.locator('#dClose').click();
+      await page2.locator('[data-view="list"]').click(); await card.waitFor();
+      /* the List view hides the map: a later redraw still shows what was in view (it once emptied the list) */
+      await page2.waitForFunction(()=>window.__siteTest.map.getSize().x===0); await page2.evaluate(()=>window.__siteTest.render());
+      assert.equal(await page2.locator('#cards .card').count(),3,'a redraw in the List view keeps the sites that were in view');
+      /* 3. the battery's own study: the three gates */
+      const bbtn=card.locator('[data-feasb-id]'); assert.match(await bbtn.innerText(),/Battery Feasibility 0 \(the three gates\)/);
+      assert.equal(await card.locator('[data-mon-send]').count(),0);
+      await shot(page2,'bess-03-run-the-study');
+      const asked=feasAsks.length;
+      const [study]=await Promise.all([page2.context().waitForEvent('page'),bbtn.click()]);
+      await study.locator('.dc').first().waitFor({timeout:15000});
+      const bt=await study.locator('body').innerText();
+      assert.equal(feasAsks.length,asked+1); assert.equal(feasAsks[asked].scope,'bess','the battery\'s own study is asked for by its scope'); assert.equal(feasAsks[asked].level,0);
+      assert.match(bt,/Battery Feasibility 0 study/i); assert.match(bt,/Battery storage site qualification/i); assert.match(bt,/Prepared for/i);
+      assert.equal(await study.locator('.dc').count(),1,'one verdict: the battery\'s'); assert.match(await study.locator('.dc .v').innerText(),/^Conditional Go$/);
+      assert.equal(await study.locator('table.gk').count(),3,'Gate 1, Gate 2 and the Final Gate');
+      assert.equal(await study.locator('table.gk').nth(0).locator('tr').count(),16,'Gate 1 has its fifteen checks');
+      assert.equal(await study.locator('table.gk').nth(1).locator('tr').count(),3,'Gate 2 has its two'); assert.equal(await study.locator('table.gk').nth(2).locator('tr').count(),6,'the Final Gate has its five');
+      for(const h of ['Site Qualification: Conditional Go','Gate 1: Lead & Site Qualification','Gate 2: Analyst Site Design & ZPD Review','Final Gate: Post-Lease Diligence & Utility Application',
+        'Data Gaps: What a Person Still Produces','The Rules the Gates Are Read Against','Next steps','On the board','Feasibility Disclaimer']) assert.ok(bt.toLowerCase().includes(h.toLowerCase()),'the battery study has '+h);
+      for(const k of ['Utility capacity maps check','Space: a battery within the setbacks','Proximity to a fire hydrant','Fire truck access','Zoning requirements','Confirm property ownership','Geotechnical study available','Negotiate rent and site host terms','Nearmap site review','Pro forma','Apply to the utility and pay the first fee']) assert.ok(bt.includes(k),'the gates name '+k);
+      assert.doesNotMatch(bt,/Compute basis of design/); assert.doesNotMatch(bt,/Battery and compute together/i,'the battery\'s own study judges the battery alone');
+      assert.ok((await study.locator('table.gk .pill').allInnerTexts()).every(t=>/^(Pass|Conditional|Fail|Evidence needed|Not read)$/i.test(t.trim())),'every check wears one of the five words');
+      assert.equal(await study.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the battery study does not scroll sideways');
+      assert.match(await study.locator('#sfSend').innerText(),/^Approve and send to Monday$/); assert.equal(await study.locator('#sfSend').isDisabled(),false);
+      await card.locator('[data-mon-send]').waitFor(); assert.match(await card.locator('[data-mon-send]').innerText(),/^Approve and send to Monday$/);
+      /* each gate is a page of its own, under its own title */
+      const slideOf=t=>study.locator('.sl',{has:study.locator('h2',{hasText:t})});
+      for(const t of ['Site Qualification: Conditional Go','Gate 1: Lead & Site Qualification','Gate 2: Analyst Site Design & ZPD Review','Final Gate: Post-Lease Diligence & Utility Application','Appendix: The Rules the Gates Are Read Against']) assert.equal(await slideOf(t).count(),1,'one page titled '+t);
+      assert.equal(await slideOf('Gate 1: Lead & Site Qualification').locator('table.gk thead th').count(),5,'a gate\'s table carries its header as a header, so a printed second page repeats it');
+      assert.ok(await slideOf('Executive Summary').evaluate(el=>el.getBoundingClientRect().height<=721*(parseFloat(getComputedStyle(document.querySelector('.deck')).zoom)||1)),'the executive summary stays one page');
+      if(shots){ await study.setViewportSize({width:1320,height:800}); await study.evaluate(()=>window.scrollTo(0,0)); await shot(study,'bess-04-study-window');
+        await study.evaluate(()=>{document.querySelector('.bar').style.display='none';});
+        await slideOf('Site Qualification: Conditional Go').screenshot({path:path.join(shots,'bess-04-verdict.png')});
+        await slideOf('Gate 1: Lead & Site Qualification').screenshot({path:path.join(shots,'bess-05-gate-1.png')});
+        await slideOf('Gate 2: Analyst Site Design & ZPD Review').screenshot({path:path.join(shots,'bess-06-gate-2.png')});
+        await slideOf('Final Gate: Post-Lease Diligence & Utility Application').screenshot({path:path.join(shots,'bess-06-final-gate.png')});
+        await study.pdf({path:path.join(shots,'bess-study.pdf'),width:'13.333in',height:'7.5in',printBackground:true}).catch(()=>{});
+        await study.evaluate(()=>{document.querySelector('.bar').style.display='';window.scrollTo(0,0);}); }
+      /* the study's row for the board, as a sheet */
+      const [csvDl]=await Promise.all([study.waitForEvent('download',{timeout:15000}),study.locator('#sfCsv').click()]);
+      assert.match(csvDl.suggestedFilename(),/^1 Sample Way, Elburn - board row\.csv$/);
+      const csv=fs.readFileSync(await csvDl.path(),'utf8').replace(/^\ufeff/,'');
+      assert.match(csv,/^Group,/); assert.match(csv,/Gate 1: Lead & Site Qualification|Gate 1/); assert.match(csv,/1 Sample Way, Elburn/); assert.match(csv,/Conditional Go/);
+      /* 4. approve: no board is connected yet, and this person may connect one */
+      await study.locator('#sfSend').click(); await study.locator('#trkBoard').waitFor();
+      assert.match(await study.locator('#trkTitle').innerText(),/Connect a Monday board/);
+      await study.locator('#trkFoot .p').click(); assert.match(await study.locator('#trkMsg').innerText(),/board.s address or its number/);
+      await study.fill('#trkBoard','https://acme.monday.com/boards/'+MD.BOARD_ID); await study.fill('#trkToken',MD.TOKEN);
+      await shot(study,'bess-07-connect');
+      await study.locator('#trkFoot .p').click(); await study.locator('.trk .m.warn').waitFor({timeout:15000});
+      assert.match(await study.locator('.trk .m.warn').innerText(),/lacks 1 group and 2 columns/);
+      assert.match((await study.locator('#trkBody').innerText()).replace(/\s+/g,' '),/Board Site Pipeline Account acme Connected/);
+      assert.ok(!(await study.content()).includes(MD.TOKEN),'the token is not on the page once it is sent');
+      assert.ok(!JSON.stringify(TRK.db.data.get('sites/example.com__standin-a')||{}).includes(MD.TOKEN));
+      await study.locator('#trkFoot button',{hasText:'Set up the board'}).click();
+      await study.locator('.trk .m.ok',{hasText:'every group and column'}).first().waitFor({timeout:30000});
+      assert.equal(board.columns.length,allColumns,'the two missing columns are added'); assert.ok(board.groups.some(g=>g.title===lostGroup.title),'and the missing group');
+      await shot(study,'bess-08-board-ready');
+      await study.locator('#trkFoot button',{hasText:'Continue'}).click(); await study.locator('#trkGo').waitFor({timeout:15000});
+      const pv=await study.locator('#trkBody').innerText();
+      assert.equal(await study.locator('#trkName').inputValue(),'1 Sample Way, Elburn'); assert.match(pv,/not starred yet\. Approving stars it/); assert.match(pv,/Writes \d+ columns/); assert.match(pv,/Conditional Go/i);
+      assert.match(pv,/Gate 1/); assert.doesNotMatch(pv,/Not on the board, left out/);
+      assert.equal(TRK.mon.live(MD.BOARD_ID).length,0,'looking writes nothing'); assert.equal(await page2.evaluate(()=>!!window.OmegaSiteSaves.get('standin-a')),false,'and does not star the site');
+      await shot(study,'bess-09-approve');
+      await study.locator('#trkGo').click(); await study.locator('#trkTitle',{hasText:'Sent to Monday'}).waitFor({timeout:20000});
+      const items=TRK.mon.live(MD.BOARD_ID); assert.equal(items.length,1,'one item for the site'); const it=items[0];
+      assert.equal(it.name,'1 Sample Way, Elburn'); assert.equal(it.group,'g_g1','in the Gate 1 group');
+      assert.deepEqual(TRK.mon.cell(it,'Go/No-Go status'),{label:'Conditional Go'}); assert.equal(TRK.mon.cell(it,'City'),'Elburn'); assert.equal(TRK.mon.updates.length,1,'the reading is on the item\'s thread');
+      assert.match(TRK.mon.cell(it,'Site Folder / ClearSky Link').url,/^https:\/\/sitefinder\.test\/clearsky-sitefinder\.html#crm=standin-a$/,'the item links back to the site here');
+      assert.match(await study.locator('#trkFoot a.p').getAttribute('href'),new RegExp('^https://acme\\.monday\\.com/boards/'+MD.BOARD_ID+'/pulses/'+it.id+'$'));
+      assert.match(await study.locator('#sfSend').innerText(),/^Send the latest study to Monday$/);
+      await shot(study,'bess-10-sent');
+      const kept=await page2.evaluate(()=>window.OmegaSiteSaves.get('standin-a'));
+      assert.ok(kept&&kept.starred,'approving starred the site'); assert.deepEqual(TRK.creates,['example.com__standin-a'],'the star is one new record, made once'); assert.equal(kept.tracker.itemId,it.id); assert.equal(kept.tracker.status,'Conditional Go');
+      await study.locator('#trkX').click(); assert.equal(await study.locator('.trkBg').count(),0);
+      /* 5. tracked: the chip on the starred card, the panel, the log */
+      await page2.bringToFront(); await page2.locator('[data-view="saved"]').click();
+      const chip=page2.locator('.card[data-id="standin-a"] .monChip'); await chip.waitFor();
+      assert.match((await chip.innerText()).replace(/\s+/g,' '),/On Monday: Conditional Go ?Open/); assert.match(await chip.locator('a').getAttribute('href'),/^https:\/\/acme\.monday\.com\/boards\//);
+      await shot(page2,'bess-11-tracked');
+      await page2.locator('#pipeBar [data-pipe-view="table"]').click(); await page2.locator('.pvTable tbody tr').first().waitFor();
+      assert.equal(await page2.locator('.pvTable thead th').count(),12+13+1,'the sheet gains the board\'s column once a site is on a board');
+      assert.match(await page2.locator('.pvTable tbody tr[data-open-id="standin-a"]').innerText(),/Conditional Go/,'the sheet has the board\'s status');
+      assert.match(await page2.locator('.pvTable tbody tr[data-open-id="standin-a"] a[target="_blank"]').getAttribute('href'),/^https:\/\/acme\.monday\.com\/boards\//);
+      await page2.locator('#pipeBar [data-pipe-view="cards"]').click();
+      await page2.locator('.card[data-id="standin-a"]').click(); await page2.locator('#sitePipeline .monBox').waitFor();
+      const box=(await page2.locator('#sitePipeline .monBox').innerText()).replace(/\s+/g,' ');
+      assert.match(box,/Battery Feasibility 0: Conditional Go/); assert.match(box,/On the board Site Pipeline as 1 Sample Way, Elburn, status Conditional Go/); assert.match(box,/Send the latest study to Monday/);
+      assert.match((await page2.locator('#sitePipeline').innerText()).replace(/\s+/g,' '),/Approved and sent to Monday: "1 Sample Way, Elburn"/,'the site\'s log says who sent it');
+      await page2.locator('#sitePipeline .monBox').scrollIntoViewIfNeeded(); await shot(page2,'bess-12-panel');
+      /* a later send never undoes a person: a column changed on the board stays as it was left */
+      const cityCol=TRK.mon.col(MD.BOARD_ID,'City'); it.cells[cityCol.id]={raw:'Changed by a person',text:'Changed by a person'};
+      await page2.locator('#sitePipeline [data-mon-send]').click(); await page2.locator('#trkGo').waitFor({timeout:15000});
+      const again=(await page2.locator('#trkBody').innerText()).replace(/\s+/g,' ');
+      assert.match(again,/already on the board as .1 Sample Way, Elburn/); assert.match(again,/leaves 1 that someone has changed/); assert.match(again,/an item already on the board is never moved/);
+      assert.equal(await page2.locator('#trkName').count(),0,'an item on the board keeps the name it has');
+      await page2.locator('#trkGo').click(); await page2.locator('#trkTitle',{hasText:'Sent to Monday'}).waitFor({timeout:20000});
+      assert.equal(TRK.mon.live(MD.BOARD_ID).length,1,'still one item'); assert.equal(TRK.mon.cell(it,'City'),'Changed by a person'); assert.equal(TRK.mon.updates.length,2);
+      await page2.keyboard.press('Escape'); assert.equal(await page2.locator('.trkBg').count(),0,'Escape closes the dialog');
+      assert.equal(await page2.locator('#drawer.open').count(),1,'and only the dialog: the site\'s panel under it stays open');
+      await page2.locator('#dClose').click();
+      /* Settings: the board, and who may change it */
+      await page2.locator('#setOpen').click(); await page2.locator('#setMonBoard').click(); await page2.locator('.trk dl').waitFor({timeout:15000});
+      await page2.locator('.trk .m.ok').waitFor({timeout:15000});
+      const bv=(await page2.locator('.trk').innerText()).replace(/\s+/g,' ');
+      assert.match(bv,/Board Site Pipeline/); assert.match(bv,/Account acme/); assert.match(bv,/every group and column/); assert.equal(await page2.locator('#trkFoot button',{hasText:'Disconnect'}).count(),1);
+      await shot(page2,'bess-13-board');
+      await page2.locator('#trkFoot button',{hasText:'Disconnect'}).click(); assert.match(await page2.locator('#trkBody').innerText(),/Disconnect this board\?/);
+      await page2.locator('#trkFoot button',{hasText:'Keep it connected'}).click(); assert.equal(await page2.locator('#trkFoot button',{hasText:'Disconnect'}).count(),1);
+      await page2.locator('#trkX').click();
+      TRK.admins=[];
+      await page2.locator('#setOpen').click(); await page2.locator('#setMonBoard').click(); await page2.locator('.trk dl').waitFor({timeout:15000});
+      assert.match(await page2.locator('#trkBody').innerText(),/A workspace owner or administrator connects, sets up or disconnects the board/);
+      assert.equal(await page2.locator('#trkFoot button',{hasText:'Disconnect'}).count(),0,'a member is not offered Disconnect'); assert.equal(await page2.locator('#trkFoot button',{hasText:'Set up'}).count(),0);
+      await page2.locator('#trkX').click(); TRK.admins=['u1'];
+      assert.ok(TRK.calls.every(c=>c.status===200),'every call to the door was answered: '+JSON.stringify(TRK.calls.filter(c=>c.status!==200).map(c=>[c.action,c.status])));
+      assert.deepEqual(dialogs2,[],'no browser dialog is ever used'); assert.deepEqual(errors2,[]);
+      await study.close(); TRK.page=null; await page2.close();
+    }
     assert.deepEqual(errors, []);
-    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal.');
+    console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal, and the battery study through its three gates to an approved site on the board.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
