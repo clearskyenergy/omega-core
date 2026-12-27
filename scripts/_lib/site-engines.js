@@ -3,8 +3,9 @@
 
    ONE place where a local script reaches Grid Atlas (the address, the
    substations), the national hosting-capacity door (whose wire it is and what
-   the utility publishes), the parcel lookup, the fiber check and the water
-   record. Every one is the platform's own code, called in this process: never
+   the utility publishes), the parcel lookup, the fiber check, the water
+   record and what stands on and around the lot (the jurisdiction, hydrants
+   and roads, wetlands, soils, terrain, EPA's register). Every one is the platform's own code, called in this process: never
    a second copy of a lookup, a registry or a rule. The Land desk's power
    check (scripts/land-power.js) and the Dev Co desk's feasibility run
    (scripts/feasibility-run.js) both read through here, so a figure a desk
@@ -62,6 +63,8 @@ function make(opts) {
     },
     network: function (body) { return G.invoke(api('network-proximity'), req(body), G.TIMEOUT.network); },
     water: function (lat, lng) { return api('_lib/site-water').read(lat, lng, { fetchJson: H.liveFetchJson }); },
+    /* what stands on and around the lot: the study door's own reader (public services, no key) */
+    vicinity: function (lat, lng, o, deadline) { return api('site-catalog')._helpers.liveVicinity(lat, lng, o, deadline); },
     fromHosting: G.fromHosting,
     close: function () { restore(); }
   };

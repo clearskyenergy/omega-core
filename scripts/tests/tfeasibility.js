@@ -4,6 +4,7 @@
 'use strict';
 var path = require('path'), ROOT = path.join(__dirname, '..', '..');
 var F = require(path.join(ROOT, 'api/_lib/feasibility.js'));
+var BF = require(path.join(ROOT, 'scripts/_lib/bess-fixtures.js'));
 var pass = 0, fail = 0;
 function ok(name, cond, extra) { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (extra !== undefined ? ' ' + JSON.stringify(extra) : '')); } }
 function dec(r, k) { return r.decisions.filter(function (d) { return d.key === k; })[0]; }
@@ -111,8 +112,10 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
     hosting: function () { return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'AEP Ohio', key: 'aep' }, best: { loadKw: 900, storageKw: 1200, id: 'F12' } } }); },
     parcel: function () { return Promise.reject(new Error('county layer down')); },
     network: function () { return Promise.resolve({ status: 200, body: { fcc: { status: 'ok', providers: [{ name: 'Carrier A', down: 1000, up: 1000 }] }, fiber: { verdict: 'likely' } } }); },
-    water: function () { return Promise.resolve({ whole: true, system: WATER.system, flood: WATER.flood, surface: WATER.surface, sources: { system: 'EPA', flood: 'FEMA', surface: 'USGS' } }); }
-  };
+    water: function () { return Promise.resolve({ whole: true, system: WATER.system, flood: WATER.flood, surface: WATER.surface, sources: { system: 'EPA', flood: 'FEMA', surface: 'USGS' } }); },
+    /* what stands on and around the lot (site-vicinity.js): a stand-in, so this test never reaches a network */
+    vicinity: function (lat, lng, opts, deadline) { seen.vicinity = { lat: lat, lng: lng, ring: opts && opts.ring, built: opts && opts.built, deadline: deadline }; return Promise.resolve(BF.vicinity()); }
+  }, seen = {};
   var out = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH', city: 'Columbus' } }, caller, { headers: {} }, deps);
   var s = out.study;
   ok('the door answers a study', s && s.title === 'Feasibility 0 study' && !out.deck);
@@ -122,6 +125,27 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   ok('a parcel that failed is said, and the study still stands', /county layer down/.test(s.sections[1].note) && s.decisions.length === 3);
   var bad = null; try { await H.readFeasibility(null, 'x.example', 0, { card: {} }, caller, { headers: {} }, deps); } catch (err) { bad = err; }
   ok('no point is refused', bad && bad.status === 400);
+  /* 5b. what stands around the lot is read beside the engines, on the same clock, and the gates ride every study */
+  ok('the vicinity is asked at the point, with the lot and the buildings as promises and a deadline inside the function\'s limit',
+    seen.vicinity && seen.vicinity.lat === 40 && typeof seen.vicinity.ring.then === 'function' && typeof seen.vicinity.built.then === 'function' && seen.vicinity.deadline > Date.now() && seen.vicinity.deadline < Date.now() + 60000);
+  ok('every study carries the gates', s.qualification && s.qualification.gates.length === 3 && s.qualification.gates[0].checks.length === 15 && s.scope === 'all');
+  ok('the review answers wetlands, topography and access from what was read', s.review.filter(function (x) { return /^(Wetlands|Topography|Site access)$/.test(x.label) && x.value !== 'Not read'; }).length === 3, s.review);
+  var down = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH' } }, caller, { headers: {} }, Object.assign({}, deps, { vicinity: function () { return Promise.reject(new Error('the mirror is down')); } }));
+  ok('a vicinity that fails is said and never fails the study', down.study.decisions.length === 3 && /around the lot: the mirror is down/.test(down.study.notRead.join(' | ')), down.study.notRead);
+  /* 5c. the battery's own study: scope bess */
+  var bdeps = Object.assign({}, deps, { hosting: function () { return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, best: { loadKw: 2800, storageKw: 3500, id: 'W4512' } } }); },
+    parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: BF.ring(), apn: '11-05-100-001', acres: 2.75, county: 'Kane', owner: 'Stand-in Farms LLC', source: 'county' } }); },
+    structures: function (ring) { seen.structures = ring; return Promise.resolve({ ok: true, list: [], near: [], partial: false, padFt: 300, source: 'test' }); } });
+  var ob = await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: BF.LAT, lng: BF.LNG, card: BF.card() }, caller, { headers: {} }, bdeps), sb = ob.study, q = sb.qualification;
+  ok('scope bess is the battery\'s own study', sb.scope === 'bess' && sb.title === 'Battery Feasibility 0 study' && sb.decisions.length === 1 && sb.decisions[0].key === 'bess' && sb.next === 'Gate 1');
+  ok('its headline is the gate\'s verdict, never a plain Go', sb.recommendation.words === 'Conditional Go' && sb.recommendation.decision === 'conditions' && sb.decisions[0].gate.key === 'conditional' && !/^Go$/.test(sb.recommendation.words));
+  ok('fiber is not a battery\'s section, gap or challenge', sb.sections.every(function (x) { return x.key !== 'fiber'; }) && sb.infra.every(function (x) { return x.key !== 'fiber'; }) && !/fiber/i.test(JSON.stringify([sb.gaps, sb.summary.challenges])));
+  ok('the lot was measured at the statute\'s setbacks where one applies', q.design.statute && /5-12024/.test(q.design.statute.cite) && q.design.fitStatute != null && q.design.fitStatute < q.design.fit, q.design);
+  ok('the buildings were read once, for the lot', Array.isArray(seen.structures) && seen.structures.length === 4);
+  ok('the county is the Census\'s, by FIPS', q.jurisdiction.countyFips === '17089' && q.jurisdiction.type === 'unincorporated');
+  ok('the board\'s row is ready', q.crm.header.length === q.crm.row.length && q.crm.header.length > 50 && q.crm.group === 'g1');
+  var ol = await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', level: 1, lat: BF.LAT, lng: BF.LNG, card: BF.card() }, caller, { headers: {} }, Object.assign({}, bdeps, { image: function () { return Promise.reject(new Error('down')); } }));
+  ok('the battery\'s own study is a Feasibility 0: a level 1 keeps all three cases', ol.study.scope === 'all' && ol.study.decisions.length === 3 && ol.study.title === 'Feasibility 1 study');
   /* 6. the same door at level 1 answers the PowerPoint file */
   var JSZip = require(path.join(ROOT, 'vendor/screening-jszip.min.js')), asked = [];
   var deps1 = Object.assign({}, deps, { parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]], apn: '010-1', acres: 2.5, county: 'Franklin', source: 'county' } }); },
