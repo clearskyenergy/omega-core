@@ -17,14 +17,18 @@ function clone(x) { return JSON.parse(JSON.stringify(x)); }
 
 var SOURCES = { jurisdiction: 'US Census Bureau', around: 'OpenStreetMap contributors', neighbours: 'FEMA USA Structures', wetlands: 'USFWS National Wetlands Inventory', soils: 'USDA NRCS Soil Survey', terrain: 'USGS 3D Elevation Program', records: 'EPA Facility Registry Service' };
 
+/* OpenStreetMap's credit is the ONE record's (api/_lib/osm.js), over what the reader asks the map for */
+var OSM_CREDIT = require('../../api/_lib/osm.js').credit(require('../../api/_lib/site-vicinity.js').AROUND_WHAT);
+
 /* what site-vicinity.read answers, every part read */
-var VICINITY = { v: 1, at: '2026-12-27T00:00:00.000Z', basis: 'lot',
+var VICINITY = { v: 2, at: '2026-12-27T00:00:00.000Z', basis: 'lot',
   jurisdiction: { status: 'read', state: 'IL', stateFips: '17', county: { name: 'Kane', full: 'Kane County', fips: '17089' }, incorporated: false, place: null,
     subdivision: { name: 'Blackberry', full: 'Blackberry township', kind: 'township' }, via: 'geocoder', source: 'US Census Bureau boundaries' },
   around: { status: 'read', basis: 'lot', source: 'OpenStreetMap contributors', hydrants: { mapped: 2, nearestFt: 120, within: 2, withinFt: 400, searchedFt: 650 },
-    roads: { read: 5, frontage: [{ name: 'Main St', klass: 'tertiary', word: 'collector road', lanes: 2, widthFt: null, surface: 'asphalt', closed: false, minor: false, ft: 28, maxWeight: '', bridge: false }],
+    roads: { read: 5, frontage: [{ name: 'Main St', klass: 'tertiary', word: 'collector road', lanes: 2, widthFt: null, surface: 'asphalt', closed: false, minor: false, ft: 28, maxWeight: '', maxHeight: '', bridge: false }],
       publicRoad: { name: 'Main St', word: 'collector road', klass: 'tertiary', lanes: 2, widthFt: null, surface: 'asphalt', ft: 28 }, reachFt: 428 },
-    fireStation: { name: 'Stand-in Fire Station', mi: 1.4 }, utilities: [{ kind: 'pipeline', what: 'gas', operator: 'Stand-in Gas', ft: 0, crosses: true, underground: true }], nearFt: 100 },
+    fireStation: { name: 'Stand-in Fire Station', mi: 1.4 }, utilities: [{ kind: 'pipeline', what: 'gas', operator: 'Stand-in Gas', ft: 0, crosses: true, underground: true }],
+    fireWater: [], water: [], community: { count: 0, withinFt: 312, within150: 0, list: [] }, nearFt: 100, credit: OSM_CREDIT },
   neighbours: { status: 'read', source: 'FEMA USA Structures', withinFt: 300, partial: false, residences: { count: 1, nearest: { ft: 210, side: 'west', use: 'Single family', klass: 'Residential' }, within150: 0 },
     community: { count: 0, nearest: null, within150: 0 }, unrecorded: { count: 0, nearestFt: null, within150: 0 }, other: 2 },
   wetlands: { status: 'none', basis: 'lot', source: 'USFWS National Wetlands Inventory', withinFt: 100, on: [], near: [],
@@ -35,7 +39,7 @@ var VICINITY = { v: 1, at: '2026-12-27T00:00:00.000Z', basis: 'lot',
     note: 'Five points of the national elevation model, not a topographic survey: a swale or a berm between them is not seen.' },
   records: { status: 'none', source: 'EPA Facility Registry Service', withinFt: 1319, layersRead: 4, notRead: [], counts: {}, list: [],
     note: 'No Superfund site, brownfield, hazardous-waste handler or toxic-release reporter is registered within a quarter mile. A register is not a Phase I: it knows what was reported, not what is in the ground.' },
-  sources: SOURCES };
+  sources: SOURCES, credits: [OSM_CREDIT] };
 
 var SCREEN = { power: { substation: 'Stand-in', kv: 138, distanceMi: 1.2, owner: 'ComEd' }, utility: { name: 'ComEd', basis: 'utility' }, market: { iso: 'pjm', label: 'PJM', basis: 'utility', words: 'capacity market' },
   hosting: { coverage: 'read', loadKw: 2800, storageKw: 3500, circuit: 'W4512', substation: 'Stand-in TSS', queuedKw: 400 }, errors: [] };

@@ -122,9 +122,16 @@ data.records.forEach(function (r) {
   });
 });
 data.states.forEach(function (s) { ok(data.records.some(function (r) { return r.state === s; }), s + ' has at least one record'); });
+/* a state on file for some subjects only says which, and every record there is about one of them */
+function onFile(r) { var only = data.coverage && data.coverage[r.state]; return r.subjects.filter(function (s) { return !only || only.indexOf(s) >= 0; }); }
+Object.keys(data.coverage || {}).forEach(function (s) {
+  ok(data.states.indexOf(s) >= 0 && Array.isArray(data.coverage[s]) && data.coverage[s].length && data.coverage[s].every(function (x) { return Z.SUBJECT[x]; }), s + ': a partial coverage names a covered state and real subjects');
+  ok(!Z.judge(data, { state: s, county: null, subject: ['data-center', 'bess', 'ev-charging'].filter(function (x) { return data.coverage[s].indexOf(x) < 0; })[0] }).covered, s + ': a subject it was not researched for reads "no coverage", never "none on file"');
+});
+data.records.forEach(function (r) { ok(onFile(r).length >= 1, r.id + ': about a subject its state is on file for'); });
 /* the real data through the real judge: no row is ever a pass */
 data.records.forEach(function (r) {
-  var j = Z.judge(data, { state: r.state, county: (r.countyFips || [])[0] || null, subject: r.subjects[0] });
+  var j = Z.judge(data, { state: r.state, county: (r.countyFips || [])[0] || null, subject: onFile(r)[0] });
   ok(j.covered && ['risk', 'conditional', 'unknown'].indexOf(j.rows.local.status) >= 0 && ['risk', 'conditional'].indexOf(j.rows.state.status) >= 0, r.id + ' judges without a pass');
 });
 

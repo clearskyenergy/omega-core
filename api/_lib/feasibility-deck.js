@@ -450,7 +450,10 @@ function slides(st, opts) {
   s.els.push({ t: 'text', x: 0.36, y: 1.3, w: 12.3, h: 4.6, inset: 0.05, paras: [
     { text: st.notice, size: 12, after: 10 }, { text: st.disclaimer, size: 12, after: 10 },
     { text: 'Figures marked planning assumptions are this study\'s own starting points, and boxes marked "' + TODO + '" were not completed when the deck was made. Test fitting at this level is indicative and conservative: directional, not investment grade.', size: 12, after: 10 }]
-    .concat(st.notRead.length ? [{ text: 'Not read when this deck was made:', size: 12, b: true, after: 4 }].concat(bullets(st.notRead, 11)) : []) });
+    .concat(st.notRead.length ? [{ text: 'Not read when this deck was made:', size: 12, b: true, after: 4 }].concat(bullets(st.notRead, 11)) : [])
+    /* the credits a source's licence asks for, in the study's own words (api/_lib/osm.js), the address written out:
+       a printed slide cannot be clicked */
+    .concat((st.credits || []).filter(function (c) { return c && c.words; }).map(function (c) { return { text: 'Data credit. ' + c.words + (c.caveat ? ' ' + c.caveat : ''), size: 10, color: C.faint, after: 4 }; })) });
 
   return { title: 'Feasibility 1: ' + addr, author: brand, at: st.at, slides: ctx.slides };
 }

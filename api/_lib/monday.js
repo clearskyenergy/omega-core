@@ -243,7 +243,10 @@ function updateBody(o) {
   if ((o.next || []).length) L.push('<p><strong>Next</strong></p><ul>' + o.next.slice(0, 6).map(function (r) { return '<li>' + esc(str(r, 400)) + '</li>'; }).join('') + '</ul>');
   if (o.url && /^https:\/\//.test(o.url)) L.push('<p><a href="' + esc(o.url) + '">Open the site</a></p>');
   L.push('<p>A screen from public data and the utility\'s published map. Nothing here is confirmed by the utility or the authority.</p>');
-  return L.join('').slice(0, CAP.update);
+  /* what a source's licence asks to be said with its facts (api/_lib/osm.js): the caller's own record's words, the
+     address written out. Kept whole: a credit cut short by the cap is no credit, so it is placed before the cut. */
+  var tail = (o.credits || []).slice(0, 3).map(function (c) { return '<p>' + esc(str(c, 300)) + '</p>'; }).join('');
+  return L.join('').slice(0, Math.max(0, CAP.update - tail.length)) + tail;
 }
 
 /* ── the wire ─────────────────────────────────────────────────────────────── */

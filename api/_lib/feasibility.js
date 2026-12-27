@@ -46,6 +46,7 @@
 var DD = require('../../grid-atlas-dd.js');             /* the BESS and compute checklists, the ONE copy */
 var ZW = require('../../omega-zoning-watch.js');        /* the zoning and legislation tracker's judge */
 var Q = require('./bess-qualification.js');             /* a battery site's three gates, from the same readings */
+var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
 
 var VERSION = 3;
 /* The floors a decision rests on. */
@@ -561,6 +562,10 @@ function compose(inp) {
     gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
     facts: { utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
     sections: sections, notRead: notRead, floors: FLOOR,
+    /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own
+       list; the Grid Atlas's pipelines are OpenStreetMap's as well. A map that did not answer left no fact here and is
+       not credited. The page and the deck print these words; neither writes its own. */
+    credits: [OSM.credit((vic && vic.around && vic.around.status === 'read' && vic.around.credit && vic.around.credit.what || []).concat(atlas && atlas.gasRead ? ['gas pipelines'] : []))].filter(Boolean),
     notice: NOTICE.join(' '), noticeParas: NOTICE,
     disclaimer: 'A first screen from public data and the utility\'s published maps. It decides whether a site earns the next study; it confirms nothing. Capacity is confirmed by the utility, fiber by a carrier, zoning by the planning department, and every legal item by its owner.' };
 }

@@ -66,6 +66,7 @@
 'use strict';
 var crypto = require('crypto');
 var A = require('./_lib/admin'), K = require('./_lib/kit'), M = require('./_lib/monday'), Q = require('./_lib/bess-qualification');
+var OSM = require('./_lib/osm');                 /* the ONE record of OpenStreetMap's credit: a browser names it, this prints it */
 var P = require('../omega-site-pipeline.js');   /* the ONE cap on a site's log */
 
 var PER_MINUTE = 20, PER_SITE_DAY = 12, CLAIM_MS = 90000, SETUP_MS = 40000;
@@ -273,6 +274,8 @@ async function send(c, b) {
   var siteId = String(b.siteId || ''), sref = await siteOf(c.db, c.org, siteId), iref = itemRef(c.db, c.org, sref.id), who = whoOf(c.caller), now = c.now;
   var v = b.verdict && typeof b.verdict === 'object' ? b.verdict : {};
   function lines(a) { return (Array.isArray(a) ? a : []).filter(function (x) { return typeof x === 'string'; }).slice(0, 6).map(function (x) { return str(x, 500); }); }
+  /* the study's reading goes on the thread with the credit its map facts need: the KEY is the browser's, the words ours */
+  var credits = (Array.isArray(b.credits) ? b.credits : []).slice(0, 4).map(function (k) { return OSM.lineFor(typeof k === 'string' ? k : ''); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
 
   /* 1. claim the send, so two clicks never make two items. A claim left by a send whose answer never came is kept
         as `pending`: this send then looks for that item before it makes one, and repeats the same request key. */
@@ -325,7 +328,7 @@ async function send(c, b) {
       filled: o ? o.blank.filter(function (id) { return w.wrote.indexOf(id) >= 0; }).length : w.wrote.length, changed: changed, kept: o ? o.kept.length : 0,
       sigs: Object.assign({}, !created && !f.adopted && claim.rec.wrote || {}, now2), group: created ? (p.group ? p.group.title : '') : (f.item.group ? str(f.item.group.title, 200) : ''), commented: true };
     /* the reading goes on the item's thread; a thread that fails never fails the send */
-    try { await cl.update(itemId, M.updateBody({ verdict: row.status, by: who.name, at: new Date(now).toISOString(), reasons: lines(v.reasons), next: lines(v.next), url: link.url, again: !created })); }
+    try { await cl.update(itemId, M.updateBody({ verdict: row.status, by: who.name, at: new Date(now).toISOString(), reasons: lines(v.reasons), next: lines(v.next), url: link.url, again: !created, credits: credits })); }
     catch (e) { done.commented = false; }
   } catch (e) {
     /* nothing reached Monday, or Monday said no: the claim goes back. An answer that never came keeps it. */

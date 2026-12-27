@@ -1,6 +1,6 @@
 {
  "version": 1,
- "builtAt": "2026-11-09T00:00:00Z",
+ "builtAt": "2026-12-27T00:00:00Z",
  "scope": "Reported, not verified legal status. Measures affecting data centers / large loads, battery energy storage and EV charging, as reported by the linked source on the date it was read. Coverage is incomplete: no record never means no restriction. Not legal advice.",
  "method": "Hand-curated from primary public sources (legislature, municipal and commission pages) and news reports; a source link, its publisher and the date it was read are on every record. No compiled commercial tracker is a source.",
  "statusVocabulary": [
@@ -16,13 +16,55 @@
  "states": [
   "AL",
   "AR",
+  "DE",
   "IL",
+  "IN",
   "KS",
+  "KY",
+  "MD",
+  "MI",
   "MO",
+  "NC",
+  "NJ",
   "NM",
   "OH",
-  "OK"
+  "OK",
+  "PA",
+  "VA",
+  "WV"
  ],
+ "coverage": {
+  "DE": [
+   "bess"
+  ],
+  "IN": [
+   "bess"
+  ],
+  "KY": [
+   "bess"
+  ],
+  "MD": [
+   "bess"
+  ],
+  "MI": [
+   "bess"
+  ],
+  "NC": [
+   "bess"
+  ],
+  "NJ": [
+   "bess"
+  ],
+  "PA": [
+   "bess"
+  ],
+  "VA": [
+   "bess"
+  ],
+  "WV": [
+   "bess"
+  ]
+ },
  "records": [
   {
    "id": "al-alabama-public-service-commission-psc-procedures-for-reviewing-alab",
@@ -1895,17 +1937,41 @@
    "title": "Resolution establishing a moratorium on battery energy storage systems",
    "status": "enacted",
    "statusDate": "2025-07-08",
-   "effective": null,
+   "effective": "2025-07-08",
    "expires": null,
-   "summary": "The county board adopted an open-ended moratorium on battery storage facilities, including batteries proposed alongside solar and wind projects. No end date was set.",
-   "note": "News only. Public Act 104-0458, effective 2026-06-01, bars county bans on storage in agricultural and industrial districts and required conforming ordinances by about 2026-09-29, so this moratorium may no longer be enforceable. Current status not verified.",
+   "summary": "The county board unanimously adopted Resolution 2025-047, an open-ended moratorium on granting any special use permit that has a battery energy storage system as a condition, aimed at batteries proposed with wind and solar farms. It took effect on adoption and sets no end date.",
+   "note": "Adoption and wording are confirmed in the county's legislative file and the resolution text. No opened county record says the resolution was repealed, and the file for the Energy Storage Systems Ordinance adopted October 13, 2026 (separate record) does not mention it. That ordinance gives storage over 1 MW its own special use permit path, and Public Act 104-0458, effective 2026-06-01, bars county bans on storage, so this pause has probably been overtaken and may no longer be enforceable. Confirm with the county Land Use Department before relying on either reading.",
    "confidence": "medium",
    "sources": [
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/Detail_LegiFile.aspx?MeetingID=4035&ID=11855",
+     "publisher": "Grundy County (legislative file 2025-047, County Board, July 8, 2025)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/FileOpen.aspx?Type=4&ID=34121",
+     "publisher": "Grundy County (resolution text)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
     {
      "url": "https://www.shawlocal.com/morris-herald-news/2025/07/15/grundy-county-places-moratorium-on-battery-energy-storage-systems",
      "publisher": "Morris Herald-News (Shaw Local)",
      "kind": "news",
-     "retrieved": "2026-11-09"
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wcsjnews.com/news/local/grundy-co-board-passes-battery-storage-resolution/article_bec78db1-fc06-4d4a-8533-a572deea3120.html",
+     "publisher": "WCSJ News",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/Detail_LegiFile.aspx?MeetingID=4221&ID=12580",
+     "publisher": "Grundy County (legislative file 2026-023, County Board, October 13, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
     }
    ]
   },
@@ -6452,6 +6518,2550 @@
      "publisher": "Luther Register",
      "kind": "news",
      "retrieved": "2026-11-09"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-batavia-ordinance-2026-065-180-day-moratorium-on-building-p",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Batavia",
+   "countyFips": [
+    "17089",
+    "17043"
+   ],
+   "counties": [
+    "Kane",
+    "DuPage"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance 2026-065: 180-day moratorium on building permits and zoning applications for private energy generation and energy storage facilities",
+   "status": "enacted",
+   "statusDate": "2026-12-21",
+   "effective": "2026-12-22",
+   "expires": "2027-06-20",
+   "summary": "The city will not accept building permits or zoning applications for new or expanded private energy generation and energy storage facilities, battery storage included, that are designed to feed the non-municipal grid or properties other than their own. The 180-day pause runs from December 22, 2026 to June 20, 2027; batteries and solar that serve only their own property are outside it, and applications already deemed complete keep moving.",
+   "note": "Scope and dates are from the ordinance in the city's December 21, 2026 council packet, a pre-dated copy with a blank roll call; the agenda listed it on the consent agenda. Passage is confirmed by the Daily Herald, whose article is paywalled, so only its headline, summary and photo caption were read; it says the council recently approved the moratorium, and the vote date is taken from the agenda. Signed minutes were not yet posted. Applies in all zoning districts inside city limits. Batavia runs its own electric utility and ties the pause to its Integrated Resource Plan; staff reported as many as 50 inquiries in two months.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://bataviail.community.diligentoneplatform.com/document/0bee77f6-bdd4-4100-8251-087db15f82b9",
+     "publisher": "City of Batavia (City Council agenda packet, Ordinance 2026-065)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://bataviail.community.diligentoneplatform.com/Portal/MeetingInformation.aspx?Id=221",
+     "publisher": "City of Batavia (City Council meeting of December 21, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.bataviail.gov/o/ed/page/public-hearing-notice-moratorium",
+     "publisher": "City of Batavia (public hearing notice)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.dailyherald.com/2026/12/24/batavia-enacts-moratorium-on-permits-zoning-applications-for-private-energy-generation-energy-storage-facilities/",
+     "publisher": "Daily Herald",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-sterling-180-day-moratorium-on-applications-for-data-center",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Sterling",
+   "countyFips": [
+    "17195"
+   ],
+   "counties": [
+    "Whiteside"
+   ],
+   "subjects": [
+    "data-center",
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "180-day moratorium on applications for data centers and battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2026-09-08",
+   "effective": null,
+   "expires": "2027-03-07",
+   "summary": "Council voted unanimously to stop processing and approving applications for data centers and battery energy storage systems for 180 days while staff and the plan commission write rules. The city had received numerous battery storage requests, including for downtown buildings, and no data-center inquiries.",
+   "note": "News only; the ordinance was not opened. Shaw Local gives the vote as Monday and as the Sept. 7 meeting, and in another passage refers to the Sept. 8 council meeting; Sept. 7 was Labor Day and the end date reported later, March 7, 2027, is 180 days from Sept. 8, so Sept. 8 is used here. That end date comes from a December story about Dixon. The city attorney said the pause can be extended but not indefinitely, because a non-home-rule city cannot ban a lawful use outright.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2026/09/09/sterling-council-puts-180-day-application-moratorium-on-data-centers-battery-energy-storage-systems/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2026/09/26/sterling-plan-commission-starts-bess-data-center-ordinance-work/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2026/12/09/dixon-council-unanimously-approves-data-center-battery-storage-moratorium-through-2027/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-dixon-moratorium-on-data-center-and-battery-energy-storage",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Dixon",
+   "countyFips": [
+    "17103"
+   ],
+   "counties": [
+    "Lee"
+   ],
+   "subjects": [
+    "data-center",
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Moratorium on data center and battery energy storage developments through 2027",
+   "status": "enacted",
+   "statusDate": "2026-12-07",
+   "effective": null,
+   "expires": "2027-12-31",
+   "summary": "Council unanimously approved a block on proposals for data centers and battery energy storage system developments until the end of 2027. The mayor said no formal proposal was pending, only cursory talks about smaller battery systems.",
+   "note": "News only; the ordinance was not opened. The vote was Monday, December 7, 2026. The end date is entered as 2027-12-31 because the report says only that the block runs until the end of 2027. Any size threshold, and whether land outside city limits is covered, were not reported.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2026/12/09/dixon-council-unanimously-approves-data-center-battery-storage-moratorium-through-2027/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-streator-six-month-moratorium-on-battery-energy-storage-sys",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Streator",
+   "countyFips": [
+    "17099",
+    "17105"
+   ],
+   "counties": [
+    "LaSalle",
+    "Livingston"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Six-month moratorium on battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2026-10-21",
+   "effective": null,
+   "expires": "2027-04-22",
+   "summary": "Council voted 5-0 for a six-month moratorium on the development, construction and permitting of battery energy storage systems in the city, running through April 22, 2027. Staff asked for the time to write permitting, zoning and fire-code rules after numerous inquiries about utility-scale storage.",
+   "note": "News only; the vote and the end date are from a local outlet citing vote results supplied by the city, and the ordinance was not opened. No permit application was pending, and a December 4 report says permits have been halted since the moratorium began while staff and the fire chief work on standards. Any size threshold was not reported; a staff memo described in the same outlet proposes treating utility-scale, commercial and small accessory systems differently in the rules to come. Streator is non-home-rule and lies in LaSalle and Livingston counties.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.thestreatorstandard.com/f/streator-weighs-how-far-it-can-go-in-regulating-battery-storage/",
+     "publisher": "The Streator Standard",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/illinois-valley/2026/10/08/streator-council-mulls-over-moratorium-on-battery-storage/",
+     "publisher": "Shaw Local (Illinois Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/illinois-valley/2026/12/04/streator-fire-chief-says-battery-storage-sites-need-developer-funded-safeguards/",
+     "publisher": "Shaw Local (Illinois Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-carbondale-resolution-initiating-a-moratorium-on-battery-en",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Carbondale",
+   "countyFips": [
+    "17077",
+    "17199"
+   ],
+   "counties": [
+    "Jackson",
+    "Williamson"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Resolution initiating a moratorium on battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2026-02-24",
+   "effective": null,
+   "expires": null,
+   "summary": "Council approved a resolution starting a moratorium on battery energy storage systems and directing staff to begin a zoning text amendment for them. It was amended before the vote to cover only systems at the 600 kWh aggregate-capacity threshold used in NFPA 855, after members said the draft was too broad and could catch home and small commercial batteries.",
+   "note": "From the city's council minutes of February 24, 2026; the resolution itself was not opened, so its number, effective date and end date are not confirmed. Members asked whether a 12-month freeze was necessary, which points to a one-year term ending about February 2027, but no opened page states it. The minutes list six yes votes and none against and print the outcome line without the word Passed. The amendment's wording does not say whether 600 kWh is a floor or a cap; it is read here as a floor. A search result, not opened, says the planning commission tabled the text amendment in late October 2026 with the moratorium still in place. City limits lie in Jackson and Williamson counties.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.explorecarbondale.com/AgendaCenter/ViewFile/Minutes/_02242026-2648",
+     "publisher": "City of Carbondale (City Council minutes, February 24, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.explorecarbondale.com/AgendaCenter/ViewFile/Agenda/_02242026-2648",
+     "publisher": "City of Carbondale (City Council agenda, February 24, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-city-of-charleston-one-year-moratorium-on-data-centers-battery-ener",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "City of Charleston",
+   "countyFips": [
+    "17029"
+   ],
+   "counties": [
+    "Coles"
+   ],
+   "subjects": [
+    "data-center",
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "One-year moratorium on data centers, battery energy storage systems and related battery uses",
+   "status": "enacted",
+   "statusDate": "2026-10-06",
+   "effective": null,
+   "expires": "2027-10-06",
+   "summary": "Council voted unanimously for a temporary moratorium under which the city accepts, processes and approves no application for a data center, a battery energy storage system or a related battery use. It is reported to last one year, covers the city and its 1.5-mile extraterritorial zoning area, and ends sooner if permanent regulations are adopted.",
+   "note": "The vote and the one-year term are from WAND, which says only that it lasts through October 2027; the end date is computed as one year from the October 6, 2026 vote, not read from the adopted ordinance. Scope is from the city's hearing packet, whose draft ordinance left the number and dates blank; staff there recommended one year or until permanent rules, whichever comes first, and the council may end or extend it by ordinance. The draft defines battery use broadly, taking in battery manufacturing, charging, recycling, warehousing and storage.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://cms2.revize.com/revize/charleston/Document%20Center/Agenda%20And%20Minutes/BZAP/Public%20Hearing%20Notices/Data%20Centers%20and%20BESS%20BZAP%209-24-26.pdf",
+     "publisher": "City of Charleston (Board of Zoning Appeals and Planning hearing notice and packet, September 24, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wandtv.com/2026/10/07/city-charleston-approves-1-year-moratorium-data-centers/",
+     "publisher": "WAND-TV",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-village-of-tilton-resolution-r2026-0924-a-recurring-annual-moratori",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "Village of Tilton",
+   "countyFips": [
+    "17183"
+   ],
+   "counties": [
+    "Vermilion"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Resolution R2026-0924-A: recurring annual moratorium on battery facilities for storage of electricity",
+   "status": "enacted",
+   "statusDate": "2026-09-24",
+   "effective": null,
+   "expires": null,
+   "summary": "The village board voted 6-0 for a recurring annual moratorium on battery facilities for storing electricity. The board confirmed it applies to battery storage facilities over 200 kilowatts and does not affect residential solar battery backup.",
+   "note": "From the village's board minutes, read as page images because the file has no text layer; the resolution itself was not opened. The minutes number it R2026-0924-A while the agenda lists it as R2026-0924-B. No end date is given; recurring annual is the minutes' wording, so treat it as open-ended until the board acts. A companion resolution the same night set a recurring annual moratorium on data centers over 21,780 square feet. The September 8 ordinance committee minutes record the request and say a developer linked to the General Motors property as a possible battery storage site had withdrawn from buying it. Village agendas through December 10, 2026 show no later battery item.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://tiltonil.com/wp-content/uploads/2026/10/2026-0924-VOT-BOARD-MEETING-MINUTES.pdf",
+     "publisher": "Village of Tilton (Board of Trustees minutes, September 24, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://tiltonil.com/wp-content/uploads/2026/09/2026-0924-VOT-BOARD-MEETING-AGENDA.pdf",
+     "publisher": "Village of Tilton (Board of Trustees agenda, September 24, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://tiltonil.com/wp-content/uploads/2026/09/2026-0908-ORDINANCE-COMMITTEE-MINUTES.pdf",
+     "publisher": "Village of Tilton (Ordinance Committee minutes, September 8, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-grundy-county-grundy-county-energy-storage-systems-ordinance-ordina",
+   "state": "IL",
+   "level": "county",
+   "jurisdiction": "Grundy County",
+   "countyFips": [
+    "17063"
+   ],
+   "counties": [
+    "Grundy"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Grundy County Energy Storage Systems Ordinance (Ordinance 2026-023, Petition 26-ZBA-013)",
+   "status": "enacted",
+   "statusDate": "2026-10-13",
+   "effective": null,
+   "expires": null,
+   "summary": "Energy storage above 1,000 kW in unincorporated Grundy County needs its own special use permit and building permit, is allowed only on land zoned A-Agricultural or I-Industrial, and cannot be approved as an accessory to a solar or wind permit. Setbacks are 150 feet from occupied community buildings and nonparticipating dwellings and 50 feet from nonparticipating property lines and public road rights-of-way; the application and building permit fees are $5,000 per MW each, capped at $50,000 each.",
+   "note": "From the county's legislative file and the ordinance text attached to it. The board approved it unanimously on roll call on October 13, 2026 (12 ayes, 4 absent, 1 excused) to meet the conformance deadline in Public Act 104-0458. It also requires NFPA 855 compliance, perimeter fencing, road-use and decommissioning terms, and sets civil fines of $1,000 a day, up to $5,000 a day for serious or repeated violations. The adopting ordinance says the state's 120-day conformance deadline falls in October 2026, where a county memo cited on the state record puts it at 2026-09-29. Effective date not read. Neither the file nor the ordinance mentions the July 2025 moratorium resolution (separate record), so whether that pause was formally lifted is not stated. Applies only outside municipal zoning jurisdiction.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/Detail_LegiFile.aspx?MeetingID=4221&ID=12580",
+     "publisher": "Grundy County (legislative file 2026-023, County Board, October 13, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/FileOpen.aspx?Type=4&ID=35417",
+     "publisher": "Grundy County (Energy Storage Systems Ordinance text)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://grundycountyil.iqm2.com/Citizens/FileOpen.aspx?Type=4&ID=35513",
+     "publisher": "Grundy County (adopting ordinance)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wcsjnews.com/news/local/grundy-co-board-discusses-future-battery-energy-storage-system-ordinance/article_71b80d8b-6dd9-44e2-99da-c5d571cd83d7.html",
+     "publisher": "WCSJ News",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-lee-county-energy-storage-systems-moratorium-resolutions-2026-03-00",
+   "state": "IL",
+   "level": "county",
+   "jurisdiction": "Lee County",
+   "countyFips": [
+    "17103"
+   ],
+   "counties": [
+    "Lee"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Energy storage systems moratorium (Resolutions 2026-03-003 and 2026-05-004)",
+   "status": "expired",
+   "statusDate": "2026-06-23",
+   "effective": "2026-03-19",
+   "expires": "2026-06-23",
+   "summary": "The county board stopped accepting zoning petitions for energy storage systems and energy storage power stations while it wrote an ordinance to comply with the state siting law. The resolution of March 19, 2026 ran to May 21 and was renewed that day until June 23, 2026; two days later the board adopted its Energy Storage Systems ordinance.",
+   "note": "From the county board minutes and the signed resolutions attached to them, read as page images because the files have no text layer. Earlier pauses existed: a news report shows a battery storage moratorium in place in March 2024, and committee minutes say one expired March 31, 2025 and sent an extension to August 31, 2025 to the board; whether the pause was continuous before March 2026 was not traced. No moratorium item is on the June 25 or July 23, 2026 board agendas. The county moratorium that runs to February 25, 2027 is on technology overlay district applications (data centers and similar developments), not storage, although a news story about Dixon describes it loosely as covering such developments.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Minutes/_05212026-1185",
+     "publisher": "Lee County (County Board minutes and Resolution 2026-05-004, May 21, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Minutes/_03192026-1161",
+     "publisher": "Lee County (County Board minutes and Resolution 2026-03-003, March 19, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Minutes/_06252026-1197",
+     "publisher": "Lee County (County Board minutes, June 25, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Minutes/_04172025-1029",
+     "publisher": "Lee County (Executive Committee minutes, April 17, 2025)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2024/03/04/second-hearing-on-steward-creek-solar-facility-held-public-input-heard/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.shawlocal.com/sauk-valley/2026/11/28/lee-county-board-extends-data-center-moratorium-to-feb-25-while-it-watches-state-lawmakers/",
+     "publisher": "Shaw Local (Sauk Valley)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-lee-county-ordinance-2026-06-004-energy-storage-systems-lee-county",
+   "state": "IL",
+   "level": "county",
+   "jurisdiction": "Lee County",
+   "countyFips": [
+    "17103"
+   ],
+   "counties": [
+    "Lee"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance 2026-06-004: Energy Storage Systems (Lee County Code 10-15-22)",
+   "status": "enacted",
+   "statusDate": "2026-06-25",
+   "effective": null,
+   "expires": null,
+   "summary": "Energy storage above 1,000 kW in unincorporated Lee County needs a special use permit from the county board and a building permit, and may be built only on property zoned to allow agricultural or industrial uses. Setbacks are 150 feet from occupied community buildings and nonparticipating residences and 50 feet from nonparticipating property lines and rights-of-way, with NFPA 855 compliance, a perimeter fence, state sound limits, and road-use and decommissioning agreements.",
+   "note": "From the county board's June 25, 2026 minutes and the signed ordinance attached to them, read as page images because the file has no text layer; the first four of the ordinance's 14 pages were re-read for this record. Adopted unanimously by voice vote on Petition 26-PC-88 to conform to Public Act 104-0458. Storage connected to or integrated into a commercial solar or wind facility is governed by those ordinances instead, and the setbacks can be waived in writing by the affected owner. Effective date not read. It followed the county's storage moratorium, which ran to June 23, 2026 (separate record).",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Minutes/_06252026-1197",
+     "publisher": "Lee County (County Board minutes and Ordinance 2026-06-004, June 25, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://leecountyil.com/AgendaCenter/ViewFile/Agenda/_06252026-1197",
+     "publisher": "Lee County (County Board agenda, June 25, 2026)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "il-town-of-normal-ordinance-regulating-battery-energy-storage-systems",
+   "state": "IL",
+   "level": "municipal",
+   "jurisdiction": "Town of Normal",
+   "countyFips": [
+    "17113"
+   ],
+   "counties": [
+    "McLean"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance regulating battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2026-06-15",
+   "effective": null,
+   "expires": null,
+   "summary": "The town council approved an ordinance that confines battery energy storage systems to certain areas and sets lighting, height, noise, yard-separation and fire-code compliance standards, on top of state and county rules. It was reported as the first such municipal rule in the region and is aimed at industrial-scale systems.",
+   "note": "News only, from the local public radio station; the ordinance was not opened, so its number, the districts where storage is allowed, any size threshold and the effective date are not confirmed. The vote is reported as Monday, June 15, 2026. One battery permit had been pulled, at Rivian, and staff had two informal inquiries, one of them in the extraterritorial area. The same reports say Normal has a separate six-month moratorium on large data centers, which is not a storage measure.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wglt.org/local-news/2026-06-15/town-council-approves-addition-to-normal-police-drone-fleet",
+     "publisher": "WGLT (Bloomington-Normal public radio)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wglt.org/local-news/2026-06-18/town-of-normal-expects-residential-bess-to-grow-along-with-industrial-systems",
+     "publisher": "WGLT (Bloomington-Normal public radio)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-state-of-michigan-public-act-233-of-2023-hb-5120-state-siting-certi",
+   "state": "MI",
+   "level": "state",
+   "jurisdiction": "State of Michigan",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "procedural",
+   "title": "Public Act 233 of 2023 (HB 5120) - state siting certificate for energy storage of 50 MW / 200 MWh and up",
+   "status": "enacted",
+   "statusDate": "2023-11-28",
+   "effective": "2024-11-29",
+   "expires": null,
+   "summary": "Lets the developer of an energy storage facility with a nameplate capacity of 50 MW or more and a discharge capability of 200 MWh or more seek a siting certificate from the Michigan Public Service Commission, in most cases only after the local unit denies the application, fails to decide within 120 days or adds requirements stricter than the Act's (50 ft from road rights-of-way and nonparticipating property lines, 300 ft from occupied structures on nonparticipating property). Storage below that size, which includes a 1 to 5 MW battery, is outside the Act and stays under local zoning.",
+   "note": "Primary sources. The Governor's approval date and the Public Act number are from the Legislature's bill page; the 29 November 2024 effective date and the triggers for Commission jurisdiction are from the Commission's 10 October 2024 release and its FAQ (application instructions in Case U-21547). The FAQ says a local unit with a moratorium in effect is treated as having no compatible renewable energy ordinance. That smaller projects stay under local zoning is my reading of the stated threshold. A 21 May 2026 news report says no battery developer had yet used the state route; that was not checked against the Commission's docket. Court challenges to the Commission's order were not checked.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://legislature.mi.gov/Bills/Bill?ObjectName=2023-HB-5120",
+     "publisher": "Michigan Legislature",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.michigan.gov/mpsc/regulatory/facility-siting/renewable-energy-and-storage-facility-siting/faqs/ress/general",
+     "publisher": "Michigan Public Service Commission",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.michigan.gov/mpsc/commission/news-releases/2024/10/10/commission-approves-application-process-for-renewable-energy-and-energy-storage-siting",
+     "publisher": "Michigan Public Service Commission",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.michigan.gov/mpsc/regulatory/facility-siting/renewable-energy-and-storage-facility-siting",
+     "publisher": "Michigan Public Service Commission",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.michiganpublic.org/environment-climate-change/2026-05-21/quite-a-quick-change-for-local-governments-as-mi-looks-to-boost-battery-energy-storage",
+     "publisher": "Michigan Public",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-oshtemo-charter-township-moratorium-on-battery-energy-storage-facil",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Oshtemo Charter Township",
+   "countyFips": [
+    "26077"
+   ],
+   "counties": [
+    "Kalamazoo"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Moratorium on battery energy storage facilities while the township reviews its rules",
+   "status": "active",
+   "statusDate": "2026-01-20",
+   "effective": null,
+   "expires": null,
+   "summary": "The township put a moratorium on battery storage facilities while it reviews its policies; an April 2026 report says the moratorium was in place until November and that no applications were pending.",
+   "note": "News only (WMUK, 20 January 2026; FOX 17, 10 April 2026). statusDate is the first report's date; the adoption date and ordinance number are not stated. The end is reported only as 'until November' (2026), with no day, so no expiry date is recorded; that month has passed as of the read date, and whether the moratorium lapsed, was extended or was replaced by an ordinance was not confirmed. The township's own site did not open to an automated request.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wmuk.org/wmuk-news/2026-01-20/oshtemo-township-to-hear-from-experts-on-large-scale-battery-storage-and-regulation",
+     "publisher": "WMUK",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.fox17online.com/news/local-news/kzoo-bc/kalamazoo/kalamazoo-area-communities-work-to-address-potential-large-scale-energy-storage-projects-in-the-region",
+     "publisher": "FOX 17 West Michigan",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-city-of-portage-moratorium-on-data-centers-and-battery-energy-stora",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "City of Portage",
+   "countyFips": [
+    "26077"
+   ],
+   "counties": [
+    "Kalamazoo"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Moratorium on data centers and battery energy storage systems through the end of 2026",
+   "status": "enacted",
+   "statusDate": "2026-03-26",
+   "effective": null,
+   "expires": "2026-12-31",
+   "summary": "The City Council approved a moratorium on data centers that also applies to battery energy storage systems and lasts through the end of 2026.",
+   "note": "News only (WMUK, 26 March 2026). statusDate is the report date; the vote date, the tally and the ordinance or resolution number are not stated. The expiry date is the report's 'through the end of 2026'. Whether the city has since adopted regulations or extended the moratorium was not confirmed. City limits only.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wmuk.org/wmuk-news/2026-03-26/portage-hits-pause-on-data-centers-and-bess-facilities",
+     "publisher": "WMUK",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-richland-township-nine-month-moratorium-on-new-battery-energy-stora",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Richland Township",
+   "countyFips": [
+    "26077"
+   ],
+   "counties": [
+    "Kalamazoo"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Nine-month moratorium on new battery energy storage system developments",
+   "status": "enacted",
+   "statusDate": "2026-11-12",
+   "effective": null,
+   "expires": null,
+   "summary": "The township approved a nine-month moratorium on new battery energy storage system developments, alongside a separate 12-month moratorium on data centers.",
+   "note": "News only (FOX 17, published 12 November 2026). statusDate is the report date; the vote date and the start date are not stated, so no expiry date is recorded (nine months from mid-November 2026 is about August 2027). The 12-month data center moratorium is a separate pause and is not recorded here. This is Richland Township in Kalamazoo County; the Village of Richland was not checked.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.fox17online.com/richland-township-approves-temporary-bans-on-new-data-centers-battery-energy-storage-developments",
+     "publisher": "FOX 17 West Michigan",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-meridian-charter-township-ordinance-2026-04-six-month-moratorium-on",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Meridian Charter Township",
+   "countyFips": [
+    "26065"
+   ],
+   "counties": [
+    "Ingham"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance 2026-04 - six-month moratorium on battery energy storage system applications",
+   "status": "enacted",
+   "statusDate": "2026-05-19",
+   "effective": null,
+   "expires": "2026-11-19",
+   "summary": "The Township Board gave final adoption to Ordinance 2026-04 (Zoning Amendment #2026-04), a six-month moratorium on applications for battery energy storage systems.",
+   "note": "The source is the township's legal notice, dated 3 June 2026, as published by a newspaper, so its kind is news. Expiry date computed from the stated six-month term and the 19 May 2026 adoption date, not stated by the source; the notice does not give the effective date, so the true end may be somewhat later. Whether the moratorium was extended or replaced by an ordinance was not confirmed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://lansingcitypulse.com/charter-township-of-meridian-legal-notice-zoning-amendment-2026-04-battery-energy-storage-systems-moratorium/",
+     "publisher": "Lansing City Pulse (published township legal notice)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-gun-plain-charter-township-ordinance-no-196-temporary-moratorium-on",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Gun Plain Charter Township",
+   "countyFips": [
+    "26005"
+   ],
+   "counties": [
+    "Allegan"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance No. 196 - temporary moratorium on considering battery energy storage system applications",
+   "status": "enacted",
+   "statusDate": "2026-08-06",
+   "effective": null,
+   "expires": "2026-12-21",
+   "summary": "Ordinance No. 196 puts a temporary moratorium on the township considering future applications for battery energy storage systems until 21 December 2026 or until an amended or new township ordinance addressing them takes effect, whichever comes first.",
+   "note": "Primary source (the township's notice of adoption; adopted Thursday 6 August 2026). The stated end date has passed as of the read date; whether a new ordinance took effect first, or the moratorium was extended, was not confirmed.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.gunplain.org/wp-content/uploads/Notice-of-Adoption-of-Ordinance-196-Temporary-Moratorium-on-Considering-Future-Applications-for-Battery-Energy-Storage-Systems.pdf",
+     "publisher": "Gun Plain Charter Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-comstock-charter-township-ordinance-552-moratorium-on-large-scale-w",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Comstock Charter Township",
+   "countyFips": [
+    "26077"
+   ],
+   "counties": [
+    "Kalamazoo"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance 552 - moratorium on large-scale wind, solar and battery storage applications (batteries of 50 MW or larger)",
+   "status": "expired",
+   "statusDate": "2025-03-17",
+   "effective": null,
+   "expires": "2025-12-31",
+   "summary": "An emergency ordinance, adopted in response to Public Act 233, paused applications for large-scale energy projects, including a battery energy storage project of 50 MW or larger, until 31 December 2025 or until zoning amendments took effect, whichever came first.",
+   "note": "Primary source (the adopted ordinance; adopted 17 March 2025, effective eight days after publication, a date not on the document). Recorded as expired because the stated end date has passed and the township adopted its battery storage zoning, Ordinance 564, on 15 December 2025 (recorded separately). The moratorium did not reach battery projects under 50 MW.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://comstockmi.gov/wp-content/uploads/2025/03/Ordinance-552-Moratorium.pdf",
+     "publisher": "Comstock Charter Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-comstock-charter-township-ordinance-564-battery-energy-storage-zoni",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Comstock Charter Township",
+   "countyFips": [
+    "26077"
+   ],
+   "counties": [
+    "Kalamazoo"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance 564 - battery energy storage zoning (special exception use in manufacturing districts; overlay for 50 MW and larger)",
+   "status": "enacted",
+   "statusDate": "2025-12-15",
+   "effective": null,
+   "expires": null,
+   "summary": "A principal-use battery system under 50 MW is allowed only as a special exception land use in the LM Light Manufacturing and M Manufacturing districts, and one of 50 MW or more in those districts or in an overlay district of at least 140 contiguous acres (capped at 200 acres township-wide); off-site systems need setbacks of 300 ft from occupied buildings and dwellings on nonparticipating properties, 100 ft from road rights-of-way, 50 ft from property lines and 2,000 ft from sensitive land uses, a 15 ft height limit and a host agreement of $825 per MW a year for 20 years. An on-site accessory battery is a permitted use in every district, at least 25 ft from a property line, with NFPA 855 documentation above 1 MW.",
+   "note": "Primary source (the adopted ordinance; adopted 15 December 2025). It takes effect eight days after publication; the publication date is not on the document, so no effective date is recorded. The sound limit, the decommissioning terms and the submittal list were not transcribed here.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://comstockmi.gov/wp-content/uploads/2025/12/Ordinance-564-Battery-Energy-Storage-Systems.pdf",
+     "publisher": "Comstock Charter Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "mi-webster-township-ordinance-no-26-02-one-year-moratorium-on-data-cen",
+   "state": "MI",
+   "level": "municipal",
+   "jurisdiction": "Webster Township",
+   "countyFips": [
+    "26161"
+   ],
+   "counties": [
+    "Washtenaw"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance No. 26-02 - one-year moratorium on data centers and battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2026-04-21",
+   "effective": null,
+   "expires": "2027-04-21",
+   "summary": "Imposes a one-year moratorium on the permitting, consideration, approval, location, erection, construction and installation of data centers and battery energy storage systems in the township.",
+   "note": "Primary source (the township's notice of adoption, published 29 April 2026). Expiry date computed from the stated one-year term and the 21 April 2026 adoption date, not stated by the source; the notice does not give the effective date, so the true end may be a little later.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://cms9files.revize.com/webstertwpmi/2026-04-21%20Ordinance%20No.%2026-02%20Data%20Center%20Moratorium%20Notice%20of%20Adoption.pdf",
+     "publisher": "Webster Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-state-of-indiana-ic-22-14-8-hea-1173-2023-state-fire-safety-approva",
+   "state": "IN",
+   "level": "state",
+   "jurisdiction": "State of Indiana",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "procedural",
+   "title": "IC 22-14-8 (HEA 1173, 2023) - state fire safety approval for battery systems over 1 MW; siting left to local zoning",
+   "status": "enacted",
+   "statusDate": null,
+   "effective": "2023-07-01",
+   "expires": null,
+   "summary": "A battery system able to store and release more than 1 MW for at least one hour needs Indiana Department of Homeland Security approval before it is installed or expanded by more than 10% of its capacity, under NFPA 855. There is no state siting process or pre-emption: the state energy office says local planning and zoning officials oversee siting and local governments have the final say on land use.",
+   "note": "Primary sources (the Department of Homeland Security's battery storage page and two Office of Energy Development handouts). 1 July 2023 is the date the sources give for the law taking effect; the signing date was not read, so statusDate is blank. The statute text itself was not opened on the General Assembly's site.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.in.gov/dhs/building-plan-review/bess",
+     "publisher": "Indiana Department of Homeland Security",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.in.gov/oed/files/BESS-Handout-Siting-website.pdf",
+     "publisher": "Indiana Office of Energy Development",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://secure.in.gov/oed/files/BESS-Reg-Handout-2025-website.pdf",
+     "publisher": "Indiana Office of Energy Development",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-howard-county-180-day-moratorium-on-permits-licenses-and-approvals",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Howard County",
+   "countyFips": [
+    "18067"
+   ],
+   "counties": [
+    "Howard"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "180-day moratorium on permits, licenses and approvals for battery energy storage systems",
+   "status": "enacted",
+   "statusDate": "2025-01-06",
+   "effective": null,
+   "expires": "2025-07-05",
+   "summary": "County commissioners unanimously approved a 180-day moratorium on any permits, licenses or approvals for the use of property in the county for a battery energy storage system, which can be extended after the initial period.",
+   "note": "News only (Kokomo Tribune report carried by Yahoo News, published 9 January 2025; the vote was 'on Monday', 6 January 2025). Expiry date computed from the stated 180-day term and the vote date, not stated by the source; the effective date is not stated. Whether the moratorium was extended was not confirmed; the county later posted a draft battery storage ordinance (recorded separately). The report says the vote followed the Kokomo Plan Commission's unfavorable recommendation on a battery project of up to 400 MW inside the city, and that no company had filed in the unincorporated county.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.yahoo.com/news/howard-county-commissioners-ok-180-231600181.html",
+     "publisher": "Kokomo Tribune via Yahoo News",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-howard-county-draft-battery-energy-storage-ordinance-special-use-pe",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Howard County",
+   "countyFips": [
+    "18067"
+   ],
+   "counties": [
+    "Howard"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Draft battery energy storage ordinance (special use permit in AG and Heavy Industrial only; 1,000 ft and two-mile setbacks)",
+   "status": "proposed",
+   "statusDate": null,
+   "effective": null,
+   "expires": null,
+   "summary": "A county draft would allow a utility-scale battery system (aggregate nameplate of 1 MW or more) only on land zoned Agricultural or Heavy Industrial and only with a special use permit, and not in residential, commercial, floodplain or overlay districts. It would require 1,000 ft from every nonparticipating property line, 500 ft from road and railroad rights-of-way, and two miles from municipal limits, schools, licensed daycare centers, churches and other occupied community buildings.",
+   "note": "Primary source (a draft on the county's site numbered 'ORDINANCE NO. 2026-BCCO-____'). The copy carries no adoption date, ordinance number or signatures, so adoption is not confirmed and status is recorded as proposed; no statusDate because the draft is undated.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.in.gov/counties/howard/files/upl/files_uploaded/BESS_ordinance_final_draft.pdf",
+     "publisher": "Howard County, Indiana",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-marshall-county-battery-energy-storage-ordinance-with-a-quarter-mil",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Marshall County",
+   "countyFips": [
+    "18099"
+   ],
+   "counties": [
+    "Marshall"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Battery energy storage ordinance with a quarter-mile (1,320 ft) setback",
+   "status": "enacted",
+   "statusDate": "2026-04-20",
+   "effective": null,
+   "expires": null,
+   "summary": "County commissioners passed, on all three readings at one meeting, an ordinance requiring a quarter-mile (1,320 ft) setback for battery storage facilities, measured from the nearest adjoining property line.",
+   "note": "News only (GIANT fm, 22 April 2026; MAX 98.3, 21 April 2026); the vote was 'Monday', 20 April 2026. The ordinance text was not opened, so the size threshold, the districts where storage is allowed and any other standards are not confirmed. A February 2026 report says the county was then under a moratorium on battery storage and solar with four months left; its dates were not confirmed. The data center ban and the solar limits passed at the same meeting are separate ordinances and are not recorded here.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.giant.fm/marshall-county/news/local-news/marshall-county-commissioners-enact-permanent-ban-on-data-centers-strict-limits-on-solar-and-battery-storage/",
+     "publisher": "GIANT fm",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://max983.net/2026/04/commissioners-ban-data-centers-in-marshall-county/",
+     "publisher": "MAX 98.3 FM",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.giant.fm/howard-county/news/local-news/county-commissioners-consider-stricter-setbacks-for-battery-energy-storage-systems/",
+     "publisher": "GIANT fm",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-starke-county-ordinance-no-03-of-2026-temporary-moratorium-on-batte",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Starke County",
+   "countyFips": [
+    "18149"
+   ],
+   "counties": [
+    "Starke"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Ordinance No. 03 of 2026 - temporary moratorium on battery energy storage systems extended through 25 July 2026",
+   "status": "enacted",
+   "statusDate": "2026-02-17",
+   "effective": null,
+   "expires": "2026-07-25",
+   "summary": "The Board of Commissioners extended the county's temporary moratorium on battery energy storage systems, first imposed by Ordinance No. 06-2025, through 25 July 2026 while zoning language is written.",
+   "note": "Primary source (the county's notice of adoption) plus a news report of the unanimous vote. The stated end date has passed as of the read date; whether the moratorium was extended again or replaced by a battery storage ordinance was not confirmed (a plan commission draft, Resolution 26-PC-11, appears in search results but its file returned 'page not found'). The companion solar moratorium is not recorded here.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://starke.in.gov/wp-content/uploads/2026/02/NOTICE-OF-ADOPTION-OF-ORD-2026-03.pdf",
+     "publisher": "Starke County, Indiana",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://abc57.com/news/starke-county-approves-new-moratoriums-on-solar-projects-battery-energy-storage-systems",
+     "publisher": "ABC57",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-dearborn-county-moratorium-on-rezoning-applications-for-commercial",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Dearborn County",
+   "countyFips": [
+    "18029"
+   ],
+   "counties": [
+    "Dearborn"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Moratorium on rezoning applications for commercial solar, battery storage facilities and data centers (up to one year)",
+   "status": "enacted",
+   "statusDate": "2026-02-24",
+   "effective": "2026-02-25",
+   "expires": "2027-02-25",
+   "summary": "County commissioners approved a moratorium on processing rezoning applications for commercial solar, battery storage facilities and data centers, lasting up to a year while zoning changes are considered.",
+   "note": "News only (WVXU, 25 February 2026); the vote was 'Tuesday', 24 February 2026, and the report says the moratorium took effect Wednesday, 25 February 2026. Expiry date computed from the stated 'up to a year' term and that effective date, not stated by the source; it is the latest end and the county may lift the moratorium sooner. The report describes a pause on rezoning applications; whether it reaches a project that needs no rezoning was not confirmed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wvxu.org/environment/2026-02-25/dearborn-county-moratorium-solar-farms-data-center",
+     "publisher": "WVXU",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-city-of-elkhart-moratorium-on-data-center-and-battery-energy-storag",
+   "state": "IN",
+   "level": "municipal",
+   "jurisdiction": "City of Elkhart",
+   "countyFips": [
+    "18039"
+   ],
+   "counties": [
+    "Elkhart"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Moratorium on data center and battery energy storage facility applications",
+   "status": "enacted",
+   "statusDate": "2026-08-27",
+   "effective": null,
+   "expires": "2027-12-31",
+   "summary": "The Common Council voted 9-0 to pause data center and battery energy storage facility applications while the city writes development standards; one report gives the pause as running through 31 December 2027, another as at least six months.",
+   "note": "News only (ABC57, 27 August 2026; WVPE, 28 August 2026); the vote was Thursday, 27 August 2026. The two reports differ on the term: the expiry date recorded is ABC57's 'through December 31, 2027', while WVPE says 'at least six months' for new hyperscale data center applications. The ordinance text was not opened. City limits only; the report says it does not bind Elkhart County or neighbouring municipalities.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://abc57.com/news/elkhart-city-council-to-go-forward-with-data-center-moratorium-after-unanimous-vote",
+     "publisher": "ABC57",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wvpe.org/wvpe-news/2026-08-28/elkhart-city-council-passes-data-center-battery-storage-pause-9-0",
+     "publisher": "WVPE",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "in-cass-county-comm-ord-2026-10-battery-storage-zoning-accessory-syste",
+   "state": "IN",
+   "level": "county",
+   "jurisdiction": "Cass County",
+   "countyFips": [
+    "18017"
+   ],
+   "counties": [
+    "Cass"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Comm-Ord-2026-10 - battery storage zoning (accessory systems in four districts; principal-use battery storage not permitted)",
+   "status": "proposed",
+   "statusDate": "2026-04-07",
+   "effective": null,
+   "expires": null,
+   "summary": "An ordinance listed on the commissioners' ordinances page would permit an accessory battery energy storage system only in the AB, I1, I2 and CG districts and would not permit battery storage as a principal use in any district, with NFPA 855-based standards.",
+   "note": "Primary sources (the ordinance copy on the county's site and the commissioners' ordinances list). The copy reads 'Adopted this ___ day of ___ 2026' with a blank attestation, so adoption is not confirmed and status is recorded as proposed even though the ordinance appears on the commissioners' list. statusDate is the Plan Commission's public hearing of 7 April 2026, which the document says ended in a favorable recommendation.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.in.gov/counties/cass/files/Comm-Ord-2026-10-battery-storage-ordinance.pdf",
+     "publisher": "Cass County, Indiana",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.in.gov/counties/cass/administration/commissioners-office/ordinances-and-resolutions",
+     "publisher": "Cass County, Indiana",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "ky-commonwealth-of-kentucky-hb-677-and-hb-869-2026-krs-278-700-to-278",
+   "state": "KY",
+   "level": "state",
+   "jurisdiction": "Commonwealth of Kentucky",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "procedural",
+   "title": "HB 677 and HB 869 (2026), KRS 278.700 to 278.718 - merchant electric siting board changes; stand-alone storage left unsettled",
+   "status": "enacted",
+   "statusDate": "2026-04-27",
+   "effective": "2026-07-15",
+   "expires": null,
+   "summary": "Kentucky's siting board statutes cover merchant electric generating facilities of 10 MW or more; in 2026 HB 677 added setback and application language for storage co-located with such facilities and HB 869 then removed storage from the 2,000 ft setback statute, leaving the board's authority over stand-alone battery storage unsettled. Under KRS 278.718 a local government's ordinance, permit or license has primacy over the siting statutes.",
+   "note": "Primary sources (the Legislature's bill records and statute pages) plus a law firm bulletin of 15 May 2026 for the reading that the Siting Board has not directly addressed its jurisdiction over stand-alone battery storage. HB 677 became law without the Governor's signature on 14 April 2026 (Acts ch. 152); HB 869 was signed on 27 April 2026 (Acts ch. 198), which is the statusDate; the amended KRS 278.704 and 278.718 are effective 15 July 2026. That a 1 to 5 MW battery is below the 10 MW threshold in KRS 278.700 and so falls to local zoning is my reading. No state law, rule or order specific to siting stand-alone storage was found.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://apps.legislature.ky.gov/record/26rs/hb677.html",
+     "publisher": "Kentucky General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://apps.legislature.ky.gov/record/26rs/hb869.html",
+     "publisher": "Kentucky General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=42952",
+     "publisher": "Kentucky General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=57882",
+     "publisher": "Kentucky General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=57886",
+     "publisher": "Kentucky General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://fbtgibbons.com/another-year-another-round-of-changes-to-renewable-energy-siting-and-battery-storage-bess-regulation-in-kentucky/",
+     "publisher": "FBT Gibbons (law bulletin)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "ky-woodford-county-ordinance-banning-landfills-data-centers-and-large",
+   "state": "KY",
+   "level": "county",
+   "jurisdiction": "Woodford County",
+   "countyFips": [
+    "21239"
+   ],
+   "counties": [
+    "Woodford"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance banning landfills, data centers and large battery storage systems",
+   "status": "enacted",
+   "statusDate": "2026-09-08",
+   "effective": null,
+   "expires": null,
+   "summary": "The Fiscal Court unanimously passed an ordinance that permanently bans the construction of landfills, data centers and large battery storage systems within the county.",
+   "note": "News only (Kentucky Lantern report carried by WUKY, 14 September 2026; the vote was 'on Tuesday', 8 September 2026, the day a LEX 18 report of 9 September also gives for the decision). The ordinance text was not opened, so what counts as a 'large' battery storage system (any kW, MW or acreage threshold) is not confirmed, nor is how the ban applies inside Versailles and Midway. The LEX 18 report describes a countywide data center ban made with those two city councils and does not mention batteries.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wuky.org/wuky-news/2026-09-14/a-kentucky-county-becomes-first-in-state-to-permanently-ban-data-center-construction",
+     "publisher": "Kentucky Lantern via WUKY",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.lex18.com/news/covering-kentucky/woodford-county-moves-to-ban-data-centers-citing-farmland-preservation",
+     "publisher": "LEX 18",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "ky-daviess-county-proposed-moratorium-on-battery-energy-storage-and-wi",
+   "state": "KY",
+   "level": "county",
+   "jurisdiction": "Daviess County",
+   "countyFips": [
+    "21059"
+   ],
+   "counties": [
+    "Daviess"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Proposed moratorium on battery energy storage and wind energy applications through 30 June 2027",
+   "status": "proposed",
+   "statusDate": "2026-06-11",
+   "effective": null,
+   "expires": null,
+   "summary": "A proposed county ordinance would bar the acceptance, review, processing or approval of applications and permits for battery energy storage systems and wind energy conversion systems through 30 June 2027; it was set for first reading at the Fiscal Court's 11 June 2026 meeting.",
+   "note": "News only (Owensboro Times, 11 June 2026). A second reading and final vote were required before it could take effect; adoption was not confirmed, so status is proposed and no expiry date is recorded (the proposal's own end date is 30 June 2027). The Judge-Executive said no applications were known to be pending. A later report (Spectrum News 1, 11 October 2026) says the Fiscal Court on Thursday 8 October 2026 unanimously passed a companion ordinance creating a business-regulation chapter for renewable energy and energy storage facilities, effective on publication, alongside solar limits; its terms for storage are not described and its text was not opened.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.owensborotimes.com/news/2026/06/daviess-fiscal-court-to-consider-moratorium-on-battery-storage-wind-energy-projects/",
+     "publisher": "The Owensboro Times",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://spectrumlocalnews.com/louisville/news/2026/10/10/daviess-co-solar",
+     "publisher": "Spectrum News 1",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "ky-boone-county-zoning-ordinance-defining-and-regulating-solar-energy",
+   "state": "KY",
+   "level": "county",
+   "jurisdiction": "Boone County",
+   "countyFips": [
+    "21015"
+   ],
+   "counties": [
+    "Boone"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Zoning ordinance defining and regulating solar energy systems and battery storage facilities in unincorporated land",
+   "status": "pending",
+   "statusDate": "2025-01-09",
+   "effective": null,
+   "expires": null,
+   "summary": "The Fiscal Court held the first reading of an ordinance adding solar energy systems and battery storage facilities to the zoning code for unincorporated county land; the zoning administrator said it confines the larger, industrial type of battery storage facility to industrial zones.",
+   "note": "News only (WCPO, 12 January 2025). A second reading was scheduled for 21 January 2025; the final vote and the adopted text were not confirmed, so status is pending. No size threshold is given in the report.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wcpo.com/news/local-news/boone-county/boone-county-moves-to-restrict-large-solar-farms-to-preserve-rural-farmland",
+     "publisher": "WCPO",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-virginia-department-of-environmental-quality-9vac15-100-permit-by-r",
+   "state": "VA",
+   "level": "state",
+   "jurisdiction": "Virginia Department of Environmental Quality",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "rule",
+   "effect": "procedural",
+   "title": "9VAC15-100 - permit by rule for small energy storage facilities (150 MW or less; nothing to file at 1 MW or less)",
+   "status": "enacted",
+   "statusDate": null,
+   "effective": "2022-01-01",
+   "expires": null,
+   "summary": "An energy storage facility of 150 MW or less needs a DEQ permit by rule when its disturbance zone is greater than 10 acres; at 10 acres or less, or on previously disturbed land, it files a notice with a certification from the local governing body that the project complies with land use ordinances, and a facility of 1 MW or less files nothing with DEQ. The rule works alongside local zoning approval, which is still required.",
+   "note": "Primary source (Virginia Administrative Code, 9VAC15-100-10, -20 and -130). The regulation took effect 1 January 2022 and sections 10 and 130 were amended effective 12 August 2026; the date the board adopted it was not read, so statusDate is blank. That local zoning approval is still required is my reading of the local certification requirement. Application contents and fees were not transcribed. DEQ's own programme page did not open to an automated request.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://law.lis.virginia.gov/admincode/title9/agency15/chapter100/section20/",
+     "publisher": "Virginia Administrative Code (Virginia Law)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://law.lis.virginia.gov/admincode/title9/agency15/chapter100/section130/",
+     "publisher": "Virginia Administrative Code (Virginia Law)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://law.lis.virginia.gov/admincode/title9/agency15/chapter100/section10/",
+     "publisher": "Virginia Administrative Code (Virginia Law)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-commonwealth-of-virginia-code-of-virginia-15-2-2316-10-2026-battery",
+   "state": "VA",
+   "level": "state",
+   "jurisdiction": "Commonwealth of Virginia",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "enabling",
+   "title": "Code of Virginia § 15.2-2316.10 (2026) - battery storage a permitted accessory use on a parcel with an approved solar special exception",
+   "status": "enacted",
+   "statusDate": null,
+   "effective": null,
+   "expires": null,
+   "summary": "Battery energy storage is deemed a permitted accessory use in every zoning district on a parcel that has an approved special exception for a solar facility, if the storage is within that parcel and its rated capacity is no more than 100% of the solar facility's nameplate; no further local land use approval is needed.",
+   "note": "Primary source (Code of Virginia). The section page does not show its effective date and the bill pages (HB 891 / SB 443, as a news report and Fairfax County name them) did not render, so both dates are blank. It does not help a standalone battery on a parcel with no approved solar facility.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://law.lis.virginia.gov/vacode/title15.2/chapter22/section15.2-2316.10/",
+     "publisher": "Code of Virginia (Virginia Law)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wtkr.com/news/in-the-community/chesapeake/chesapeake-city-council-unanimously-votes-to-start-updating-solar-and-battery-energy-storage-facility-rules",
+     "publisher": "WTKR",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-commonwealth-of-virginia-hb-895-sb-448-2026-higher-utility-energy-s",
+   "state": "VA",
+   "level": "state",
+   "jurisdiction": "Commonwealth of Virginia",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "enabling",
+   "title": "HB 895 / SB 448 (2026) - higher utility energy storage targets and state model local ordinances for storage",
+   "status": "enacted",
+   "statusDate": null,
+   "effective": "2026-07-01",
+   "expires": null,
+   "summary": "Raises the energy storage capacity Dominion Energy and Appalachian Power must procure (reported as 16,000 MW and 780 MW of short-duration storage) and directs the Department of Energy, with DEQ and the Department of Fire Programs, to develop model local ordinances for energy storage projects by 1 December 2026. It creates no state siting approval, so local zoning still decides where a battery goes.",
+   "note": "News only (a law firm bulletin of 26 May 2026 and public radio reports of 22 June and 15 July 2026); the Legislature's bill pages did not render. The bulletin says the legislation was signed in April 2026 without giving the day, so statusDate is blank; it gives 1 July 2026 as the effective date. Figures are as reported. That the law creates no state siting approval is my reading of the bulletin. Whether the model ordinances were published by the 1 December 2026 deadline was not verified.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.williamsmullen.com/insights/news/legal-news/virginia-enacts-landmark-energy-storage-expansion-bills",
+     "publisher": "Williams Mullen (law bulletin)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wvtf.org/news/2026-06-22/new-clean-energy-laws-to-bring-more-solar-battery-power-to-virginia",
+     "publisher": "WVTF (Radio IQ)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wvtf.org/2026-07-15/vcij-energystorage",
+     "publisher": "WVTF (Radio IQ)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-city-of-chesapeake-mill-stone-energy-center-150-mw-battery-storage",
+   "state": "VA",
+   "level": "municipal",
+   "jurisdiction": "City of Chesapeake",
+   "countyFips": [
+    "51550"
+   ],
+   "counties": [
+    "Chesapeake City"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "decision",
+   "effect": "restrictive",
+   "title": "Mill Stone Energy Center (150 MW battery storage) - conditional use permit application withdrawn after a recommended denial",
+   "status": "withdrawn",
+   "statusDate": "2026-07-21",
+   "effective": null,
+   "expires": null,
+   "summary": "The Planning Commission voted 7-1 on 10 June 2026 to recommend denial of a conditional use permit for a 150 MW battery storage facility on about 31 acres of a 112-acre parcel at 1912 Centerville Turnpike South, and the applicant withdrew the application before the City Council voted.",
+   "note": "News only (WTKR, 11 June and 29 July 2026; a 15 July 2026 public radio report for the 150 MW size). statusDate is the date the Council vote had been scheduled for, 21 July 2026: the 29 July report says the application was withdrawn 'on the day' the Council was scheduled to vote but does not itself date the withdrawal. The developer said a future application would be for the same site; no timeline was given and no re-filing was confirmed. One report says the city requires a minimum 300 ft property setback for such a facility; the ordinance text was not opened.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wtkr.com/news/in-the-community/chesapeake/chesapeake-neighbors-concerned-about-future-of-proposed-battery-storage-facility-in-chesapeake-following-withdrawal-from-council-agenda",
+     "publisher": "WTKR",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wtkr.com/news/in-the-community/chesapeake/chesapeake-planning-commission-recommends-denial-of-proposed-battery-energy-storage-system",
+     "publisher": "WTKR",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.wvtf.org/2026-07-15/vcij-energystorage",
+     "publisher": "WVTF (Radio IQ)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-city-of-chesapeake-initiating-resolutions-to-amend-the-2045-compreh",
+   "state": "VA",
+   "level": "municipal",
+   "jurisdiction": "City of Chesapeake",
+   "countyFips": [
+    "51550"
+   ],
+   "counties": [
+    "Chesapeake City"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "procedural",
+   "title": "Initiating resolutions to amend the 2045 Comprehensive Plan and Zoning Ordinance Article 13 for solar and battery storage",
+   "status": "pending",
+   "statusDate": "2026-06-23",
+   "effective": null,
+   "expires": null,
+   "summary": "The City Council voted 8-0 on two initiating resolutions directing the Planning Commission to consider amendments to the 2045 Comprehensive Plan and Article 13 of the Zoning Ordinance for solar and battery energy storage facilities, to bring the city's rules in line with 2026 state laws.",
+   "note": "News only (WTKR, 24 June 2026). The resolutions start a process: the Planning Commission was to hold a public hearing and report within 60 days or a longer time set by Council. The amendments' text and any adoption were not confirmed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.wtkr.com/news/in-the-community/chesapeake/chesapeake-city-council-unanimously-votes-to-start-updating-solar-and-battery-energy-storage-facility-rules",
+     "publisher": "WTKR",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-washington-county-special-permit-requirement-for-battery-energy-sto",
+   "state": "VA",
+   "level": "county",
+   "jurisdiction": "Washington County",
+   "countyFips": [
+    "51191"
+   ],
+   "counties": [
+    "Washington"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Special permit requirement for battery energy storage above 600 kWh, in light and heavy industrial zones only",
+   "status": "enacted",
+   "statusDate": "2026-10-26",
+   "effective": null,
+   "expires": null,
+   "summary": "The Board of Supervisors voted unanimously to require a special permit for battery storage facilities with a capacity above a reported 600 kilowatts 'per hour' (apparently 600 kWh); with a permit they can be built only in the light and heavy industrial zones.",
+   "note": "News only (Cardinal News, 26 October 2026). statusDate is the report date; the vote was 'last week' and its date is not stated. The threshold is as reported; the ordinance text on the county's site could not be opened, so the unit (kW or kWh), setbacks and other standards are not confirmed. The report says a developer has expressed interest and names three Appalachian Power substations around Abingdon.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://cardinalnews.org/2026/10/26/washington-county-takes-on-new-zoning-restrictions-for-battery-energy-storage-projects/",
+     "publisher": "Cardinal News",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-fairfax-county-zoning-ordinance-amendment-112-2-2026-18-large-scale",
+   "state": "VA",
+   "level": "county",
+   "jurisdiction": "Fairfax County",
+   "countyFips": [
+    "51059"
+   ],
+   "counties": [
+    "Fairfax"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Zoning Ordinance Amendment 112.2-2026-18 - large-scale battery energy storage systems (over 600 kWh) by special exception",
+   "status": "enacted",
+   "statusDate": "2026-03-17",
+   "effective": "2026-03-18",
+   "expires": null,
+   "summary": "A battery system storing more than 600 kWh is a large-scale system that needs a special exception in all commercial and industrial districts (it had been by right in I-3 to I-6), set back 100 ft from property lines and 200 ft from a residential district or use. It is not allowed in the R-A or I-I districts, and in residential and most planned districts only when co-located with a substation or solar facility.",
+   "note": "Primary sources (county pages and the Planning Commission's action with the staff report). The county page confirms adoption on 17 March 2026, effective 18 March 2026; the districts, the 600 kWh threshold and the setbacks are from the text the Planning Commission recommended 10-0 on 25 February 2026, because the adopted text itself did not open, so a figure may differ in the adopted version (the staff report advertised ranges). A system of 600 kWh or less, or a larger one inside a building that it exclusively serves, is treated as accessory. A later amendment (112.2-2026-22, adopted 27 October 2026) adds the state's accessory-to-solar rule.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.fairfaxcounty.gov/planning-development/zoning-ordinance/battery-energy-storage",
+     "publisher": "Fairfax County",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.fairfaxcounty.gov/planning-development/zoning-ordinance/amendments/recently-adopted",
+     "publisher": "Fairfax County",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.fairfaxcounty.gov/planningcommission/sites/planningcommission/files/Assets/Documents/PDF/2026%20action%20items/PCAction022526ZOABatteryEnergyStorageSystems.pdf",
+     "publisher": "Fairfax County Planning Commission",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.fairfaxcounty.gov/planning-development/sites/planning-development/files/Assets/Documents/zoning%20ordinance/adopted%20amendments/ZO-112_2-2026-22.pdf",
+     "publisher": "Fairfax County",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-surry-county-battery-energy-storage-system-ordinance-ordinance-2025",
+   "state": "VA",
+   "level": "county",
+   "jurisdiction": "Surry County",
+   "countyFips": [
+    "51181"
+   ],
+   "counties": [
+    "Surry"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Battery Energy Storage System Ordinance (Ordinance 2025-02) - accessory or conditional use in A-R, M-1 and M-2",
+   "status": "enacted",
+   "statusDate": "2025-04-03",
+   "effective": null,
+   "expires": null,
+   "summary": "Battery energy storage is allowed as an accessory use or by conditional use permit in the Agricultural-Rural, M-1 and M-2 General Industrial districts. In A-R it must be at least 200 ft from property lines (with exceptions for adjoining industrial, substation or operator-controlled parcels) and 500 ft from residential and commercial structures, behind a 100 ft vegetative buffer; in M-1 and M-2 at least 75 ft from property lines.",
+   "note": "Primary source (a county document titled 'Battery Energy Storage System Ordinance - Approved 04032025', Ordinance 2025-02 / Ordinance Amendment 2024-04, initiated by a developer). The copy is a marked-up version with comments and the public hearing notice for 3 April 2025; the Board's vote record was not opened, so adoption rests on the document's title and statusDate is that hearing date. Figures in the final adopted text may differ from the marked-up copy.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.surrycountyva.gov/DocumentCenter/View/1935/Ordinance---Battery-Energy-Storage-System-Ordinance---Approved-04032025?bidId=",
+     "publisher": "Surry County, Virginia",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-sussex-county-zoning-text-amendment-2026-03-draft-conditional-use-p",
+   "state": "VA",
+   "level": "county",
+   "jurisdiction": "Sussex County",
+   "countyFips": [
+    "51183"
+   ],
+   "counties": [
+    "Sussex"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Zoning Text Amendment #2026-03 (draft) - conditional use permit for primary-use battery storage; accessory storage by right with utility-scale solar",
+   "status": "proposed",
+   "statusDate": "2026-06-30",
+   "effective": null,
+   "expires": null,
+   "summary": "A draft amendment would require a conditional use permit for a primary-use battery facility in the A-1, I-1 and I-2 districts, on parcels contiguous to utility-scale solar, other generation or a substation, with setbacks of 150 ft from state road centerlines and other property lines and 500 ft from occupied dwellings, and a 50 ft landscaped buffer. Accessory storage up to 100% of the solar capacity would be by right inside an approved utility-scale solar permit area.",
+   "note": "Primary sources (the county's draft dated 30 June 2026 and the Board Action Form for a public hearing that day). The action form's motion and vote lines are blank, so adoption is not confirmed and status is recorded as proposed; statusDate is the hearing date.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://sussexcountyva.gov/wp-content/uploads/2026/07/Accessory-BESS-Draft-Ordinance-6_30_26_CLEAN-002.pdf",
+     "publisher": "Sussex County, Virginia",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://sussexcountyva.gov/wp-content/uploads/2026/06/Board-Action-Form-Zoning-Text-Amendment_.pdf",
+     "publisher": "Sussex County, Virginia",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "va-henry-county-proposed-zoning-rules-for-battery-energy-storage-syste",
+   "state": "VA",
+   "level": "county",
+   "jurisdiction": "Henry County",
+   "countyFips": [
+    "51089"
+   ],
+   "counties": [
+    "Henry"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "enabling",
+   "title": "Proposed zoning rules for battery energy storage systems (special-use permit in agricultural districts; by right in industrial districts)",
+   "status": "proposed",
+   "statusDate": "2026-06-23",
+   "effective": null,
+   "expires": null,
+   "summary": "The county, whose zoning ordinance has no rules for battery energy storage, proposed allowing such systems in agricultural districts with a special-use permit and in industrial districts without one, set back at least 50 ft from property lines, with a 50 dBA sound limit, screening, a 30 ft cleared area, a 6 ft security fence, automated fire detection and a decommissioning plan.",
+   "note": "News only (Cardinal News, 23 June 2026). statusDate is the report date; the planning commission held a hearing on 15 April 2026 and the planning department recommended a final public hearing on 28 July 2026. A later report (26 August 2026) covers the county's data center rules only, so adoption of the battery rules is not confirmed. No size threshold is reported.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://cardinalnews.org/2026/06/23/henry-county-board-of-supervisors-looks-at-zoning-related-to-data-centers-and-energy-storage/",
+     "publisher": "Cardinal News",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-state-of-maryland-renewable-energy-certainty-act-ch-624-of-2025-hb",
+   "state": "MD",
+   "level": "state",
+   "jurisdiction": "State of Maryland",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "enabling",
+   "title": "Renewable Energy Certainty Act (Ch. 624 of 2025, HB 1036) - PSC approval for front-of-the-meter storage; local prohibitions barred",
+   "status": "enacted",
+   "statusDate": "2025-05-20",
+   "effective": "2025-07-01",
+   "expires": null,
+   "summary": "A front-of-the-meter energy storage device may not begin construction without Public Service Commission approval under regulations the Commission must adopt, with notice to each county and municipality where it is proposed or within 1 mile. A local jurisdiction may not adopt zoning or other laws that prohibit front-of-the-meter storage or deny a site development plan that meets the Act's standards, and must expedite review; the Act's fence, buffer and berm limits apply to a device that is not built at a commercial or industrial location.",
+   "note": "Primary source (the chaptered law, Public Utilities Article § 7-219) plus county association posts. Whether the Commission's implementing regulations are final was not verified; a county association post of 24 November 2026 says multiple projects were under Commission review. No size threshold was seen in the passages read, so the section appears to reach a 1 to 5 MW front-of-the-meter battery; a behind-the-meter battery is outside it. County zoning still sets where and how (see the county records), within the limit that it may not prohibit the use.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://mgaleg.maryland.gov/2025RS/Chapters_noln/CH_624_hb1036t.pdf",
+     "publisher": "Maryland General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://conduitstreet.mdcounties.org/2025/04/30/deep-dive-marylands-pivotal-2025-actions-on-solar-energy-policy/",
+     "publisher": "Maryland Association of Counties (Conduit Street)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://conduitstreet.mdcounties.org/2025/12/15/macocon-recap-what-battery-storage-means-for-maryland-counties/",
+     "publisher": "Maryland Association of Counties (Conduit Street)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://conduitstreet.mdcounties.org/2026/11/24/safe-siting-for-battery-energy-storage-systems/",
+     "publisher": "Maryland Association of Counties (Conduit Street)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-state-of-maryland-hb-1459-sb-986-2026-fire-response-training-and-eq",
+   "state": "MD",
+   "level": "state",
+   "jurisdiction": "State of Maryland",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "fiscal",
+   "title": "HB 1459 / SB 986 (2026) - fire response training and equipment payments by stationary energy storage owners",
+   "status": "expired",
+   "statusDate": "2026-03-13",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have required the owner or operator of a stationary energy storage system to pay for fire response training and equipment for local fire departments, administered and enforced by the State Fire Marshal, from 1 October 2026.",
+   "note": "Primary sources (General Assembly bill pages) plus a county association post. The last action listed for HB 1459 is a House committee hearing on 13 March 2026 (the statusDate), and for the cross-file SB 986 a first reading in Senate Rules. 'Expired' is my inference: no later action is listed and the 2026 regular session has ended; the page does not label the bill dead. The county association asked that the fee apply only to commercial and industrial-scale systems.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://mgaleg.maryland.gov/mgawebsite/Legislation/Details/hb1459?ys=2026RS",
+     "publisher": "Maryland General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://mgaleg.maryland.gov/mgawebsite/Legislation/Details/sb0986?ys=2026RS",
+     "publisher": "Maryland General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://conduitstreet.mdcounties.org/2026/03/18/advancing-fire-department-preparedness-for-utility-scale-battery-incidents/",
+     "publisher": "Maryland Association of Counties (Conduit Street)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-anne-arundel-county-bill-no-9-26-front-of-the-meter-battery-energy",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Anne Arundel County",
+   "countyFips": [
+    "24003"
+   ],
+   "counties": [
+    "Anne Arundel"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "enabling",
+   "title": "Bill No. 9-26 - front-of-the-meter battery energy storage as a conditional use in commercial, industrial and mixed-use districts",
+   "status": "enacted",
+   "statusDate": "2026-04-20",
+   "effective": "2026-06-08",
+   "expires": null,
+   "summary": "A front-of-the-meter battery energy storage system, previously not permitted in any zoning district, becomes a conditional use in the C1 to C4, W1 to W3 and MXD districts and a special exception use in residential districts, subject to NFPA 855 and NFPA 70, site development review, an emergency response plan and a hazard mitigation analysis. Equipment owned by a public utility is excluded and state law controls where it conflicts.",
+   "note": "Primary sources (the county's bill page, the bill text and a council district page). Introduced 20 January 2026, passed 20 April 2026, effective 8 June 2026. The text as passed struck requirements in the introduced bill that a site be within one mile of a substation, at least 2.5 miles from the Critical Area and on an arterial road. Fence and buffer limits for residential and mixed-use districts follow the state Act. No size threshold was seen in the passages read.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.aacounty.org/county-council/legislation/bill-no-9-26",
+     "publisher": "Anne Arundel County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.aacounty.org/sites/default/files/2026-01/bill-9-26.pdf",
+     "publisher": "Anne Arundel County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.aacounty.org/county-council/council-districts/district-5/district-5-blog/battery-energy-storage-systems-bess",
+     "publisher": "Anne Arundel County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-baltimore-county-bill-54-24-energy-storage-devices-and-data-centers",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Baltimore County",
+   "countyFips": [
+    "24005"
+   ],
+   "counties": [
+    "Baltimore"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Bill 54-24 - energy storage devices and data centers limited to land east of Pulaski Highway or south of Liberty Road",
+   "status": "enacted",
+   "statusDate": "2024-08-08",
+   "effective": "2024-08-22",
+   "expires": null,
+   "summary": "Defines energy storage devices and data centers in the zoning regulations and permits an energy storage device only east of Pulaski Highway (Route 40) or south of Liberty Road, as of right in the R.C. 5, B.M. (on a tract that includes M.L. or M.H. land), M.R., M.L.R., M.L. and M.H. zones. In R.C. 5 the site must be at least 30 acres and within half a mile of a transmission line.",
+   "note": "Primary sources (the enacted bill, passed as amended, enacted 8 August 2024 and effective 22 August 2024; and a 2 November 2026 Council agenda packet whose fiscal note still recites these limits). Three later bills that would have paused, loosened or added to these rules (76-25, 9-26 and 106-26) were withdrawn and are recorded separately. As written, land that is both west of Pulaski Highway and north of Liberty Road is closed to an energy storage device; that reading is mine. The existing bulk standards, as reproduced in Bill 9-26 of 2026, are a 10 ft minimum setback from lot and street lines and a 60 ft maximum height, with no lot coverage requirement.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Bills%202024/b05424.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/AGENDA%20PACKET.november%202.26.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Bills%202026/b00926.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-baltimore-county-bill-76-25-proposed-suspension-of-energy-storage-d",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Baltimore County",
+   "countyFips": [
+    "24005"
+   ],
+   "counties": [
+    "Baltimore"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "moratorium",
+   "effect": "restrictive",
+   "title": "Bill 76-25 - proposed suspension of energy storage device permitting east of Pulaski Highway",
+   "status": "withdrawn",
+   "statusDate": "2025-11-17",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have suspended the permitting of energy storage devices east of Pulaski Highway until the earlier of 60 days after a Department of Planning report or 1 March 2026; the Council's 17 November 2025 agenda lists the bill as withdrawn.",
+   "note": "Primary sources (the bill as introduced on 20 October 2025 and the Council agenda of 17 November 2025). No moratorium took effect.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Bills%202025/b07625.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Agendas%202025/AGENDA.november%2017.25.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-baltimore-county-bill-9-26-proposed-repeal-of-the-pulaski-highway-l",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Baltimore County",
+   "countyFips": [
+    "24005"
+   ],
+   "counties": [
+    "Baltimore"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "enabling",
+   "title": "Bill 9-26 - proposed repeal of the Pulaski Highway / Liberty Road limit on energy storage devices",
+   "status": "withdrawn",
+   "statusDate": "2026-02-17",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have repealed the data center provisions of Bill 54-24, struck the sentence limiting an energy storage device to land east of Pulaski Highway or south of Liberty Road, and allowed the devices by right in the MD 43 Overlay District under the existing bulk standards. It was withdrawn before the Council's 17 February 2026 meeting.",
+   "note": "Primary sources (the bill as introduced on 20 January 2026 and the Council minutes of 17 February 2026, which record the withdrawal; statusDate is the minutes' date). The 2024 limits in Bill 54-24 therefore remain.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Bills%202026/b00926.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/Minutes%202026/MINUTES%202-17-2026.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-baltimore-county-bill-106-26-proposed-berm-and-landscaping-requirem",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Baltimore County",
+   "countyFips": [
+    "24005"
+   ],
+   "counties": [
+    "Baltimore"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Bill 106-26 - proposed berm and landscaping requirement for energy storage devices near the Chesapeake Bay Critical Area",
+   "status": "withdrawn",
+   "statusDate": "2026-11-02",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have required an energy storage device adjacent to or within the Chesapeake Bay Critical Area to be screened by a berm with dense landscaping tall enough at planting to hide the building; the Council's 2 November 2026 agenda lists the bill as withdrawn.",
+   "note": "Primary source (the Council's agenda packet for 2 November 2026) plus a county association post of 15 October 2026 describing the bill, which was introduced on 5 October 2026. The bill text was read only through those two documents.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://countycouncilweb.s3.amazonaws.com/AGENDA%20PACKET.november%202.26.pdf",
+     "publisher": "Baltimore County Council",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://conduitstreet.mdcounties.org/2026/10/15/baltimore-county-weighs-critical-area-protections-for-energy-storage-facilities/",
+     "publisher": "Maryland Association of Counties (Conduit Street)",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "md-harford-county-oystercatcher-battery-storage-project-500-mw-at-cona",
+   "state": "MD",
+   "level": "county",
+   "jurisdiction": "Harford County",
+   "countyFips": [
+    "24025"
+   ],
+   "counties": [
+    "Harford"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "decision",
+   "effect": "procedural",
+   "title": "Oystercatcher battery storage project (500 MW) at Conastone Substation - county opposition; state capacity credits declined",
+   "status": "watch",
+   "statusDate": "2026-10-01",
+   "effective": null,
+   "expires": null,
+   "summary": "The Public Service Commission announced on 1 October 2026 that it had declined to award Energy Storage Capacity Credits to a 500 MW battery storage project proposed on about 71 acres beside BGE's Conastone Substation in White Hall, which county officials and residents have opposed. The developer can still pursue a Certificate of Public Convenience and Necessity.",
+   "note": "News only (Patch, 7 October 2026). No county ordinance or moratorium on battery storage was found for Harford County; this record marks reported local opposition to one large project, not a rule. The report says the County Executive opposed the project in a 15 May petition to intervene and that residents opposed it at a 30 July public comment hearing; those filings were not opened, and the status of any Commission siting case for the project was not confirmed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://patch.com/maryland/belair/controversial-harford-co-battery-storage-project-denied-state-incentives",
+     "publisher": "Patch",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "de-state-of-delaware-hb-470-153rd-general-assembly-utility-owned-batte",
+   "state": "DE",
+   "level": "state",
+   "jurisdiction": "State of Delaware",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "enabling",
+   "title": "HB 470 (153rd General Assembly) - utility-owned battery energy storage systems",
+   "status": "expired",
+   "statusDate": "2026-06-18",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have added a definition of a utility battery energy storage system to Title 26 and authorised Delmarva Power to own and operate battery energy storage systems after Public Service Commission review and approval. It is not a siting law.",
+   "note": "Primary source (the General Assembly's bill page). Introduced 4 June 2026; the last status is 'Senate Environment, Energy & Transportation 6/18/26' and the page states that the General Assembly has ended and the current status is the final status, so the bill is recorded as expired. No Delaware law or rule specific to siting standalone battery storage was found, and three searches found no county or municipal battery storage moratorium or ordinance (the local measures found concern data centers).",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://legis.delaware.gov/BillDetail/143449",
+     "publisher": "Delaware General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-commonwealth-of-pennsylvania-sb-502-2025-2026-state-siting-certific",
+   "state": "PA",
+   "level": "state",
+   "jurisdiction": "Commonwealth of Pennsylvania",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "enabling",
+   "title": "SB 502 (2025-2026) - state siting certificate for reliable energy generating and storage facilities of 10 MW or more",
+   "status": "expired",
+   "statusDate": "2025-05-12",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have created a state board able to issue a certificate for a reliable energy generating or storage facility with an output of at least 10 MW, after which a county or municipality could not require a land use approval, permit or condition that materially impedes, delays or prevents the facility.",
+   "note": "Primary sources (the General Assembly's bill page and printer's number 768). The only action listed is referral to the Senate Environmental Resources and Energy Committee on 12 May 2025. 'Expired' is my inference: no later action is listed and the 2025-2026 session has ended; the page does not label the bill dead. A 1 to 5 MW battery would have been below the threshold.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.palegis.us/legislation/bills/2025/sb502",
+     "publisher": "Pennsylvania General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.palegis.us/legislation/bills/text/HTM/2025/0/SB0502/PN0768",
+     "publisher": "Pennsylvania General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-commonwealth-of-pennsylvania-hb-2380-2025-2026-energy-storage-procu",
+   "state": "PA",
+   "level": "state",
+   "jurisdiction": "Commonwealth of Pennsylvania",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "enabling",
+   "title": "HB 2380 (2025-2026) - energy storage procurement target of 3,500 MW by 2035",
+   "status": "expired",
+   "statusDate": "2026-10-13",
+   "effective": null,
+   "expires": null,
+   "summary": "Would have required each electric distribution company to run an energy storage program reaching at least 3,500 MW of front-of-the-meter storage in aggregate by 31 July 2035 (2,000 MW short-duration, 1,000 MW long-duration and 500 MW multiday) through competitive procurements approved by the Public Utility Commission. It is a procurement bill, not a siting law.",
+   "note": "Primary sources (the General Assembly's bill page and printer's number 3630). The House passed it 116-86 on 5 October 2026 and it was referred to the Senate Consumer Protection and Professional Licensure Committee on 13 October 2026, the last action listed and the statusDate. 'Expired' is my inference: the two-year session ended on 30 November 2026, a date not stated on the page, with no Senate action listed. No Pennsylvania law or rule specific to siting standalone battery storage was found; that siting therefore rests with county and municipal zoning is my reading, not a source's.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.palegis.us/legislation/bills/2025/hb2380",
+     "publisher": "Pennsylvania General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.palegis.us/legislation/bills/text/HTM/2025/0/HB2380/PN3630",
+     "publisher": "Pennsylvania General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-susquehanna-county-ordinance-no-2026-04-battery-energy-storage-stan",
+   "state": "PA",
+   "level": "county",
+   "jurisdiction": "Susquehanna County",
+   "countyFips": [
+    "42115"
+   ],
+   "counties": [
+    "Susquehanna"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance No. 2026-04 - battery energy storage standards in the county subdivision and land development ordinance (1 MW and up)",
+   "status": "enacted",
+   "statusDate": "2026-04-08",
+   "effective": "2026-04-08",
+   "expires": null,
+   "summary": "Amends the county subdivision and land development ordinance for battery energy storage systems of 1 MW or more (smaller systems are excluded): a 5-acre minimum lot; setbacks of 300 ft from nonparticipating property lines, 1,000 ft from an adjacent lot's residence and from schools, hospitals, nursing homes and dwellings on nonparticipating properties, and 50 ft from road rights-of-way; a 60 ft height limit; a 50 ft buffer strip; and a host community agreement paying the municipality $2,000 per MW of nameplate capacity.",
+   "note": "Primary sources (the signed ordinance and an unsigned text copy on the county's site): enacted 8 April 2026 and effective immediately. A county land development ordinance applies where a municipality has not adopted its own; which municipalities that covers was not checked. Whether the $2,000 per MW payment is one-time or annual is not clear from the passage read. It also requires UL 9540 compliance.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.susqco.com/getmedia/2865e60e-d729-446c-af56-318f9ca04058/Ordinance-2026-04-Amending-SALDO-Regarding-Battery-Energy-Storage-Systems-(BESS).pdf",
+     "publisher": "Susquehanna County, Pennsylvania",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.susqco.com/getmedia/5f201db2-6ef2-4023-9f8d-6cef8a5edbc7/BESS-Ordianance-2026-04.pdf",
+     "publisher": "Susquehanna County, Pennsylvania",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-dickinson-township-ordinance-no-2026-03-revised-final-draft-data-ce",
+   "state": "PA",
+   "level": "municipal",
+   "jurisdiction": "Dickinson Township",
+   "countyFips": [
+    "42041"
+   ],
+   "counties": [
+    "Cumberland"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance No. 2026-03 (revised final draft) - data centers and battery energy storage systems by conditional use",
+   "status": "proposed",
+   "statusDate": "2026-07-09",
+   "effective": null,
+   "expires": null,
+   "summary": "A draft ordinance would allow a utility-scale battery system (10 MWh or more) only by conditional use in the Business Industrial zone, as a principal use on a lot of at least 50 acres, 500 ft from the A, LDR and MU zones and 200 ft from a residential use, with 200 ft buffer yards and a 15 ft berm. A commercial-scale system (over 100 kWh and under 10 MWh, serving an on-site use) would be an accessory use by conditional use in the C, A, MU, MI and BI zones; residential systems of 20 kWh or less are exempt.",
+   "note": "Primary source (the township's 'Revised Final Draft 7-9-2026'). The copy is pre-dated 'enacted and ordained this 8th day of September, 2026' but carries no signatures, so adoption is not confirmed and status is recorded as proposed; statusDate is the draft's date. As drafted, a grid-connected battery under 10 MWh that does not serve an on-site use fits neither class; that reading is mine.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://dickinsontownship.org/wp-content/uploads/2026/08/Data-Center_BESS_DraftOrd_Revised-Final-Draft-7-9-2026.pdf",
+     "publisher": "Dickinson Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-mount-joy-township-draft-ordinance-no-2026-data-centers-and-battery",
+   "state": "PA",
+   "level": "municipal",
+   "jurisdiction": "Mount Joy Township",
+   "countyFips": [
+    "42001"
+   ],
+   "counties": [
+    "Adams"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Draft ordinance (No. 2026-___) - data centers and battery energy storage systems by conditional use in the BPC-O district",
+   "status": "proposed",
+   "statusDate": null,
+   "effective": null,
+   "expires": null,
+   "summary": "A draft amendment would permit data centers and battery energy storage systems by conditional use only, in the BPC-O zoning district, on a tract of at least 20 contiguous acres, set back 300 ft from a residential use or district and otherwise 75 ft at the front and 50 ft at the sides and rear.",
+   "note": "Primary source (a draft on the township's site, numbered 'ORDINANCE NO. 2026-___'). The copy carries no adoption date, ordinance number or signatures, so adoption is not confirmed and status is recorded as proposed; no statusDate because the draft is undated. It refers to an earlier Ordinance No. 2024-06, enacted 21 November 2024, whose text was not opened. This is Mount Joy Township in Adams County, not the Lancaster County township or borough of the same name.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://mtjoytwp.us/wp-content/uploads/FINAL-Data-Centers-and-Battery-Energy-Storage-Systems-Admendment.pdf",
+     "publisher": "Mount Joy Township (Adams County)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-plains-township-draft-overlay-zoning-amendment-8-21-26-battery-ener",
+   "state": "PA",
+   "level": "municipal",
+   "jurisdiction": "Plains Township",
+   "countyFips": [
+    "42079"
+   ],
+   "counties": [
+    "Luzerne"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Draft overlay zoning amendment (8/21/26) - battery energy storage by conditional use in the Energy and Technology Overlay and I-1 district",
+   "status": "proposed",
+   "statusDate": "2026-08-21",
+   "effective": null,
+   "expires": null,
+   "summary": "A draft amendment would permit facility-scale and utility-scale battery energy storage systems (a system of 20 kWh or more) only as a conditional use in a new Energy and Technology Overlay and the Industrial (I-1) District. An outdoor installation would need a 5-acre lot, 500 ft from residential or sensitive receptors, 300 ft (facility-scale) or 500 ft (utility-scale) from other property lines, and a 20 ft height limit.",
+   "note": "Primary source (the township's '8/21/26 DRAFT', numbered 'ORDINANCE NO. ___ OF 2026'). The copy is an unsigned draft, so adoption is not confirmed and status is recorded as proposed; statusDate is the draft's date. Setbacks from an abutting utility use are shorter (100 ft and 250 ft). The draft's data center provisions were not transcribed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.plainstownship.org/wp-content/uploads/2026/08/Plains-Overlay-Zoning-Amendment-Draft-8-21-26.1.pdf",
+     "publisher": "Plains Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "pa-liberty-township-draft-ordinance-data-centers-and-battery-energy-st",
+   "state": "PA",
+   "level": "municipal",
+   "jurisdiction": "Liberty Township",
+   "countyFips": [
+    "42001"
+   ],
+   "counties": [
+    "Adams"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Draft ordinance - data centers and battery energy storage systems as a conditional use only in the Commercial Industrial (CI) zone",
+   "status": "proposed",
+   "statusDate": "2026-07-20",
+   "effective": null,
+   "expires": null,
+   "summary": "A draft ordinance would make data centers and battery energy storage systems a conditional use only in the Commercial Industrial (CI) zone, with a buffer yard at least 50 ft beyond the required setback next to residential property, a 6 ft planted berm, and loading areas at least 200 ft from residential districts or uses.",
+   "note": "Primary source (a draft on the township's pages on the Adams County site). The copy reads 'enacted and ordained this ___ day of __________, 2026' with blanks, so adoption is not confirmed and status is recorded as proposed; statusDate is the date in the file name (20 July 2026), not a date in the document. This is Liberty Township in Adams County; several Pennsylvania counties have a township of that name.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://liberty.adamscountypa.gov/getmedia/84a785a6-280e-413b-b2e4-c90df44edc10/Liberty-Township-Data-Centers-Ordinance-7-20-2026.pdf",
+     "publisher": "Liberty Township (Adams County)",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-state-of-new-jersey-p-l-2026-c-2-a4529-transmission-scale-energy-st",
+   "state": "NJ",
+   "level": "state",
+   "jurisdiction": "State of New Jersey",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "enabling",
+   "title": "P.L. 2026, c.2 (A4529) - transmission-scale energy storage incentive awards of at least 1,000 MW",
+   "status": "enacted",
+   "statusDate": "2026-03-24",
+   "effective": "2026-03-24",
+   "expires": null,
+   "summary": "Requires the Board of Public Utilities to approve incentive awards for transmission-scale energy storage totalling at least 1,000 MW and moves the deadline from 30 June to 31 December 2026; the Board's second round, approved 16 December 2026, awarded 810 MW across five projects in four counties, bringing the total to 1,165 MW. It is a procurement law with no siting process, so local zoning under the Municipal Land Use Law still governs a site.",
+   "note": "Primary sources (the chaptered law, approved 24 March 2026 and effective immediately; the Governor's release; the Board's release of 16 December 2026). That local zoning still governs is my reading: nothing in the law read addresses local land use approval. No New Jersey law or rule specific to siting standalone battery storage was found; a bill to treat incentive-eligible storage as an inherently beneficial use (S689) is recorded separately.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://pub.njleg.gov/Bills/2026/AL26/2_.HTM",
+     "publisher": "New Jersey Legislature",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.nj.gov/governor/news/2026/20260325a.shtml",
+     "publisher": "Office of the Governor of New Jersey",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.nj.gov/bpu/newsroom/2026/approved/20261216.html",
+     "publisher": "New Jersey Board of Public Utilities",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-state-of-new-jersey-s689-2026-session-energy-storage-projects-under",
+   "state": "NJ",
+   "level": "state",
+   "jurisdiction": "State of New Jersey",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "enabling",
+   "title": "S689 (2026 session) - energy storage projects under BPU incentive programs as an inherently beneficial use",
+   "status": "pending",
+   "statusDate": null,
+   "effective": null,
+   "expires": null,
+   "summary": "Would make an energy storage project that receives, or is eligible for, incentives under the Board of Public Utilities' storage program an inherently beneficial use under the Municipal Land Use Law, which eases the use variance such a project needs where zoning does not permit it.",
+   "note": "Primary source (the introduced bill text, pre-filed for the 2026 session and marked 'Introduced Pending Technical Review'). The bill's status page was not opened, so committee action or passage since introduction is not confirmed and no statusDate is recorded. That the status eases a use variance is my description of what inherently beneficial use means in New Jersey land use law, not the bill's wording.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://pub.njleg.gov/Bills/2026/S1000/689_I1.HTM",
+     "publisher": "New Jersey Legislature",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-randolph-township-ordinance-no-28-26-data-centers-hyperscale-data-c",
+   "state": "NJ",
+   "level": "municipal",
+   "jurisdiction": "Randolph Township",
+   "countyFips": [
+    "34027"
+   ],
+   "counties": [
+    "Morris"
+   ],
+   "subjects": [
+    "bess",
+    "data-center"
+   ],
+   "type": "zoning",
+   "effect": "restrictive",
+   "title": "Ordinance No. 28-26 - data centers, hyperscale data centers and battery energy storage systems as prohibited uses",
+   "status": "enacted",
+   "statusDate": "2026-12-17",
+   "effective": null,
+   "expires": null,
+   "summary": "Amends the land development ordinance's definitions, prohibited uses and performance standards regarding data centers, hyperscale data centers and battery energy storage systems; a news report says it prohibits all three and sets performance standards meant to make a use variance hard to obtain.",
+   "note": "Primary source for adoption (the township's notice: finally passed on 17 December 2026 and approved by the Mayor) plus two Patch reports for what the ordinance does. The ordinance text was not opened, so the definition of a battery energy storage system, any size threshold, whether an accessory or behind-the-meter battery is caught, and the effective date are not confirmed. Per the reports, it followed the Planning Board's Master Plan Reexamination Report, which recommended prohibiting battery storage facilities across the township's zoning districts, and a use variance from the Zoning Board of Adjustment remains possible.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.randolphnj.org/m/newsflash/Home/Detail/549",
+     "publisher": "Randolph Township",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://patch.com/new-jersey/middlesex/why-middlesex-borough-banned-data-centers-more-nj-towns-take-action",
+     "publisher": "Patch",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://patch.com/new-jersey/randolph/randolphs-data-center-ban-proposal-what-we-know-so-far",
+     "publisher": "Patch",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-winslow-township-haddy-energy-storage-300-mw-use-variance-and-site",
+   "state": "NJ",
+   "level": "municipal",
+   "jurisdiction": "Winslow Township",
+   "countyFips": [
+    "34007"
+   ],
+   "counties": [
+    "Camden"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "decision",
+   "effect": "enabling",
+   "title": "Haddy Energy Storage (300 MW) - use variance and site plan approved by the zoning board",
+   "status": "enacted",
+   "statusDate": "2026-12-09",
+   "effective": null,
+   "expires": null,
+   "summary": "The township zoning board on 9 December 2026 approved the preliminary and final major site plan for a 300 MW battery energy storage system on nearly 40 acres at 519 Erial Road, having granted the project a use variance the year before.",
+   "note": "News only (The Philadelphia Inquirer, 17 December 2026). The board's resolution was not opened; conditions of approval and any appeal were not confirmed. It shows battery storage in the township proceeding by use variance, not as a permitted use.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://www.inquirer.com/south-jersey/winslow-battery-storage-facility-20261217.html",
+     "publisher": "The Philadelphia Inquirer",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-bridgewater-township-rockland-apv-bridgewater-energy-battery-storag",
+   "state": "NJ",
+   "level": "municipal",
+   "jurisdiction": "Bridgewater Township",
+   "countyFips": [
+    "34035"
+   ],
+   "counties": [
+    "Somerset"
+   ],
+   "subjects": [
+    "bess"
+   ],
+   "type": "decision",
+   "effect": "procedural",
+   "title": "Rockland APV Bridgewater Energy battery storage application at 760 East Main Street - zoning board hearings",
+   "status": "pending",
+   "statusDate": "2026-07-28",
+   "effective": null,
+   "expires": null,
+   "summary": "An application to the Zoning Board of Adjustment for a lithium battery energy storage system on a 2.89-acre lot to be divided from a 7.13-acre county-owned tract at 760 East Main Street was heard in February and July 2026, with residents and board members pressing on flooding, security and fire safety; no decision was reported.",
+   "note": "News only (Patch, 12 February and 3 August 2026). statusDate is the latest hearing reported, 28 July 2026; the February hearing was carried to 14 April 2026. The facility's capacity in MW is not reported (the applicant's attorney described it as enough for '20,000 homes for 4 hours'). The outcome was not confirmed.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://patch.com/new-jersey/bridgewater/battery-storage-plan-pressed-flooding-security-fire-safety-bridgewater",
+     "publisher": "Patch",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://patch.com/new-jersey/bridgewater/lithium-battery-storage-facility-proposed-bridgewater",
+     "publisher": "Patch",
+     "kind": "news",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nc-state-of-north-carolina-s-728-2025-2026-deq-permit-decommissioning",
+   "state": "NC",
+   "level": "state",
+   "jurisdiction": "State of North Carolina",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "bill",
+   "effect": "procedural",
+   "title": "S 728 (2025-2026) - DEQ permit, decommissioning plan and financial assurance for battery energy storage of 1 MW or more",
+   "status": "pending",
+   "statusDate": "2025-04-07",
+   "effective": null,
+   "expires": null,
+   "summary": "Would require a Department of Environmental Quality permit, with a decommissioning plan and financial assurance, for a battery energy storage system with a rated nameplate capacity of 1,000 kW (1 MW) or more.",
+   "note": "Primary sources (the General Assembly's bill text and bill page). Filed 25 March 2025; the last action listed is a re-referral to the Senate Agriculture, Energy, and Environment Committee on 7 April 2025 (the statusDate). It has passed neither chamber and is not law; it is recorded as pending because the end of the 2025-2026 session was not confirmed on the page, and it has probably lapsed or will lapse with that session. No North Carolina law or rule specific to siting standalone battery storage was found, and five searches found no county or municipal battery storage moratorium (only data center moratoria).",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://www.ncleg.gov/Sessions/2025/Bills/Senate/HTML/S728v1.html",
+     "publisher": "North Carolina General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://www.ncleg.gov/BillLookUp/2025/S728",
+     "publisher": "North Carolina General Assembly",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "wv-state-of-west-virginia-w-va-code-24-2-11c-and-24-2-1o-psc-siting-ce",
+   "state": "WV",
+   "level": "state",
+   "jurisdiction": "State of West Virginia",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "procedural",
+   "title": "W. Va. Code §24-2-11c and §24-2-1o - PSC siting certificates; energy storage addressed only alongside solar",
+   "status": "enacted",
+   "statusDate": null,
+   "effective": null,
+   "expires": null,
+   "summary": "The Public Service Commission issues siting certificates for certain electric generating facilities, and the Code addresses energy storage only inside utility renewable programs (which may not consist solely of storage) and for a non-utility solar wholesale generator that adds storage, which gets an expedited siting certificate (hearing within 90 days, final order within 150 days). No provision for siting a standalone battery was found.",
+   "note": "Primary source (West Virginia Code, the two sections as read on the Legislature's site). Enactment and effective dates were not read, so both dates are blank. Whether a standalone battery needs a Commission siting certificate is not answered by the sections read; that is a question for the Commission. Three searches found no county battery storage ordinance or moratorium in West Virginia.",
+   "confidence": "medium",
+   "sources": [
+    {
+     "url": "https://code.wvlegislature.gov/24-2-11C/",
+     "publisher": "West Virginia Legislature",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
+    },
+    {
+     "url": "https://code.wvlegislature.gov/24-2-1O/",
+     "publisher": "West Virginia Legislature",
+     "kind": "primary",
+     "retrieved": "2026-12-27"
     }
    ]
   }

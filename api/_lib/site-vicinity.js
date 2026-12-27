@@ -14,10 +14,15 @@
      jurisdiction  the county and the incorporated place (or none) the point
                    is in, and the county subdivision: the US Census Bureau's
                    boundaries. Who zones the lot follows from it.
-     around        mapped fire hydrants, the roads the lot fronts on, the
-                   nearest fire station, and pipelines, power lines and rail
-                   on or beside the lot: OpenStreetMap, through the Grid
-                   Atlas's own Overpass client (never a second one).
+     around        mapped fire hydrants and other fire water (tanks, ponds,
+                   suction points), the roads the lot fronts on with their
+                   mapped limits, the nearest fire station, pipelines, power
+                   lines and rail on or beside the lot, streams and ditches
+                   there, and the schools, places of worship, day care,
+                   libraries and community centres a setback is measured
+                   from: OpenStreetMap, through the Grid Atlas's own Overpass
+                   client (never a second one). Its credit and licence are
+                   osm.js's, the ONE record, and ride on the answer.
      neighbours    the buildings around the lot and what each is used for
                    (a residence, a school, a place of assembly): FEMA's USA
                    Structures, the door's one read of it shared with the
@@ -46,9 +51,13 @@
    only: the browser gets the answer, never a service or a field name. */
 'use strict';
 
-var VERSION = 1;
+var OSM = require('./osm');        /* the ONE record of OpenStreetMap's credit and licence */
+
+var VERSION = 2;                   /* 2: other fire water, waterways, community places, a road's height limit, the credit */
 var FT = 3.28084, M_LAT = 110540, M_LNG = 111320;
-var WAIT = { jurisdiction: 9000, around: 20000, wetlands: 10000, soils: 9000, terrain: 8000, records: 9000 };
+/* how long each part may take. The elevation service answered in 13 to 29 s a point on the day it was checked
+   (2026-12-27; a second or two is its usual), so it has as long as the map has: at 8 s it was simply never read. */
+var WAIT = { jurisdiction: 9000, around: 20000, wetlands: 10000, soils: 9000, terrain: 20000, records: 9000 };
 var NEAR_FT = 100;                 /* "beside the lot": a wetland, a pipeline or a line this close is said */
 var HYDRANT_FT = 400;              /* the model fire code's distance; the rule itself is bess-qualification.js's */
 var NEIGHBOUR_FT = 300;            /* how far past the lot line the buildings are read */
@@ -175,7 +184,16 @@ function readJurisdiction(lat, lng, deps, ms) {
 var WALK = { footway: 1, path: 1, cycleway: 1, steps: 1, pedestrian: 1, bridleway: 1, corridor: 1, proposed: 1, construction: 1, platform: 1, elevator: 1, bus_guideway: 1, raceway: 1 };
 var MINOR = { service: 1, track: 1 };
 var ROAD_WORD = { motorway: 'motorway', trunk: 'trunk road', primary: 'primary road', secondary: 'secondary road', tertiary: 'collector road', unclassified: 'local road', residential: 'residential street', service: 'service drive', track: 'track', living_street: 'residential street', motorway_link: 'ramp', trunk_link: 'ramp', primary_link: 'ramp', secondary_link: 'ramp', tertiary_link: 'ramp' };
-function aroundRadii(fr) { var r = Math.min(1500, Math.round(fr.reachM)); return { hydrant: r + 200, road: r + 90, utility: r + 90, station: 8000 }; }
+/* The five buildings Illinois's siting statutes call an "occupied community building" (a school, a place of worship,
+   a day care, a public library, a community centre), as OpenStreetMap tags them. The word is what the page prints. */
+var COMMUNITY_PLACE = { school: 'school', kindergarten: 'preschool or day care', childcare: 'day care', place_of_worship: 'place of worship', library: 'library', community_centre: 'community centre' };
+/* water a fire engine can draw from that is not a hydrant: whether any of it counts is the fire marshal's answer */
+var FIRE_WATER = { water_tank: 'fire water tank', suction_point: 'suction point', fire_water_pond: 'fire pond' };
+var WATERWAY = { river: 'river', stream: 'stream', canal: 'canal', drain: 'drain', ditch: 'ditch' };
+/* what the map is asked for, in the words the credit names it by */
+var AROUND_WHAT = ['hydrants and other fire water', 'roads', 'fire stations', 'pipelines and power lines', 'railways', 'waterways', 'community places'];
+function aroundRadii(fr) { var r = Math.min(1500, Math.round(fr.reachM)); return { hydrant: r + 200, road: r + 90, utility: r + 90, community: r + 95, station: 8000 }; }
+function keys(o) { return '^(' + Object.keys(o).join('|') + ')$'; }
 function aroundQuery(fr) {
   var R = aroundRadii(fr), at = function (r) { return '(around:' + r + ',' + fr.lat.toFixed(6) + ',' + fr.lng.toFixed(6) + ');'; };
   return '[out:json][timeout:25];(' +
@@ -184,6 +202,9 @@ function aroundQuery(fr) {
     'way["man_made"="pipeline"]' + at(R.utility) +
     'way["power"~"^(line|minor_line|cable)$"]' + at(R.utility) +
     'way["railway"~"^(rail|light_rail)$"]' + at(R.utility) +
+    'way["waterway"~"' + keys(WATERWAY) + '"]' + at(R.utility) +
+    'nw["amenity"~"' + keys(COMMUNITY_PLACE) + '"]' + at(R.community) +
+    'nw["emergency"~"' + keys(FIRE_WATER) + '"]' + at(R.hydrant) +
     ');out geom;nwr["amenity"="fire_station"]' + at(R.station) + 'out tags center;';
 }
 /* a tagged width: "6.5", "6.5 m", "22 ft", "22'" → feet */
@@ -193,14 +214,32 @@ function widthFt(v) {
   return m[2] && m[2] !== 'm' ? Math.round(x) : Math.round(x * FT);
 }
 function aroundOf(elements, fr) {
-  var hyd = [], roads = [], util = [], station = null, has = !!fr.ring, far = {};
+  var hyd = [], roads = [], util = [], water = [], places = [], fireWater = [], station = null, has = !!fr.ring, far = {};
   function gap(line) { return has ? lineLotDist(line, fr.ring) : pointLineDist(fr.pt, line); }
+  function fromPoint(p) { return has ? lotDist(p, fr.ring) : Math.sqrt(Math.pow(p[0] - fr.pt[0], 2) + Math.pow(p[1] - fr.pt[1], 2)); }
+  /* a mapped THING (a school, a tank) is a node or an outline: how far it is from the lot, and where its middle lies.
+     An outline that holds the whole lot (school grounds the lot is part of) is ON the lot, as a wetland is. */
+  function thing(el) {
+    var line = null, at = null;
+    if (el.type === 'node' && isFinite(el.lat) && isFinite(el.lon)) at = fr.proj(el.lat, el.lon);
+    else if (el.type === 'way' && Array.isArray(el.geometry)) {
+      line = el.geometry.filter(function (g) { return g && isFinite(g.lat) && isFinite(g.lon); }).map(function (g) { return fr.proj(g.lat, g.lon); });
+      if (line.length < 2) return null;
+      at = [0, 0]; line.forEach(function (q) { at[0] += q[0]; at[1] += q[1]; }); at[0] /= line.length; at[1] /= line.length;
+    }
+    if (!at) return null;
+    var d = line ? gap(line) : fromPoint(at);
+    if (line && d > 0 && line.length >= 4 && inRing(has ? fr.ring[0] : fr.pt, line)) d = 0;
+    return { m: d, side: compass(at[0], at[1]) };
+  }
   (elements || []).forEach(function (el) {
     var t = el && el.tags || {};
     if (el.type === 'node' && t.emergency === 'fire_hydrant' && isFinite(el.lat) && isFinite(el.lon)) {
-      var p = fr.proj(el.lat, el.lon); hyd.push({ m: has ? lotDist(p, fr.ring) : Math.sqrt(Math.pow(p[0] - fr.pt[0], 2) + Math.pow(p[1] - fr.pt[1], 2)), kind: str(t['fire_hydrant:type'], 20) });
+      var p = fr.proj(el.lat, el.lon); hyd.push({ m: fromPoint(p), kind: str(t['fire_hydrant:type'], 20) });
       return;
     }
+    if (FIRE_WATER[t.emergency]) { var fw = thing(el); if (fw) fireWater.push({ m: fw.m, word: FIRE_WATER[t.emergency], side: fw.side }); return; }
+    if (COMMUNITY_PLACE[t.amenity]) { var cp = thing(el); if (cp) places.push({ m: cp.m, kind: t.amenity, word: COMMUNITY_PLACE[t.amenity], name: str(t.name, 80), side: cp.side }); return; }
     if (t.amenity === 'fire_station') {
       var c = el.center || el, q; if (!isFinite(c.lat) || !isFinite(c.lon)) return;
       q = fr.proj(c.lat, c.lon); var dm = Math.sqrt(Math.pow(q[0] - fr.pt[0], 2) + Math.pow(q[1] - fr.pt[1], 2));
@@ -217,7 +256,13 @@ function aroundOf(elements, fr) {
       var d = gap(line), nm = str(t.name || t.ref, 80), minor = !!MINOR[t.highway], key = (nm || t.highway) + '|' + minor;
       if (has) { var fv = far[key] || (far[key] = fr.ring.map(function () { return Infinity; })); fr.ring.forEach(function (v, i) { fv[i] = Math.min(fv[i], pointLineDist(v, line)); }); }
       roads.push({ m: d, name: nm, klass: t.highway, word: ROAD_WORD[t.highway] || 'road', lanes: num(t.lanes), widthFt: widthFt(t.width), surface: str(t.surface, 30),
-        closed: /^(private|no)$/.test(str(t.access, 12)), minor: minor, maxWeight: str(t.maxweight, 20), bridge: !!t.bridge && t.bridge !== 'no', key: key });
+        closed: /^(private|no)$/.test(str(t.access, 12)), minor: minor, maxWeight: str(t.maxweight, 20), maxHeight: str(t.maxheight, 20), bridge: !!t.bridge && t.bridge !== 'no', key: key });
+      return;
+    }
+    if (WATERWAY[t.waterway]) {
+      var wg = gap(line); if (wg * FT > NEAR_FT) return;
+      /* a stream is mapped in pieces, like a road: the nearest piece of each name is the one said */
+      water.push({ m: wg, kind: t.waterway, word: WATERWAY[t.waterway], name: str(t.name, 80), crosses: wg === 0, piped: !!t.tunnel && t.tunnel !== 'no', seasonal: t.intermittent === 'yes' });
       return;
     }
     var kind = t.man_made === 'pipeline' ? 'pipeline' : t.power === 'cable' ? 'power cable' : t.power ? 'power line' : t.railway ? 'railway' : '';
@@ -227,20 +272,37 @@ function aroundOf(elements, fr) {
     util.push({ m: g, kind: kind, crosses: g === 0, underground: t.location === 'underground' || t.power === 'cable' || (t.man_made === 'pipeline' && t.location !== 'overground' && t.location !== 'overhead'),
       what: kind === 'pipeline' ? str(t.substance || t.type, 30) : kind === 'railway' ? str(t.name || t.operator, 60) : kv ? Math.round(kv / 100) / 10 + ' kV' : '', operator: str(t.operator, 60) });
   });
-  hyd.sort(function (a, b) { return a.m - b.m; }); roads.sort(function (a, b) { return a.m - b.m; }); util.sort(function (a, b) { return a.m - b.m; });
+  var near = function (a, b) { return a.m - b.m; };
+  hyd.sort(near); roads.sort(near); util.sort(near); water.sort(near); places.sort(near); fireWater.sort(near);
+  /* one line a named stream, the nearest piece of it; one line a place (a school mapped as a point AND as its grounds is one school) */
+  var wSeen = {}, pSeen = {};
+  water = water.filter(function (w) { var k = (w.name || w.word) + '|' + w.piped; if (wSeen[k]) return false; wSeen[k] = 1; return true; });
+  places = places.filter(function (x) { var k = x.kind + '|' + (x.name || Math.round(x.m / 30)); if (pSeen[k]) return false; pSeen[k] = 1; return true; });
   /* the roads the lot fronts on: public ones first, the nearest of each name once */
   var seen = {}, front = [];
   roads.forEach(function (r) { if (seen[r.key] || r.m * FT > 150) return; seen[r.key] = 1; front.push(r); });
   var pub = front.filter(function (r) { return !r.minor && !r.closed; }), best = pub[0] || null;
+  /* THE LOT'S ROAD is the nearest public one. Where several are as near (a corner lot, a slip ramp beside the street it
+     leaves), it is the named street a person would give, never the ramp: found on real map data (Aurora, 2026-12-27),
+     where an unnamed ramp at the same distance was being read as the road the lot fronts on. */
+  if (best) { var tie = pub.filter(function (r) { return r.m <= best.m + 15; }); best = tie.filter(function (r) { return r.name && !/_link$/.test(r.klass); })[0] || tie.filter(function (r) { return r.name; })[0] || best; }
   var R = aroundRadii(fr);
   return { status: 'read', basis: has ? 'lot' : 'point', source: SOURCES.around,
     hydrants: { mapped: hyd.length, nearestFt: hyd.length ? ft(hyd[0].m) : null, within: hyd.filter(function (h) { return h.m * FT <= HYDRANT_FT; }).length, withinFt: HYDRANT_FT, searchedFt: ft(Math.max(0, R.hydrant - fr.reachM)) },
-    roads: { read: roads.length, frontage: front.slice(0, 4).map(function (r) { return { name: r.name, klass: r.klass, word: r.word, lanes: r.lanes, widthFt: r.widthFt, surface: r.surface, closed: r.closed, minor: r.minor, ft: ft(r.m), maxWeight: r.maxWeight, bridge: r.bridge }; }),
+    roads: { read: roads.length, frontage: front.slice(0, 4).map(function (r) { return { name: r.name, klass: r.klass, word: r.word, lanes: r.lanes, widthFt: r.widthFt, surface: r.surface, closed: r.closed, minor: r.minor, ft: ft(r.m), maxWeight: r.maxWeight, maxHeight: r.maxHeight, bridge: r.bridge }; }),
       publicRoad: best ? { name: best.name, word: best.word, klass: best.klass, lanes: best.lanes, widthFt: best.widthFt, surface: best.surface, ft: ft(best.m) } : null,
       reachFt: best && has && far[best.key] ? ft(Math.max.apply(null, far[best.key])) : null },
     fireStation: station ? { name: station.name, mi: Math.round(station.m / 1609.344 * 10) / 10 } : null,
     utilities: util.slice(0, 8).map(function (u) { return { kind: u.kind, what: u.what, operator: u.operator, ft: ft(u.m), crosses: u.crosses, underground: u.underground }; }),
-    nearFt: NEAR_FT };
+    /* other fire water within the hydrant search: never a hydrant, and whether it counts is the fire marshal's answer */
+    fireWater: fireWater.slice(0, 4).map(function (w) { return { word: w.word, ft: ft(w.m), side: w.side }; }),
+    /* streams, rivers, canals, drains and ditches on or within `nearFt` of the lot */
+    water: water.slice(0, 6).map(function (w) { return { kind: w.kind, word: w.word, name: w.name, ft: ft(w.m), crosses: w.crosses, piped: w.piped, seasonal: w.seasonal }; }),
+    /* the community places a setback is measured from, within `withinFt` of the lot line. A place is mapped as a point
+       or as its GROUNDS, so the distance is to the mapped shape, which is never farther than the building itself. */
+    community: { count: places.length, withinFt: ft(Math.max(0, R.community - fr.reachM)), within150: places.filter(function (x) { return x.m * FT < 150; }).length,
+      list: places.slice(0, 6).map(function (x) { return { kind: x.kind, word: x.word, name: x.name, ft: ft(x.m), side: x.side, on: x.m === 0 }; }) },
+    nearFt: NEAR_FT, credit: OSM.credit(AROUND_WHAT) };
 }
 
 /* ── 3. THE NEIGHBOURS: FEMA's structures past the lot line ────────────── */
@@ -430,11 +492,14 @@ function read(lat, lng, opts, deps) {
     }),
     frame0
   ]).then(function (r) {
-    return { v: VERSION, at: new Date(now()).toISOString(), basis: r[7].ring ? 'lot' : 'point', jurisdiction: r[0], around: r[1], neighbours: r[2], wetlands: r[3], soils: r[4], terrain: r[5], records: r[6], sources: SOURCES };
+    /* a credit a source's licence asks for rides with the facts it covers, and only with them: a map that did not
+       answer left no fact behind and is not credited */
+    var credits = [r[1] && r[1].status === 'read' ? r[1].credit : null].filter(Boolean);
+    return { v: VERSION, at: new Date(now()).toISOString(), basis: r[7].ring ? 'lot' : 'point', jurisdiction: r[0], around: r[1], neighbours: r[2], wetlands: r[3], soils: r[4], terrain: r[5], records: r[6], sources: SOURCES, credits: credits };
   });
 }
 
-module.exports = { VERSION: VERSION, SOURCES: SOURCES, WAIT: WAIT, NEAR_FT: NEAR_FT, HYDRANT_FT: HYDRANT_FT, NEIGHBOUR_FT: NEIGHBOUR_FT, EPA_LAYERS: EPA_LAYERS, read: read, frame: frame,
+module.exports = { VERSION: VERSION, SOURCES: SOURCES, WAIT: WAIT, NEAR_FT: NEAR_FT, HYDRANT_FT: HYDRANT_FT, NEIGHBOUR_FT: NEIGHBOUR_FT, EPA_LAYERS: EPA_LAYERS, AROUND_WHAT: AROUND_WHAT, COMMUNITY_PLACE: COMMUNITY_PLACE, read: read, frame: frame,
   jurisdictionOf: jurisdictionOf, aroundQuery: aroundQuery, aroundOf: aroundOf, neighboursOf: neighboursOf, setbackNeighbours: setbackNeighbours, wetlandsOf: wetlandsOf, wetlandsUrl: wetlandsUrl, soilsQuery: soilsQuery, soilsOf: soilsOf,
   terrainPoints: terrainPoints, terrainOf: terrainOf, elevationOf: elevationOf, recordsOf: recordsOf, recordsUrl: recordsUrl, geoUrl: geoUrl, tigerUrl: tigerUrl, TIGER_LAYERS: TIGER_LAYERS,
   _t: { lineLotDist: lineLotDist, lotDist: lotDist, inRing: inRing, widthFt: widthFt, compass: compass, shape: shape } };

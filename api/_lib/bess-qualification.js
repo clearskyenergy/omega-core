@@ -173,9 +173,15 @@ function jurisdictionOf(j, where) {
 function statuteSetbacks(jur) { return jur && jur.statute ? { lineFt: jur.statute.lineFt, homeFt: jur.statute.homeFt, cite: jur.statute.cite } : null; }
 
 /* ── the tracker's measures, sorted by whether they are THIS lot's ────────── */
+/* A record's jurisdiction, as a name and the kind of government it is. "City of X" and "Village of X" are incorporated
+   places; "X Township" is a township, Michigan's "X Charter Township" included (the Census names the same land plain
+   "X", so the word must not be part of the name: a charter township's own moratorium once read as a neighbour's).
+   A "Town" is a place in Illinois and a township in New York and New England, so it matches either. */
 function placeOfMeasure(r) {
-  var j = str(r && r.jurisdiction, 120), m = /^(?:City|Town|Village|Borough) of (.+)$/i.exec(j) || /^(.+?) (?:Township|Borough|City|Village|Town)$/i.exec(j);
-  return m ? m[1].toLowerCase() : '';
+  var j = str(r && r.jurisdiction, 120), m = /^(City|Town|Village|Borough) of (.+)$/i.exec(j);
+  if (m) return { name: m[2].toLowerCase(), kind: /^town$/i.test(m[1]) ? 'either' : 'place' };
+  m = /^(.+?)(?: Charter)? (Township|Borough|City|Village|Town)$/i.exec(j);
+  return m ? { name: m[1].toLowerCase(), kind: /^township$/i.test(m[2]) ? 'township' : /^town$/i.test(m[2]) ? 'either' : 'place' } : null;
 }
 function measuresOf(data, jur, today) {
   var out = { read: false, covered: false, local: false, own: [], elsewhere: [], unsure: [], lapsed: [], moving: [], zoning: [], state: [], asOf: '' };
@@ -186,7 +192,14 @@ function measuresOf(data, jur, today) {
     var st = ZW.standing(r, today), restrictive = r.effect === 'restrictive', here = null;
     if (jur.read) {
       if (r.level === 'county') here = jur.type === 'unincorporated' || jur.type === 'township';
-      else { var pl = placeOfMeasure(r); here = !!pl && pl === str(jur.place, 80).toLowerCase() && jur.type !== 'unincorporated'; }
+      else {
+        /* the lot's own government, by name AND kind. The same name on another kind of government (a village inside
+           the township it is named for) is a question for a person, never a yes or a no; so is a name not understood. */
+        var pm = placeOfMeasure(r), kind = jur.type === 'township' ? 'township' : jur.type === 'unincorporated' ? '' : 'place';
+        if (!pm) here = null;
+        else if (!kind || pm.name !== str(jur.place, 80).toLowerCase()) here = false;
+        else here = pm.kind === 'either' || pm.kind === kind ? true : null;
+      }
     }
     var rec = { id: str(r.id, 120), jurisdiction: str(r.jurisdiction, 120), level: str(r.level, 20), title: str(r.title, 200), type: str(r.type, 30), expires: str(r.expires, 10), statusDate: str(r.statusDate, 10), standing: st, here: here };
     if (!restrictive) return;
@@ -229,8 +242,15 @@ function designOf(c) {
 }
 
 /* ── the checks ───────────────────────────────────────────────────────────── */
+/* A note is cut at the end of a sentence, never through a word: half a caveat reads as a whole one. */
+var NOTE_CAP = 1200;
+function clip(v, n) {
+  var s = str(v, 4000); if (s.length <= n) return s;
+  var cut = s.slice(0, n), at = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf(': '));
+  return at > n * 0.5 ? cut.slice(0, at + 1) : cut.replace(/\s+\S*$/, '') + '\u2026';
+}
 function check(n, key, label, record, status, value, note, who, crm) {
-  return { n: n, key: key, label: label, record: record, status: status, value: str(value, 240), note: str(note, 900), who: str(who, 120), crm: crm || [] };
+  return { n: n, key: key, label: label, record: record, status: status, value: str(value, 240), note: clip(note, NOTE_CAP), who: str(who, 120), crm: crm || [] };
 }
 function col(title, value) { return { column: title, value: value }; }
 
@@ -291,6 +311,21 @@ function ckSpace(c) {
         (nb.unrecorded && nb.unrecorded.within150 ? '; ' + plural(nb.unrecorded.within150, 'building') + ' within 150 ft whose use the record does not give (check that none is a home)' : '') +
         (nb.partial ? ' (the building record was cut short: more may stand there)' : '') + ' (FEMA\'s building record).';
     }
+    /* THE MAP'S OWN WORD ON COMMUNITY BUILDINGS (2026-12-27): a school, a place of worship, a day care, a library or a
+       community centre that OpenStreetMap maps off the lot and inside the setback. The building record classes a
+       building by its parcel's land use and misses some of these; where it counted NOTHING within the distance, the
+       statute's fit was measured without this one, and a pass on it would be a pass on half the record. */
+    var cp = c.vic && c.vic.around && c.vic.around.status === 'read' && c.vic.around.community || null;
+    if (cp && cp.list && cp.list.length) {
+      var reach = law ? law.homeFt : 150, close = cp.list.filter(function (x) { return !x.on && x.ft < reach; }), first = close[0] || cp.list[0];
+      note += ' OpenStreetMap maps ' + (cp.count === 1 ? 'a ' + first.word : plural(cp.count, 'community place')) + ' within ' + fmt(cp.withinFt) + ' ft: ' +
+        (first.name ? first.name + ', ' : '') + (cp.count === 1 ? '' : 'a ' + first.word + ', ') + (first.on ? 'on the lot itself' : fmt(first.ft) + ' ft from the lot line to the ' + first.side) + '.';
+      var counted = nb && nb.status === 'read' ? (nb.residences.within150 || 0) + (nb.community.within150 || 0) : null;
+      if (close.length && st === 'pass' && applies && counted === 0) {
+        st = 'conditional';
+        note += ' The building record counts no home or community building within ' + reach + ' ft, so the fit above was measured without it: lay the battery out ' + reach + ' ft clear of that building before this is called a fit.';
+      }
+    }
     note += ' Parking, paving, easements and landscaping are not read: clear ground is the public record\'s.';
   }
   return check(2, 'space', 'Space: a battery within the setbacks', 'Usable area, setback distances', st, value, note, 'The analyst\'s site design (Gate 2)', [col('G1: Space & setbacks fit', G1_LABEL[st])]);
@@ -323,6 +358,9 @@ function ckHydrant(c) {
     if (!h.mapped) { st = 'open'; value = 'None mapped' + (h.searchedFt > 0 ? ' within ' + fmt(h.searchedFt) + ' ft' : ' near the lot'); note = 'No hydrant is mapped near the lot. OpenStreetMap carries a hydrant only where somebody has added it, so this is NOT evidence there is none: check the water utility\'s map or the street, and ask the fire marshal whether an on-site hydrant would be required.'; }
     else if (h.nearestFt <= CODE.hydrantFt) { st = 'pass'; value = 'Nearest mapped hydrant ' + fmt(h.nearestFt) + ' ft · ' + h.within + ' within ' + CODE.hydrantFt + ' ft'; note = 'Inside the model fire code\'s ' + CODE.hydrantFt + ' ft (IFC 507.5.1). Mapped by OpenStreetMap contributors.' + tail; }
     else { st = 'conditional'; value = 'Nearest mapped hydrant ' + fmt(h.nearestFt) + ' ft'; note = 'Past the model fire code\'s ' + CODE.hydrantFt + ' ft (IFC 507.5.1): an on-site hydrant or a main extension may be asked for. A nearer hydrant may simply not be mapped.' + tail; }
+    /* other mapped fire water never passes the check: it is said, so the question to the fire marshal is the right one */
+    var fw = (a.fireWater || [])[0];
+    if (fw && st !== 'pass') note += ' Also mapped: a ' + fw.word + ' ' + (fw.ft ? fmt(fw.ft) + ' ft from the ' + (a.basis === 'lot' ? 'lot line' : 'point') : 'on the lot') + '. Whether a supply other than a hydrant is accepted is the fire marshal\'s answer.';
   }
   return check(4, 'hydrant', 'Proximity to a fire hydrant', 'Distance to the nearest hydrant along the truck route', st, value, note, 'The fire marshal and the water utility', [col('G1: Fire hydrant (<=400 ft)', G1_LABEL[st])]);
 }
@@ -344,8 +382,8 @@ function ckAccess(c) {
       else { st = 'pass'; note = 'The lot fronts on a public road and every corner of it is within ' + CODE.laneReachFt + ' ft of that road, so the equipment can be reached from the street wherever the pad sits. ' + (r.widthFt == null ? 'The road\'s width is not on the map: measure it on the site walk. ' : ''); }
       note += rule;
       if (r.surface && !/^(asphalt|concrete|paved|paving_stones|concrete:plates|concrete:lanes|sett|chipseal)$/.test(r.surface)) note += ' The road\'s surface is mapped as ' + r.surface + '.';
-      var limit = (a.roads.frontage || []).filter(function (x) { return x.maxWeight || x.bridge; })[0];
-      if (limit) note += ' ' + (limit.name || 'A road at the lot') + ' is mapped with ' + (limit.maxWeight ? 'a weight limit of ' + limit.maxWeight : 'a bridge') + ': check it against the delivery.';
+      var limit = (a.roads.frontage || []).filter(function (x) { return x.maxWeight || x.maxHeight || x.bridge; })[0];
+      if (limit) note += ' ' + (limit.name || 'A road at the lot') + ' is mapped with ' + [limit.maxWeight ? 'a weight limit of ' + limit.maxWeight : '', limit.maxHeight ? 'a height limit of ' + limit.maxHeight : '', !limit.maxWeight && !limit.maxHeight ? 'a bridge' : ''].filter(Boolean).join(' and ') + ': check it against the fire engine and the delivery.';
     }
     if (a.fireStation) note += ' Nearest mapped fire station: ' + (a.fireStation.name || 'unnamed') + ', ' + a.fireStation.mi + ' mi.';
     note += ' A ' + PLAN.label + ' ships at about ' + fmt(CODE.containerLb[0]) + ' to ' + fmt(CODE.containerLb[1]) + ' lb, above a fire lane\'s ' + fmt(CODE.laneLb) + ' lb: the delivery route and the crane are checked on their own. Mapped by OpenStreetMap contributors.';
@@ -364,7 +402,7 @@ function ckPermitting(c) {
     var hard = m.own.filter(function (r) { return !preempted(r, c.jur); }), soft = m.own.filter(function (r) { return preempted(r, c.jur); });
     if (hard.length) { st = 'risk'; value = 'Moratorium reported in force in ' + c.jur.ahj; note = nm(hard[0]) + '. Reported, not verified: confirm with the ' + (c.jur.type === 'unincorporated' ? 'county' : 'municipality') + ' that it still stands, and when it ends, before any outreach.'; }
     else if (soft.length) { st = 'conditional'; value = 'A county moratorium on file, older than the state statute'; note = nm(soft[0]) + '. Since ' + c.jur.statute.effective + ' ' + c.jur.statute.cite + ' bars a county from banning storage in agricultural and industrial districts, even for a time, so it may no longer be enforceable there: confirm with the county.'; }
-    else if (m.unsure.length) { st = 'conditional'; value = plural(m.unsure.length, 'moratorium', 'moratoria') + ' reported in this county'; note = nm(m.unsure[0]) + '. Whether the lot is inside that jurisdiction was not read: confirm it before outreach.'; }
+    else if (m.unsure.length) { st = 'conditional'; value = plural(m.unsure.length, 'moratorium', 'moratoria') + ' reported in this county'; note = nm(m.unsure[0]) + (c.jur.read ? '. The lot is in ' + c.jur.ahj + ': whether that measure reaches it is not settled by the names alone, so confirm it before outreach.' : '. Whether the lot is inside that jurisdiction was not read: confirm it before outreach.'); }
     else if (m.lapsed.length) { st = 'conditional'; value = 'A measure on file, its expiry date passed'; note = nm(m.lapsed[0]) + '. It may have lapsed or been extended: confirm with the jurisdiction.'; }
     else if (m.moving.length) { st = 'conditional'; value = plural(m.moving.length, 'measure') + ' proposed or pending'; note = nm(m.moving[0]) + '. Not in force as reported: watch the docket before committing.'; }
     else { st = 'conditional'; value = 'None on file for ' + (c.jur.read ? c.jur.ahj : 'this county'); note = 'The tracker holds no moratorium on battery storage that reaches this lot. Coverage is incomplete: that is not a finding that none exists.'; }
@@ -414,13 +452,21 @@ function ckEnvironmental(c) {
   var v = c.vic || {}, w = v.wetlands, r = v.records, s = v.soils, f = c.flood || {}, hits = [], clear = [], gaps = [], st, label;
   if (ok(w)) { if (w.status === 'read' && w.on && w.on.length) hits.push(plural(w.on.length, 'mapped wetland') + ' on the lot (' + w.on.slice(0, 2).map(function (x) { return x.type + (x.acres != null ? ', ' + x.acres + ' ac' : ''); }).join('; ') + ')'); else if (w.status === 'read' && w.near && w.near.length) hits.push('a mapped wetland ' + w.near[0].ft + ' ft from the lot (' + w.near[0].type + ')'); else clear.push('no wetland mapped on or within ' + w.withinFt + ' ft'); } else gaps.push('wetlands');
   if (f.read) { if (f.hazard) hits.push('FEMA flood zone ' + f.zone + ', a special flood hazard area'); else clear.push('outside FEMA\'s special flood hazard area (zone ' + f.zone + ')'); } else gaps.push('the flood zone');
+  /* a mapped river, stream or canal on or beside the lot is a trigger of its own (a water the Army Corps and the state
+     may regulate, and a buffer the layout keeps off); a drain or a ditch is said and never called one. No map, no word. */
+  var ar = v.around && v.around.status === 'read' ? v.around : null, ww = ar && ar.water || [], ditch = '';
+  if (ar) {
+    var open = ww.filter(function (x) { return !x.piped && (x.kind === 'river' || x.kind === 'stream' || x.kind === 'canal'); }), minor = ww.filter(function (x) { return open.indexOf(x) < 0; });
+    if (open.length) hits.push((open[0].name || 'a mapped ' + open[0].word) + (open[0].name ? ', a mapped ' + open[0].word + ',' : '') + (open[0].crosses ? ' crossing the lot' : ' ' + open[0].ft + ' ft from the lot') + (open[0].seasonal ? ' (seasonal)' : ''));
+    if (minor.length) ditch = 'OpenStreetMap also maps a ' + minor[0].word + (minor[0].piped ? ' in a culvert' : '') + (minor[0].crosses ? ' across the lot' : ' ' + minor[0].ft + ' ft from the lot') + ': farm drainage is often regulated, and drain tile is on no map. ';
+  }
   if (ok(r)) { var close = r.status === 'read' ? (r.list || []).filter(function (x) { return x.ft != null && x.ft <= 500; }) : []; if (close.length) hits.push(plural(close.length, 'EPA-registered site') + ' within 500 ft (' + close.slice(0, 2).map(function (x) { return (x.name || 'unnamed') + ', ' + x.label + ', ' + x.ft + ' ft'; }).join('; ') + ')'); else clear.push(r.status === 'read' ? plural((r.list || []).length, 'EPA-registered site') + ' within a quarter mile, none within 500 ft' : 'no EPA-registered site within a quarter mile'); } else gaps.push('EPA\'s register');
   var hydric = s && s.status === 'read' && s.hydricPct != null && s.hydricPct >= 50 ? 'The soil map unit is ' + s.hydricPct + '% hydric, one of the three marks of a wetland: drained farm ground often is, and a delineation may still be asked for. ' : '';
   /* never a pass: a desktop screen cannot say no study is needed, only that one is indicated */
   if (hits.length) { st = 'conditional'; label = 'Yes'; }
   else { st = gaps.length >= 3 ? 'unknown' : 'open'; label = 'TBD'; }
   var note = (hits.length ? 'Mapped: ' + hits.join('; ') + '. A wetland delineation or a Phase I environmental site assessment, as the case may be, is the study to order. ' : '') + (clear.length ? cap(clear.join('; ')) + '. ' : '') + (gaps.length ? 'Not read: ' + gaps.join(', ') + '. ' : '') +
-    hydric + (hits.length ? '' : 'Nothing mapped is not a clean site: the inventory is drawn from aerial photographs and a register knows only what was reported. A Phase I is ordinary diligence before a lease is financed; whether one is ordered now is a person\'s call. ') +
+    ditch + hydric + (hits.length ? '' : 'Nothing mapped is not a clean site: the inventory is drawn from aerial photographs and a register knows only what was reported. A Phase I is ordinary diligence before a lease is financed; whether one is ordered now is a person\'s call. ') +
     (c.jur.countyFips && STORMWATER[c.jur.countyFips] ? 'Stormwater: ' + STORMWATER[c.jur.countyFips] : '');
   return check(12, 'environmental', 'Environmental study needed', 'Yes, no or to be decided', st, hits.length ? 'Study indicated: ' + hits.length + ' mapped ' + (hits.length === 1 ? 'trigger' : 'triggers') : gaps.length >= 3 ? '' : gaps.length ? 'Nothing mapped in what was read' : 'Nothing mapped by the desktop screen', note, 'An environmental consultant', [col('G1: Environmental study needed', label)]);
 }
@@ -478,7 +524,7 @@ function gate2(c, zpd) {
   var d = c.design, brief = d.fit == null ? 'The lot was not measured, so there is no clear ground to hand the analyst yet.' : 'For the analyst: ' + fmt(d.clearSqFt || 0) + ' sq ft clear' + (d.rect ? ', the largest rectangle ' + d.rect.wFt + ' × ' + d.rect.dFt + ' ft' : '') + ', room for ' + plural(d.fit, 'enclosure') + (d.fitStatute != null ? ' (' + d.fitStatute + ' at the statute\'s setbacks)' : '') + '. ' + d.words;
   var list = [
     check(1, 'design', 'Site design review by the analyst', 'Analyst, review date, site fit result', 'open', d.fit != null ? 'Room for ' + plural(d.fit, 'enclosure') + (d.need != null ? '; the planned battery needs about ' + d.need : '') : '', brief, 'The analyst', [col('G2: Site design fit', 'Not started')]),
-    check(2, 'zpd', 'Site fit parameters and the known ZPD items for this jurisdiction', 'ZPD items checked, open issues', 'open', plural(zpd.length, 'item') + ' on file for ' + (c.jur.read ? c.jur.ahj : 'this jurisdiction'), 'Zoning, permitting and design items known from the public record for this jurisdiction, each to be checked against its own code: ' + zpd.join(' '), c.jur.read ? c.jur.ahj : 'The authority having jurisdiction', [col('G2: ZPD AHJ check', 'Not started'), col('G2: ZPD open issues', zpd.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'))])];
+    check(2, 'zpd', 'Site fit parameters and the known ZPD items for this jurisdiction', 'ZPD items checked, open issues', 'open', plural(zpd.length, 'item') + ' on file for ' + (c.jur.read ? c.jur.ahj : 'this jurisdiction'), 'The zoning, permitting and design items known from the public record for this jurisdiction are listed with this gate. Each is checked against the jurisdiction\'s own code, and the paid ZPD report (the Final Gate) is what settles them.', c.jur.read ? c.jur.ahj : 'The authority having jurisdiction', [col('G2: ZPD AHJ check', 'Not started'), col('G2: ZPD open issues', zpd.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'))])];
   return { key: 'g2', title: BOARD.groups.g2, checks: list, tally: tally(list) };
 }
 function finalGate(c) {
@@ -594,6 +640,9 @@ function judge(inp) {
   var notRead = vic ? ['jurisdiction', 'around', 'neighbours', 'wetlands', 'soils', 'terrain', 'records'].filter(function (k) { return !vic[k] || vic[k].status === 'failed'; }).map(function (k) { return str(vic[k] && vic[k].note, 200) || k + ' was not read.'; }) : ['The public record around the lot was not read.'];
   return { v: VERSION, at: now, title: 'Battery site qualification', jurisdiction: { read: jur.read, type: jur.type, ahj: jur.ahj, county: jur.county, countyFips: jur.countyFips, state: jur.state, place: jur.place, label: jur.label, words: jur.words, statute: jur.statute ? { cite: jur.statute.cite, overKw: jur.statute.overKw, homeFt: jur.statute.homeFt, lineFt: jur.statute.lineFt } : null },
     timeline: c.timeline, design: c.design, gates: gates, verdict: verdict, zpd: zpd, crm: crmOf(c, gates, verdict, zpd), reference: REFERENCE, referenceRead: READ, sources: sources, notRead: notRead,
+    /* what a source's licence asks to be printed with its facts (OpenStreetMap's credit, osm.js): the reader's own, and
+       only for a part that was read */
+    credits: vic && Array.isArray(vic.credits) ? vic.credits.filter(function (x) { return x && x.line; }) : [],
     disclaimer: 'A screen from public data, the utility\'s published map and the zoning tracker\'s reports. A pass is a reading, not a confirmation: capacity is the utility\'s to confirm, the fire code the fire marshal\'s, zoning the planning department\'s, the ground the surveyor\'s and the one-call system\'s, title the title company\'s. The code figures are the model code and the statute as reported on ' + READ + '; the code a jurisdiction adopted is its own.' };
 }
 

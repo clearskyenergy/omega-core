@@ -7937,6 +7937,15 @@
         return '<tr><td class="n">' + esc(k.n) + '</td><td class="c">' + esc(k.label) + '</td><td class="s"><span class="pill ' + esc(k.status) + '">' + esc(GP[k.status] || k.status) + '</span></td><td>' +
           (k.value ? '<b>' + esc(k.value) + '.</b> ' : '') + esc(k.note || '') + '</td><td class="w">' + esc(k.who || '') + '</td></tr>'; }).join('') + '</tbody></table>';
     }
+    /* DATA CREDITS (2026-12-27): what a source's licence asks to be printed with its facts. The words are the
+       server's (api/_lib/osm.js, the ONE record), the address is written out so it survives the printed page, and a
+       study in which the map did not answer carries none. On screen the address is also a link. */
+    var creds = (st.credits || []).filter(function (x) { return x && x.words; });
+    function credHtml(x) {
+      var h = esc(x.words), u = /^https:\/\/www\.openstreetmap\.org\/[a-z]+$/.test(x.url || '') ? esc(x.url) : '';
+      return u && h.indexOf(u) >= 0 ? h.replace(u, '<a href="' + u + '" target="_blank" rel="noopener noreferrer" style="color:inherit">' + u + '</a>') : h;
+    }
+    var credLine = creds.length ? '<p class="fine cred">' + creds.map(credHtml).join(' ') + '</p>' : '';
     var gates = '', rules = '';
     if (q) {
       var vd = q.verdict, vc = st.recommendation.decision, d0 = st.decisions[0] || {}, jr = q.jurisdiction || {};
@@ -7946,7 +7955,7 @@
         (vd.next.length ? '<div class="hb" style="margin-top:10px">Next steps</div><ol class="nx">' + vd.next.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (q.timeline && q.timeline.words ? '<p class="fine">Permitting timeline: ' + esc(q.timeline.words) + '</p>' : '') + '</div></div>' +
         '<div class="rec ' + esc(vc) + '"><b>On the board:</b> ' + esc(vd.groupTitle) + ', status ' + esc(vd.label) + '. A person approves the site before it is sent.</div>') +
-        slide(q.gates[0].title, q.gates[0].checks.length + ' checks: each read from the record, or left for the person who produces it', tally(q.gates[0].tally) + gateTable(q.gates[0]), { flow: true }) +
+        slide(q.gates[0].title, q.gates[0].checks.length + ' checks: each read from the record, or left for the person who produces it', tally(q.gates[0].tally) + gateTable(q.gates[0]) + credLine, { flow: true }) +
         slide(q.gates[1].title, 'After Gate 1: the analyst lays the battery out and checks it against what is known for the jurisdiction',
           tally(q.gates[1].tally) + gateTable(q.gates[1]) + (q.design && q.design.words ? '<p class="fine">' + esc(q.design.words) + '</p>' : '') +
           (q.zpd && q.zpd.length ? '<h3>Zoning, permitting and design items known for ' + esc(jr.ahj || 'this jurisdiction') + '</h3><div style="background:#fff;padding:6px 9px">' + ul(q.zpd) + '</div>' : ''), { flow: true }) +
@@ -7958,6 +7967,7 @@
     }
     var end = slide('Feasibility Disclaimer', '', '<p style="font-size:14px;max-width:900px">' + esc(st.notice) + '</p><p style="font-size:14px;max-width:900px">' + esc(st.disclaimer) + '</p><p style="font-size:14px;max-width:900px">' + esc(tf.disclaimer) + '</p>' +
       (q && q.disclaimer ? '<p style="font-size:14px;max-width:900px">' + esc(q.disclaimer) + '</p>' : '') +
+      (creds.length ? '<p class="cred" style="font-size:12px;color:#5f6670;max-width:900px"><b>Data credits.</b> ' + creds.map(function (x) { return credHtml(x) + (x.caveat ? ' ' + esc(x.caveat) : ''); }).join(' ') + '</p>' : '') +
       '<p style="font-size:12px;color:#5f6670;max-width:900px">' + (B ? 'Floor: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery.' : 'Floors: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery; ' + fmt(st.floors.computeItKw) + ' kW of IT at PUE ' + esc(st.floors.pue) + ' for the smallest compute unit.') + '</p>');
     var body = '<div class="bar"' + (q && q.crm ? ' data-site="' + esc(r.id) + '"' : '') + '><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span>' +
       (q && q.crm ? '<button id="sfCsv" class="alt" title="The study\u2019s row for the board, as a sheet to import by hand">Board row (CSV)</button><button id="sfSend" class="go" title="Send this site to the workspace\u2019s Monday board with the study\u2019s answers. You see what will be written first">Approve and send to Monday</button>' : '') +
@@ -8262,7 +8272,8 @@
             trackerStar(T.r, function (err) {
               if (!live()) return;
               if (err) { fail(err); return; }
-              trackerCall('POST', { action: 'send', siteId: T.r.id, row: rowNow(), verdict: { reasons: v.reasons, next: v.next } }).then(sent, fail);
+              /* the credits are NAMED, never written, by the page: the door prints its own record's words for a key it knows */
+              trackerCall('POST', { action: 'send', siteId: T.r.id, row: rowNow(), verdict: { reasons: v.reasons, next: v.next }, credits: (T.study.credits || []).map(function (x) { return x && x.key; }) }).then(sent, fail);
             });
           } });
           foot(btns);

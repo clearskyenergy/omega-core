@@ -844,6 +844,12 @@ const standins = [
       const slideOf=t=>study.locator('.sl',{has:study.locator('h2',{hasText:t})});
       for(const t of ['Site Qualification: Conditional Go','Gate 1: Lead & Site Qualification','Gate 2: Analyst Site Design & ZPD Review','Final Gate: Post-Lease Diligence & Utility Application','Appendix: The Rules the Gates Are Read Against']) assert.equal(await slideOf(t).count(),1,'one page titled '+t);
       assert.equal(await slideOf('Gate 1: Lead & Site Qualification').locator('table.gk thead th').count(),5,'a gate\'s table carries its header as a header, so a printed second page repeats it');
+      /* OpenStreetMap's credit rides with its facts: under the gate that prints them and with the study's other notices,
+         the address written out for the printed page and a link on screen (api/_lib/osm.js is the one record) */
+      const cred=await slideOf('Gate 1: Lead & Site Qualification').locator('p.cred').innerText();
+      assert.match(cred,/map data © OpenStreetMap contributors, available under the Open Database License: https:\/\/www\.openstreetmap\.org\/copyright\./,'Gate 1 credits the map its hydrant, road and corridor readings came from');
+      assert.equal(await slideOf('Gate 1: Lead & Site Qualification').locator('p.cred a').getAttribute('href'),'https://www.openstreetmap.org/copyright');
+      assert.match(await slideOf('Feasibility Disclaimer').locator('p.cred').innerText(),/^Data credits\. .*OpenStreetMap contributors.*openstreetmap\.org\/copyright\. OpenStreetMap is mapped by volunteers/,'and the closing page carries it with the caveat');
       assert.ok(await slideOf('Executive Summary').evaluate(el=>el.getBoundingClientRect().height<=721*(parseFloat(getComputedStyle(document.querySelector('.deck')).zoom)||1)),'the executive summary stays one page');
       if(shots){ await study.setViewportSize({width:1320,height:800}); await study.evaluate(()=>window.scrollTo(0,0)); await shot(study,'bess-04-study-window');
         await study.evaluate(()=>{document.querySelector('.bar').style.display='none';});
@@ -883,6 +889,7 @@ const standins = [
       const items=TRK.mon.live(MD.BOARD_ID); assert.equal(items.length,1,'one item for the site'); const it=items[0];
       assert.equal(it.name,'1 Sample Way, Elburn'); assert.equal(it.group,'g_g1','in the Gate 1 group');
       assert.deepEqual(TRK.mon.cell(it,'Go/No-Go status'),{label:'Conditional Go'}); assert.equal(TRK.mon.cell(it,'City'),'Elburn'); assert.equal(TRK.mon.updates.length,1,'the reading is on the item\'s thread');
+      assert.match(TRK.mon.updates[0].body,/Map data © OpenStreetMap contributors, available under the Open Database License: https:\/\/www\.openstreetmap\.org\/copyright<\/p>$/,'and the thread carries the map\'s credit, in the door\'s own words');
       assert.match(TRK.mon.cell(it,'Site Folder / ClearSky Link').url,/^https:\/\/sitefinder\.test\/clearsky-sitefinder\.html#crm=standin-a$/,'the item links back to the site here');
       assert.match(await study.locator('#trkFoot a.p').getAttribute('href'),new RegExp('^https://acme\\.monday\\.com/boards/'+MD.BOARD_ID+'/pulses/'+it.id+'$'));
       assert.match(await study.locator('#sfSend').innerText(),/^Send the latest study to Monday$/);
