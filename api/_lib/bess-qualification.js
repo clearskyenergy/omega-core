@@ -493,6 +493,8 @@ function finalGate(c) {
 }
 
 /* ── the verdict the board's Go/No-Go column takes. Never a plain "Go". ───── */
+/* the four answers the study gives, and the board group each goes to. 'Go' is on the board too, and is a person's. */
+var VERDICT_GROUP = { 'Conditional Go': 'g1', 'No-Go': 'hold', 'On Hold': 'hold', 'Active / Screening': 'intake' };
 function verdictOf(g1, c) {
   var by = {}; g1.checks.forEach(function (x) { by[x.key] = x; });
   var cap0 = by.capacity, sp = by.space, pm = by.permitting, reasons = [], key, label, group;
@@ -511,6 +513,7 @@ function verdictOf(g1, c) {
     reasons.push('Capacity clears the floor on the utility\'s published figure.');
     var t = g1.tally; reasons.push(t.pass + ' of the 15 checks pass on what was read, ' + t.conditional + ' are conditional, ' + (t.open + t.unknown) + ' wait for a document, a person or a reading.');
   }
+  group = VERDICT_GROUP[label];
   var next = [];
   if (cap0.status !== 'risk') next.push('Ask ' + (c.utility || 'the serving utility') + ' for a pre-application report' + (c.power && c.power.circuit ? ' on circuit ' + c.power.circuit : '') + '.');
   if (pm.status === 'risk' || pm.status === 'conditional') next.push('Confirm with ' + (c.jur.read ? c.jur.ahj : 'the planning department') + ' that no moratorium or pause on battery storage stands.');
@@ -594,5 +597,5 @@ function judge(inp) {
     disclaimer: 'A screen from public data, the utility\'s published map and the zoning tracker\'s reports. A pass is a reading, not a confirmation: capacity is the utility\'s to confirm, the fire code the fire marshal\'s, zoning the planning department\'s, the ground the surveyor\'s and the one-call system\'s, title the title company\'s. The code figures are the model code and the statute as reported on ' + READ + '; the code a jurisdiction adopted is its own.' };
 }
 
-module.exports = { VERSION: VERSION, READ: READ, CODE: CODE, STATUTES: STATUTES, REFERENCE: REFERENCE, PLAN: PLAN, BOARD: BOARD, G1_LABEL: G1_LABEL,
+module.exports = { VERSION: VERSION, READ: READ, CODE: CODE, STATUTES: STATUTES, REFERENCE: REFERENCE, PLAN: PLAN, BOARD: BOARD, VERDICT_GROUP: VERDICT_GROUP, G1_LABEL: G1_LABEL,
   judge: judge, jurisdictionOf: jurisdictionOf, statuteSetbacks: statuteSetbacks, measuresOf: measuresOf, timelineOf: timelineOf, layoutOf: layoutOf, marketOf: marketOf, siteName: siteName };

@@ -51,3 +51,18 @@ module.exports = {
   vicinity: function (over) { var v = clone(VICINITY); Object.keys(over || {}).forEach(function (k) { v[k] = over[k]; }); return v; },
   screen: function () { return clone(SCREEN); }, water: function () { return clone(WATER); }, parcel: function () { return clone(PARCEL); }, card: function (over) { return Object.assign(clone(CARD), over || {}); }
 };
+
+/* The input the gates are judged on, everything read: the lot measured at the fire code's clearances and at the state
+   statute's setbacks, capacity over the floor, the public record around it. One copy, for every test that needs a
+   whole study's answer (the gates, the board row, the Monday send). */
+var POWER = { read: true, loadKw: 2800, storageKw: 3500, circuit: 'W4512', substation: 'Stand-in TSS', from: 'the utility\'s published map, read for this study', note: '' };
+var FLOOD = { read: true, zone: 'X', hazard: false, note: 'outside' };
+module.exports.POWER = POWER; module.exports.FLOOD = FLOOD;
+module.exports.judgeInput = function (over) {
+  var X = module.exports, path = require('path'), ROOT = path.join(__dirname, '..', '..');
+  var SP = require(path.join(ROOT, 'api/_lib/portfolio/assess-space.js')), ZD = require(path.join(ROOT, 'data/zoning/measures.json')), R = ring();
+  var base = { now: '2026-12-27T00:00:00Z', card: X.card({ county: 'Kane', countyFips: '17089' }), floorKw: 100, power: clone(POWER), screen: X.screen(), flood: clone(FLOOD), parcel: X.parcel(),
+    space: clone(SP.measure(R, { ok: true, list: [], source: 'test' }, {})), spaceStatute: clone(SP.measure(R, { ok: true, list: [], source: 'test' }, { setbackFt: 50 })), vicinity: X.vicinity(), zoningData: ZD, gas: null };
+  Object.keys(over || {}).forEach(function (k) { base[k] = over[k]; });
+  return base;
+};

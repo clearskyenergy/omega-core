@@ -18,13 +18,9 @@ function row(q, title) { var i = q.crm.header.indexOf(title); return i < 0 ? und
 
 var NOW = '2026-12-27T00:00:00Z', RING = BF.ring();
 var SPACE = plain(SP.measure(RING, { ok: true, list: [], source: 'test' }, {})), SPACE50 = plain(SP.measure(RING, { ok: true, list: [], source: 'test' }, { setbackFt: 50 }));
-var POWER = { read: true, loadKw: 2800, storageKw: 3500, circuit: 'W4512', substation: 'Stand-in TSS', from: 'the utility\'s published map, read for this study', note: '' };
-var FLOOD = { read: true, zone: 'X', hazard: false, note: 'outside' };
-function inp(over) {
-  var base = { now: NOW, card: BF.card({ county: 'Kane', countyFips: '17089' }), floorKw: 100, power: POWER, screen: BF.screen(), flood: FLOOD, parcel: BF.parcel(), space: SPACE, spaceStatute: SPACE50, vicinity: BF.vicinity(), zoningData: ZD, gas: null };
-  Object.keys(over || {}).forEach(function (k) { base[k] = over[k]; });
-  return base;
-}
+var POWER = BF.POWER, FLOOD = BF.FLOOD;
+/* ONE copy of the "everything read" input: the fixtures' (the Monday send's test judges the same site) */
+function inp(over) { return BF.judgeInput(Object.assign({ now: NOW, space: SPACE, spaceStatute: SPACE50 }, over || {})); }
 
 /* 1. the board: the tracking board's own columns, and nothing of a contract's */
 var B = Q.BOARD, titles = B.columns.map(function (c) { return c.title; });
