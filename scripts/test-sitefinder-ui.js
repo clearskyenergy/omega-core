@@ -868,7 +868,9 @@ const standins = [
       await study.locator('#sfSend').click(); await study.locator('#trkBoard').waitFor();
       assert.match(await study.locator('#trkTitle').innerText(),/Connect a Monday board/);
       await study.locator('#trkFoot .p').click(); assert.match(await study.locator('#trkMsg').innerText(),/board.s address or its number/);
-      await study.fill('#trkBoard','https://acme.monday.com/boards/'+MD.BOARD_ID); await study.fill('#trkToken',MD.TOKEN);
+      await study.fill('#trkBoard','https://acme.monday.com/boards/'+MD.BOARD_ID);
+      assert.equal(await study.locator('#trkMsg').count(),0,'a refusal goes once the field it was about is typed in again');
+      await study.fill('#trkToken',MD.TOKEN);
       await shot(study,'bess-07-connect');
       await study.locator('#trkFoot .p').click(); await study.locator('.trk .m.warn').waitFor({timeout:15000});
       assert.match(await study.locator('.trk .m.warn').innerText(),/lacks 1 group and 2 columns/);

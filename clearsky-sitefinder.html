@@ -8197,6 +8197,9 @@
           boardView(d.board, 'Connected to \u201c' + (d.tracker.board.name || 'the board') + '\u201d.');
         }, fail);
       } }]);
+      /* a refusal answers what was in the fields when Connect was pressed: once either is typed in again it no longer
+         says anything true, so it goes (it once stood over a filled form) */
+      ['trkBoard', 'trkToken'].forEach(function (id) { var f = $(id); if (f) f.addEventListener('input', function () { var m = $('trkMsg'); if (m && m.parentNode) m.parentNode.removeChild(m); }); });
       var first = $('trkBoard'); if (first) first.focus();
     }
     function boardView(rep, note) {
