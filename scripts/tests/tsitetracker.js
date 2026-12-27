@@ -360,8 +360,18 @@ async function doorTests() {
   e = await refused(call({ action: 'send', siteId: SITE_ID, row: ROW, orgId: 'acme.test' }, OUTSIDER)); ok('nobody outside the workspace sends', e && e.status === 403);
   ENTITLED = false; e = await refused(sendNow(MEMBER)); ENTITLED = true; ok('the Site Finder\'s own plan gate is asked first', e && e.status === 403 && /plan/.test(e.message));
   e = await refused(call({ action: 'send', siteId: 'site:nowhere', row: ROW }, MEMBER)); ok('a site that is not starred is not sent', e && e.status === 404 && /Star the site/.test(e.message));
+  var unstarred = await call({ action: 'preview', siteId: 'site:nowhere', row: ROW }, MEMBER);
+  ok('but it can be previewed before it is starred', unstarred.starred === false && unstarred.write.length === ROW.columns.length + 1 && pv2.starred === true);
+  /* one item is one site's: a second starred site of the same name never takes the first one's item */
+  ok('and the preview says the item of that name is another site\'s', unstarred.taken === true && unstarred.existing === null && pv2.taken === false);
+  DB.seed('sites/acme.test__s2', { orgId: 'acme.test', siteId: 'site:nowhere', saved: true, address: '1 Main St', activity: [] });
+  e = await refused(call({ action: 'send', siteId: 'site:nowhere', row: ROW }, MEMBER));
+  ok('a second site never takes over the first one\'s item', e && e.status === 409 && /already the item of another starred site/.test(e.message) && DB.data.get(CONN + '/items/acme.test__s2').sending === undefined && !DB.data.get('sites/acme.test__s2').tracker);
+  var other = plain(ROW); other.item = '1 Main St, Elburn (east pad)';
+  var second = await call({ action: 'send', siteId: 'site:nowhere', row: other }, MEMBER);
+  ok('under another name it gets its own item', second.item.created === true && MON.live(BOARD_ID).length === 2 && DB.data.get('sites/acme.test__s2').tracker.itemId === second.item.id);
   e = await refused(call({ action: 'launch' }, MEMBER)); ok('an unknown action is refused', e && e.status === 400);
-  ok('none of that touched the board', MON.live(BOARD_ID).length === 1 && MON.updates.length === 2);
+  ok('none of the refusals touched the board', MON.live(BOARD_ID).length === 2 && MON.updates.length === 3 && MON.live(BOARD_ID)[0].id === it.id);
 
   /* C6. a row that is not the study's */
   function bad(fn) { var r = plain(ROW); fn(r); return refused(sendNow(MEMBER, r)); }

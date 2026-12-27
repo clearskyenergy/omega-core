@@ -22,6 +22,8 @@
                                      lacks (the same people; nothing on the
                                      board is renamed, moved or removed)
    POST { action: 'preview', siteId, row }       what a send would write
+                                     (a site not starred yet is previewed
+                                     too; the send itself asks for the star)
    POST { action: 'send', siteId, row, verdict, host }
 
    WHOSE TOKEN, AND WHERE IT LIVES. The token is the workspace's own Monday
@@ -50,7 +52,8 @@
    carries a copy for the page to show, and nothing here reads that copy
    back. The first send makes the item, unless the board already has ONE
    item of that name (made by hand, or by a send that did not finish), which
-   is then the site's. A later send writes a column only when it is empty or
+   is then the site's, unless another starred site already holds that item:
+   one item is one site's, and the person is asked for another name. A later send writes a column only when it is empty or
    still holds what the last send left, leaves the group a person moved the
    item to, and posts the new reading on the item's thread. A send whose
    answer never came is never repeated blind: the next one looks for the
@@ -227,12 +230,18 @@ async function linkOf(c, b, siteId) {
 }
 /* the item a site already has on this board: the one on record, else the ONE item of this name (made by hand, or by
    a send that did not finish). → { item, adopted, many, looked } */
-async function findItem(cl, conn, rec, names) {
+async function findItem(cl, conn, rec, names, own) {
   if (rec && rec.itemId && String(rec.boardId) === String(conn.boardId)) { var it = await cl.item(rec.itemId); if (it) return { item: it, adopted: false, many: 0, looked: true }; }
   var found = [], seen = {}, looked = true;
   try {
     for (var i = 0; i < names.length; i++) (await cl.byName(conn.boardId, names[i])).forEach(function (x) { if (!seen[x.id]) { seen[x.id] = 1; found.push(x); } });
   } catch (e) { if (e.status === 401 || e.status === 429) throw e; looked = false; found = []; }
+  /* ONE ITEM IS ONE SITE'S: an item found by its name that another starred site already holds is never taken over */
+  if (found.length === 1 && own) {
+    var held = await conRef(own.db, own.org).collection('items').where('itemId', '==', String(found[0].id)).limit(3).get(), other = null;
+    held.docs.forEach(function (d) { var v = d.data() || {}; if (d.id !== own.docId && String(v.boardId) === String(conn.boardId)) other = v; });
+    if (other) return { item: null, adopted: false, many: 0, looked: true, taken: { name: str(found[0].name, 250), siteId: str(other.siteId, 200) } };
+  }
   return { item: found.length === 1 ? found[0] : null, adopted: found.length === 1, many: found.length > 1 ? found.length : 0, looked: looked };
 }
 function reportOf(p, ix) {
@@ -243,10 +252,13 @@ function titlesOf(p, ids) { var by = {}; p.written.forEach(function (x) { by[x.i
 async function preview(c, b) {
   if (!c.can.sender) throw A.httpError(403, c.can.why);
   var row = rowOf(b), conn = await load(c.db, c.org); if (!conn) throw A.httpError(409, 'No board is connected.');
-  var siteId = String(b.siteId || ''), sref = await siteOf(c.db, c.org, siteId), is = await itemRef(c.db, c.org, sref.id).get(), rec = is.exists ? is.data() : {};
+  var siteId = String(b.siteId || ''), sref = null, rec = {};
+  /* a site that is not starred yet is previewed all the same: the page stars it when the person approves, and the send asks for it */
+  try { sref = await siteOf(c.db, c.org, siteId); } catch (e) { if (!e || e.status !== 404) throw e; }
+  if (sref) { var is = await itemRef(c.db, c.org, sref.id).get(); rec = is.exists ? is.data() : {}; }
   var x = await boardOf(c, conn), p = M.plan(x.ix, row, { link: await linkOf(c, b, siteId), createLabels: conn.createLabels !== false });
-  var f = await findItem(x.cl, conn, rec, [row.item]), out = reportOf(p, x.ix);
-  out.item = row.item; out.status = row.status; out.duplicates = f.many; out.existing = null;
+  var f = await findItem(x.cl, conn, rec, [row.item], { db: c.db, org: c.org, docId: sref ? sref.id : '' }), out = reportOf(p, x.ix);
+  out.item = row.item; out.status = row.status; out.duplicates = f.many; out.existing = null; out.starred = !!sref; out.taken = !!f.taken;
   if (f.item) {
     var o = M.ours(p.values, f.item, f.adopted ? null : rec.wrote);
     out.existing = { id: String(f.item.id), name: str(f.item.name, 250), group: f.item.group ? str(f.item.group.title, 200) : '', adopted: f.adopted, fills: o.blank.length, refreshes: o.refresh.length, kept: o.kept.length,
@@ -288,7 +300,8 @@ async function send(c, b) {
   try {
     var x = await boardOf(c, conn), cl = x.cl, link = await linkOf(c, b, siteId), p = M.plan(x.ix, row, { link: link, createLabels: conn.createLabels !== false });
     var names = [row.item]; if (claim.pending && M.norm(claim.pending) !== M.norm(row.item)) names.push(claim.pending);
-    var f = await findItem(cl, conn, claim.rec, names);
+    var f = await findItem(cl, conn, claim.rec, names, { db: c.db, org: c.org, docId: sref.id });
+    if (f.taken) throw A.httpError(409, 'The board\'s item "' + f.taken.name + '" is already the item of another starred site in this workspace. Give this one another name.');
     if (f.many) throw A.httpError(409, 'The board already has ' + f.many + ' items named "' + row.item + '". Give this one another name, or remove the extra items on the board.');
     if (!f.item && !f.looked && claim.pending && b.force !== true) throw A.httpError(409, 'An earlier send of this site did not finish, and the board could not be searched. Look on the board for "' + claim.pending + '" before sending again, so the site does not get two items.');
     var itemId, url, w, o = null, created = false;
