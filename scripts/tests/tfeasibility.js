@@ -102,6 +102,33 @@ var qd = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 15
 ok('a queue that takes the generation side takes nothing off the load side', qd.freeKw === 1500 && qd.conditions.indexOf('No generation capacity is free on this circuit (the utility\'s queue takes what is published): ask the utility what discharging to the grid would take before a design relies on export.') === 1, qd.conditions);
 var nog = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 900, storageKw: 900 }) }), 'bess');
 ok('a generation side that was not read is said as not read, never as none', nog.freeKw === 900 && /The generation side was not read\.$/.test(nog.reasons[1]) && nog.conditions.indexOf('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.') === 1, nog);
+/* THE STUDY ASKS THE DOOR ABOUT A LOAD (2026-12-29), and reads a battery off the same answer. So the generation
+   side comes from the door's own word for a battery at the circuit (hosting.battery), where the screen kept one: a
+   load answer's queuedKw is a queue of LOAD (null on ComEd), and the DER queue is what comes off the generation side */
+var Zb = { sizedOn: 'load', kw: 2160, publishedKw: 2160, queuedKw: null, exportKw: 300, genKw: 357, genQueuedKw: 57, capKw: null };
+var blkS = F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 2160, genKw: 357, storageKw: 357, queuedKw: null, circuit: 'Z13783', battery: Zb }) }), blk = dec(blkS, 'bess');
+ok('the DER queue comes off the generation side: 300 kW free of the 357 kW published', blk.freeKw === 2160 && blk.sizedOn === 'load' &&
+  blk.conditions.indexOf('The generation side has 300 kW free, under the 2,160 kW the battery is judged on: discharging to the grid above that is the utility\'s answer.') === 1 &&
+  /The generation side shows 357 kW, with 57 kW of generation in the utility's queue\.$/.test(blk.reasons[1]), blk);
+var noBlk = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 2160, genKw: 357, storageKw: 357, queuedKw: null, circuit: 'Z13783' }) }), 'bess');
+ok('a screen with no block keeps the two published sides as they were', noBlk.conditions.indexOf('The generation side has 357 kW free, under the 2,160 kW the battery is judged on: discharging to the grid above that is the utility\'s answer.') === 1, noBlk.conditions);
+/* a restriction on new DER that binds is what is left on the generation side (Atlantic City Electric's NJ0748: 3,353 kW published, 2,448 kW queued, held to 50 kW) */
+var capd = dec(F.compose({ card: { state: 'NJ' }, screen: { utility: { name: 'Atlantic City Electric', key: 'ace', basis: 'territory' }, hosting: { coverage: 'read', loadKw: 5860, genKw: 3353, storageKw: 50, queuedKw: null, circuit: 'NJ0748',
+  battery: { sizedOn: 'load', kw: 5860, publishedKw: 5860, queuedKw: null, exportKw: 50, genKw: 3353, genQueuedKw: 2448, capKw: 50 } }, errors: [] } }), 'bess');
+ok('what is left on the generation side is the door\'s figure: 50 kW', capd.freeKw === 5860 && capd.conditions.indexOf('The generation side has 50 kW free, under the 5,860 kW the battery is judged on: discharging to the grid above that is the utility\'s answer.') === 1, capd.conditions);
+/* NOT ASKED: at Atlantic City Electric a load question does not read the generation layers at all. The study says
+   the generation side was not read, never that there is none and never a figure */
+var naS = F.compose({ card: { state: 'NJ' }, screen: { utility: { name: 'Atlantic City Electric', key: 'ace', basis: 'territory' }, hosting: { coverage: 'read', loadKw: 5860, genKw: null, storageKw: null, queuedKw: null, circuit: 'NJ0748',
+  battery: { sizedOn: 'load', kw: 5860, publishedKw: 5860, queuedKw: null, exportKw: null, genKw: null, genQueuedKw: null, capKw: null, genNotAsked: true } }, errors: [] } }), na = dec(naS, 'bess');
+ok('a generation side the question did not read: "not read", with the utility to ask', na.freeKw === 5860 && na.sizedOn === 'load' && /The generation side was not read\.$/.test(na.reasons[1]) &&
+  na.conditions.indexOf('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.') === 1 && naS.facts.genKw == null && !/No generation capacity/.test(JSON.stringify(naS)), na);
+/* ROCKLAND AND UNITED ILLUMINATING: a load question there reads EV headroom or the EV map, which is not the charging
+   side their battery maps publish. The study never calls that the battery's load side: judged as it was */
+[['reco', 'Rockland Electric'], ['ui', 'United Illuminating']].forEach(function (u) {
+  var st = F.compose({ card: { state: 'NJ' }, screen: { utility: { name: u[1], key: u[0], basis: 'territory' }, hosting: { coverage: 'read', loadKw: 3100, genKw: 2300, storageKw: null, queuedKw: null, circuit: '29-9-13' }, errors: [] } }), b = dec(st, 'bess');
+  ok(u[1] + ': the load answer is not called the battery\'s load side', b.sizedOn === '' && st.facts.sizedOn === '' && !/load side|which a battery is judged on|of load capacity free/.test(b.reasons.join(' ') + b.conditions.join(' ')), b);
+});
+ok('FirstEnergy Ohio: its load map is what a battery is sized on there, as on the Site Finder', dec(F.compose({ card: { state: 'OH' }, screen: { utility: { name: 'Ohio Edison', key: 'ohio-edison', basis: 'territory' }, hosting: { coverage: 'read', loadKw: 2780, genKw: null, storageKw: null, circuit: 'CARROLL # BEACON JOURNAL' }, errors: [] } }), 'bess').sizedOn === 'load');
 var tiny = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 40, genKw: 900, storageKw: 40 }) }), 'bess');
 ok('40 kW of load capacity is under review, in those words, never a no-go', tiny.decision === 'verify' && tiny.reasons[0] === 'The utility\'s published map shows 40 kW of load capacity free on the circuit, under the 100 kW floor for a commercial battery.' &&
   tiny.conditions[0] === 'Check the circuit (H321) on ComEd\'s own hosting-capacity map at the address.' && tiny.conditions[2] === 'Until that answer is in hand the site is neither ruled in nor ruled out on capacity.', tiny);

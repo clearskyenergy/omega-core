@@ -147,6 +147,29 @@ var LOAD_WHOLE = ['jcpl', 'bge', 'duke-ohio', 'ui', 'ohio-edison', 'cei', 'toled
    figure ride beside it (circuit.both). */
 var LOAD_APART = ['ohio-edison', 'cei', 'toledo-edison'];
 function loadSized(key) { return LOAD_SIZED.indexOf(String(key || '')) >= 0; }
+/* WHAT A QUESTION'S ANSWER SAYS OF A BATTERY (2026-12-29). The door answers
+   one question: a battery's, a load's or an export's. The portfolio screen
+   and the feasibility study ask about a LOAD and read a battery off the same
+   answer, which is right only where that question reads what a battery
+   question reads (hosting-sources.js batteryReads):
+
+     load  the load figure in the answer is the one a battery is sized on.
+           False for a utility not on LOAD_SIZED, and for one whose battery
+           sides are on maps of their own that a load question does not read
+           (Rockland, United Illuminating). True for FirstEnergy Ohio on a
+           load question: its load map IS what a battery is sized on there
+           (LOAD_APART), though a battery question reads its battery map.
+     gen   the question reads the generation side. False where that side is
+           on layers of its own: it was not asked, never "not published".
+
+   `spec`: the registry entry's fallback where that is what answered. */
+function questionReads(key, mode, spec) {
+  var e = HS.byKey(String(key || ''));
+  if (!e || !loadSized(e.key)) return { load: false, gen: false };
+  var r = HS.batteryReads(spec || e, mode);
+  if (mode === 'load' && LOAD_APART.indexOf(e.key) >= 0) r.load = true;
+  return r;
+}
 /* Is the door to be asked its load question beside this answer? Only where the
    utility's own map answered or was read as empty at the point: an answer that
    is not kept is not worth a second lookup. */
@@ -703,5 +726,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, MAX_DOC_BYTES: MAX_DOC_BYTES, VERSION: VERSION, BULK: BULK, LOAD_SIZED: LOAD_SIZED, LOAD_WHOLE: LOAD_WHOLE, LOAD_APART: LOAD_APART, loadSized: loadSized, asksLoad: asksLoad, loadSide: loadSide, genSide: genSide, unsized: unsized, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, MAX_DOC_BYTES: MAX_DOC_BYTES, VERSION: VERSION, BULK: BULK, LOAD_SIZED: LOAD_SIZED, LOAD_WHOLE: LOAD_WHOLE, LOAD_APART: LOAD_APART, loadSized: loadSized, questionReads: questionReads, asksLoad: asksLoad, loadSide: loadSide, genSide: genSide, unsized: unsized, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
   storeOf: storeOf, pack: pack, unpack: unpack, storable: storable, reading: reading, verifyOf: verifyOf, verifyText: verifyText, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

@@ -28,10 +28,13 @@
    room on the load side is the one judged, as the Site Finder's own pass
    picks it. The answer also carries `battery` (any mode): how a battery is
    sized at the circuit answered, for a reader that asked another question
-   (the portfolio screen asks about a load). A load or an export question, a
-   circuit with no load side, and a utility that publishes none are judged
-   as they always were. `circuits[]` are unchanged, so the cache and the
-   registry's version are too.
+   (the portfolio screen and the feasibility study ask about a load). It is
+   given only where that question reads the load figure a battery is sized
+   on, and a generation side the question does not read is marked
+   genNotAsked, never "not published" (listing-circuit.js questionReads). A
+   load or an export question, a circuit with no load side, and a utility
+   that publishes none are judged as they always were. `circuits[]` are
+   unchanged, so the cache and the registry's version are too.
 
    Where nothing is published it says so in plain words and hands back the
    utility's own map or process to verify (coverage: none-here,
@@ -329,13 +332,17 @@ function sourceOf(entry, spec, result, fellBack) {
   var best = (result.circuits || []).filter(function (c) { return c.publishedKw != null; })[0] || (result.circuits || [])[0] || null;
   var within = spec.resolvedWithinM !== undefined ? spec.resolvedWithinM : entry.resolvedWithinM;
   var grain = spec.grain || entry.grain;
-  return {
+  var out = {
     key: entry.key, label: entry.display + '\'s published hosting capacity' + (fellBack ? ', from ' + spec.label : ''),
     grain: grain, grainWords: HS.GRAIN_WORDS[grain] || grain,
     addressResolved: !!(best && within != null && (best.distanceM == null ? (spec.kind || entry.kind) === 'comed' : best.distanceM <= within)),
     distanceM: best ? best.distanceM : null, refreshed: best ? best.refreshed : null, units: entry.units || 'kW',
     layer: serviceLabel(spec), radiusM: result.radiusM != null ? result.radiusM : null, stale: !!(fellBack && spec.stale)
   };
+  /* which of the entry's two maps answered: a fallback's layers are not always its primary's, and what a question
+     reads of a battery's two sides goes by the map that answered (compose, the battery block). Kept with the probe. */
+  if (fellBack) out.fallback = true;
+  return out;
 }
 /* Phase one asks a source's primary map. When that is empty or fails and
    the source has a fallback (a legacy map, an older copy), phase two asks it
@@ -584,12 +591,26 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
      battery is not sized on the load side or the circuit carries no load side. In a battery answer it is the
      verdict's own room. */
   var battery = null;
-  if (wire && c && c.publishedKw != null && c.sides && LC.loadSized(entry.key)) {
-    var bl = GV.loadSide(c.sides.load), bg = bl ? GV.genSide(c.sides.gen) : null;
+  /* WHAT THIS QUESTION READ OF A BATTERY'S TWO SIDES (listing-circuit.js questionReads, by the map that answered).
+     A load or an export question reads its own layers: the block is given only where the load figure in the answer
+     is the one a battery is sized on (never Rockland's EV headroom or United Illuminating's EV map, which a battery
+     question does not read), and a generation side this question does not read is marked NOT ASKED, never "not
+     published" (genNotAsked: Atlantic City Electric's generation layers are not read on a load question). */
+  /* the fallback answered: marked on the source (a probe kept from before that mark carries afterFailure, which only a
+     fallback's answer has) */
+  var viaFallback = !!(wire && entry.fallback && wire.r.source && (wire.r.source.fallback === true || typeof wire.r.source.afterFailure === 'boolean'));
+  var reads = wire ? LC.questionReads(entry.key, mode, viaFallback ? entry.fallback : entry) : null;
+  if (wire && c && c.publishedKw != null && c.sides && reads.load) {
+    /* a generation figure is taken only from a question that reads the WHOLE generation side: a figure that rode in
+       on a shared layer without its queue or its restriction would be half a reading */
+    var bl = GV.loadSide(c.sides.load), bg = bl && reads.gen ? GV.genSide(c.sides.gen) : null;
     if (bl) battery = { sizedOn: 'load', kw: Math.round(bl.roomKw), publishedKw: Math.round(bl.kw), queuedKw: bl.queuedKw == null ? null : Math.round(bl.queuedKw), queue: bl.queue || null,
       exportKw: bg ? bg.leftKw : null, genKw: bg ? bg.kw : null, genQueuedKw: bg ? bg.queuedKw : null, genQueue: bg ? bg.queue || null : null, capKw: bg && bg.capBinds ? bg.capKw : null };
-    /* a generation side this utility publishes whose map did not answer this time is said so, never "not published" */
-    if (battery && !bg && wire.r.partial && entry.publishes && (entry.publishes.gen || entry.publishes.storage)) battery.genUnanswered = true;
+    if (battery && !bg) {
+      if (!reads.gen) battery.genNotAsked = true;
+      /* a generation side this utility publishes whose map did not answer this time is said so, never "not published" */
+      else if (wire.r.partial && entry.publishes && (entry.publishes.gen || entry.publishes.storage)) battery.genUnanswered = true;
+    }
   }
   /* a one-sided figure because the other side's layer did not answer (not
      because the utility does not publish it): the verdict says so too */

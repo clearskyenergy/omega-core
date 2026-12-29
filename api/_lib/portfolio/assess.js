@@ -51,6 +51,7 @@
 var B = require('./assess-bess'), T = require('./assess-supercharger');
 var CM = require('../omega-compute-model'), CC = require('../compute-contract'), D = require('./diligence'), UR = require('../utility-rates'), PS = require('../pod-spec'), SP = require('./assess-space');
 var ISO = require('../../../omega-iso-market.js');   /* the ONE market resolver (state + utility → ISO/RTO) */
+var LC = require('../listing-circuit');              /* whose battery is sized on the load side, and what the screen's load question reads of it: the ONE list */
 
 var VERSION = 1, CONFIG_KEY = 'portfolioAssessment', CONTINUOUS = 0.8;
 /* the modular shelf, by IT load. The 75 kW unit is the Omega-Core skid as the
@@ -191,7 +192,7 @@ function powerOf(site, screen) {
       verify: h.verify || null, link: h.link || null, direct: true,
       /* A BATTERY IS SIZED ON THE LOAD SIDE where the screen says so (grid-screen.js batteryOf, 2026-12-29: "Yes,
          use net load"): the room on that side and what the generation side has left to send back */
-      battery: batteryOf(h) };
+      battery: batteryOf(h, screen.utility && screen.utility.key) };
     if (h.verify) flags.push(h.verify);
   } else if (h && h.verify) {
     out.hostingVerify = { coverage: h.coverage || null, words: h.verify, note: h.note || null, link: h.link || null };
@@ -222,24 +223,28 @@ function powerOf(site, screen) {
 /* A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, Tommy: "Yes, use net load").
    The screen's own block where it kept one (grid-screen.js batteryOf: the
    room on the load side, and what the generation side has left by its
-   utility's queue rule). A screen taken before that keeps both sides and no
-   block: every utility the registry reads a load side from is one whose
-   battery is sized on it (listing-circuit.js LOAD_SIZED, held to the
-   registry by tests/listing-circuit.test.js), so where both sides are on
-   the record the load side is the size and the generation side AS PUBLISHED
-   is what may be sent back (its queue is not on that record, and is said
-   not to be). null where the record has no load side: the figures stand as
-   they were. */
-function batteryOf(h) {
+   utility's queue rule; the door gives it only where the screen's question
+   read the load figure a battery is sized on). A screen taken before that
+   keeps both sides and no block. There the load side is the size and the
+   generation side AS PUBLISHED is what may be sent back (its queue is not on
+   that record, and is said not to be), but only at a utility whose battery
+   is sized on the load side AND whose load figure on a screen is the one a
+   battery is sized on (listing-circuit.js questionReads: the screen asks the
+   door about a LOAD, and Rockland's answer to that is its EV headroom, not
+   the charging side its battery map publishes). null everywhere else: the
+   figures stand as they were. */
+function batteryOf(h, utilityKey) {
   var b = h && h.battery && typeof h.battery === 'object' ? h.battery : null;
   if (b && b.sizedOn === 'load' && num(b.kw) != null) {
     var out = { sizedOn: 'load', kw: num(b.kw), publishedKw: num(b.publishedKw), queuedKw: num(b.queuedKw),
       exportKw: num(b.exportKw), genKw: num(b.genKw), genQueuedKw: num(b.genQueuedKw), capKw: num(b.capKw), queueRead: true };
-    /* the generation side's map did not answer at the screen: said so, never "not published" */
+    /* the generation side's map did not answer at the screen, or the screen's question does not read it: said so,
+       never "not published" */
     if (b.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+    if (b.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
     return out;
   }
-  if (h && num(h.loadKw) != null && num(h.genKw) != null) return { sizedOn: 'load', kw: num(h.loadKw), publishedKw: num(h.loadKw), queuedKw: null,
+  if (h && num(h.loadKw) != null && num(h.genKw) != null && LC.questionReads(utilityKey, 'load').load) return { sizedOn: 'load', kw: num(h.loadKw), publishedKw: num(h.loadKw), queuedKw: null,
     exportKw: num(h.genKw), genKw: num(h.genKw), genQueuedKw: null, capKw: null, queueRead: false };
   return null;
 }
@@ -1176,7 +1181,7 @@ function inputHashOf(site, screen, parcel, cfg, upgrade, pick) {
   if (pick && solution(pick.key)) facts.push(['solution', pick.key, pick.chip || null]);
   /* a battery sized on the load side (2026-12-29), only where the screen read a load side beside a generation side:
      those answers are run again, every other answer keeps its hash */
-  if (batteryOf(screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null)) facts.push('battery-on-load');
+  if (batteryOf(screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, screen && screen.utility && screen.utility.key)) facts.push('battery-on-load');
   return hash(JSON.stringify(facts));
 }
 

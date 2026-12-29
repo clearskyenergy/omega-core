@@ -74,7 +74,15 @@ function row(label, value, note) { return { label: label, value: value == null |
    what discharging to the grid would take is a condition on the decision. Every other utility is judged as it was,
    on its storage figure. A card whose figure is the load side says so (circuit.sizedOn); that word stands only
    where the utility's map did not answer for this study, and the card's figure is then never read as a storage
-   figure. */
+   figure.
+
+   THE STUDY ASKS THE DOOR ABOUT A LOAD, and reads the battery off the same answer (2026-12-29). So the load side is
+   the battery's only where a load question reads the figure a battery is sized on (listing-circuit.js
+   questionReads: not Rockland or United Illuminating, whose battery sides are on maps of their own; they are judged
+   as they were). And the generation side comes from the door's own word for a battery at that circuit
+   (hosting.battery: what is left after ITS queue, by its utility's rule), because a load question's `queuedKw` is a
+   queue of load, and at some utilities it does not read the generation side at all: that is "not read", never a
+   figure and never "none". Without that block the two published sides stand as they did. */
 /* a circuit or a substation under both of its names, where the utility publishes two (ComEd: Feeder F575, Feeder
    Alias F3563; Substation TDC457, Substation Alias S0589) */
 function named(name, alias, n) { var a = str(name, n), b = str(alias, 40); return a && b && a !== b ? a + ' (alias ' + b + ')' : a || b; }
@@ -83,11 +91,14 @@ function powerOf(screen, card) {
   var onCard = c.sizedOn === 'load';
   var load = h && num(h.loadKw) != null ? num(h.loadKw) : num(c.loadKw), stor = h && num(h.storageKw) != null ? num(h.storageKw) : num(c.storageKw != null ? c.storageKw : onCard ? null : c.freeKw);
   /* the load side decides only where the figure and the word come from the same reading */
-  var sizedOn = (h ? num(h.loadKw) != null && LC.loadSized(screen.utility && screen.utility.key) : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
+  var sizedOn = (h ? num(h.loadKw) != null && LC.questionReads(screen.utility && screen.utility.key, 'load').load : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
   if (load == null && num(c.freeKw) != null) load = num(c.freeKw);
-  var gen = h ? num(h.genKw) : num(c.genKw), queued = h ? num(h.queuedKw) : num(c.queuedKw);
-  /* what is left on the generation side: the published figure less the queue, unless the utility already took it off */
-  var genFree = gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0));
+  /* the door's own word for a battery at this circuit, where the screen kept one */
+  var bt = h && h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  var gen = bt ? num(bt.genKw) : (h ? num(h.genKw) : num(c.genKw)), queued = bt ? num(bt.genQueuedKw) : (h ? num(h.queuedKw) : num(c.queuedKw));
+  /* what is left on the generation side: the door's figure (its queue by its utility's rule, a restriction on new DER
+     where one binds), else the published figure less the queue, unless the utility already took it off */
+  var genFree = bt ? num(bt.exportKw) : (gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0)));
   return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? load : stor != null ? stor : load, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
     circuit: named(h ? h.circuit : c.id, h ? h.circuitAlias : c.alias, 80), substation: h ? (h.substationName ? named(h.substationName, h.substation, 120) : str(h.substation, 120)) : (c.substation ? named(c.substation, c.substationAlias, 120) : c.substationAlias ? 'alias ' + str(c.substationAlias, 40) : ''),
     batteryProfile: str(h ? h.batteryProfile : c.batteryProfile, 8), utility: str(screen && screen.utility && screen.utility.name || card && card.utility, 120),

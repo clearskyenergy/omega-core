@@ -331,20 +331,46 @@ load").
   generation side whose map did not answer is marked `genUnanswered`, never
   "not published". A project judged before keeps its verdict until its
   circuit is checked again.
-- **The portfolio.** The door's answer carries `battery` (how a battery is
-  sized at the circuit answered, whatever was asked). The screen keeps it;
-  the assessment's flag reads "A battery here is sized on the load side. The
-  circuit's generation side has no room (F575), below the 600 kW sized here:
-  a battery that size does not export, or limits its export, unless the
-  utility's study allows more." A site screened before has both sides and no
-  block: the load side is the size and the generation side as published is
-  what may be sent back, until it is screened again. Only assessments with
-  both sides on the screen are run again.
+- **The portfolio and the feasibility study.** Both ask the door about a
+  LOAD and read a battery off the same answer, so the door's answer carries
+  `battery` (how a battery is sized at the circuit answered) **by what that
+  question read**. A question reads only the layers marked for it
+  (`hosting-sources.js batteryReads`, `listing-circuit.js questionReads`):
+  - ComEd, PECO, PG&E, SCE, SDG&E, LADWP and Eversource's navigator answer
+    every question from the same service, so a load question reads both
+    sides and the block is whole.
+  - Ameren Illinois, PSE&G, JCP&L, Atlantic City Electric, Pepco, Delmarva,
+    BGE, FirstEnergy Ohio, AEP Ohio, Duke Energy Ohio, AES Ohio, Indiana
+    Michigan Power, DTE and Eversource's legacy maps publish the generation
+    side on layers of its own, which a load question does not read. The
+    block has the load side and `genNotAsked`; the card says "the
+    generation side is not read at the screen, so what it can send back is
+    the utility's map to say". Never "not published" (it is published) and
+    never "did not answer" (it was not asked).
+  - Rockland and United Illuminating answer a load question from EV
+    headroom and an EV map, which are not the charging side their battery
+    maps publish. No block: that figure is never called a battery's load
+    side, and those sites read as they did.
+  The screen keeps the block; the assessment's flag reads "A battery here is
+  sized on the load side. The circuit's generation side has no room (F575),
+  below the 600 kW sized here: a battery that size does not export, or
+  limits its export, unless the utility's study allows more." A site
+  screened before has both sides and no block: the load side is the size
+  and the generation side as published is what may be sent back, until it
+  is screened again, and only at a utility whose load answer is the
+  battery's (the record's own utility key; a record that names none is not
+  guessed at). Only assessments the reading changes are run again. Open
+  Omega Prime, Grid Check or Grid Atlas at the site for the generation side
+  where the screen does not read it: they ask a battery question.
 - **What it is not.** A load or an export question, a circuit with no load
   side and a utility that publishes none are judged as before. FirstEnergy
   Ohio publishes its load side on a map of its own, which the door's battery
-  answer does not read: there the door still judges on FirstEnergy's own
-  battery figure, and only the Site Finder asks the load map beside it.
+  answer does not read: there Omega Prime, Grid Check and Grid Atlas still
+  judge on FirstEnergy's own battery figure, while the Site Finder, the
+  portfolio screen and the feasibility study read the load map. The
+  portfolio screen asks one question, about a load, so it does not read the
+  generation side at every utility (above); a second, battery question from
+  the screen would, and was not added.
   "Needs a study" keeps its colour; under this rule it means the load side
   is short. On a circuit its utility restricts for new DER (Atlantic City
   Electric, Pepco, Delmarva) the restriction used to cap the battery's
@@ -379,14 +405,16 @@ three readers and the national door, record by record),
 `scripts/tests/tsitefinderside.js` (the card, the stop and the storage
 verdict, with a sweep that no row says "No capacity"),
 `scripts/tests/thostingsources.js` (the door's sentence, the two circuits
-at one address, a generation map that did not answer),
+at one address, a generation map that did not answer, and what a load
+question reads of a battery at each kind of utility),
 `scripts/tests/tgridverdict.js` (the engine's load-side rule and Grid
 Check's rows), `tgridlayer.js`, `tgridatlashosting.js`, `tgridscreen.js`
 and `tassess.js` (each reader of the door), `scripts/render-grid-panel.js`
 and `scripts/render-omega-prime.js` (H321 in Chromium: Fits, in amber) and
 `scripts/test-customer-quote.js` (the names rule, with F575 on a proposal),
 `scripts/tests/tfeasibility.js` and `tbessqualification.js` (never a
-no-go from capacity), and the F575 walk in
+no-go from capacity; the study's generation side from the door's own
+block, and "not read" where its question does not read it), and the F575 walk in
 `scripts/test-sitefinder-ui.js` and `scripts/test-sitefinder-app.js`.
 ComEd's terms call the map "for guidance purposes only and its accuracy is
 not guaranteed", which is why a published figure is verified with ComEd

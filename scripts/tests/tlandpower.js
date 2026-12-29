@@ -7,6 +7,22 @@ var assert = require('assert'), fs = require('fs'), os = require('os'), path = r
 var LS = require('../_lib/land-screen'), LP = require('../_lib/land-power'), CLI = require('../land-power'), IN = require('../land-intake');
 var n = 0; function ok(c, m) { assert.ok(c, m); n++; }
 var G = require('../../api/_lib/portfolio/grid-screen');
+/* the national door's own answer, with no network: firebase-admin is intercepted at load, as tgridscreen.js does (CI
+   runs this with no npm install, and api/_lib/admin.js requires it at load) */
+(function () {
+  var Module = require('module'), _load = Module._load;
+  function none() { throw new Error('firebase-admin is a stand-in in this test'); }
+  var FAKE = { apps: [], initializeApp: function () { FAKE.apps.push({}); }, credential: { cert: function (k) { return k; } }, firestore: none, auth: none };
+  Module._load = function (request) { return request === 'firebase-admin' ? FAKE : _load.apply(this, arguments); };
+  try { require('../../api/_lib/admin.js'); } finally { Module._load = _load; }
+}());
+var HC = require('../../api/hosting-capacity')._helpers, HS = require('../../api/_lib/hosting-sources');
+/* a circuit's record as ComEd publishes it, read by the registry and answered by the door on a battery's question */
+function comedAnswer(attrs) {
+  var ce = HS.byKey('comed'), circuits = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: attrs, geometry: null }] }], { lat: 41.5, lng: -87.6, mode: 'storage' });
+  return HC.compose({ unit: { kw: 500, kwh: 0, name: 'Battery' } }, 'storage', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: ce, r: { outcome: 'features', circuits: circuits, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0 } } }], [], 41.5, -87.6);
+}
 
 function engines(over) {
   var calls = { geocode: 0, substations: 0, territory: 0, hosting: 0 };
@@ -38,6 +54,27 @@ var ROW = { id: 'p1', address: '1 Test Rd, Joliet, IL', county: 'Will', state: '
   ok(sr.verdict === 'screen-pass' && /covers 1000 kW/.test(sr.power) && sr.powerRank === 0, 'the screen reads it: ' + sr.power);
   ok(LS.screenRow(Object.assign({}, ap.row, { hostingKw: 200 }), LS.cleanTerms({ screen: { minSiteKw: 1000 } })).powerRank === 2, 'a figure under the asked size ranks last and is never a verdict');
   ok(LS.screenRow(ROW, LS.cleanTerms({})).power === 'power not checked', 'an unchecked parcel says so');
+
+  /* 1b THE FIGURE ON THE ROW IS THE BATTERY'S (2026-12-29, Thomas: "Yes, use net load"). ComEd's own records through
+     the registry's reader, the real door and the screen's reader: a circuit whose generation side is full carries what a
+     battery can charge at, says which side that is and what is left to send back, and never "0 kW" */
+  function comedRow(attrs) { return LP.check(ROW, engines({ hosting: function () { return Promise.resolve({ status: 200, body: comedAnswer(attrs) }); } }), { bulk: [], now: '2026-01-05T00:00:00Z' }).then(function (r) { return { read: r, row: LP.apply(ROW, r).row }; }); }
+  var f575 = await comedRow({ FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' });
+  ok(f575.row.hostingKw === 790 && f575.row.hostingSide === 'load', 'F575: 790 kW on the load side, not the 0 kW both ways: ' + f575.row.hostingKw + ' ' + f575.row.hostingSide);
+  ok(/circuit F575 \(alias F3563\) · substation TDC457 \(alias S0589\)/.test(f575.row.hostingNote), 'the circuit and the substation under both of ComEd\'s names: ' + f575.row.hostingNote);
+  ok(/generation 0 kW, load 790 kW · a battery is sized on the load side: 790 kW, nothing to send back/.test(f575.row.hostingNote) && !/storage 0 kW/.test(f575.row.hostingNote), 'both sides said, the both-ways figure is not the battery\'s: ' + f575.row.hostingNote);
+  var s575 = LS.screenRow(f575.row, LS.cleanTerms({ screen: { minSiteKw: 500 } }));
+  ok(s575.powerRank === 0 && s575.power === 'published 790 kW on the load side covers 500 kW', 'it ranks with the parcels that have power: ' + s575.power);
+  var b575 = LS.screenRow(f575.row, LS.cleanTerms({ screen: { minSiteKw: 1000 } }));
+  ok(b575.powerRank === 2 && b575.power === 'published 790 kW on the load side is under 1000 kW (a study decides)' && b575.verdict === s575.verdict, 'under the asked size it ranks last and is never a verdict: ' + b575.power);
+  ok(LS.screenRow(f575.row, LS.cleanTerms({})).power === 'published 790 kW on the load side', 'with no asked size, the figure and its side');
+  var z = await comedRow({ FDR: 'Z13783', FDR_N: 'F5715', FDR_Q: 0, SS: 'TSS137', SS_N: 'S0667', FDR_BP: 'No', PV_HC_kW: 356.52, EV_HC_kW: 2160, BESS_HC: 356.52, Queue_RD: '11/24/2026' });
+  ok(z.row.hostingKw === 2160 && /2160 kW, about 357 kW to send back/.test(z.row.hostingNote), 'where the generation side has room, what can be sent back is said: ' + z.row.hostingNote);
+  var q = await comedRow({ FDR: 'Z2', FDR_N: 'F2', FDR_Q: 500, SS: 'TSS1', SS_N: 'S1', FDR_BP: 'No', PV_HC_kW: 400, EV_HC_kW: 2160, BESS_HC: 400, Queue_RD: '11/24/2026' });
+  ok(q.row.hostingKw === 2160 && /nothing to send back/.test(q.row.hostingNote), 'a generation queue is generation\'s: it takes nothing off what a battery can charge at');
+  ok(LP.batteryWords({ kw: 10, exportKw: null, genUnanswered: true }) === 'a battery is sized on the load side: 10 kW, the generation side did not answer this time' &&
+    /the generation side was not read$/.test(LP.batteryWords({ kw: 10, exportKw: null, genNotAsked: true })) && /what it can send back is not published$/.test(LP.batteryWords({ kw: 10, exportKw: null })), 'a generation side that was not read is never "not published"');
+  ok(/published generation 0 kW, load 790 kW; a battery is sized on the load side: 790 kW, nothing to send back/.test(CLI.report({ done: [{ id: 'p1', read: f575.read }], left: 0 })), 'the command says the same');
 
   /* 2 what a person wrote stays; a different reading is named */
   var kept = LP.apply(Object.assign({}, ROW, { substation: 'Mill Road Sub', subKv: 12.5, utility: 'ComEd' }), read);

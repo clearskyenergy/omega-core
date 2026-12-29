@@ -1371,6 +1371,140 @@ tests.push(function () {
     ok(!db.writes.some(function (w) { return /\/ace__/.test(w); }), 'never kept');
   });
 });
+
+/* ── A LOAD QUESTION AND A BATTERY (2026-12-29). The portfolio screen and the feasibility study ask the door about
+   a LOAD and read `battery` off the same answer. A question reads only its own layers, so what that answer can say
+   of a battery goes by what it read (listing-circuit.js questionReads, hosting-sources.js batteryReads):
+     - the load figure a battery is sized on, with the generation side read beside it: ComEd (one service);
+     - the load figure, the generation side on layers of its own that a load question does not read: it is marked
+       NOT ASKED (genNotAsked), never "not published" and never "did not answer" (Atlantic City Electric);
+     - a load map a battery question does not read (Rockland's EV headroom, United Illuminating's EV map): no block,
+       because that figure is not the one a battery is sized on there;
+     - FirstEnergy Ohio: its load map IS what a battery is sized on (LOAD_APART), though a battery question reads its
+       battery map. ── */
+deq(HS.batteryReads(HS.byKey('comed'), 'load'), { load: true, gen: true }); deq(HS.batteryReads(HS.byKey('comed'), 'export'), { load: true, gen: true });
+deq(HS.batteryReads(HS.byKey('ace'), 'load'), { load: true, gen: false }, 'ACE: the generation layers are not a load question\'s');
+deq(HS.batteryReads(HS.byKey('ace'), 'export'), { load: false, gen: true }, 'and the load layer is not an export question\'s');
+deq(HS.batteryReads(HS.byKey('ace'), 'storage'), { load: true, gen: true }, 'a battery question reads both');
+deq(HS.batteryReads(HS.byKey('reco'), 'load'), { load: false, gen: false }, 'Rockland: a load question reads EV headroom, a battery question the charge and discharge sections');
+deq(HS.batteryReads(HS.byKey('ui'), 'load'), { load: false, gen: false }, 'United Illuminating: the EV map is not the BESS charging map');
+deq(HS.batteryReads(HS.byKey('ohio-edison'), 'load'), { load: false, gen: false }, 'FirstEnergy Ohio by its layers alone: the load map is not the battery map');
+deq(HS.batteryReads(HS.byKey('eversource-ct'), 'load'), { load: true, gen: true }, 'the navigator reads every side on any question');
+deq(HS.batteryReads(HS.byKey('eversource-ct').fallback, 'load'), { load: true, gen: false }, 'its legacy maps do not');
+deq(HS.batteryReads(HS.byKey('peco'), 'load'), { load: true, gen: true }, 'PECO publishes one map for every question (and no generation side: that is "not published")');
+deq(HS.batteryReads(HS.byKey('comed'), 'junk'), { load: true, gen: true });
+/* the rule itself, on layer sets no utility has today: a map of the QUESTION'S own that a battery question does not
+   read is never that battery's side, whatever else is shared */
+var SH = { 'for': ['storage', 'export', 'load'] }, LO = { 'for': ['load'] }, EX = { 'for': ['export'] }, GE = { 'for': ['storage', 'export'] }, LD = { 'for': ['storage', 'load'] }, BT = { 'for': ['storage'] };
+deq(HS.batteryReads({ layers: [SH, LO] }, 'load'), { load: false, gen: true }, 'a load map of its own beside a shared layer: its figure is not the battery\'s load side');
+deq(HS.batteryReads({ layers: [SH, EX] }, 'export'), { load: true, gen: false }, 'and the same for an export map of its own');
+deq(HS.batteryReads({ layers: [SH, LO] }, 'export'), { load: true, gen: true }); deq(HS.batteryReads({ layers: [SH] }, 'load'), { load: true, gen: true }); deq(HS.batteryReads({ layers: [] }, 'load'), { load: true, gen: true });
+deq(HS.batteryReads({ layers: [GE, LD] }, 'load'), { load: true, gen: false }); deq(HS.batteryReads({ layers: [GE, LD] }, 'export'), { load: false, gen: true });
+deq(HS.batteryReads({ layers: [SH, BT] }, 'load'), { load: false, gen: false }, 'a battery map of its own: neither side as a battery question reads it');
+deq(HS.batteryReads({ layers: [GE, LD, BT] }, 'storage'), { load: true, gen: true }, 'a battery question reads every layer marked for it');
+/* the ONE answer the door and the assessment both ask: on the list, and by what the question reads */
+deq(LCB.questionReads('comed', 'load'), { load: true, gen: true }); deq(LCB.questionReads('ace', 'load'), { load: true, gen: false });
+deq(LCB.questionReads('reco', 'load'), { load: false, gen: false }); deq(LCB.questionReads('ui', 'load'), { load: false, gen: false });
+deq(LCB.questionReads('ohio-edison', 'load'), { load: true, gen: false }, 'the load map is what a battery is sized on at FirstEnergy Ohio (LOAD_APART)');
+deq(LCB.questionReads('ohio-edison', 'export'), { load: false, gen: false }); deq(LCB.questionReads('ohio-edison', 'storage'), { load: true, gen: true });
+deq(LCB.questionReads('ngrid-ma', 'load'), { load: false, gen: false }, 'a utility whose battery is not sized on the load side: nothing');
+deq(LCB.questionReads('', 'load'), { load: false, gen: false }); deq(LCB.questionReads(undefined, 'load'), { load: false, gen: false }); deq(LCB.questionReads('nobody', 'storage'), { load: false, gen: false });
+deq(LCB.questionReads('eversource-ct', 'load', HS.byKey('eversource-ct').fallback), { load: true, gen: false });
+/* every utility on the list, by what a LOAD question reads of its battery: held here so a layer that moves is seen */
+(function () {
+  var both = [], loadOnly = [], neither = [];
+  LCB.LOAD_SIZED.forEach(function (k) { var r = LCB.questionReads(k, 'load'); (r.load && r.gen ? both : r.load ? loadOnly : neither).push(k); });
+  deq(both, ['comed', 'peco', 'pge', 'sce', 'sdge', 'ladwp', 'eversource-ct', 'eversource-ma'], 'a load question reads both sides: ' + both.join(' '));
+  deq(loadOnly, ['ameren-il', 'pseg', 'jcpl', 'ace', 'pepco', 'delmarva', 'bge', 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio', 'im', 'dte'], 'the load side alone, the generation side not asked: ' + loadOnly.join(' '));
+  deq(neither, ['reco', 'ui'], 'not the load figure a battery is sized on: ' + neither.join(' '));
+})();
+/* ACE on a load question: the load side is the battery's; the generation layers and the restriction are never asked, and say so */
+tests.push(function () {
+  var n = aceNet({ features: [F({ FEEDERID: 'NJ0748', Restriction_kW: 50, Restriction_Category: 'C' }, line(GLASS[0], GLASS[1], 7))] });
+  return H.run({ lat: GLASS[0], lng: GLASS[1], unit: { kw: 500, kwh: 1000, name: '500 kW' }, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.mode, 'load'); eq(r.circuits[0].publishedKw, 5860); eq(r.circuits[0].basis, 'load');
+    ok(!n.calls.some(function (c) { return /PHI_Hosting_Capacity|PHI_Restrictions/.test(c.url); }), 'a load question does not read the generation layers');
+    deq(r.battery, { sizedOn: 'load', kw: 5860, publishedKw: 5860, queuedKw: null, queue: null, exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, capKw: null, genNotAsked: true });
+    eq(r.battery.genUnanswered, undefined, 'not asked is never "did not answer"');
+  });
+});
+/* the same circuit on a battery question reads both sides: no mark */
+tests.push(function () {
+  var n = aceNet({ features: [] });
+  return H.run({ lat: GLASS[0], lng: GLASS[1], unit: { kw: 500, kwh: 1000, name: '500 kW' } }, deps(n)).then(function (r) {
+    eq(r.battery.kw, 5860); eq(r.battery.genKw, 3353); eq(r.battery.exportKw, 905); eq(r.battery.genNotAsked, undefined); eq(r.battery.genUnanswered, undefined);
+  });
+});
+/* ComEd on a load question: one service, so the generation side is read beside the load side */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4110', 'COMMONWEALTH EDISON CO', 'INVESTOR OWNED', 'IL', 4e6, 6e10]])], [/tigerweb/, Places(['Chicago'])], [new RegExp('^' + comedEsc), COMED]]);
+  return H.run({ lat: 41.8819, lng: -87.6278, unit: UNIT, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.mode, 'load'); eq(r.battery.sizedOn, 'load'); eq(r.battery.kw, r.circuits[r.best].publishedKw);
+    ok(r.battery.genKw != null && r.battery.exportKw != null, 'the generation side is on the answer: ' + JSON.stringify(r.battery)); eq(r.battery.genNotAsked, undefined);
+  });
+});
+/* Rockland on a load question: EV headroom is the answer to a load, and is NOT the charging side its battery map
+   publishes, so the answer says nothing of a battery */
+tests.push(function () {
+  var MONT = [41.0468, -74.0229];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['16213', 'ROCKLAND ELECTRIC CO', 'INVESTOR OWNED', 'NJ', 73000, 5e8]])], [/tigerweb/, Places(['Montvale'])],
+    [/mapsdep\.nj\.gov/, Njdep([[3, 'Rockland Electric Company', 'Rockland Electric', 'LDC']])],
+    [/ORU_NodalHCV_Prod\/FeatureServer\/0\/query/, { features: [F({ CIRCUIT: '29-9-13', SUBSTATION: '29A', LOCAL_VOLTAGE: 13.2, PV_SECTION: 2.3, QUEUED_DER: 0, HC_REFESH_DATE: 1790899200000 }, line(MONT[0], MONT[1], 20))] }],
+    [/ORU_EVM_Feeders_Prod\/FeatureServer\/0\/query/, { features: [F({ CIRCUIT: '29-9-13', EV_HEADROOM: 3.1 }, line(MONT[0], MONT[1], 20))] }],
+    [/ORU_EV_Storage_Prod\/FeatureServer\/0\/query/, { features: [F({ CIRCUIT: '29-9-13', SC_SECTION: 2, STORAGE_UPDATEDATE: 1790899200000 }, line(MONT[0], MONT[1], 20))] }],
+    [/ORU_EV_Storage_Prod\/FeatureServer\/1\/query/, { features: [F({ CIRCUIT: '29-9-13', SD_SECTION: 2.3 }, line(MONT[0], MONT[1], 20))] }]]);
+  return H.run({ lat: MONT[0], lng: MONT[1], unit: UNIT, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.utility.key, 'reco'); eq(r.circuits[0].publishedKw, 3100, 'the load question\'s answer is the EV headroom');
+    ok(!n.calls.some(function (c) { return /ORU_EV_Storage_Prod/.test(c.url); }), 'a load question does not read the storage layers');
+    eq(r.battery, null, 'EV headroom is never called the battery\'s load side');
+    return H.run({ lat: MONT[0], lng: MONT[1], unit: UNIT }, deps(n));
+  }).then(function (r) {
+    /* a battery question reads the charge and discharge sections: the load side there is the CHARGE figure */
+    eq(r.mode, 'storage'); eq(r.battery.sizedOn, 'load'); eq(r.battery.kw, 2000, 'the charging section, 2.0 MW'); eq(r.battery.genNotAsked, undefined);
+  });
+});
+/* United Illuminating on a load question: the EV map, not the BESS charging map */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['19497', 'UNITED ILLUMINATING CO', 'INVESTOR OWNED', 'CT', 345877, 5.8e9]])], [/tigerweb/, Places(['Milford'])],
+    [/UI_EV_HC\/FeatureServer\/[01]\/query/, { features: [F(ui({ Calc_Location_HC: 1500 }), line(41.2307, -73.064, 14))] }],
+    [/UI_BESS_HC_CHARGING\/FeatureServer\/0\/query/, { features: [F(ui({ Calc_Location_HC: 898.73 }), line(41.2307, -73.064, 14))] }],
+    [/UI_BESS_HC_DISCHARGING\/FeatureServer\/1\/query/, { features: [F(ui({ Calc_Location_HC: 5492.1 }), line(41.2307, -73.064, 14))] }]]);
+  return H.run({ lat: 41.2307, lng: -73.064, unit: UNIT, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.utility.key, 'ui'); eq(r.circuits[0].publishedKw, 1500);
+    ok(!n.calls.some(function (c) { return /UI_BESS_HC/.test(c.url); }), 'a load question does not read the BESS maps');
+    eq(r.battery, null, 'the EV map\'s figure is never called the battery\'s load side');
+    return H.run({ lat: 41.2307, lng: -73.064, unit: UNIT }, deps(n));
+  }).then(function (r) { eq(r.battery.sizedOn, 'load'); eq(r.battery.kw, 899, 'a battery question: the charging map'); eq(r.battery.exportKw, 5492); });
+});
+/* FirstEnergy Ohio on a load question: its load map is what a battery is sized on there (LOAD_APART); the generation
+   map is its own and is not asked. On a battery question the door reads its battery map, which has no load side. */
+tests.push(function () {
+  var AK = [41.0814, -81.5190];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13998', 'OHIO EDISON CO', 'INVESTOR OWNED', 'OH', 1050000, 3e10]])], [/tigerweb/, Places(['Akron'])],
+    [/Hosting_Polygon_Map_WFL1\/FeatureServer\/5\/query/, { features: [F({ FEEDER: 'CARROLL # BEACON JOURNAL ', FEEDER_VOLTAGE: 4.16, LF_LOAD_CAPACITY: 2.78, LF_HOST_LOAD_CAUSE: 'Sub Thermal for Load', REQUESTED_SIZE_DX: 0, INSERT_DATE: 1792501212000 }, ring(AK[0], AK[1], 150))] }],
+    [/Hosting_Polygon_Map_WFL1\/FeatureServer\/3\/query/, { features: [F({ FEEDER: 'CARROLL # BEACON JOURNAL ', FEEDER_VOLTAGE: 4.16, LF_HOSTING_BATTERY: 0.16, LF_HOST_BATTERY_CAUSE: 'Thermal for Load', RATED_CAP_GEN: 0.61, INSERT_DATE: 1792501430000 }, ring(AK[0], AK[1], 150))] }]]);
+  return H.run({ lat: AK[0], lng: AK[1], unit: UNIT, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.utility.key, 'ohio-edison'); eq(r.circuits[0].publishedKw, 2780);
+    ok(!n.calls.some(function (c) { return /FeatureServer\/[34]\/query/.test(c.url); }), 'a load question reads the load map alone');
+    deq(r.battery, { sizedOn: 'load', kw: 2780, publishedKw: 2780, queuedKw: 0, queue: 'subtract', exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, capKw: null, genNotAsked: true });
+    return H.run({ lat: AK[0], lng: AK[1], unit: UNIT }, deps(n));
+  }).then(function (r) {
+    eq(r.mode, 'storage'); eq(r.circuits[0].storageKw, 160); eq(r.battery, null, 'the battery map has no load side: judged as it always was');
+    eq(r.body.sized, undefined); eq(r.verdict.circuit.sized, undefined);
+  });
+});
+/* Eversource (CT) on a load question, answered by its LEGACY maps: the generation map there is its own and is not asked */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4176', 'CONNECTICUT LIGHT & POWER CO', 'INVESTOR OWNED', 'CT', 1290878, 2.3e10]])], [/tigerweb/, Places(['Norwalk'])],
+    [/eversource-ct\.envelio\.com/, { __noContent: true }],
+    [/DG_Hosting_CT_Final\/MapServer\/0\/query/, { features: [F({ CIRCUITID: '9S16', BULK_SUB_NAME: 'NORWALK_9S', SECTION_OPERATING_VOLTAGE: 13.8, HOSTING_CAPACITY_MW: 1.6, BULK_SUB_HC_MW: 89.2, IN_QUEUE_DG_KW: 52, DATE_UPDATED: '11/21/2025, 11:39 AM' }, line(41.1177, -73.4082, 25))] }],
+    [/EV_HC_Capacity_CT\/MapServer\/0\/query/, { features: [F({ CIRCUIT_NAME: '9S16', SBSTA_NM: 'NORWALK', VOLTAGE: '13.8', FEEDER_CAPACITY_TO_MAP_MW: 0.9 }, line(41.1177, -73.4082, 25))] }]]);
+  return H.run({ lat: 41.1177, lng: -73.4082, unit: UNIT, mode: 'load' }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.utility.key, 'eversource-ct'); ok(/legacy circuit map/.test(r.source.label), r.source.label); eq(r.source.fallback, undefined, 'which map answered is never a public field');
+    ok(!n.calls.some(function (c) { return /DG_Hosting_CT_Final/.test(c.url); }), 'a load question does not read the legacy generation map');
+    eq(r.battery.sizedOn, 'load'); eq(r.battery.kw, 900); eq(r.battery.exportKw, null); eq(r.battery.genNotAsked, true, 'the legacy maps keep the generation side on a map of its own');
+  });
+});
 /* hosting:4 (a) — a search the time budget cut short is a timeout, never an
    "empty" kept for a day (Norwalk: the legacy EV layer takes 15 s) */
 tests.push(function () {

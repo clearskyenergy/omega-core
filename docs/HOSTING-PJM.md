@@ -1496,15 +1496,63 @@ version did not move.
   The generation side has no room …". The checklist's figure is the room
   the door judged, never the smaller side's zero.
 - **The portfolio** (`grid-screen.js`, `assess.js`,
-  `omega-portfolio-assess.js`): the door's answer carries `battery` (how a
-  battery is sized at the circuit answered, whatever was asked: the screen
-  asks about a load). The screen keeps it; the card reads "… · battery sized
-  on the load side: 790 kW, nothing to send back"; the flag reads "A battery
-  here is sized on the load side. The circuit's generation side has no room
-  (F575), below the 600 kW sized here: a battery that size does not export,
-  or limits its export, unless the utility's study allows more." It used to
+  `omega-portfolio-assess.js`) and **the feasibility study**
+  (`feasibility.js`): both ask the door about a LOAD, so the door's answer
+  carries `battery` (how a battery is sized at the circuit answered) by
+  what that question read; see *What a load question reads of a battery*
+  below. The screen keeps it; the card reads "… · battery sized on the load
+  side: 790 kW, nothing to send back"; the flag reads "A battery here is
+  sized on the load side. The circuit's generation side has no room (F575),
+  below the 600 kW sized here: a battery that size does not export, or
+  limits its export, unless the utility's study allows more." It used to
   call the smaller side "the circuit's published storage hosting figure (0
-  kW)".
+  kW)". The study takes what is left on the generation side from the same
+  block (after its own queue; a load answer's queue is a queue of load).
+- **The battery study's first gate** (`bess-qualification.js queueWords`):
+  "790 kW of load capacity · 0 kW of generation capacity · circuit F575
+  (alias F3563) · TDC457 (alias S0589) · DER queue 0 kW". The queue used to
+  be read off the load question, so ComEd's F573 said "queue not published"
+  with 11,610 kW in ComEd's queue. A queue the question did not read is
+  "DER queue not read"; a queue of load is said beside it where a utility
+  publishes one.
+- **The diligence line** (`portfolio/diligence.js`): "ComEd hosting map: 790
+  kW of load hosting, 0 kW of generation hosting on F575 (alias F3563),
+  substation TDC457 (alias S0589); a battery is sized on the load side: 790
+  kW". The pipeline's own copy of the screen (`cleanScreen`) dropped both
+  the names and the battery's sizing, so the line printed ComEd's Substation
+  Alias as the substation. A screen it kept before says "substation alias
+  S0589".
+- **The land desk** (`scripts/_lib/land-power.js`): the figure written on a
+  parcel's row is the battery's, on the load side (`hostingKw`,
+  `hostingSide: 'load'`), and the screen reads "published 790 kW on the load
+  side covers 500 kW". It was the smaller of the two sides, so a ComEd
+  parcel whose generation side is full read "published 0 kW" and ranked
+  last. The note names the circuit and the substation both ways and says
+  what is left to send back. A parcel already checked keeps its figure until
+  the power check is run on it again (`--recheck`, or by its id).
+
+### What a load question reads of a battery
+
+The registry ties each layer to the questions it answers (`for:`), and a
+question reads only its own layers. A battery question reads both of a
+battery's sides. A load question does not always, so what its answer may
+say of a battery is ONE rule, `hosting-sources.js batteryReads(spec, mode)`
+(by the map that answered: a fallback's layers are not always its
+primary's), asked through `listing-circuit.js questionReads(key, mode,
+spec)`:
+
+| A load question reads | Utilities | The `battery` block |
+|---|---|---|
+| Both sides (one service for every question) | ComEd, PECO, PG&E, SCE, SDG&E, LADWP, Eversource CT and MA (navigator) | Whole. PECO publishes no generation side: that is "not published". |
+| The load side; the generation side is on layers of its own | Ameren Illinois, PSE&G, JCP&L, Atlantic City Electric, Pepco, Delmarva, BGE, AEP Ohio, Duke Energy Ohio, AES Ohio, Indiana Michigan Power, DTE, Eversource's legacy maps | The load side, and `genNotAsked`: "the generation side is not read at the screen". Never "not published", never "did not answer". The restriction on new DER (ACE, Pepco, Delmarva) is on those layers too and is not read. |
+| The load map, which is what a battery is sized on there | FirstEnergy Ohio (`LOAD_APART`) | The load side, and `genNotAsked`. A battery question reads its battery map instead (below). |
+| A load map a battery question does not read | Rockland (EV headroom), United Illuminating (EV map) | None. A battery question reads their charge and discharge maps; the load answer is never called a battery's load side, and those sites read as they did. |
+
+`scripts/tests/thostingsources.js` holds the three lists against the
+registry, so a layer that moves is seen. The assessment's reading of a
+screen taken BEFORE the block (both sides on the record, no block) follows
+the same rule by the record's own utility key, and a record that names no
+utility is not guessed at.
 
 ### One rule, held in four readers
 
@@ -1539,10 +1587,21 @@ restriction that binds and one that does not, no generation side at all).
 
 - **FirstEnergy Ohio** (Ohio Edison, CEI, Toledo Edison) publishes its load
   side on a map of its own (`LOAD_APART`). The door's battery answer reads
-  only FirstEnergy's battery map, so Omega Prime and Grid Check still judge
-  a battery there on that figure; only the Site Finder asks the load map
-  beside it. Reading two maps in one door answer is a change to the
-  registry's reader and was not made.
+  only FirstEnergy's battery map, so Omega Prime, Grid Check and Grid Atlas
+  still judge a battery there on that figure. The Site Finder asks the load
+  map beside it, and the portfolio screen and the feasibility study, which
+  ask about a load, read the load map: so at FirstEnergy Ohio those three
+  say the load map's figure and the door's battery answer says the battery
+  map's. Reading two maps in one door answer is a change to the registry's
+  reader and was not made.
+- **The portfolio screen does not read the generation side everywhere.** It
+  asks the door one question, about a load. At the utilities whose
+  generation side is on layers of its own (the table above) the card says
+  the generation side is not read at the screen; the restriction on new DER
+  at Atlantic City Electric, Pepco and Delmarva is on those layers too. A
+  second, battery question from the screen would read them: it doubles the
+  hosting reads of every screened site and was not added. Omega Prime, Grid
+  Check and Grid Atlas at the site ask the battery question.
 - **Records already judged keep their verdict.** A project's `grid.verdict`
   written under `grid-verdict-v1` reads as it did until its circuit is
   checked again ("Check again" in Prime and Grid Check). A proposal already
@@ -1551,9 +1610,12 @@ restriction that binds and one that does not, no generation side at all).
   has both sides and no `battery` block: the assessment sizes on the load
   side and takes the generation side AS PUBLISHED for what may be sent back
   (its queue is not on that record; the card says "the generation side as
-  published"). Those assessments read as stale and are run again from what
+  published"), only at a utility whose load answer is the battery's (ComEd,
+  PG&E, SCE, SDG&E, LADWP, Eversource's navigator), by the record's own
+  utility key. Those assessments read as stale and are run again from what
   is on file; no site is sent back to the door and nothing metered is
-  spent.
+  spent. Every other screened site reads as it did until it is screened
+  again.
 - **`/api/grid-verdict`** judges what it is handed. A caller that does not
   hand it the two sides is judged as before.
 - The ComEd Capacity Finder's scans, `BULK`, SDG&E never stored, and the
@@ -1563,8 +1625,13 @@ restriction that binds and one that does not, no generation side at all).
 Held by `scripts/tests/tgridverdict.js` (the engine's cases and Grid
 Check's rows), `thostingsources.js` (the door: ComEd, Atlantic City
 Electric, Delmarva, two circuits at one address, a generation map that did
-not answer), `tcomedsides.js`, `tgridlayer.js`, `tgridatlashosting.js`,
-`tgridscreen.js`, `tassess.js`, and in Chromium by
+not answer; a LOAD question at ComEd, Atlantic City Electric, Rockland,
+United Illuminating, FirstEnergy Ohio and Eversource's legacy maps, and the
+layer rule itself), `tcomedsides.js`, `tgridlayer.js`,
+`tgridatlashosting.js`, `tgridscreen.js`, `tassess.js`, `tfeasibility.js`,
+`tbessqualification.js` (the queue beside the figure), `tdiligence.js` (D26:
+the line, held to `names()`), `tlandpower.js` (ComEd's records through the
+real door onto the row), and in Chromium by
 `scripts/render-grid-panel.js` and `scripts/render-omega-prime.js` (H321:
 Fits, in amber, with the record it writes).
 

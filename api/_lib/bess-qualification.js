@@ -270,6 +270,20 @@ function check(n, key, label, record, status, value, note, who, crm) {
 }
 function col(title, value) { return { column: title, value: value }; }
 
+/* THE QUEUE BESIDE THE FIGURE (2026-12-29). The study asks the door about a LOAD, so the answer's own `queuedKw` is a
+   queue of load, which most utilities do not publish; the DER queue a utility prints on its map (ComEd: Feeder DER in
+   Queue) rides on the door's word for a battery at that circuit (hosting.battery). Read from the first alone, ComEd's
+   F573 said "queue not published" with 11,610 kW in ComEd's queue. A queue the question did not read is said as not
+   read, never as not published. An answer with no such word reads as it always did. */
+function queueWords(h) {
+  var b = h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  if (!b) return num(h.queuedKw) != null ? 'queue ' + kw(h.queuedKw) + (h.queueNetted ? ' (already netted)' : '') : 'queue not published';
+  var out = [];
+  if (num(b.genQueuedKw) != null) out.push('DER queue ' + kw(b.genQueuedKw) + (b.genQueue === 'netted' ? ' (already netted)' : b.genQueue === 'context' ? ' (the feeder\'s, beside this figure)' : ''));
+  else out.push(b.genNotAsked === true || b.genUnanswered === true ? 'DER queue not read' : 'DER queue not published');
+  if (num(b.queuedKw) != null) out.push('load queue ' + kw(b.queuedKw) + (b.queue === 'netted' ? ' (already netted)' : b.queue === 'context' ? ' (the feeder\'s, beside this figure)' : ''));
+  return out.join(' \u00b7 ');
+}
 function ckCapacity(c) {
   var p = c.power || {}, h = c.hosting, onLoad = p.sizedOn === 'load', crm = [], bits = [], st, note, short = false, util = c.utility || 'the serving utility';
   /* the side the battery is judged on is the study's (feasibility.powerOf); a caller without that word is read as it always was */
@@ -288,7 +302,7 @@ function ckCapacity(c) {
     if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' : 'generation side not read');
     if (p.circuit) bits.push('circuit ' + p.circuit);
     if (p.substation) bits.push(p.substation);
-    if (h && h.coverage === 'read') bits.push(num(h.queuedKw) != null ? 'queue ' + kw(h.queuedKw) + (h.queueNetted ? ' (already netted)' : '') : 'queue not published');
+    if (h && h.coverage === 'read') bits.push(queueWords(h));
     crm.push(col('Available hosting capacity (MW)', Math.round(free) / 1000));
     var of = onLoad ? ' of load capacity' : ' free';
     /* what the generation side means for a battery judged on the load side */

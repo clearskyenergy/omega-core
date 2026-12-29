@@ -148,8 +148,11 @@ function batteryOf(b) {
   if (!x || num(x.kw) == null) return null;
   var out = { sizedOn: 'load', kw: num(x.kw), publishedKw: num(x.publishedKw), queuedKw: num(x.queuedKw), queue: str(x.queue, 12) || null,
     exportKw: num(x.exportKw), genKw: num(x.genKw), genQueuedKw: num(x.genQueuedKw), genQueue: str(x.genQueue, 12) || null, capKw: num(x.capKw) };
-  /* the generation side is published and its map did not answer this time: said so, never "not published" */
+  /* the generation side is published and its map did not answer this time, or the screen's question does not read
+     it (the screen asks about a LOAD, and some utilities publish the generation side on layers of its own): said
+     so, never "not published" */
   if (x.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+  if (x.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
   return out;
 }
 function bestOf(b) {

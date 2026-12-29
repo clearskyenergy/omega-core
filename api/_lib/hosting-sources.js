@@ -1744,6 +1744,40 @@ function forCandidate(c, states) {
 function layersFor(spec, mode) {
   return (spec.layers || []).filter(function (l) { return (l.for || ALL).indexOf(mode) >= 0; });
 }
+/* WHAT A QUESTION READS OF A BATTERY'S TWO SIDES (2026-12-29). A battery
+   (storage) question reads every layer marked for it, and the load side and
+   the generation side a battery is judged on come from those. A load or an
+   export question reads its own layers, and whoever reads a battery off its
+   answer (the portfolio screen and the feasibility study ask about a LOAD)
+   has to know what that question did not read:
+
+     gen false   the generation side is on layers of its own (for: GEN) and
+                 this question does not read them. It was NOT ASKED: never
+                 "not published", never "did not answer".
+     load false  the question reads a load map a battery question does not
+                 (Rockland's EV headroom, United Illuminating's EV map,
+                 FirstEnergy Ohio's load map), or a battery question's own
+                 maps are not read by it (their charge and discharge maps,
+                 FirstEnergy's battery map): its load figure is not the one a
+                 battery question reads.
+
+   Where the layers are the same (ComEd's one service, the Envelio navigator,
+   a map with no layer of one side's own) both are true. `spec`: the entry,
+   or its fallback where that is what answered. */
+function batteryReads(spec, mode) {
+  if (mode === 'storage' || MODES.indexOf(mode) < 0) return { load: true, gen: true };
+  var st = layersFor(spec, 'storage'), md = layersFor(spec, mode), load = true, gen = true;
+  /* a map of this question's own, which a battery question does not read */
+  if (md.some(function (l) { return st.indexOf(l) < 0; })) { if (mode === 'load') load = false; else gen = false; }
+  st.forEach(function (l) {
+    if (md.indexOf(l) >= 0) return;
+    var f = l['for'] || ALL, g = f.indexOf('export') >= 0, ld = f.indexOf('load') >= 0;
+    if (g && !ld) gen = false;
+    else if (ld && !g) load = false;
+    else { load = false; gen = false; }   /* a battery map of its own: neither side as a battery question reads it */
+  });
+  return { load: load, gen: gen };
+}
 
 /* ── URLs (the door asks exactly these, nothing a body names) ───────── */
 function arcgisQuery(layer, id, lat, lng, radiusM, geometry) {
@@ -2094,7 +2128,7 @@ module.exports = {
   VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
   STATIONS: STATIONS, stationQuery: stationQuery, stationsFrom: stationsFrom, stationWords: stationWords,
-  byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,
+  byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor, batteryReads: batteryReads,
   arcgisQuery: arcgisQuery, comedQuery: comedQuery, comedHeaders: comedHeaders, envelioParcel: envelioParcel, envelioSidebar: envelioSidebar,
   webmapData: webmapData, resolveFromWebmap: resolveFromWebmap, edgeOf: edgeOf,
   normalize: normalize, body: body, coverage: coverage, publication: publication,

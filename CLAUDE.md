@@ -2122,18 +2122,42 @@ publishes none, and FirstEnergy Ohio (`LOAD_APART`: its load side is a map
 of its own, which the door's battery answer does not read) are judged as
 they always were. The answer also carries `battery { sizedOn, kw,
 publishedKw, queuedKw, queue, exportKw, genKw, genQueuedKw, genQueue, capKw
-}` whatever the question asked: `grid-screen.js batteryOf` keeps it on the
-screen (that library still requires only the rate book and the market
-resolver), `assess.js batteryOf` reads it (a screen taken before has both
-sides and no block: the load side is the size and the generation side AS
-PUBLISHED is what may be sent back, `queueRead: false`), the flag reads "A
-battery here is sized on the load side. The circuit's generation side has no
-room (F575), below the 600 kW sized here: a battery that size does not
-export, or limits its export, unless the utility's study allows more.", and
-only an answer with both sides on its screen is run again (`'battery-on-load'`
-in the input hash; the assessment's `VERSION` did not move and no site is
-screened again for it). Grid Atlas's pin and checklist read the room off the
-door's own verdict (`hcSized`, `ckHosting`). `circuits[]`, the cache and the
+}` for a reader that asked ANOTHER question (the portfolio screen and the
+feasibility study ask about a LOAD), **by what that question read**
+(`listing-circuit.js questionReads` on `hosting-sources.js batteryReads`,
+by the map that answered): a question reads only the layers marked for it,
+so the block is given only where the load figure in the answer is the one a
+battery is sized on (never Rockland's EV headroom or United Illuminating's
+EV map, which a battery question does not read; FirstEnergy Ohio's load map
+is, as on the Site Finder), and a generation side the question does not
+read is `genNotAsked`: never "not published", never "did not answer". A
+load question reads both sides at ComEd, PECO, PG&E, SCE, SDG&E, LADWP and
+Eversource's navigator; the load side alone at the fifteen whose generation
+side is on layers of its own (`thostingsources.js` holds the three lists,
+so a layer that moves is seen). `grid-screen.js batteryOf` keeps the block
+on the screen (that library still requires only the rate book and the
+market resolver), `assess.js batteryOf` reads it (a screen taken before has
+both sides and no block: the load side is the size and the generation side
+AS PUBLISHED is what may be sent back, `queueRead: false`, only where the
+record's `utility.key` is a utility whose load answer is the battery's; a
+record that names none is not guessed at), `feasibility.js powerOf` takes
+the generation side from it (what is left after ITS queue: a load answer's
+`queuedKw` is a queue of load), the card says "the generation side is not
+read at the screen, so what it can send back is the utility's map to say"
+for `genNotAsked`, the flag reads "A battery here is sized on the load side.
+The circuit's generation side has no room (F575), below the 600 kW sized
+here: a battery that size does not export, or limits its export, unless the
+utility's study allows more.", and only an answer the reading changes is run
+again (`'battery-on-load'` in the input hash; the assessment's `VERSION` did
+not move and no site is screened again for it). Three more readers follow it:
+the battery study's first gate says the DER queue the block carries ("DER
+queue 11,610 kW" at F573, once "queue not published"; a queue not read is
+said so: `bess-qualification.js queueWords`), the diligence keeps the
+circuit's names and the block with its screen and its line says both
+(`portfolio/diligence.js`, D26 holds it to `names()`), and the land desk
+writes the load-side room on a parcel (below). Grid Atlas's pin and
+checklist read the room off the door's own verdict (`hcSized`, `ckHosting`;
+it asks a battery question). `circuits[]`, the cache and the
 registry's `VERSION` are unchanged, and "Needs a study" keeps its colour: it
 is the load side that is short there. ONE rule, now in four readers:
 `tcomedsides.js` holds the door to the Site Finder's three record by record,
@@ -3027,7 +3051,12 @@ ships) and none of them calling an owner or a utility:
   or nearby substations"): where the parcel is, the nearest substation on
   the federal record, the serving utility only where the territory layers
   name one with confidence, and what that utility's own hosting map
-  publishes. Every lookup is the platform's own engine through
+  publishes. The figure on the row is the BATTERY's (2026-12-29): the room
+  on the load side where the door sizes a battery there (`hostingKw`,
+  `hostingSide: 'load'`, "published 790 kW on the load side covers 500 kW"),
+  the generation side said beside it; a parcel checked before keeps its
+  figure until it is checked again (`--recheck`). Every lookup is the
+  platform's own engine through
   `scripts/_lib/site-engines.js`, the ONE place a local script reaches Grid
   Atlas (`api/grid-atlas.js` hands out `_lookups`), the national hosting
   door, the parcel, fiber and water readers, in this process and never a

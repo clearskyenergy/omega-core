@@ -44,7 +44,7 @@
       /* a battery is sized on the load side where the assessment says so (2026-12-29): the room on that side and
          what the generation side has left to send back. The server's figures; nothing is worked out here */
       var bt = h.battery, battery = !bt || bt.sizedOn !== 'load' || bt.kw == null ? '' : ' · battery sized on the load side: ' + esc(n0(bt.kw)) + ' kW, ' +
-        (bt.exportKw == null ? (bt.genUnanswered ? 'the generation side did not answer at the screen, so screen it again' : 'what it can send back is not published') : (bt.exportKw > 0 ? 'about ' + esc(n0(bt.exportKw)) + ' kW to send back' : 'nothing to send back') +
+        (bt.exportKw == null ? (bt.genUnanswered ? 'the generation side did not answer at the screen, so screen it again' : (bt.genNotAsked ? 'the generation side is not read at the screen, so what it can send back is the utility’s map to say' : 'what it can send back is not published')) : (bt.exportKw > 0 ? 'about ' + esc(n0(bt.exportKw)) + ' kW to send back' : 'nothing to send back') +
           (bt.queueRead === false ? ' (the generation side as published)' : ''));
       var sub = h.substationName ? ', substation ' + esc(h.substationName) + (h.substation && h.substation !== h.substationName ? ' (alias ' + esc(h.substation) + ')' : '') : h.substation ? ', ' + esc(h.substation) : '';
       return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (h.circuit ? ' on ' + esc(h.circuit) + alias : '') + sub +

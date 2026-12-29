@@ -145,17 +145,34 @@ test('A03 power: the utility’s published hosting figure rides beside the site�
      for generation; Feeder Alias F3563; Substation TDC457, Substation Alias S0589; Battery Profile exists? Yes. The load
      side is the load side, a zero on the export side is said as what a battery sends back (never as no capacity), and the
      card prints the substation by its name with the alias named as an alias. */
-  var pc = A.powerOf({ serviceCapacityKw: 600 }, { hosting: { coverage: 'read', loadKw: 790, genKw: 0, storageKw: 0, circuit: 'F575', circuitAlias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes', source: 'ComEd hosting capacity' }, utility: { name: 'ComEd' } });
+  var pc = A.powerOf({ serviceCapacityKw: 600 }, { hosting: { coverage: 'read', loadKw: 790, genKw: 0, storageKw: 0, circuit: 'F575', circuitAlias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes', source: 'ComEd hosting capacity' }, utility: { name: 'ComEd', key: 'comed' } });
   assert.equal(pc.hosting.loadKw, 790); assert.equal(pc.hosting.genKw, 0); assert.equal(pc.hosting.storageKw, 0);
   assert.equal(pc.hosting.circuitAlias, 'F3563'); assert.equal(pc.hosting.substation, 'S0589'); assert.equal(pc.hosting.substationName, 'TDC457'); assert.equal(pc.hosting.batteryProfile, 'Yes');
   assert.ok(!pc.flags.some(function (f) { return /load hosting figure/.test(f); }), '600 kW sized is inside the 790 kW the load side publishes: ' + pc.flags.join(' | '));
   /* A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"): 790 kW here. The generation side is what
      sending power back has, so it is the condition on export and never called the battery's storage figure. This
      record was screened before the door said how a battery is sized: both sides are on it, so the load side is the
-     size and the generation side as published is what may be sent back (its queue is not on the record, and is said) */
+     size and the generation side as published is what may be sent back (its queue is not on the record, and is said).
+     That reading is taken only where the screen's LOAD question reads the figure a battery is sized on (the utility's
+     key on the record, listing-circuit.js questionReads): ComEd, whose one service answers every question */
   assert.deepStrictEqual(pc.hosting.battery, { sizedOn: 'load', kw: 790, publishedKw: 790, queuedKw: null, exportKw: 0, genKw: 0, genQueuedKw: null, capKw: null, queueRead: false });
   assert.ok(pc.flags.some(function (f) { return f === 'A battery here is sized on the load side. The circuit’s generation side has no room (F575), below the 600 kW sized here: a battery that size does not export, or limits its export, unless the utility’s study allows more.'; }), pc.flags.join(' | '));
   assert.ok(!pc.flags.some(function (f) { return /storage hosting figure/.test(f); }), 'the smaller side is never called the battery’s figure: ' + pc.flags.join(' | '));
+  /* ROCKLAND, screened before: a load question there reads EV headroom, which is not the charging side its battery
+     map publishes, so the two figures on the record are never read as a battery's two sides. And a record that does
+     not say which utility it is from is not guessed at. Both stand as they did. */
+  var rk = { coverage: 'read', loadKw: 3100, genKw: 2300, storageKw: null, circuit: '29-9-13', source: 'Rockland Electric hosting capacity' };
+  var pr0 = A.powerOf({ serviceCapacityKw: 2600 }, { hosting: rk, utility: { name: 'Rockland Electric', key: 'reco' } });
+  assert.equal(pr0.hosting.battery, null, 'EV headroom is never called the battery’s load side'); assert.equal(pr0.hosting.loadKw, 3100); assert.equal(pr0.hosting.genKw, 2300);
+  assert.ok(!pr0.flags.some(function (f) { return /sized on the load side/.test(f); }), pr0.flags.join(' | '));
+  assert.ok(pr0.flags.some(function (f) { return /generation hosting figure \(2,300 kW, 29-9-13\) is below the 2,600 kW sized here/.test(f); }), 'the figures are flagged as they were: ' + pr0.flags.join(' | '));
+  assert.equal(A.powerOf({ serviceCapacityKw: 600 }, { hosting: rk, utility: { name: 'United Illuminating', key: 'ui' } }).hosting.battery, null, 'nor United Illuminating’s EV map');
+  assert.equal(A.powerOf({ serviceCapacityKw: 600 }, { hosting: rk, utility: { name: 'Somebody Power' } }).hosting.battery, null, 'a record that names no utility key is not guessed at');
+  assert.equal(A.powerOf({ serviceCapacityKw: 600 }, { hosting: rk, utility: { name: 'National Grid', key: 'ngrid-ma' } }).hosting.battery, null, 'nor a utility whose battery is not sized on the load side');
+  assert.equal(A.powerOf({ serviceCapacityKw: 600 }, { hosting: rk }).hosting.battery, null);
+  ['pge', 'sce', 'ladwp', 'eversource-ct', 'eversource-ma'].forEach(function (k) {
+    assert.deepStrictEqual(A.powerOf({ serviceCapacityKw: 600 }, { hosting: rk, utility: { name: k, key: k } }).hosting.battery, { sizedOn: 'load', kw: 3100, publishedKw: 3100, queuedKw: null, exportKw: 2300, genKw: 2300, genQueuedKw: null, capKw: null, queueRead: false }, k + ': a load question reads both sides there');
+  });
   /* a record the door's own `battery` block rides on: the room on the load side and what the generation side has left */
   var Z = { coverage: 'read', loadKw: 2160, genKw: 357, storageKw: 357, circuit: 'Z13783', source: 'ComEd hosting capacity',
     battery: { sizedOn: 'load', kw: 2160, publishedKw: 2160, queuedKw: null, queue: null, exportKw: 300, genKw: 357, genQueuedKw: 57, genQueue: 'subtract', capKw: null } };
@@ -167,6 +184,11 @@ test('A03 power: the utility’s published hosting figure rides beside the site�
   assert.ok(pz3.flags.some(function (f) { return /published load hosting figure \(2,160 kW, Z13783\) is below the 3,000 kW sized here/.test(f); }), 'a size the load side does not carry is flagged on the load side');
   assert.ok(!A.powerOf({ serviceCapacityKw: 250 }, { hosting: Z }).flags.some(function (f) { return /battery/i.test(f); }), 'a size both sides carry flags nothing');
   /* only where the answer changes is a stored answer run again: a site with a load side beside a generation side */
+  /* the marker follows the same reading: a ComEd record with both sides is run again, a Rockland one keeps its hash */
+  var plain = A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: { coverage: 'read', loadKw: 2160, genKw: null } } }).inputHash;
+  assert.notEqual(A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: rk, utility: { key: 'comed' } } }).inputHash, plain);
+  assert.equal(A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: rk, utility: { key: 'reco' } } }).inputHash, plain, 'Rockland: not run again, nothing changed for it');
+  assert.equal(A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: rk } }).inputHash, plain, 'no utility key: not run again');
   var both = A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: Z } }), genOnly = A.assess({ state: 'IL', serviceCapacityKw: 600 }, { now: NOW, screen: { at: 'T', hosting: pg.hosting ? { coverage: 'read', loadKw: null, genKw: 400 } : null } });
   assert.equal(A.listView({ result: both, screen: { at: 'T', hosting: Z } }, { state: 'IL', serviceCapacityKw: 600 }, {}).stale, false);
   assert.equal(A.listView({ result: genOnly, screen: { at: 'T', hosting: { coverage: 'read', loadKw: null, genKw: 400 } } }, { state: 'IL', serviceCapacityKw: 600 }, {}).stale, false);
@@ -188,6 +210,16 @@ test('A03 power: the utility’s published hosting figure rides beside the site�
   var pu = A.powerOf({ serviceCapacityKw: 600 }, { hosting: Object.assign({}, loadOnly, { battery: Object.assign({}, loadOnly.battery, { genUnanswered: true }) }) });
   assert.equal(pu.hosting.battery.genUnanswered, true);
   assert.equal(words(pu), '3,900 kW load on 152E6H7 · battery sized on the load side: 3,900 kW, the generation side did not answer at the screen, so screen it again');
+  /* NOT ASKED: the screen asks the door about a LOAD, and some utilities publish the generation side on layers of their
+     own that a load question does not read (Atlantic City Electric). That is said as what it is: never "not published"
+     (the utility does publish it) and never "did not answer" (it was not asked, and screening again would not read it) */
+  var pn = A.powerOf({ serviceCapacityKw: 600 }, { hosting: Object.assign({}, loadOnly, { circuit: 'NJ0748', battery: Object.assign({}, loadOnly.battery, { genNotAsked: true }) }), utility: { name: 'Atlantic City Electric', key: 'ace' } });
+  assert.equal(pn.hosting.battery.genNotAsked, true); assert.equal(pn.hosting.battery.genUnanswered, undefined); assert.equal(pn.hosting.battery.exportKw, null);
+  assert.ok(!pn.flags.some(function (f) { return /battery/i.test(f); }), 'nothing is flagged about a figure that was not read');
+  assert.equal(words(pn), '3,900 kW load on NJ0748 · battery sized on the load side: 3,900 kW, the generation side is not read at the screen, so what it can send back is the utility’s map to say');
+  assert.ok(!/not published|did not answer/.test(words(pn)));
+  var pn2 = A.powerOf({ serviceCapacityKw: 600 }, { hosting: Object.assign({}, Z, { battery: Object.assign({}, Z.battery, { genNotAsked: true }) }) });
+  assert.equal(pn2.hosting.battery.genNotAsked, undefined, 'a generation side that was read never carries the mark');
   assert.equal(words({ hosting: { loadKw: 900, genKw: null, storageKw: null, circuit: 'F0297', substation: 'Sub 1', notes: [] } }), '900 kW load on F0297, Sub 1', 'a utility with one name for each reads as it did');
 });
 test('A04 compute: the shelf is 75, 150, 350, 500 and 750 kW and 1 MW of IT at the meter; ONE right-sized pod a site, never a row of small ones; only the 1 MW Micro pod repeats; the chiller’s share of the meter load and the pad are said', function () {
