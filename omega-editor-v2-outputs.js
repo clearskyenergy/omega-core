@@ -73,7 +73,7 @@
   function loadTen(s, done) {
     var A = root.OmegaEditorV2Aerial;
     if (!s || !Ten || !A || !A.fetchBox || !A.wanted(s.doc) || !aerialOn(s)) { if (done) done(); return; }
-    var views = Ten.boxes(s.doc, s.size), keys = ['vicinity', 'site', 'bess'], left = 0;
+    var views = Ten.boxes(s.doc, s.size), keys = Object.keys(views), left = 0;
     s.tenImages = s.tenImages || {};
     s.tenTried = s.tenTried || {};
     keys.forEach(function (key) {

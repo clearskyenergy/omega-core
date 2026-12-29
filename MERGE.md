@@ -1,5 +1,24 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Omega Maximus: the photo under a plan is the ground the plan draws (2026-12-29)
+
+Found making three real 10% sets in the editor.
+
+- `omega-editor-v2-aerial.js`: the photo was asked for in degrees at the
+  sheet's pixel shape. The service widens such a box to fit the picture, so
+  the photo covered more ground than the sheet and sat squeezed and shifted
+  under right linework (the plot plan in the permit set too). It is asked
+  for in metres now, at the box's own proportions.
+- Esri World Imagery answers no export past 1,024 px, so the sharper photo
+  always failed and the coarse one was used. It is read in pieces and laid on
+  one canvas, never finer than its imagery, and smoothed for enlarged plans.
+- `omega-editor-v2-tenpct.js`: lot lines in red; a battery group lettered once
+  where its units are too small; dimensions a group, never across groups; an
+  enlarged plan a group on EE 1.1 for two to four groups; several county
+  parcels all numbered and their areas added; a named shape (a concrete pad)
+  in the legend; nothing closer than 1 in = 4 ft.
+- Tests: `scripts/tests/teditorv2tenpct.js`.
+
 ## Omega Maximus: the 10% design as PowerPoint, a system a meter, typed protection settings (2026-12-29)
 
 - `omega-editor-v2-sheets.js` `toPptx(built)`: any sheet set as a .pptx,
