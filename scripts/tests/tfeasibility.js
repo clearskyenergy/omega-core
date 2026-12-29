@@ -290,6 +290,7 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var many = []; for (var q = 0; q < 90; q++) many.push(T0 + '15/7/' + q);
   ok('sixty tiles a call', Object.keys((await H.readAerial({ tiles: many }, { image: function () { return Promise.resolve(Buffer.from('j')); } })).tiles).length === 60);
   var pageSrc = require('fs').readFileSync(path.join(ROOT, 'clearsky-sitefinder.html'), 'utf8');
+  ok('a photograph that was not read says why on the study itself', /maps\.photo = \{ asked: tiles\.length/.test(pageSrc) && /pieces read/.test(pageSrc));
   ok('the page writes the tiles into the study before it is drawn, and the map box needs no aspect-ratio', /feasPhotos\(d\.study, org\)\.then\(function \(\) \{ end\(feasHtml\(/.test(pageSrc) && /\.map\{[^}]*padding-top:75%/.test(pageSrc) && !/\.map\{[^}]*aspect-ratio/.test(pageSrc));
   var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
   ok('an empty deck is refused', !!empty);
