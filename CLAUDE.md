@@ -1964,7 +1964,8 @@ keeps every side the utility publishes, its range, queue and restrictions,
 `power.hostingVerify`, the card and the report's `hostingWords`). Grid Atlas
 asks the door once a pin (`hcEnsure`, `hcBlock`; `grid-atlas-dd.js ckHosting`
 is conditional on a published figure, never a pass; `tgridatlashosting.js`).
-The Site Finder is internal to Solela, never a paid product; a listing with no
+The Site Finder is internal to Solela and, since 2026-12-29, Wolf Industrial
+Partners, never a paid product; a listing with no
 utility feed shows the nearest substation from federal data, said to be so.
 **A Site Finder listing carries its own utility's answer** (2026-12-09, Tommy:
 "the software needs to take the information and merge it together like it did

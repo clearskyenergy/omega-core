@@ -679,6 +679,9 @@ use of solela which is my company we are not engaging with other organizations
 on this proprietary ip"): it is used inside Solela only, and these utilities'
 figures are not sold, published or passed to another organization. An earlier
 version of this page said it was part of a paid product; that was wrong.
+Since 2026-12-29, on the owner's decision, Wolf Industrial Partners' portal
+opens the same tools on the same terms: used for its own siting, not sold.
+It is a second organization, so the open question below now covers it too.
 Internal use narrows the question and does not answer it: Dominion's wording
 covers the results of using its tool, whoever reads them. This is
 recorded, not resolved. None of the three utilities' figures is printed in
