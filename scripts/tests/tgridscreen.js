@@ -127,6 +127,19 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   var real = G.fromHosting({ status: 200, body: ans }).hosting;
   assert.equal(real.coverage, 'read'); assert.equal(real.genKw, 700); assert.equal(real.loadKw, null, 'a generation-only map gives no load figure, never a zero'); assert.equal(real.circuit, '15001');
   assert.equal(real.band.text, 'Up to 700 kW'); assert.deepEqual(real.notes, ['restricted feeder nearby']); assert.equal(real.confident, false); assert.ok(/confirm the serving utility with a bill/.test(real.verify));
+  /* BOTH SIDES AND BOTH NAMES (2026-12-29, Tommy, with ComEd's map for 480-484 W 16th St in Chicago Heights: "we show the
+     subtation and the feeder etc we are not giving accurate deatils"). ComEd's F575 record through the registry's own
+     reader and the real door: the screen keeps the load side (790 kW) beside the generation side (0 kW), never one figure
+     for both; `substation` stays ComEd's alias, and the name ComEd's map leads with rides beside it with the feeder's
+     alias and the battery profile. */
+  var ce = HS.byKey('comed');
+  var f575 = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: { FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' }, geometry: null }] }], { lat: 41.5024, lng: -87.647, mode: 'storage' });
+  var cans = HC.compose({ unit: { kw: 500, kwh: 2000, name: 'Battery' } }, 'storage', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: ce, r: { outcome: 'features', circuits: f575, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0 } } }], [], 41.5024, -87.647);
+  var c575 = G.fromHosting({ status: 200, body: cans }).hosting;
+  assert.equal(c575.coverage, 'read'); assert.equal(c575.loadKw, 790); assert.equal(c575.genKw, 0); assert.equal(c575.storageKw, 0);
+  assert.equal(c575.circuit, 'F575'); assert.equal(c575.circuitAlias, 'F3563'); assert.equal(c575.substation, 'S0589'); assert.equal(c575.substationName, 'TDC457'); assert.equal(c575.batteryProfile, 'Yes');
+  assert.equal(real.circuitAlias, null, 'a utility with one name for its circuit carries no alias'); assert.equal(real.substationName, null); assert.equal(real.batteryProfile, null);
   /* a screen kept before the fix is read again */
   assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */

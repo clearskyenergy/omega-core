@@ -962,7 +962,25 @@ function fillOf(hit){
    | SS_N | Queue_RD | BUFF_DIST
    BESS_HC is the renderer's classification field — it is the number
    behind the purple/green/gray band. PV_HC_kW / EV_HC_kW are the
-   generation-side and load-side capacities. */
+   generation-side and load-side capacities.
+
+   WHAT COMED CALLS EACH (2026-12-29, read off the popup configuration of
+   ComEd's own web map, item 919f8bb40bd94641af9261fd7191879b, layer 75):
+     Feeder {FDR}                         Feeder Alias {FDR_N}
+     Substation {SS}                      Substation Alias {SS_N}
+     Estimated Net Load Capacity {EV_HC_kW}
+     Estimated Net Generation Capacity {PV_HC_kW}
+     Feeder DER in Queue {FDR_Q}          Battery Profile exists? {FDR_BP}
+   BESS_HC is in no popup: it is only the colour, and it is the SMALLER of
+   the two sides. This panel printed it as "BESS hosting capacity" and led
+   with it, so a circuit with 790 kW of net load capacity and no net
+   generation capacity (F575 at TDC457, Chicago Heights) read "0 kW", and it
+   printed ComEd's Substation ALIAS (S0589) as the substation. The panel now
+   uses ComEd's own words, both names, and leads with the figure a battery is
+   sized on, the net load capacity (Tommy: "Use net load"), with the
+   generation side and the queue beside it. The map's colour is still ComEd's
+   own, so the two maps agree. The proxy hands the December 2026 names back
+   under the old ones (comed-service.js legacy); both are read here. */
 function esriDate(v){
   var n=parseFloat(v);
   if(isNaN(n)||n<1e11) return (v==null?null:v);
@@ -975,17 +993,25 @@ function interpret(attrs,fields){
   for(var p in attrs){ if(attrs.hasOwnProperty(p)) k[p.toUpperCase()]=attrs[p]; }
   function num(v){ var x=parseFloat(v); return isNaN(x)?null:x; }
   function co(a,b){ return (a!=null&&a!=="")?a:b; }
+  var fdr=co(k.FEEDER, k.FDR), alias=co(k.FEEDER_N, k.FDR_N), ev=num(k.EV_HC_KW);
   return {
-    feeder:   co(k.FEEDER, k.FEEDER_N),
-    feederAlt:k.FEEDER_N,
+    feeder:   co(fdr, alias),
+    feederAlt:alias,
     bess:     num(k.BESS_HC),
     pv:       num(k.PV_HC_KW),
-    ev:       num(k.EV_HC_KW),
-    queue:    num(k.FEEDER_Q),
+    ev:       ev,
+    queue:    num(co(k.FEEDER_Q, k.FDR_Q)),
+    /* `sub` is ComEd's Substation ALIAS (S0589) and stays the key the reports and saved rows carry;
+       `subName` is what ComEd's map calls the Substation (TDC457) */
     sub:      k.SS_N,
+    subName:  k.SS,
+    profile:  k.FDR_BP,
     updated:  esriDate(k.QUEUE_RD),
     buff:     num(k.BUFF_DIST),
-    kw:       num(k.BESS_HC),
+    /* the figure a battery is sized on: ComEd's net load capacity where it publishes one, else the
+       both-ways figure. A blank load side is never read as a zero. */
+    kw:       ev!=null?ev:num(k.BESS_HC),
+    basis:    ev!=null?"load":"",
     raw:      attrs
   };
 }
@@ -1020,6 +1046,10 @@ function band(info,rendLabel){
   if(!isNaN(kw)){
     var n=Math.round(kw).toLocaleString()+" kW";
     var c=bandColor(kw);
+    /* the headline is the net load capacity, in ComEd's own words, with the generation side beside it;
+       ComEd's colour band for the circuit (the smaller side) is a row of its own below */
+    if(info.basis==="load") return {c:c,label:n,word:"Estimated Net Load Capacity"+
+      (info.pv!=null?" \u00b7 "+Math.round(info.pv).toLocaleString()+" kW net generation":"")};
     if(kw>=1001) return {c:c,label:n,word:rendLabel||"1001 kW OR MORE \u2014 strong headroom"};
     if(kw>=501)  return {c:c,label:n,word:rendLabel||"501\u20131000 kW \u2014 workable"};
     return              {c:c,label:n,word:rendLabel||"0\u2013500 kW \u2014 limited capacity"};
@@ -1186,6 +1216,29 @@ var LAYER_GRAIN={71:"Township (6x6 mi) \u2014 max circuit in block",
                  74:"Sixteenth-section \u2014 max circuit in block",
                  75:"Buffered circuit \u2014 address-resolved"};
 
+/* THE STORAGE VERDICT (2026-12-29; the Site Finder's rule, clearsky-sitefinder.html storageVerdict): which
+   battery ComEd's two published sides describe. Both above zero: export-capable up to the smaller. Load above
+   zero and no generation left: a non-export or limited-export battery up to the net load capacity; export
+   needs a ComEd study. Nothing on the load side: ComEd's pre-application report and manual verification.
+   Never a no-go: a published figure is an estimate. null where ComEd publishes no load side here. */
+function storageVerdict(info){
+  if(!info||info.ev==null) return null;
+  var load=info.ev, gen=info.pv, q=(info.queue!=null&&info.queue>0)?info.queue:0;
+  var left=(gen==null)?null:Math.max(0,gen-q);
+  function n(v){ return Math.round(v).toLocaleString()+" kW"; }
+  if(!(load>0)) return {amber:true,head:"Needs ComEd pre-application and manual verification",
+    line:"ComEd publishes 0 kW of net load capacity here"+(gen!=null?" and "+n(gen)+" of net generation capacity":"")+
+         ". A published figure alone never rules a site out: check ComEd\u2019s own map, then ask for a pre-application report."};
+  if(left==null) return {amber:true,head:"Battery up to "+n(load)+" of net load capacity",
+    line:"ComEd publishes no net generation figure here: what a battery may export is ComEd\u2019s answer."};
+  if(!(left>0)) return {amber:true,head:"Non-export or limited-export battery behind the meter: up to "+n(load),
+    line:n(load)+" of net load capacity and "+(gen>0?"no net generation capacity left ("+n(gen)+" published, "+n(q)+" in the queue)":"0 kW of net generation capacity")+
+         ". Export needs a ComEd study."};
+  var both=Math.min(load,left);
+  return {amber:false,head:"Export-capable battery: up to "+n(both),
+    line:"The smaller of "+n(load)+" of net load capacity and "+n(left)+" of net generation capacity"+(left!==gen?" left after the queue":"")+
+         (load>both?". A battery that does not export, or limits its export, can be sized up to the "+n(load)+" of net load capacity.":".")};
+}
 function showResult(ll,info,rendLabel,layerId,all){
   var b=band(info,rendLabel);
   status(info?("Loaded ComEd circuit data"+(layerId!=null?(" \u00B7 layer "+layerId):"")):
@@ -1209,26 +1262,33 @@ function showResult(ll,info,rendLabel,layerId,all){
   }
 
   if(info){
+    /* ComEd's own labels, in its popup's order; the both-ways figure is named as what it is */
+    var sv=storageVerdict(info);
+    if(sv) h+='<div class="note" id="storageVerdict" style="border-left:3px solid '+(sv.amber?"var(--amber)":"#2ea043")+';padding-left:9px;margin-bottom:4px"><b>Storage verdict: '+esc(sv.head)+'.</b> '+esc(sv.line)+'</div>';
     h+='<div class="sec">Estimated Hosting Capacity</div>';
-    h+=row("BESS hosting capacity", fmt(info.bess));
-    h+=row("PV (generation side)", fmt(info.pv));
-    h+=row("EV / load side", fmt(info.ev));
     if(info.feeder) h+=row("Feeder", info.feeder);
-    if(info.sub) h+=row("Substation", info.sub);
-    if(info.queue!=null) h+=row("Feeder DER in queue", fmt(info.queue));
-    if(info.updated) h+=row("Queue data refreshed", info.updated);
+    if(info.feederAlt&&info.feederAlt!==info.feeder) h+=row("Feeder Alias", info.feederAlt);
+    h+=row("Estimated Net Generation Capacity", fmt(info.pv));
+    h+=row("Estimated Net Load Capacity", fmt(info.ev));
+    if(info.queue!=null) h+=row("Feeder DER in Queue", fmt(info.queue));
+    if(info.profile!=null&&info.profile!=="") h+=row("Battery Profile exists?", info.profile);
+    if(info.subName) h+=row("Substation", info.subName);
+    if(info.sub) h+=row("Substation Alias", info.sub);
+    if(info.updated) h+=row("Queue Report Refresh Date", info.updated);
+    h+=row("Both ways (ComEd\u2019s map colour)", fmt(info.bess)+(rendLabel?" \u00b7 band "+rendLabel:""));
     if(info.buff!=null) h+=row("Buffer distance", Math.round(info.buff)+" ft");
     h+=row("Layer", (layerId!=null?("L"+layerId):"\u2014")+" \u00B7 "+(LAYER_GRAIN[layerId]||""));
 
     if(all&&all.length>1){
       h+='<div class="sec">All circuits covering this point ('+all.length+')</div>';
       for(var n=0;n<all.length;n++){
-        h+=row((all[n].feeder||"?")+(all[n].sub?(" \u00B7 "+all[n].sub):""), fmt(all[n].bess));
+        h+=row((all[n].feeder||"?")+((all[n].subName||all[n].sub)?(" \u00B7 "+(all[n].subName||("alias "+all[n].sub))):""),
+               "load "+fmt(all[n].ev)+" \u00B7 gen "+fmt(all[n].pv));
       }
-      h+='<div class="note">Circuit polygons are buffers and they overlap, so several feeders can cover one parcel. The headline above is the <b>best</b> of them \u2014 which feeder you can actually reach depends on the physical route and is settled by the interconnection study.</div>';
+      h+='<div class="note">Circuit polygons are buffers and they overlap, so several feeders can cover one parcel. The headline above is the one with the most <b>net load capacity</b> \u2014 which feeder you can actually reach depends on the physical route and is settled by the interconnection study.</div>';
     }
 
-    h+='<div class="note"><b>BESS_HC</b> is the field ComEd colours the map by. <b>PV</b> is generation-side headroom, <b>EV</b> is load-side. For a battery both directions matter; for a data centre, the load number binds.</div>';
+    h+='<div class="note">ComEd publishes two sides for a circuit. <b>Net load capacity</b> is what a battery can charge at and what a data centre draws on; <b>net generation capacity</b> is what a battery or solar can send back. A battery is sized on the net load capacity; what it may export is the generation side, less the queue. The map\u2019s colour is ComEd\u2019s own: the smaller of the two sides. Published figures are estimates: verify on ComEd\u2019s own map before a site is ruled in or out.</div>';
   } else {
     h+='<div class="note">'+(BLOCKED?'<b>Blocked upstream (HTTP 403).</b> ComEd\u2019s proxy refused the request \u2014 see the status bar.':'No hosting-capacity feature returned at this point. Either the address is outside ComEd territory, or the click fell between mapped circuits \u2014 try clicking directly on a coloured area.')+'</div>';
   }
@@ -1246,7 +1306,7 @@ function showResult(ll,info,rendLabel,layerId,all){
 
   h+='<div class="sec">Bankable Decision</div>';
   h+='<div class="note">ComEd\u2019s published estimate of remaining feeder capacity, resolved to your address. Screening-grade: a formal <b>interconnection / load study</b> confirms the deliverable number before you buy. ComEd\u2019s own service metadata states <b>Update Frequency: Annually</b> \u2014 treat the month in the service name as a publication date, not a guarantee of freshness.</div>';
-  if(info&&info.bess!=null){
+  if(info&&info.kw!=null){
     h+='<button class="cta" id="pSize" style="border:0;cursor:pointer;width:100%">\u26a1 Size a project here</button>';
   }
   h+='<a class="cta" href="'+COMED_APP+'" target="_blank" rel="noopener" style="background:var(--panel2);color:var(--muted)">Open ComEd\u2019s official map \u2197</a>';
@@ -1278,8 +1338,11 @@ function showResult(ll,info,rendLabel,layerId,all){
   var ps=document.getElementById("pSize");
   if(ps) ps.onclick=function(){
     var q=parseFloat(info.queue); if(isNaN(q)) q=0;
-    openDeal({addr:(ll.lat.toFixed(5)+", "+ll.lng.toFixed(5)),feeder:info.feeder,sub:info.sub,
-              val:info.bess,net:(info.bess!=null?info.bess-q:null),queue:q,
+    /* sized on the net load capacity where ComEd publishes one: the queue is generation waiting to
+       connect and is not taken off the load side (it is shown, and taken off the generation side) */
+    var onLoad=info.basis==="load";
+    openDeal({addr:(ll.lat.toFixed(5)+", "+ll.lng.toFixed(5)),feeder:info.feeder,sub:info.sub,subName:info.subName,
+              val:info.kw,net:(info.kw!=null?(onLoad?info.kw:info.kw-q):null),queue:q,basis:onLoad?"load":"",
               bess:info.bess,pv:info.pv,ev:info.ev,owner:""});
   };
 }
@@ -5180,11 +5243,11 @@ function siteCardHtml(r){
             'over 50,000 sq ft only. Ask for 12 months of bills on the call.</div>';
 
   h+='<div class="sgrp">Grid</div>';
-  h+=fld("Feeder",esc(r.feeder||""),r.sub?("substation "+r.sub):"");
-  h+=fld("Circuit capacity",kwl(r.val),"ComEd published headroom");
-  h+=fld("Already queued",r.queue!=null?kwl(r.queue):"");
+  h+=fld("Feeder",esc(r.feeder||""),r.subName?("substation "+r.subName+(r.sub?" \u00b7 alias "+r.sub:"")):r.sub?("substation alias "+r.sub):"");
+  h+=fld("Circuit capacity",kwl(r.val),r.basis==="load"?"ComEd\u2019s published net load capacity":"ComEd published headroom");
+  h+=fld("Already queued",r.queue!=null?kwl(r.queue):"",r.basis==="load"?"generation waiting to connect \u00b7 not taken off the load side":"");
   h+=fld("Available now",r.net!=null?('<b style="color:'+((r.net>=(FD.sysKw||0))?"#2ea043":"var(--amber)")+'">'+kwl(r.net)+'</b>'):"",
-         "net of queued DER");
+         r.basis==="load"?"net load capacity":"net of queued DER");
   h+=fld("PV / EV headroom",(r.pv!=null||r.ev!=null)?(kwl(r.pv)+" / "+kwl(r.ev)):"",
          "generation side / load side");
   h+=fld("Fibre",r.fb?("<b>"+r.fb.mi.toFixed(r.fb.mi<1?2:1)+" mi</b>"):"",
@@ -5239,7 +5302,7 @@ function openDeal(row){
   document.getElementById("dealTitle").textContent=(row.biz||row.owner||"Account");
   document.getElementById("dealAddr").textContent=
     (row.addr||"")+"  \u00b7  feeder "+(row.feeder||"?")+
-    "  \u00b7  "+(row.net!=null?Math.round(row.net).toLocaleString():"?")+" kW available (net of queue)";
+    "  \u00b7  "+(row.net!=null?Math.round(row.net).toLocaleString():"?")+(row.basis==="load"?" kW of net load capacity":" kW available (net of queue)");
   /* Open at the deliverable size the screen already worked out, capped by
      what the circuit will actually take. */
   var kw=row.sz?Math.round(row.sz.delivKw):Math.min(Math.round((row.net||0)*0.25),1000);
@@ -5321,13 +5384,13 @@ function calcDeal(){
   var h='';
   if(capped) h+='<div class="r-note" style="border-left-color:var(--red)"><b>Over the circuit.</b> '+
     'You have sized '+Math.round(kw).toLocaleString()+' kW against '+Math.round(r.net).toLocaleString()+
-    ' kW available net of queued DER. Interconnection will not clear this.</div>';
+    (r.basis==="load"?' kW of net load capacity.':' kW available net of queued DER.')+' Interconnection will not clear this.</div>';
 
   h+='<div class="tsheet">'+
     '<div class="hd">System</div>'+
     row2("Power","<b>"+Math.round(kw).toLocaleString()+" kW</b>")+
     row2("Energy","<b>"+Math.round(kwh).toLocaleString()+" kWh</b>  ("+hrs+" hr)")+
-    row2("Circuit available (net of queue)",(r.net!=null?Math.round(r.net).toLocaleString()+" kW":"\u2014"))+
+    row2(r.basis==="load"?"Circuit available (net load capacity)":"Circuit available (net of queue)",(r.net!=null?Math.round(r.net).toLocaleString()+" kW":"\u2014"))+
     '<div class="hd">Capital</div>'+
     row2("Installed @ "+money(capexKwh)+"/kWh",money(capex))+
     row2("ITC @ "+Math.round(itc*100)+"%","\u2212 "+money(itcVal))+
@@ -5395,8 +5458,8 @@ function termSheetText(r,struct,kw,kwh,hrs,capex,itcVal,net,dev1,cust1,omYr,term
   L.push("");
   L.push("Site            "+(r.addr||""));
   if(r.owner) L.push("Owner           "+r.owner);
-  L.push("Feeder          "+(r.feeder||"")+(r.sub?("  substation "+r.sub):""));
-  L.push("Circuit avail   "+(r.net!=null?Math.round(r.net).toLocaleString()+" kW (net of queued DER)":"unknown"));
+  L.push("Feeder          "+(r.feeder||"")+(r.subName?("  substation "+r.subName+(r.sub?" (alias "+r.sub+")":"")):r.sub?("  substation alias "+r.sub):""));
+  L.push("Circuit avail   "+(r.net!=null?Math.round(r.net).toLocaleString()+(r.basis==="load"?" kW (net load capacity)":" kW (net of queued DER)"):"unknown"));
   L.push("");
   L.push("System          "+Math.round(kw).toLocaleString()+" kW / "+Math.round(kwh).toLocaleString()+" kWh ("+hrs+" hr)");
   L.push("Ownership       Developer owns, operates and maintains. Customer capex $0.");

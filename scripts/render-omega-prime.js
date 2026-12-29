@@ -119,8 +119,8 @@ var FX = {
 };
 function Esri(rows) { return { features: rows.map(function (r) { return { attributes: { NAME: r[1], Utility_ID: r[0], TYPE: r[2], STATE: r[3] || '', HOLDING_CO: r[1], Total_Customer_Count_2024: r[4] || null, Shape__Area: r[5] || null } }; }) }; }
 var COMED = { features: [
-  { attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 16000, EV_HC_kW: 16000, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
-  { attributes: { Feeder: 'F0301', SS_N: 'Crawford TSS 21', BESS_HC: 900, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
+  { attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 16000, EV_HC_kW: 16000, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
+  { attributes: { Feeder: 'F0301', Feeder_N: 'F1301', SS: 'Crawford TSS 21', SS_N: 'S0021', BESS_HC: 900, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
 /* the territory layers and the utilities' maps, as the door asks them */
 function netFor(lat, lng) {
   var mesa = lng < -100;
@@ -337,6 +337,8 @@ function until(p, fn, arg, ms) { return p.waitForFunction(fn, arg, { timeout: ms
     ok('the substation goes to the door in km', hb.substation && hb.substation.name === 'Crawford' && hb.substation.kv === 138 && hb.substation.km > 0.5 && hb.substation.km < 1.5, hb.substation);
     ok('the verdict is the engine\'s: F0297 fits with 10,725 kW of room', circ && /Circuit F0297/.test(circ) && /Fits\./.test(circ) && /10,725 kW/.test(circ) && /ComEd published \(battery\)/.test(circ) && /− 4,895 kW/.test(circ), circ && circ.slice(0, 500));
     ok('where the power comes from, and the provenance', /Where the power comes from/.test(circ) && /Crawford TSS 21/.test(circ) && /refreshed 2026-09-30/.test(circ), circ && circ.slice(0, 900));
+    /* ComEd names a circuit and its substation twice (2026-12-29): the alias is never printed as the substation */
+    ok('the circuit and its substation as ComEd\'s own map names them', /substation Crawford TSS 21 \(alias S0021\)/.test(circ) && /CircuitF0297 · alias F1297/.test(circ) && /SubstationCrawford TSS 21 \(alias S0021\)/.test(circ) && /Battery profile exists\?Yes/.test(circ) && !/queue report|substation S0021|SubstationS0021/.test(circ), circ && circ.slice(0, 1400));
     var verify = await p.$eval('#sf-verify', function (a) { return { href: a.getAttribute('href'), text: a.textContent, target: a.target }; }).then(null, function () { return null; });
     ok('"Check it on" the utility\'s own map', verify && verify.href === CS.REFERER && /^Check it on ComEd/.test(verify.text) && verify.target === '_blank', verify);
     ok('the pill names the utility', /^ComEd · hosting capacity$/.test(await text(p, '#utilPill')), await text(p, '#utilPill'));

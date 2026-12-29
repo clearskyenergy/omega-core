@@ -194,7 +194,7 @@ var SITES = {
   chicago: { anchor: { lat: 41.81522, lng: -87.62261 }, address: '3400 S Federal St, Chicago, IL 60616',
     sub: { attributes: { NAME: 'Crawford', MAX_VOLT: 138, OWNER: 'Commonwealth Edison' }, geometry: { x: -87.6150, y: 41.8210 } },
     net: network([[/Electricity_Rates_H3_Res5/, Esri([['4110', 'COMMONWEALTH EDISON CO', 'INVESTOR OWNED', 'IL', 4130749, 6.1e10]])], [/tigerweb/, Places('Chicago')],
-      [COMED_AT, { features: [{ attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } }] }]]) },
+      [COMED_AT, { features: [{ attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } }] }]]) },
   mesa: { anchor: { lat: 33.4152, lng: -111.8329 }, address: '29 W Main St, Mesa, AZ 85201', sub: MESA_SUB,
     net: network([[/Electricity_Rates_H3_Res5/, Esri(MESA_ROWS)], [/tigerweb/, Places('Mesa')],
       [MESA_AREA, { features: [{ attributes: { FACILITYID: 'ELSA2' }, geometry: square(33.4152, -111.8329, 1500) }] }]]) },
@@ -282,6 +282,8 @@ wait(function () { return !!VG.record(); }).then(function () {
   check(VG.card().lines.some(function (r) { return r.href === CS.REFERER; }), 'ComEd\'s own map, to check it');
   check(/Source: ComEd's published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-09-30, resolved at the parcel\./.test(text), 'the source, in the answer\'s words');
   check(!/Feeder_Q|BESS_HC/.test(text), 'no upstream field name on the card');
+  check(/Where the power comes from: substation Crawford TSS 21 \(alias S0021\) · /.test(text) && !/substation S0021/.test(text), 'the substation by ComEd\'s own name, its alias named as the alias (the shared client\'s names rule)');
+  check(rec.circuit.substation === 'S0021' && rec.circuit.substationName === 'Crawford TSS 21' && rec.circuit.alias === 'F1297', 'and the record keeps both beside the key it always kept');
   check(!whoOf(VG.card().lines).length && primeWords(lastAnswer) === '', 'a figure read for the one utility mapped: no list, here or in Prime');
   return at(SITES.mesa);
 }).then(function (m) {

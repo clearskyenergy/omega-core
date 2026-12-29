@@ -183,7 +183,9 @@ function network(routes) {
 var MESA_AREA = /GCX_ExploreMesa\/MapServer\/13\/query/;
 function square(lat, lng, m) { var a = m / 111320, b = m / (111320 * Math.cos(lat * Math.PI / 180)); return { rings: [[[lng - b, lat - a], [lng + b, lat - a], [lng + b, lat + a], [lng - b, lat + a], [lng - b, lat - a]]] }; }
 var COMED_AT = new RegExp('^' + CS.SERVICE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/' + CS.ATTRIB_LAYER + '/query\\?');
-var FEATURE = { attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } };
+/* ComEd's record as its own map prints it (2026-12-29): the feeder with its alias, the substation with its alias,
+   and whether a battery profile exists */
+var FEATURE = { attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } };
 var CHICAGO = { lat: 41.81522, lng: -87.62261, address: '3400 S Federal St, Chicago, IL',
   sub: { name: 'Crawford', voltageKv: 138, distanceKm: 1.2, owner: 'ComEd' },
   net: network([[/Electricity_Rates_H3_Res5/, Esri([['4110', 'COMMONWEALTH EDISON CO', 'INVESTOR OWNED', 'IL', 4130749, 6.1e10]])],
@@ -273,6 +275,44 @@ function samePrime(h, res, what) {
 }
 
 /* ── the one list by itself: drawn as the door sends it, nothing judged ── */
+/* A CIRCUIT'S NAMES AS ITS UTILITY PRINTS THEM (2026-12-29): the one rule Omega Prime's Circuit step, Site Map's Grid
+   Check, Site Plan's layer and the proposal's site line read. ComEd's own map names a circuit and its substation
+   twice (Feeder F575 with Feeder Alias F3563, Substation TDC457 with Substation Alias S0589); the door's `substation`
+   is the alias there, so it is never printed as the substation. */
+(function () {
+  var N = ctx.OmegaGridVerdict.names;
+  function say(c, key) { var n = N(c, key); return n.lead + (n.other ? ' (' + n.other + ')' : '') + ' | ' + n.substation + (n.profile ? ' | ' + n.profile : ''); }
+  assert.equal(say({ id: 'F575', name: 'queue report F3563', alias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes' }, 'comed'),
+    'F575 (alias F3563) | TDC457 (alias S0589) | Yes', 'ComEd\'s F575 as its own map prints it'); count++;
+  assert.equal(say({ id: 'L5131', name: 'queue report F1978', substation: 'S0711' }, 'comed'), 'L5131 (alias F1978) | alias S0711',
+    'a record kept before the names were carried: the feeder alias under its own word, and the alias said to be an alias'); count++;
+  assert.equal(say({ id: 'L5131', name: 'queue report F1978', substation: 'S0711' }, null), 'L5131 (alias F1978) | alias S0711', 'known by its shape when no utility key rides with it'); count++;
+  assert.equal(say({ utility: 'ComEd', utilityKey: 'comed', id: 'L5131', substation: 'S0711' }), 'L5131 | alias S0711', 'the project\'s grid record, by its own utility key'); count++;
+  assert.equal(say({ utility: 'ComEd', id: 'L5131', substation: 'S0711' }), 'L5131 | alias S0711', 'and an older one, by the utility it names'); count++;
+  assert.equal(N({ id: 'L5131', substation: 'S0711' }, 'comed').aliasOnly, true); assert.equal(N({ id: 'F575', substation: 'S0589', substationName: 'TDC457' }, 'comed').aliasOnly, false); count += 2;
+  assert.equal(say({ id: 'F575', alias: 'F575', substation: 'TDC457', substationName: 'TDC457' }, 'comed'), 'F575 | TDC457', 'a name that repeats is said once'); count++;
+  /* every other utility prints as it did */
+  assert.equal(say({ id: 'EF-12', name: '', substation: 'Eastfield North' }, 'eastfield'), 'EF-12 | Eastfield North'); count++;
+  assert.equal(say({ id: 'NWK-4411', name: 'Newark 4411', substation: 'Federal Square' }, 'pseg'), 'NWK-4411 (Newark 4411) | Federal Square'); count++;
+  assert.equal(say({ id: '', name: 'nearest transformer point', substation: '' }, 'jcpl'), 'nearest transformer point | ', 'a source with no circuit id leads with its name'); count++;
+  assert.equal(say({ id: '15001', name: '15001', substation: 'Sub 12' }, 'pepco'), '15001 | Sub 12', 'a name that is the id is said once'); count++;
+  assert.equal(say(null, 'comed'), ' | ', 'nothing read, nothing named'); count++;
+  /* the records keep the names only where the door gives them: another utility's record is byte for byte what it was */
+  var plain = ctx.OmegaGridVerdict.hostingSummary({ utility: { key: 'pseg', display: 'PSE&G' }, coverage: 'read', best: 0, circuits: [{ id: 'NWK-4411', name: 'Newark 4411', substation: 'Federal Square', publishedKw: 900 }] });
+  assert.ok(!('alias' in plain.circuit) && !('substationName' in plain.circuit) && !('batteryProfile' in plain.circuit), 'no empty names on a record whose utility gives none'); count++;
+  var named = ctx.OmegaGridVerdict.hostingSummary({ utility: { key: 'comed', display: 'ComEd' }, coverage: 'read', best: 0, circuits: [{ id: 'F575', name: 'queue report F3563', alias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes', loadKw: 790, genKw: 0, storageKw: 0 }] });
+  assert.equal([named.circuit.alias, named.circuit.substation, named.circuit.substationName, named.circuit.batteryProfile].join('|'), 'F3563|S0589|TDC457|Yes'); count++;
+  /* the pages carry no rule of their own, and name no utility: they ask the client */
+  assert.match(panelSrc, /G\.names\(c, key\)/); assert.match(fs.readFileSync(path.join(ROOT, 'omega-prime.html'), 'utf8'), /GV\.names\(c, key\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'omega-editor-v2-grid.js'), 'utf8'), /GV\.names\(best, res\.utility && res\.utility\.key\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'api/customer-quote.js'), 'utf8'), /require\('\.\.\/omega-grid-verdict\.js'\)\.OmegaGridVerdict/); count += 4;
+  /* ... and the deploy carries the client with the proposal's door, as it carries the other root files that door requires */
+  var bundled = String((JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).functions['api/customer-quote.js'] || {}).includeFiles || '');
+  assert.ok(/[{,]omega-grid-verdict\.js[,}]/.test(bundled) && /omega-prime-project\.js/.test(bundled), 'vercel.json bundles omega-grid-verdict.js with api/customer-quote.js: ' + bundled); count++;
+  /* the client loads on a server: no window, no document, nothing asked at load */
+  var asServer = require(path.join(ROOT, 'omega-grid-verdict.js')).OmegaGridVerdict;
+  assert.equal(typeof asServer.names, 'function'); assert.equal(asServer.names({ id: 'F575', alias: 'F3563', substation: 'S0589', substationName: 'TDC457' }, 'comed').substation, 'TDC457 (alias S0589)'); count += 2;
+})();
 var WS = ctx.OmegaGridVerdict.whoServes, APS_E = HS.byKey('aps'), SRP_E = HS.byKey('srp');
 function cand(key, o) {
   var e = HS.byKey(key), c = { eiaId: e.eiaIds[0], name: e.display.toUpperCase(), display: e.display, weak: false, hosting: HS.publication(e) };
@@ -349,9 +389,10 @@ idle().then(function () {
   assert.equal(r.coverage, 'read'); assert.equal(r.utility.display, 'ComEd'); assert.equal(r.territory.confident, true); count += 3;
   var g = S.grid;
   assert.deepEqual(Object.keys(g.substation).sort(), ['chip', 'km', 'kv', 'miles', 'name', 'source', 'state']); assert.equal(g.substation.miles, 0.75); count += 2;
-  assert.deepEqual(Object.keys(g.circuit).sort(), ['addressResolved', 'at', 'band', 'basis', 'coverage', 'eiaId', 'grain', 'headroomKw', 'id', 'ledgerId', 'netKw',
-    'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'utility', 'utilityKey'], 'GV.fromHosting\'s record, the one Prime writes'); count++;
-  assert.equal(g.circuit.utility, 'ComEd'); assert.equal(g.circuit.id, 'F0297'); assert.equal(g.circuit.substation, 'Crawford TSS 21'); count += 3;
+  assert.deepEqual(Object.keys(g.circuit).sort(), ['addressResolved', 'alias', 'at', 'band', 'basis', 'batteryProfile', 'coverage', 'eiaId', 'grain', 'headroomKw', 'id', 'ledgerId', 'netKw',
+    'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'substationName', 'utility', 'utilityKey'], 'GV.fromHosting\'s record, the one Prime writes, with the names ComEd gives beside the key it always kept'); count++;
+  assert.equal(g.circuit.utility, 'ComEd'); assert.equal(g.circuit.id, 'F0297'); assert.equal(g.circuit.substation, 'S0021', 'the key every stored record holds: ComEd\'s Substation Alias'); count += 3;
+  assert.equal(g.circuit.substationName, 'Crawford TSS 21', 'the substation as ComEd names it'); assert.equal(g.circuit.alias, 'F1297'); assert.equal(g.circuit.batteryProfile, 'Yes'); count += 3;
   assert.equal(g.circuit.netKw, 10725); assert.equal(g.circuit.publishedKw, 15620); assert.equal(g.circuit.queuedKw, 4895); assert.equal(g.circuit.headroomKw, 8217); count += 4;
   assert.equal(g.circuit.queueNetted, false); assert.equal(g.circuit.basis, 'storage'); assert.equal(g.circuit.addressResolved, true); count += 3;
   assert.equal(g.circuit.utilityKey, 'comed'); assert.equal(g.circuit.eiaId, '4110'); assert.equal(g.circuit.coverage, 'read'); assert.ok(g.circuit.at); count += 4;
@@ -365,7 +406,11 @@ idle().then(function () {
   assert.match(h, /the utility’s headline, gross of the queue/); assert.match(h, /− 4,895 kW/); assert.match(h, /subtracted here; the utility does not/); count += 3;
   assert.ok(h.indexOf(esc(COMED_SAY)) > 0, 'the panel says the sentence'); count++;
   assert.match(h, />Serving utility</); assert.match(h, /font-weight:700">ComEd<\/div><div style="font-size:11px;color:var\(--sub,#64748B\)">hosting capacity</); count += 2;
-  assert.match(h, /font-weight:700">ComEd circuit F0297</); assert.match(h, /out of Crawford TSS 21/); count += 2;
+  assert.match(h, /font-weight:700">ComEd circuit F0297</); assert.match(h, /out of Crawford TSS 21 \(alias S0021\)</, 'the substation by ComEd\'s own name, its alias named as the alias'); count += 2;
+  /* where the power comes from: the feeder with its alias, the substation with its alias, the battery profile */
+  var hText = h.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, '\'').replace(/\s+/g, ' ');
+  assert.match(hText, /Circuit F0297 · alias F1297 Substation Crawford TSS 21 \(alias S0021\) Battery profile exists\? Yes /, 'ComEd\'s names, as its own map prints them'); count++;
+  assert.ok(!/queue report|Substation S0021/.test(hText), 'the alias is never printed as the substation, nor the feeder alias under our old word for it'); count++;
   assert.ok(h.indexOf('href="' + esc(CS.REFERER) + '"') > 0 && /Check it on ComEd&#39;s hosting capacity map ↗/.test(h), 'ComEd\'s own map to verify'); count++;
   assert.match(h, /Where the power comes from/); count++;
   assert.match(h, /Source: ComEd&#39;s published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-09-30\./); count++;

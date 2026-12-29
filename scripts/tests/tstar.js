@@ -48,9 +48,15 @@ function savedHarness() {
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../../omega-site-saves.js'), 'utf8'), context);
+  /* capacityFields and the three it asks: what a starred site keeps about its circuit's capacity (the figure it was
+     sized on and which published figure that is), 2026-12-29 */
   ['loadSaved', 'savedWriteDone', 'syncSavedView', 'persistSaved', 'starSite',
-    'isSaved', 'recordFromLookup', 'setCurrent'].forEach(function (name) {
-    var body = html.slice(html.indexOf('  function ' + name + '('));
+    'isSaved', 'recordFromLookup', 'setCurrent', 'natOf', 'loadSized', 'capacityBasisOf', 'capacityFields', 'othersOf'].forEach(function (name) {
+    var at = html.indexOf('\n  function ' + name + '(');
+    assert(at >= 0, 'Missing function ' + name);
+    var body = html.slice(at + 1), line = body.slice(0, body.indexOf('\n'));
+    /* a function written on one line is its line */
+    if (/\}\s*$/.test(line) && line.split('{').length === line.split('}').length) { vm.runInContext(line, context); return; }
     var end = body.indexOf('\n  }');
     assert(end >= 0, 'Missing function ' + name);
     vm.runInContext(body.slice(0, end + 4), context);

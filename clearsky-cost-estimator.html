@@ -1598,6 +1598,22 @@ function readFile(f){
 /* ══════════════════════════════════════════════════════════════════════════
    RENDER — the rail
    ══════════════════════════════════════════════════════════════════════════ */
+/* THE UTILITY'S TWO SIDES AND THE BATTERY FIGURE (2026-12-23). The Site Finder's packet names them as the utility's
+   map does: netLoadKw is the load side, netGenerationKw the generation side, batteryKw the figure for a battery that
+   does both (the smaller of the two). A packet written before that has no batteryKw: it carried the battery figure
+   AS netLoadKw and the load side as loadSideKw, and is read that way, so "Net load capacity" is never the battery
+   figure whichever packet is dropped here.
+
+   WHICH SIDE THE BATTERY IS SIZED ON (2026-12-29, Tommy: "Use net load"). On ComEd the Site Finder sizes a battery
+   on the net load capacity, and its packet says so (capacity.sizedOn "load"): that row is then marked as the one
+   the size comes from, and the both-ways figure is one more published fact, not the battery's. A packet without the
+   word is read as it was: the both-ways figure is the battery's. */
+function packetCapacity(cap){
+  cap = cap || {};
+  var old = !Object.prototype.hasOwnProperty.call(cap, "batteryKw");
+  return { gen: cap.netGenerationKw, load: old ? cap.loadSideKw : cap.netLoadKw, battery: old ? cap.netLoadKw : cap.batteryKw,
+           sizedOnLoad: !old && cap.sizedOn === "load" };
+}
 function renderPacketSummary(){
   var el = $("pkSum"), p = S.packet;
   if (!p) { el.innerHTML = ""; return; }
@@ -1617,8 +1633,14 @@ function renderPacketSummary(){
   h += row("Position", site.positionQuality, site.positionIsBuilding ? "on the building" : "NOT the building");
   h += row("Utility", ut.name, null);
   h += row("Circuit", pv(ut.circuit), psrc(ut.circuit));
-  h += row("Net load capacity", pv(cap.netLoadKw) != null ? n0(pv(cap.netLoadKw)) + " kW" : null,
-           (cap.netLoadKw && cap.netLoadKw.asOf) ? "as of " + cap.netLoadKw.asOf : psrc(cap.netLoadKw));
+  var sides = packetCapacity(cap);
+  function capRow(lab, f, also){
+    var src = (f && f.asOf) ? "as of " + f.asOf : psrc(f);
+    return row(lab, pv(f) != null ? n0(pv(f)) + " kW" : null, also ? (src ? src + " \u00b7 " + also : also) : src);
+  }
+  h += capRow("Net generation capacity", sides.gen);
+  h += capRow("Net load capacity", sides.load, sides.sizedOnLoad ? "the battery is sized on this" : "");
+  h += capRow(sides.sizedOnLoad ? "Both ways (the smaller side)" : "Battery, both ways", sides.battery);
   h += row("Still sellable", pv(cap.sellableKw) != null ? n0(pv(cap.sellableKw)) + " kW" : null, psrc(cap.sellableKw));
   h += row("Sized at", sz.batteryKw != null ? n0(sz.batteryKw) + " kW \u00b7 " + n0(sz.batteryKwh) + " kWh" : null,
            sz.bindingConstraint ? "bound by " + sz.bindingConstraint : null);

@@ -23,15 +23,28 @@
      pass         only on a reading that can answer the check's own question,
                   and it still says who confirms it;
      conditional  read, and something a person has to clear;
-     risk         a figure that was READ fails the check (capacity under the
-                  floor, no room for one enclosure on a lot that was read whole,
-                  a moratorium reported in force in the lot's own jurisdiction);
+     risk         a figure that was READ fails the check (no room for one
+                  enclosure on a lot that was read whole, a moratorium reported
+                  in force in the lot's own jurisdiction);
      open         a document or a decision only a person produces (a survey, a
                   title commitment, the host's terms): the public record says
                   what it can meanwhile and never stands in for it;
      unknown      the service did not answer. Never a pass, never a zero.
    The gate's verdict is never a plain "Go": the furthest a first screen reaches
    is "Conditional Go". "No-Go" and "On Hold" are given only on a `risk`.
+
+   HOSTING CAPACITY IS NEVER A NO-GO ON ITS OWN (2026-12-29, Tommy, of 480-484 W
+   16th St in Chicago Heights, where the study read 0 kW and ComEd's own map
+   published 790 kW of net load capacity: "the tool must never auto-declare a
+   site No-Go from hosting capacity alone. Hosting capacity is verified
+   manually first"). A utility's published map is an estimate. A capacity
+   figure that was read and is under the floor is `conditional`, with the
+   utility's own map and a pre-application report as what clears it, and the
+   verdict is "Active / Screening" (key `verify`): the site waits for a person,
+   it is not ruled out. The figure is the side the study judges a battery on
+   (feasibility.powerOf: the load side where the Site Finder sizes it there),
+   and both sides are said. A generation side with nothing left is a condition
+   on a battery that would export, never the stop.
 
    WHAT IS NOT IN THIS FILE: a developer's commercial terms. The rent it offers,
    its lease options, the programme's prices and its per-site maximum are the
@@ -47,7 +60,10 @@
 var SF = require('./site-fit');                          /* the ONE rectangle packer */
 var ZW = require('../../omega-zoning-watch.js');         /* the zoning and legislation tracker's own match and standing */
 
-var VERSION = 1;
+/* 2: a capacity figure READ under the floor is no longer a No-Go (2026-12-29, the owner's rule: hosting capacity is
+   verified manually first, and the tool never rules a site out on a published figure alone). It is a condition, the
+   site stays in screening, and the capacity check says what to verify and with whom. A No-Go is the lot's alone. */
+var VERSION = 2;
 var READ = '2026-12-26';
 
 var CODE = {
@@ -255,26 +271,47 @@ function check(n, key, label, record, status, value, note, who, crm) {
 function col(title, value) { return { column: title, value: value }; }
 
 function ckCapacity(c) {
-  var p = c.power || {}, h = c.hosting, free = p.storageKw != null ? p.storageKw : p.loadKw, side = p.storageKw != null ? 'for storage' : 'for new load', crm = [], bits = [], st, note;
+  var p = c.power || {}, h = c.hosting, onLoad = p.sizedOn === 'load', crm = [], bits = [], st, note, short = false, util = c.utility || 'the serving utility';
+  /* the side the battery is judged on is the study's (feasibility.powerOf); a caller without that word is read as it always was */
+  var free = p.batteryKw !== undefined ? p.batteryKw : p.storageKw != null ? p.storageKw : p.loadKw;
+  var side = onLoad ? 'of load capacity' : p.storageKw != null ? 'free for storage' : 'free for new load';
   var sub = str(p.substation, 120) || (c.station && c.station.substation ? str(c.station.substation, 100) + ' (nearest transmission substation)' : '');
   if (sub) crm.push(col('Substation', sub));
+  /* what clears a capacity question: the utility's own map at the address, then its pre-application report */
+  var ask = 'Verify it with ' + util + ': its own hosting-capacity map at the address, then a pre-application report' + (p.circuit ? ' on circuit ' + p.circuit : '') + '.';
   if (free == null) {
     st = 'unknown';
-    note = (p.note ? str(p.note, 300) + ' ' : h && h.verify ? str(h.verify, 300) + ' ' : 'No capacity figure was read from the utility\'s published map at this point. ') + 'A pre-application report from ' + (c.utility || 'the serving utility') + ' answers it.';
+    note = (p.note ? str(p.note, 300) + ' ' : h && h.verify ? str(h.verify, 300) + ' ' : 'No capacity figure was read from the utility\'s published map at this point. ') + 'A pre-application report from ' + util + ' answers it.';
   } else {
-    bits.push(kw(free) + ' free ' + side);
+    bits.push(kw(free) + ' ' + side);
+    /* judged on the load side: the generation side is said beside it, read or not */
+    if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' : 'generation side not read');
     if (p.circuit) bits.push('circuit ' + p.circuit);
     if (p.substation) bits.push(p.substation);
     if (h && h.coverage === 'read') bits.push(num(h.queuedKw) != null ? 'queue ' + kw(h.queuedKw) + (h.queueNetted ? ' (already netted)' : '') : 'queue not published');
     crm.push(col('Available hosting capacity (MW)', Math.round(free) / 1000));
-    if (free < c.floorKw) { st = 'risk'; note = 'The circuit shows ' + kw(free) + ' free, under the ' + kw(c.floorKw) + ' floor for a commercial battery (' + p.from + ').'; }
-    else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + ' the circuit shows free: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.'; }
-    else { st = 'pass'; note = 'From ' + p.from + '. Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    var of = onLoad ? ' of load capacity' : ' free';
+    /* what the generation side means for a battery judged on the load side */
+    var exp = !onLoad ? '' : p.genFreeKw == null ? ' The generation side was not read: what the battery may discharge to the grid is ' + util + '\'s answer.'
+      : p.genFreeKw <= 0 ? ' No generation capacity is free on the circuit' + (p.genKw > 0 ? ' (the queue takes what is published)' : '') + ', so this reads as a battery that does not export, or limits its export, up to the load capacity: export needs ' + util + '\'s study.'
+      : p.genFreeKw < free ? ' The generation side has ' + kw(p.genFreeKw) + ' free: a battery that exports is held to that, one that does not to the load capacity.'
+      : ' The generation side has ' + kw(p.genFreeKw) + ' free, so a battery that exports fits as well.';
+    if (free < c.floorKw) {
+      /* READ and under the floor: a person verifies it. Never a no-go from a published map alone. */
+      st = 'conditional'; short = true;
+      note = 'The utility\'s published map shows ' + kw(free) + of + ', under the ' + kw(c.floorKw) + ' floor for a commercial battery (' + p.from + '). A published map is an estimate and does not rule a site out on its own. ' + ask;
+    }
+    else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + of + ' the circuit shows: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.' + exp; }
+    else if (onLoad && (p.genFreeKw == null || p.genFreeKw <= 0)) { st = 'conditional'; note = 'Judged on the load side, what a battery can charge at: ' + kw(free) + ' (' + p.from + ').' + exp + ' Published, not a commitment: the pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    else { st = 'pass'; note = 'From ' + p.from + '.' + (onLoad ? ' Judged on the load side, what a battery can charge at.' + exp : '') + ' Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
     if (h && h.verify) note += ' ' + str(h.verify, 240);
     if (h && h.coverage === 'read' && h.addressResolved === false) note += ' The circuit was read for the block, not resolved at the address.';
   }
   crm.unshift(col('G1: Utility capacity map', G1_LABEL[st]));
-  return check(1, 'capacity', 'Utility capacity maps check', 'Substation and feeder, available hosting capacity, feeder and substation queue', st, bits.join(' · '), note, c.utility || 'The serving utility', crm);
+  var out = check(1, 'capacity', 'Utility capacity maps check', 'Substation and feeder, available hosting capacity, feeder and substation queue', st, bits.join(' \u00b7 '), note, c.utility || 'The serving utility', crm);
+  /* read, and under the floor: the verdict waits on the utility (verdictOf), it does not rule the site out */
+  out.short = short; out.ask = ask;
+  return out;
 }
 
 function ckSpace(c) {
@@ -544,11 +581,16 @@ var VERDICT_GROUP = { 'Conditional Go': 'g1', 'No-Go': 'hold', 'On Hold': 'hold'
 function verdictOf(g1, c) {
   var by = {}; g1.checks.forEach(function (x) { by[x.key] = x; });
   var cap0 = by.capacity, sp = by.space, pm = by.permitting, reasons = [], key, label, group;
-  if (cap0.status === 'risk' || sp.status === 'risk') {
+  /* a No-Go is the lot's alone: a lot read whole that fits no enclosure. Never the utility's published capacity. */
+  if (sp.status === 'risk') {
     key = 'no-go'; label = 'No-Go'; group = 'hold';
-    if (cap0.status === 'risk') reasons.push(cap0.note);
-    if (sp.status === 'risk') reasons.push('No ' + PLAN.label + ' fits the lot\'s clear ground at the fire code\'s clearances.');
+    reasons.push('No ' + PLAN.label + ' fits the lot\'s clear ground at the fire code\'s clearances.');
   } else if (pm.status === 'risk') { key = 'hold'; label = 'On Hold'; group = 'hold'; reasons.push(pm.value + ': ' + pm.note.split(' Tracker as of')[0]); }
+  else if (cap0.short) {
+    /* capacity read under the floor: the site stays in screening until the utility's answer is in hand */
+    key = 'verify'; label = 'Active / Screening'; group = 'intake';
+    reasons.push(cap0.note.split(' Verify it with ')[0]);
+  }
   else if (cap0.status === 'unknown' || sp.status === 'unknown') {
     key = 'screening'; label = 'Active / Screening'; group = 'intake';
     if (cap0.status === 'unknown') reasons.push('The circuit\'s free capacity was not read, so Gate 1 cannot be judged yet.');
@@ -561,7 +603,8 @@ function verdictOf(g1, c) {
   }
   group = VERDICT_GROUP[label];
   var next = [];
-  if (cap0.status !== 'risk') next.push('Ask ' + (c.utility || 'the serving utility') + ' for a pre-application report' + (c.power && c.power.circuit ? ' on circuit ' + c.power.circuit : '') + '.');
+  if (cap0.short) next.push(cap0.ask);
+  else next.push('Ask ' + (c.utility || 'the serving utility') + ' for a pre-application report' + (c.power && c.power.circuit ? ' on circuit ' + c.power.circuit : '') + '.');
   if (pm.status === 'risk' || pm.status === 'conditional') next.push('Confirm with ' + (c.jur.read ? c.jur.ahj : 'the planning department') + ' that no moratorium or pause on battery storage stands.');
   next.push('Get ' + (c.jur.read ? c.jur.ahj + '\'s' : 'the authority\'s') + ' zoning determination in writing.');
   next.push('File a design request with ' + oneCall(c) + ' and ask the host for the plat, the survey and any geotechnical report.');
@@ -569,6 +612,7 @@ function verdictOf(g1, c) {
   return { key: key, label: label, group: group, groupTitle: BOARD.groups[group], reasons: reasons, next: next,
     words: key === 'conditional' ? 'The site clears the first screen and goes into Gate 1 for a person to finish. Nothing here is a commitment by the utility or an approval by the authority.'
       : key === 'no-go' ? 'That is a figure that was read. A different size, product or lot is a different study.'
+      : key === 'verify' ? 'Hosting capacity is verified with the utility before a site is ruled in or out: the site stays in screening until that answer is in hand.'
       : key === 'hold' ? 'Confirm it with the jurisdiction before anything is spent.'
       : 'Read what is missing, then run the study again.' };
 }

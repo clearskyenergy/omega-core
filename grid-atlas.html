@@ -1800,23 +1800,35 @@ function hcEnsure(ll){
 function kvOf(v){ v=+v; return v>0&&isFinite(v)?v:0; }
 function hcKw(v){ return Math.round(v).toLocaleString()+" kW"; }
 function hcHttps(u){ return /^https:\/\/[^\s"'<>]+$/i.test(String(u||""))?String(u):""; }
+/* the storage figure is the SMALLER of the two sides wherever a utility publishes both and the figure equals the
+   smaller (ComEd's BESS_HC, and every figure the door works out from two sides): it is then one of the two
+   numbers already shown, never a third reading */
+function hcBothWays(c){ return !!c&&c.storageKw!=null&&c.genKw!=null&&c.loadKw!=null&&c.storageKw===Math.min(c.genKw,c.loadKw); }
 /* the door's answer in the few facts the panel, the glance line and the
-   checklist read: { read, utility, kw, words, unsure, c } */
+   checklist read: { read, utility, kw, words, unsure, c, loadKw, genKw }.
+   THE TWO SIDES, EACH NAMED (2026-12-29, Tommy, of ComEd's F575 in Chicago Heights, 790 kW of net load capacity
+   beside no net generation capacity: "we need to make sure the details of net load capacity is correct"). The
+   words led with the storage figure and left the generation side out when the two were equal, so that circuit
+   read "0 kW storage, 790 kW load" and the checklist called it "no remaining capacity". The load side and the
+   generation side are now said first, each by name; a storage figure is added only where it is a figure of its
+   own. `kw` stays the storage figure (the smaller side) and the sides ride beside it for the checklist. */
 function hcSummary(res){
   if(!res) return null;
   var u=res.utility&&(res.utility.display||res.utility.key)||"", t=res.territory||{};
   var c=(res.coverage==="read"&&res.circuits&&res.best!=null)?res.circuits[res.best]:null;
   var parts=[], kw=null;
   if(c){
-    if(c.storageKw!=null){ parts.push(hcKw(c.storageKw)+" storage"); kw=c.storageKw; }
-    if(c.genKw!=null&&c.genKw!==c.storageKw){ parts.push(hcKw(c.genKw)+" generation"); if(kw==null) kw=c.genKw; }
-    if(c.loadKw!=null){ parts.push(hcKw(c.loadKw)+" load"); if(kw==null) kw=c.loadKw; }
+    if(c.loadKw!=null) parts.push(hcKw(c.loadKw)+" load");
+    if(c.genKw!=null) parts.push(hcKw(c.genKw)+" generation");
+    if(c.storageKw!=null&&!hcBothWays(c)) parts.push(hcKw(c.storageKw)+" storage");
+    kw=c.storageKw!=null?c.storageKw:(c.genKw!=null?c.genKw:(c.loadKw!=null?c.loadKw:null));
     if(!parts.length&&c.publishedKw!=null){ parts.push(hcKw(c.publishedKw)); kw=c.publishedKw; }
   }
   /* a figure the utility does not tie to this address (its nearest transformer
      point, grid cell or line) is the utility's own, and still to verify here */
   var srcv=res.source||{}, verify=!!c&&srcv.addressResolved!==true;
   if(c&&parts.length) return {read:true,utility:u,kw:kw,c:c,unsure:t.confident!==true,verify:verify,
+    loadKw:c.loadKw==null?null:c.loadKw,genKw:c.genKw==null?null:c.genKw,
     words:(u?u+": ":"")+parts.join(", ")+((c.id||c.name)?" on "+(c.id||c.name):"")};
   return {read:false,utility:u,kw:null,c:null,unsure:t.confident!==true,
     words:"Verify with "+(u||"the utility")+": no hosting capacity figure was read from the utility’s own feed at this point."};
@@ -1831,9 +1843,13 @@ function hcBlock(){
   var src=res.source||{}, c=sm.c;
   if(sm.read){
     h+='<div class="hint" style="margin:2px 0">'+esc(sm.utility||"The utility")+' publishes, at this point:</div>';
-    if(c.storageKw!=null) h+=infoRow("var(--amp)","Storage hosting","the utility’s own figure",hcKw(c.storageKw));
-    if(c.genKw!=null) h+=infoRow("var(--amp)","Generation hosting","the utility’s own figure",hcKw(c.genKw));
-    if(c.loadKw!=null) h+=infoRow("var(--amp)","Load hosting","the utility’s own figure",hcKw(c.loadKw));
+    /* each side by name, the load side first: it is what a battery charges from. The storage figure says what
+       it is: the smaller of the two sides, or a figure of the utility's own */
+    if(c.loadKw!=null) h+=infoRow("var(--amp)","Load hosting · charging","the utility’s own figure",hcKw(c.loadKw));
+    if(c.genKw!=null) h+=infoRow("var(--amp)","Generation hosting · discharging","the utility’s own figure",hcKw(c.genKw));
+    if(c.storageKw!=null) h+=infoRow("var(--amp)",hcBothWays(c)?"Storage, both ways":"Storage hosting",hcBothWays(c)?"the smaller of the two sides":"the utility’s own figure",hcKw(c.storageKw));
+    /* one side short is not "nothing here": a battery that does not export charges on the load side */
+    if(hcBothWays(c)&&c.loadKw>c.genKw) h+='<div class="hint" style="margin:3px 0;color:var(--warn)"><b>A battery charges on the load side.</b> '+esc(sm.utility||"The utility")+' publishes '+hcKw(c.loadKw)+' of load capacity and '+hcKw(c.genKw)+' of generation capacity here: a battery that does not export, or limits its export, could charge at up to '+hcKw(c.loadKw)+'; exporting to the grid needs the utility’s study.</div>';
     if(c.storageKw==null&&c.genKw==null&&c.loadKw==null&&c.publishedKw!=null) h+=infoRow("var(--amp)","Published capacity","the utility’s own figure",hcKw(c.publishedKw));
     if(c.band&&c.band.text) h+=infoRow("var(--amp)","The utility’s range",c.band.text,"");
     h+=infoRow("var(--amp)","Circuit",(c.id||c.name||"not named")+(c.substation?" · "+c.substation:""),c.kv?c.kv+" kV":"");
@@ -2536,7 +2552,7 @@ function analyze(ll){
       txKm: tx?tx.km:null, txKv: txV2||null,
       lineKvMax: lineV||null, mwBand: mwBand, mwLow: mwLow,
       utilityMeasured: !!(LAYERS.utility_terr.on||uFromDoor), utility: uName||null,
-      hosting: hcSm?{read:hcSm.read,kw:hcSm.kw,words:hcSm.words,unsure:hcSm.unsure}:undefined,
+      hosting: hcSm?{read:hcSm.read,kw:hcSm.kw,words:hcSm.words,unsure:hcSm.unsure,loadKw:hcSm.loadKw,genKw:hcSm.genKw}:undefined,
       isoMeasured: !!LAYERS.iso_rto.on, iso: iso?LAYERS.iso_rto.label(iso.props):null,
       evMeasured: !!LAYERS.ev.on, evWithin15: evN, dcWithin40: dcN,
       fiberMeasured: fiberLayersOn, fiberKm: fiber?fiber.km:null, fiberScreen: fsEv,

@@ -111,6 +111,11 @@ amount of DG, not a megawatt that was dropped.
 capacity, feeder grain, `BESS_HC` / `PV_HC_kW` / `EV_HC_kW` / `Feeder_Q`
 on layer 75, Referer-gated `usrsvcs` gateway, name rotates monthly.
 See `api/_lib/comed-service.js` and `docs/GUIDED-SITE-FLOW.md`.
+What each of ComEd's fields means is confirmed from ComEd's own map
+configuration, below (*ComEd's fields, confirmed*). In one line: `EV_HC_kW`
+is Estimated Net Load Capacity, `PV_HC_kW` is Estimated Net Generation
+Capacity, and `BESS_HC` is neither: it is the colour of the map, the
+smaller of the two.
 
 **Listed in a directory on 2026-10-17, not queried, not wired.**
 National Grid Rhode Island hosting layers under `RISDP`, and National
@@ -175,6 +180,169 @@ Orange & Rockland (New York joint-utilities maps), Unitil
 Hawaiian Electric, and the other New Jersey utilities (JCP&L, Atlantic
 City Electric, Rockland Electric). Add one only after its layer, grain
 and units are read the way the three above were.
+
+## ComEd's fields, confirmed
+
+Confirmed 2026-12-29 from ComEd's own public configuration, after the Site
+Finder called a real site a no-go off the wrong field (480-484 W 16th St,
+Chicago Heights: it read 0 kW of battery hosting capacity on a circuit
+ComEd publishes 790 kW of net load capacity for). Nothing here is inferred
+from a field's name.
+
+**Where it was read.** ComEd's public map is the ArcGIS Experience
+`00681790435241dea4bc44922e57151c` ("ComEd HC BESS Web Experience EXB",
+"Last Updated: December 2026"). Its web map is item
+`919f8bb40bd94641af9261fd7191879b` ("ComEd_BESS_Hosting_Capacity_EXB") on
+`exelonutilities.maps.arcgis.com`. The popup definition of that web map
+says which field stands behind each label a person reads on the map, and
+its renderer says what the colours are. Layer 75 is the feeder layer the
+Site Finder reads at an address; layers 71 to 74 are the township to
+sixteenth-section blocks and print only the two capacity lines. ComEd's
+About panel also links a "Pop-Up Definitions" PDF; it was not downloaded.
+
+| ComEd's label, as its map prints it | Field | What it is |
+|---|---|---|
+| Feeder | `FDR` | The circuit's id. `F575`. |
+| Feeder Alias | `FDR_N` | ComEd's second name for the circuit. `F3563`. |
+| Estimated Net Generation Capacity | `PV_HC_kW` (kW) | What the circuit can take from generation: solar, or a battery discharging to the grid. |
+| Estimated Net Load Capacity | `EV_HC_kW` (kW) | What the circuit can serve as new load: an EV site, or a battery charging. |
+| Feeder DER in Queue | `FDR_Q` (kW) | Generation already waiting to connect on the feeder. |
+| Battery Profile exists? | `FDR_BP` | Yes or No. |
+| Substation | `SS` | The substation, as ComEd names it. `TDC457`. |
+| Substation Alias | `SS_N` | ComEd's second name for the substation. `S0589`. |
+| Queue Report Refresh Date | `Queue_RD` | The date of the queue figure. |
+| *(no label: not in any popup)* | `BESS_HC` (kW) | **The map's colour.** The class breaks are "0 - 500 kW", "501 kW - 1000 kW", "1001 kW OR MORE". It is the smaller of `PV_HC_kW` and `EV_HC_kW`: both ways. |
+
+Before December 2026 the first, second and fifth fields were `Feeder`,
+`Feeder_N` and `Feeder_Q`. `api/_lib/comed-service.js` sends a query out
+under the new names and gives a reply the old names back beside the new, so
+every reader works on either. Neither `api/comed-proxy.js` nor
+`workers/comed-proxy-worker-v10.js` strips or renames a field: both pass
+ComEd's reply through, so nothing has to be redeployed for the fields.
+
+**Checked against live records** (2026-12-29, asked by feeder id; the
+dataset and its `DEC2026` layer version are unchanged):
+
+| Feeder (alias) | Substation (alias) | Net generation | Net load | `BESS_HC` | In queue | Battery profile |
+|---|---|---|---|---|---|---|
+| F575 (F3563) | TDC457 (S0589) | 0 kW | 790 kW | 0 | 0 kW | Yes |
+| Z13783 (F5715) | TSS137 (S0667) | 356.52 kW | 2,160 kW | 356.52 | 0 kW | |
+| H321 (F3863) | TSS132 (S0662) | 0 kW | 2,810 kW | 0 | 34.18 kW | No |
+
+In each, `BESS_HC` is the smaller of the other two, and the figures match
+what ComEd's map prints for the circuit. Z13783 is the circuit an earlier
+screen recorded as "356.52 kW `BESS_HC`": that is its generation side, and
+it has 2,160 kW of net load capacity.
+
+**What was wrong in our tools.**
+
+1. `BESS_HC` was used as the battery's hosting capacity, and the Site
+   Finder headed it "Estimated Net Load Capacity". A circuit with no
+   generation capacity and 790 kW of load capacity read 0 kW, "No capacity"
+   and "Not this one".
+2. `SS_N`, the alias, was printed as "Substation". ComEd's substation name
+   (`SS`) and its battery profile (`FDR_BP`) were never asked for.
+
+Before and after, the Site Finder's card and panel for that address on the
+same record (ComEd's answer for F575, served to the page by the test
+harness): `docs/screenshots/comed-net-load/f575-before.png` (the page as it
+was on `main`: "No capacity", 0 kW, score 3, "Not this one", "F575 · S0589")
+and `f575-after.png` (790 kW of net load capacity, 0 kW of net generation
+capacity, battery 790 kW, score 36, the storage verdict, "F575 · alias
+F3563", "TDC457 · alias S0589"); `f575-after-record.png` is ComEd's record
+under ComEd's own headings, `f575-after-phone.png` the phone app.
+
+**The rules now.**
+
+- **Both figures are shown, under ComEd's own labels**, in ComEd's order,
+  with the feeder and its alias, the substation and its alias, the queue
+  and the battery profile: the Site Finder's card, panel and phone app,
+  the ComEd Capacity Finder's point panel, and the feasibility study.
+  `BESS_HC` is labelled as what it is: both ways, the map's colour.
+- **A battery is sized on net load capacity** in the Site Finder (Thomas,
+  2026-12-29: "Use net load"). The queue is generation waiting to connect
+  and is not taken off the load side. Where ComEd publishes no load side
+  the figure is `BESS_HC` less the queue, as before; a blank is never read
+  as a zero. The same rule holds on every utility the registry reads a load
+  side from (`api/_lib/listing-circuit.js` `LOAD_SIZED`, 25 utilities);
+  a utility that publishes generation only keeps its figure and says so.
+- **The storage verdict** says which battery the two sides describe:
+  - load above 0 and generation above 0: an export-capable battery up to
+    the smaller of the two, and a non-export or limited-export battery up
+    to the load side;
+  - load above 0 and generation 0 (or taken by the queue): a non-export or
+    limited-export battery behind the meter up to the load side; export
+    needs a ComEd study. Amber.
+  - nothing on the load side: needs ComEd's pre-application report and
+    manual verification. Amber.
+- **Never a no-go from hosting capacity alone** (Thomas's rule: hosting
+  capacity is verified manually first). A circuit that reads as having
+  nothing left is *Under review*, in amber, with what was read, whose
+  figure it is, and a **Verify on ComEd map** link to ComEd's own map.
+  That holds on the card, the pin, the phone, the ledger's label
+  ("0 kW published", "Taken by the queue"), the Feasibility 0 study and the
+  battery's three-gate study: a capacity read under the floor is "Under
+  review: verify with the utility" (on the tracker board, "Active /
+  Screening"), never No-Go. A No-Go still comes from the lot: a parcel
+  read whole that fits no enclosure.
+- **Saved sites and exports keep both figures and which one was used**:
+  `loadCapacityKw`, `generationCapacityKw`, `hostingCapacityKw` and
+  `capacityBasis` (`load`, `generation` or `both`) on a starred site;
+  `load_capacity_kw`, `generation_capacity_kw`, `both_ways_kw`,
+  `published_queue_kw`, `capacity_basis`, `feeder_alias`,
+  `substation_name`, `substation_alias` and `battery_profile` in the
+  exports. The older `Substation` column still holds ComEd's alias, so a
+  sheet joined on it keeps working; the new columns say which is which.
+
+**What is not changed.**
+
+- **The national door's judgement** (`api/hosting-capacity.js`,
+  `api/_lib/grid-verdict.js`: Omega Prime, Site Map's Grid Check, the Site
+  Plan layer, the portfolio screen). It still judges a battery on the
+  both-ways figure less the queue. Since 2026-12-29 its sentence also says
+  both sides wherever that figure is too small for the unit and the load
+  side is larger ("ComEd publishes 790 kW of load capacity and 0 kW of
+  generation capacity on this circuit: a battery that does not export, or
+  limits its export, could charge at up to 790 kW; export needs the
+  utility's study."), and the answer carries `loadKw`, `genKw` and
+  `nonExportKw`. No state, label or figure of the verdict moved. Whether
+  the door should judge a battery on net load too is Thomas's decision.
+  What the door's readers PRINT did change, by one rule
+  (`omega-grid-verdict.js names`): Omega Prime's Circuit step, Site Map's
+  Grid Check, Site Plan's layer and the proposal a customer is sent now
+  read "F575 (alias F3563)" and "substation TDC457 (alias S0589)", with
+  "Battery profile exists?" beside them. They printed ComEd's Substation
+  Alias as the substation, and its Feeder Alias under our own word for it
+  ("queue report F3563"). A project whose circuit was read before the
+  names were carried says "substation alias S0711" with no re-read; every
+  other utility prints as it did.
+  Grid Atlas, which reads the same door at a pin, now names each side (the
+  load side first) and its battery checklist no longer calls a circuit with
+  load capacity "no remaining capacity": that row is a risk only when
+  nothing is published on either side.
+- **The ComEd Capacity Finder's scans, reports and CSVs**
+  (`comed-capacity.html`). Its point panel and deal header now read as
+  above; a scan still ranks on the field its *Battery* option names
+  (`BESS_HC`), and its "Substation" column is still the alias.
+- **The Verify link opens ComEd's map, not the site on it.** ComEd's
+  current app takes no centre in its address; the person searches the
+  address there.
+- **The ComEd dataset URL and the `DEC2026` layer version.**
+
+Tests: `tests/comed-service.test.js` (every field the popup prints is
+asked for), `tests/circuit-attribution.test.js` and
+`scripts/tests/tcomedsides.js` (the one sizing rule in three readers),
+`scripts/tests/tsitefinderside.js` (the card, the stop and the storage
+verdict, with a sweep that no row says "No capacity"),
+`scripts/tests/thostingsources.js` (the door's sentence),
+`scripts/tests/tgridverdict.js`, `tgridlayer.js` and
+`scripts/test-customer-quote.js` (the names rule, with F575 on a proposal),
+`scripts/tests/tfeasibility.js` and `tbessqualification.js` (never a
+no-go from capacity), and the F575 walk in
+`scripts/test-sitefinder-ui.js` and `scripts/test-sitefinder-app.js`.
+ComEd's terms call the map "for guidance purposes only and its accuracy is
+not guaranteed", which is why a published figure is verified with ComEd
+before a site is ruled in or out.
 
 ## What the state programmes ask for
 

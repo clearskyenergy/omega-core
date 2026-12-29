@@ -151,6 +151,42 @@
                                      items: folded.map(function (c) { return { name: c.display || c.name || '', why: c.why || WHO.weak }; }) } : null };
   }
 
+  /* A CIRCUIT'S NAMES AS ITS UTILITY PRINTS THEM (2026-12-29, Tommy, with
+     ComEd's own map beside ours for 480-484 W 16th St in Chicago Heights: "we
+     show the subtation and the feeder etc we are not giving accurate
+     deatils"). ComEd names a circuit and its substation twice: Feeder (F575)
+     with Feeder Alias (F3563), and Substation (TDC457) with Substation Alias
+     (S0589). On ComEd the door's `substation` is the ALIAS (every stored
+     record keys on it), so it is never printed as the substation: the name
+     ComEd gives rides beside it (`substationName`), and a record kept before
+     the names were carried says "alias". Our earlier word for the Feeder
+     Alias, "queue report F3563", reads as the alias it is. Every other
+     utility prints as it did. ONE rule for Omega Prime's Circuit step, Site
+     Map's Grid Check, Site Plan's layer and the proposal's site line
+     (api/customer-quote.js requires this file). */
+  function names(c, utilityKey) {
+    c = c || {};
+    function s(v) { return v == null ? '' : String(v).replace(/^\s+|\s+$/g, ''); }
+    var id = s(c.id || c.feeder), name = s(c.name), alias = s(c.alias), sub = s(c.substation), subName = s(c.substationName);
+    var old = /^queue report\s+(\S+)$/i.exec(name);
+    var comed = utilityKey === 'comed' || c.utilityKey === 'comed' || !!old || /^(comed|commonwealth edison)$/i.test(s(c.utility));
+    if (!alias && old) alias = old[1];
+    if (alias === id) alias = '';
+    var other = !id ? '' : (alias ? 'alias ' + alias : (old || name === id ? '' : name));
+    if (subName && subName === sub) sub = '';
+    var aliasOnly = !subName && !!sub && comed;
+    return { id: id, lead: id || name, other: other,
+      substation: subName ? subName + (sub ? ' (alias ' + sub + ')' : '') : (aliasOnly ? 'alias ' + sub : sub),
+      aliasOnly: aliasOnly, profile: s(c.batteryProfile) };
+  }
+  /* the names the door gives, kept on a record only where it gives them */
+  function keepNames(out, best) {
+    if (best && best.alias) out.alias = best.alias;
+    if (best && best.substationName) out.substationName = best.substationName;
+    if (best && best.batteryProfile) out.batteryProfile = best.batteryProfile;
+    return out;
+  }
+
   /* The door's answer → the project's grid record (substation, circuit,
      verdict), with the source named from the answer, not assumed. */
   function fromHosting(res, at) {
@@ -161,14 +197,14 @@
     var words = src ? [src.label, src.layer, src.refreshed ? 'refreshed ' + src.refreshed : ''].filter(function (x) { return !!x; }).join(' · ') : '';
     return {
       substation: s ? { name: s.name, kv: s.kv, miles: s.miles, km: s.km, chip: s.chip, state: s.state, source: 'grid-atlas-service' } : null,
-      circuit: (c.publishedKw != null || c.id) ? {
+      circuit: (c.publishedKw != null || c.id) ? keepNames({
         utility: c.utility || (u && u.display) || '', id: c.id || '', substation: c.substation || '',
         publishedKw: c.publishedKw, queuedKw: c.queuedKw == null ? null : c.queuedKw, netKw: c.netKw, headroomKw: c.headroomKw == null ? null : c.headroomKw,
         addressResolved: !!c.addressResolved, grain: c.grain || '', at: at, source: words,
         basis: c.basis || (best && best.basis) || null, queueNetted: !!c.queueNetted, band: c.band || null,
         utilityKey: (u && u.key) || null, eiaId: (u && u.eiaId) || null, coverage: res.coverage || null,
         ledgerId: (best && best.ledgerId) || null
-      } : null,
+      }, best && (!c.id || best.id === c.id) ? best : null) : null,
       verdict: { key: a.verdict.key, label: a.verdict.label, say: a.verdict.say,
                  unitKw: a.unit && a.unit.kw, unitName: a.unit && a.unit.name, version: a.version, at: at }
     };
@@ -184,13 +220,13 @@
       coverage: res.coverage || null,
       source: res.source ? { key: res.source.key || null, label: res.source.label || '', grain: res.source.grain || '', refreshed: res.source.refreshed || null,
                              addressResolved: !!res.source.addressResolved, distanceM: res.source.distanceM == null ? null : res.source.distanceM } : null,
-      circuit: best ? { id: best.id || '', name: best.name || '', substation: best.substation || '', kv: best.kv == null ? null : best.kv,
+      circuit: best ? keepNames({ id: best.id || '', name: best.name || '', substation: best.substation || '', kv: best.kv == null ? null : best.kv,
                         basis: best.basis || null, publishedKw: best.publishedKw == null ? null : best.publishedKw,
                         queuedKw: best.queuedKw == null ? null : best.queuedKw, queueNetted: !!best.queueNetted, band: best.band || null,
                         genKw: best.genKw == null ? null : best.genKw, loadKw: best.loadKw == null ? null : best.loadKw,
                         storageKw: best.storageKw == null ? null : best.storageKw,
                         upstream: { transformerKw: up.transformerKw == null ? null : up.transformerKw, bankKw: up.bankKw == null ? null : up.bankKw,
-                                    substationKw: up.substationKw == null ? null : up.substationKw, pnode: up.pnode || null } } : null,
+                                    substationKw: up.substationKw == null ? null : up.substationKw, pnode: up.pnode || null } }, best) : null,
       verify: res.verify ? { viewerUrl: res.verify.viewerUrl || '', label: res.verify.label || '' } : null,
       note: res.note || '',
       at: at || new Date().toISOString()
@@ -226,7 +262,7 @@
 
   root.OmegaGridVerdict = {
     circuitBody: circuitBody, ask: ask, fields: fields,
-    hosting: hosting, coverage: coverage, fromHosting: fromHosting, hostingSummary: hostingSummary, COVERAGE: COVERAGE, whoServes: whoServes,
+    hosting: hosting, coverage: coverage, fromHosting: fromHosting, hostingSummary: hostingSummary, COVERAGE: COVERAGE, whoServes: whoServes, names: names,
     circuitSourceLine: circuitSourceLine, hostingSourceLine: hostingSourceLine
   };
 })(typeof window !== 'undefined' ? window : this);

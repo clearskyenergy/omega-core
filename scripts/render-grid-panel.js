@@ -60,8 +60,8 @@ var COMED_SAY = 'Circuit F0297 has about 10,725 kW of room: 15,620 kW published,
 
 function Esri(rows) { return { features: rows.map(function (r) { return { attributes: { NAME: r[1], Utility_ID: r[0], TYPE: r[2], STATE: r[3] || '', HOLDING_CO: r[1], Total_Customer_Count_2024: r[4] || null, Shape__Area: r[5] || null } }; }) }; }
 var COMED = { features: [
-  { attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
-  { attributes: { Feeder: 'F0301', SS_N: 'Crawford TSS 21', BESS_HC: 900, PV_HC_kW: 900, EV_HC_kW: 2400, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
+  { attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
+  { attributes: { Feeder: 'F0301', Feeder_N: 'F1301', SS: 'Crawford TSS 21', SS_N: 'S0021', BESS_HC: 900, PV_HC_kW: 900, EV_HC_kW: 2400, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
 /* the territory layers and the utility's map, as the door asks them:
    Chicago, Mesa, and Site Plan's sample parcel in Phoenix. NET.cityMapDown:
    the City of Mesa's own service-area map does not answer. */
@@ -397,6 +397,8 @@ async function shot(p, name) {
     ok('the ComEd sentence, byte for byte', v1.text.indexOf(COMED_SAY) >= 0 && v1.grid.verdict && v1.grid.verdict.say === COMED_SAY, v1.grid.verdict);
     ok('two circuits answer; the nearest with a published figure is judged', /2 circuits answer at this point; the nearest with a published figure is judged\./.test(v1.text));
     ok('where the power comes from', /Where the power comes from/.test(v1.text) && /Crawford TSS 21/.test(v1.text));
+    /* ComEd names a circuit and its substation twice (2026-12-29): the alias is never printed as the substation */
+    ok('the circuit and its substation as ComEd\'s own map names them', /out of Crawford TSS 21 \(alias S0021\)/.test(v1.text) && /F0297 · alias F1297/.test(v1.text) && /Battery profile exists\?\s*Yes/.test(v1.text) && !/queue report|out of S0021/.test(v1.text), v1.text.slice(0, 1600));
     ok('ComEd\'s own map, to check it', !!v1.verify && v1.verify.href === CS.REFERER && /Check it on ComEd's hosting capacity map/.test(v1.verify.text) && v1.verify.target === '_blank', v1.verify);
     ok('the answer is on S.grid in the record Prime writes', v1.grid.circuit && v1.grid.circuit.utility === 'ComEd' && v1.grid.circuit.utilityKey === 'comed' && v1.grid.circuit.netKw === 10725 &&
       v1.grid.circuit.coverage === 'read' && v1.grid.verdict.key === 'fits' && v1.grid.substation && v1.grid.substation.name === 'Crawford' && v1.grid.substations === 1, v1.grid);

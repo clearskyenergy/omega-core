@@ -22,6 +22,37 @@ const IN_ROWS = [
   { id: 'crexi:900', addr: '100 Mishawaka Ave', city: 'South Bend', state: 'IN', zip: '46615', type: 'Industrial', sqft: 30000, lat: 41.68, lon: -86.25, src: 'crexi-import', listed: { forSale: true, url: 'https://www.crexi.com/properties/900/test', askPrice: 900000 }, geocode: { status: 'matched', accuracy: 'parcel' }, photos: [] }
 ];
 const SETS = [{ key: 'in', label: 'Indiana', network: 'PJM', count: 1 }];
+/* A listing on ComEd's H321 as the scheduled worker lays it (circuit-attribution.js, ladder 4): what ComEd publishes
+   on each side (2026-12-23) and, since 2026-12-29 ("Use net load"), the battery sized on the load side: its 2,810 kW
+   of net load capacity, no queue taken off it, and the server's word for which figure that is. Found by a text
+   search only, so the counts above are as they were. */
+const SIDED = { id: 'crexi:939', addr: '939 Bunker Hill Rd', city: 'Albany', state: 'IL', zip: '61230', type: 'Industrial', sqft: 30000, lat: 41.77198, lon: -90.22748, src: 'crexi-import',
+  listed: { forSale: true, url: 'https://www.crexi.com/properties/939/test', askPrice: 500000 }, geocode: { status: 'matched', accuracy: 'street-interpolated' },
+  feederId: 'H321', sub: 'S0662', nameplate: 2810, queue: 0, published: { FEEDER: 'H321', SS_N: 'S0662', PV_HC_kW: 0, EV_HC_kW: 2810, BESS_HC: 0, Feeder_Q: 34.18 },
+  circuit: { attempted: true, status: 'attributed', ladder: 4, layer: 75, addressResolved: true, sized: 'load', at: '2026-12-29T12:00:00Z', source: 'ComEd BESS hosting capacity, layer 75 within 46 m', service: 'ComEd_BESS_Hosting_Capacity_DEC2026' } };
+/* The same kind of listing on another circuit, as a row stood BEFORE the rule: the both-ways figure (0 kW) and its
+   queue, with ComEd's sides beside it. The phone sizes it again from its own record; no card waits for a re-read. */
+const STALE = { id: 'crexi:941', addr: '941 Quarry Ridge Rd', city: 'Albany', state: 'IL', zip: '61230', type: 'Industrial', sqft: 30000, lat: 41.77298, lon: -90.22848, src: 'crexi-import',
+  listed: { forSale: true, url: 'https://www.crexi.com/properties/941/test', askPrice: 400000 }, geocode: { status: 'matched', accuracy: 'street-interpolated' },
+  feederId: 'K555', sub: 'S5', nameplate: 0, queue: 12, published: { FEEDER: 'K555', SS_N: 'S5', PV_HC_kW: 0, EV_HC_kW: 1900, BESS_HC: 0, Feeder_Q: 12 },
+  circuit: { attempted: true, status: 'attributed', ladder: 3, layer: 75, addressResolved: true, at: '2026-12-01T12:00:00Z', source: 'ComEd BESS hosting capacity, layer 75 within 46 m', service: 'ComEd_BESS_Hosting_Capacity_DEC2026' } };
+/* And one with generation capacity and no load capacity (ComEd's W109): a battery has nothing to charge from. */
+const NOLOAD = { id: 'crexi:940', addr: '940 Miller Farm Rd', city: 'Albany', state: 'IL', zip: '61230', type: 'Industrial', sqft: 30000, lat: 41.77098, lon: -90.22648, src: 'crexi-import',
+  listed: { forSale: true, url: 'https://www.crexi.com/properties/940/test', askPrice: 300000 }, geocode: { status: 'matched', accuracy: 'street-interpolated' },
+  feederId: 'W777', sub: 'S7', nameplate: 0, queue: 0, published: { FEEDER: 'W777', SS_N: 'S7', PV_HC_kW: 232.2, EV_HC_kW: 0, BESS_HC: 232.2, Feeder_Q: 0 },
+  circuit: { attempted: true, status: 'attributed', ladder: 4, layer: 75, addressResolved: true, sized: 'load', at: '2026-12-29T12:00:00Z', source: 'ComEd BESS hosting capacity, layer 75 within 46 m', service: 'ComEd_BESS_Hosting_Capacity_DEC2026' } };
+/* 480-484 W 16th St, Chicago Heights (2026-12-29, the regression fixture): ComEd's F575 as the scheduled worker lays
+   it now, with ComEd's second names beside the figures (Feeder Alias, Substation next to its alias, Battery Profile).
+   0 kW of net generation capacity, 790 kW of net load capacity, nothing in queue. */
+const HEIGHTS = { id: 'crexi:575', addr: '484 W 16th St', city: 'Chicago Heights', state: 'IL', zip: '60411', type: 'Industrial', sqft: 30000, lat: 41.5024, lon: -87.647, src: 'crexi-import',
+  listed: { forSale: true, url: 'https://www.crexi.com/properties/575/test', askPrice: 450000 }, geocode: { status: 'matched', accuracy: 'street-interpolated' },
+  feederId: 'F575', sub: 'S0589', nameplate: 790, queue: 0, published: { FEEDER: 'F575', Feeder_N: 'F3563', SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Feeder_Q: 0 },
+  circuit: { attempted: true, status: 'attributed', ladder: 4, layer: 75, addressResolved: true, sized: 'load', at: '2026-12-29T12:00:00Z', source: 'ComEd BESS hosting capacity, layer 75 within 46 m', service: 'ComEd_BESS_Hosting_Capacity_DEC2026' } };
+/* And a circuit ComEd publishes at 0 kW on BOTH sides: under review, to verify with ComEd, never "No capacity". */
+const DEAD = { id: 'crexi:942', addr: '942 Verify First Rd', city: 'Albany', state: 'IL', zip: '61230', type: 'Industrial', sqft: 30000, lat: 41.76998, lon: -90.22548, src: 'crexi-import',
+  listed: { forSale: true, url: 'https://www.crexi.com/properties/942/test', askPrice: 200000 }, geocode: { status: 'matched', accuracy: 'street-interpolated' },
+  feederId: 'X900', sub: 'S9', nameplate: 0, queue: 0, published: { FEEDER: 'X900', SS: 'TSS900', SS_N: 'S9', PV_HC_kW: 0, EV_HC_kW: 0, BESS_HC: 0, Feeder_Q: 0 },
+  circuit: { attempted: true, status: 'attributed', ladder: 4, layer: 75, addressResolved: true, sized: 'load', at: '2026-12-29T12:00:00Z', source: 'ComEd BESS hosting capacity, layer 75 within 46 m', service: 'ComEd_BESS_Hosting_Capacity_DEC2026' } };
 /* page.waitForFunction stalls in a mobile-emulated context here; a plain poll does not. */
 /* After a long page has been scrolled and typed on, the emulated visual viewport sits
    offset from the layout viewport and a tap on the fixed tab bar lands off it; a real
@@ -65,10 +96,19 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
         if (b.action === 'pins') { await route.fulfill({ json: { version: 'v', total: held.length, set: b.set || '', sets: SETS, pins: held.map(r => [r.id, r.lat, r.lon, 0, r.nameplate != null ? r.nameplate - (r.queue || 0) : null, 0, 0, 0, 1, 0]) } }); return; }
         if (b.action === 'circuit') {
           assert.equal(b.set, 'in'); assert.equal(b.id, 'crexi:900', 'the listing outside ComEd is asked of its own utility by its id, in its set');
-          await route.fulfill({ json: { stored: true, fields: { feederId: 'aep:SB-12', sub: 'South Bend', nameplate: 900, queue: 0, utility: 'Indiana Michigan Power', circuit: { attempted: true, status: 'attributed', national: true, utility: 'Indiana Michigan Power', id: 'SB-12' } } } }); return;
+          /* the fields as the server lays them for Indiana Michigan Power (listing-circuit.js applyTo, on a reading of 900 kW
+             of load capacity beside 400 kW of generation capacity): since 2026-12-29 the battery's figure is the load side
+             (circuit.sized), with what the utility publishes on each side beside it */
+          await route.fulfill({ json: { stored: true, fields: { feederId: 'im:SB-12', sub: 'South Bend', nameplate: 900, queue: 0,
+            utility: { attempted: true, name: 'Indiana Michigan Power', eiaId: '9324', confident: true, others: 0, at: '2026-12-29T12:00:00Z' },
+            published: { FEEDER: 'SB-12', SS_N: 'South Bend', BESS_HC: 400, PV_HC_kW: 400, EV_HC_kW: 900, BUFF_DIST: 33 },
+            circuit: { attempted: true, national: true, at: '2026-12-29T12:00:00Z', coverage: 'read', utility: 'Indiana Michigan Power', utilityKey: 'im', verifyUrl: 'https://www.indianamichiganpower.com/company/about/hosting-capacity', verifyLabel: 'Indiana Michigan Power\'s hosting capacity map',
+              sized: 'load', status: 'attributed', id: 'SB-12', addressResolved: true, grain: 'grid-cell', source: 'Indiana Michigan Power\'s published hosting capacity', basis: 'storage', queuedKw: null, queueNetted: false, distanceM: 10, refreshed: '2026-11', name: '', band: null,
+              loadQueuedKw: null, loadQueue: '', gen: { kw: 400, leftKw: 400, queuedKw: null, queue: '' }, both: null, verify: [] } } } }); return;
         }
         assert.ok(!b.action, 'only the search, the pins and the circuit are asked');
-        let rows = b.q ? held.filter(r => r.addr.indexOf(b.q) >= 0) : held;
+        /* the listings on ComEd's sided circuits are in the first catalogue and are found by a text search only, so the counts above are as they were */
+        let rows = b.q ? (b.set === 'in' ? held : held.concat(SIDED, STALE, NOLOAD, HEIGHTS, DEAD)).filter(r => r.addr.indexOf(b.q) >= 0) : held;
         if (b.id) rows = held.filter(r => r.id === b.id);
         if (b.bbox && (b.set === 'in' || b.sort)) rows = rows.filter(r => r.lat >= b.bbox.s && r.lat <= b.bbox.n && r.lon >= b.bbox.w && r.lon <= b.bbox.e);
         if (b.minKw) rows = rows.filter(r => r.nameplate != null && r.nameplate - (r.queue || 0) >= b.minKw);
@@ -159,7 +199,14 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     assert.match(await cards.first().innerText(), /100 Mishawaka Ave[\s\S]*South Bend[\s\S]*Circuit unknown/, 'a listing held in another set is listed');
     assert.ok((await page.evaluate(() => window.__attribCalls)).every(b => b.s > 42.035), 'ComEd\'s layer is never asked about a listing outside its territory');
     await cards.first().click();
-    await until(page, () => /900 kW available on aep:SB-12/.test(document.getElementById('viewSite').innerText), 'the listing read from its own utility on open');
+    await until(page, () => /900 kW of load capacity on im:SB-12/.test(document.getElementById('viewSite').innerText), 'the listing read from its own utility on open, its figure named as the load side');
+    /* ... and both sides are said, with which battery they describe: "net" is ComEd's word and is not used here */
+    const inSite = (await page.locator('#viewSite').innerText()).replace(/\s+/g, ' ');
+    assert.match(inSite, /Circuit SB-12 · Substation South Bend Sized on load capacity\. Generation capacity 400 kW\./, inSite.slice(0, 500));
+    assert.equal(await page.locator('#viewSite #storageVerdict').getAttribute('data-fit'), 'export', 'capacity on both sides: an export-capable battery, up to the smaller');
+    assert.equal((await page.locator('#viewSite #storageVerdict').innerText()).replace(/\s+/g, ' '), 'Storage verdict: Export-capable battery: up to 400 kW. The smaller of 900 kW of load capacity and 400 kW of generation capacity on SB-12. A battery that does not export, or limits its export, can be sized up to the 900 kW.');
+    assert.match(inSite, /Verify on Indiana Michigan Power map/, 'the utility\'s own map is linked');
+    assert.ok(!/net load|net generation|No capacity/i.test(inSite.slice(0, 700)), 'no ComEd word and no stop on another utility\'s card');
     await page.evaluate(() => { location.hash = '#/find'; });
     await page.locator('#viewFind').waitFor({ state: 'visible' });
     await page.locator('#nearMe').click();
@@ -219,6 +266,106 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     await page.locator('#viewSite .back').click();
     assert.match(await page.locator('#findList .site').first().innerText(), /4643 s Michigan Ave Chicago il[\s\S]*Looking at now/, 'the looked-up site leads the list');
     assert.equal(await page.locator('#findList .site').count(), 4, 'the listings around it follow');
+    /* COMED'S BATTERY IS SIZED ON ITS NET LOAD CAPACITY (2026-12-29, "Use net load"; of ComEd's H321, no net generation
+       capacity beside 2,810 kW of net load capacity). The pill read "No capacity" in red, then (2026-12-23)
+       "No generation · 2,810 kW load" in amber with no battery sized. It is the battery's figure now, and the site
+       screen says what the generation side has. */
+    await page.locator('#q').fill('Bunker Hill'); await page.locator('#go').click();
+    await until(page, () => document.querySelectorAll('#findList .site').length === 1 && /Bunker Hill/.test(document.getElementById('findList').innerText), 'the Albany listing');
+    const sided = page.locator('#findList .site').first();
+    assert.match(await sided.innerText(), /939 Bunker Hill Rd[\s\S]*2,810 kW free/);
+    assert.doesNotMatch(await sided.locator('.pill').getAttribute('class'), /\bpartial\b|\bblocked\b/, 'not amber, not red: a site to work');
+    assert.doesNotMatch(await sided.innerText(), /No capacity|No generation/);
+    /* its pin on the map is the plain figure */
+    assert.equal(await page.locator('.csPin span.side').count(), 0, 'no amber pin: the load side has capacity');
+    assert.deepEqual(await page.locator('.csPin span').evaluateAll(els => els.map(e => e.textContent.trim()).filter(t => /2,810/.test(t))), ['2,810 kW'], 'the Albany pin reads the battery\'s figure');
+    await sided.click();
+    await until(page, () => /H321/.test(document.getElementById('viewSite').innerText), 'the Albany site view');
+    const sidedPill = page.locator('#viewSite .pill').first();
+    assert.equal(await sidedPill.innerText(), '2,810 kW of net load capacity on H321');
+    assert.doesNotMatch(await sidedPill.getAttribute('class'), /\bpartial\b|\bblocked\b/);
+    const sidedBox = await sidedPill.boundingBox();
+    assert.ok(sidedBox.x >= 0 && sidedBox.x + sidedBox.width <= 390, 'the pill stays inside a 390 px phone: ' + JSON.stringify(sidedBox));
+    /* the generation side: one line, in amber, with whom to ask */
+    const genLine = page.locator('#viewSite #genSide');
+    assert.equal(await genLine.innerText(), 'Sized on net load capacity. Net generation capacity 0 kW, 34 kW in queue: ask the utility what discharging to the grid on H321 would take.');
+    assert.equal(await genLine.evaluate(e => getComputedStyle(e).color), 'rgb(163, 101, 20)', 'in amber');
+    const genBox = await genLine.boundingBox();
+    assert.ok(genBox.x >= 0 && genBox.x + genBox.width <= 390, 'and wraps inside the phone: ' + JSON.stringify(genBox));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal scroll');
+    assert.doesNotMatch(await page.locator('#viewSite').innerText(), /No capacity left|No generation capacity on H321/);
+    /* a row read before the readers kept ComEd's substation has only its alias, and says it is the alias */
+    assert.equal(await page.locator('#viewSite #wireNames').innerText(), 'Circuit H321 \u00b7 Substation alias S0662');
+    if (process.env.SITEFINDER_SHOTS) await page.screenshot({ path: path.join(process.env.SITEFINDER_SHOTS, 'phone-h321.png') });
+    await page.locator('#viewSite .back').click();
+    /* 480-484 W 16TH ST, CHICAGO HEIGHTS (2026-12-29, Tommy: "we need to make sure the details of net load capacity is
+       correct and we show the subtation and the feeder etc"). F575: 790 kW of net load capacity, the feeder with its
+       alias, the substation as ComEd names it (TDC457) with its alias (S0589), and ComEd's own map to verify it on. */
+    await page.locator('#q').fill('W 16th St'); await page.locator('#go').click();
+    await until(page, () => document.querySelectorAll('#findList .site').length === 1 && /16th St/.test(document.getElementById('findList').innerText), 'the Chicago Heights listing');
+    const hts = page.locator('#findList .site').first();
+    assert.match(await hts.innerText(), /484 W 16th St[\s\S]*790 kW free/);
+    assert.match(await hts.locator('.pill').getAttribute('class'), /\bopen\b/, 'green: a site to work');
+    assert.doesNotMatch(await hts.innerText(), /No capacity|verify/i);
+    await hts.click();
+    await until(page, () => /F575/.test(document.getElementById('viewSite').innerText), 'the Chicago Heights site view');
+    assert.equal(await page.locator('#viewSite .pill').first().innerText(), '790 kW of net load capacity on F575');
+    assert.equal(await page.locator('#viewSite #wireNames').innerText(), 'Circuit F575 (alias F3563) \u00b7 Substation TDC457 (alias S0589) \u00b7 Battery profile exists? Yes');
+    assert.equal(await page.locator('#viewSite #genSide').innerText(), 'Sized on net load capacity. Net generation capacity 0 kW: ask the utility what discharging to the grid on F575 would take.');
+    /* the storage verdict, the task's second case (load above zero, generation zero): a non-export battery behind the meter
+       up to the load side, export needing a ComEd study; amber, never a no-go */
+    const fitP = page.locator('#viewSite #storageVerdict');
+    assert.equal(await fitP.count(), 1); assert.equal(await fitP.getAttribute('data-fit'), 'nonexport');
+    assert.equal((await fitP.innerText()).replace(/\s+/g, ' ').trim(), 'Storage verdict: Non-export or limited-export battery behind the meter: up to 790 kW. 790 kW of net load capacity and 0 kW of net generation capacity on F575. Export needs a ComEd study.');
+    assert.equal(await fitP.evaluate(e => getComputedStyle(e).color), 'rgb(163, 101, 20)', 'in amber');
+    const fitBox = await fitP.boundingBox();
+    assert.ok(fitBox.x >= 0 && fitBox.x + fitBox.width <= 390, 'and wraps inside the phone: ' + JSON.stringify(fitBox));
+    const vmap = page.locator('#viewSite #verifyMap a');
+    assert.equal((await vmap.innerText()).trim(), 'Verify on ComEd map \u2197'); assert.equal(await vmap.getAttribute('href'), 'https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c');
+    assert.doesNotMatch(await page.locator('#viewSite').innerText(), /Substation S0589|No capacity|Not this one/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal scroll with the names line');
+    if (process.env.SITEFINDER_SHOTS) await page.screenshot({ path: path.join(process.env.SITEFINDER_SHOTS, 'phone-f575.png') });
+    await page.locator('#viewSite .back').click();
+    /* a listing as it stood before the rule is sized again from the sides it carries */
+    await page.locator('#q').fill('Quarry Ridge'); await page.locator('#go').click();
+    await until(page, () => document.querySelectorAll('#findList .site').length === 1 && /Quarry Ridge/.test(document.getElementById('findList').innerText), 'the listing not read again yet');
+    assert.match(await page.locator('#findList .site').first().innerText(), /941 Quarry Ridge Rd[\s\S]*1,900 kW free/, 'sized from its own record: it carried 0 kW');
+    /* no load capacity: the amber stop, with what generation still has, on the list, the pin and the site screen */
+    await page.locator('#q').fill('Miller Farm'); await page.locator('#go').click();
+    await until(page, () => document.querySelectorAll('#findList .site').length === 1 && /Miller Farm/.test(document.getElementById('findList').innerText), 'the listing with no load capacity');
+    const noLoad = page.locator('#findList .site').first();
+    assert.match(await noLoad.innerText(), /940 Miller Farm Rd[\s\S]*No load · 232 kW generation/);
+    assert.match(await noLoad.locator('.pill').getAttribute('class'), /\bpartial\b/, 'amber on the list');
+    const sidedPin = page.locator('.csPin span.side');
+    assert.equal(await sidedPin.count(), 1, 'its pin');
+    assert.equal(await sidedPin.innerText(), 'Gen 232 kW');
+    assert.equal(await sidedPin.evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(163, 101, 20)');
+    await noLoad.click();
+    await until(page, () => /W777/.test(document.getElementById('viewSite').innerText), 'its site view');
+    assert.equal(await page.locator('#viewSite .pill').first().innerText(), 'No load capacity on W777 · 232 kW net generation capacity');
+    assert.equal(await page.locator('#viewSite #genSide').count(), 0, 'a circuit with no load capacity has no figure to qualify');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal scroll with the long pill');
+    await page.locator('#viewSite .back').click();
+    /* NEVER A NO-GO FROM HOSTING CAPACITY ALONE (2026-12-29): a circuit published at 0 kW on both sides is amber and
+       to verify with the utility, on the list, the pin and the site screen. It read "No capacity" in red. */
+    await page.locator('#q').fill('Verify First'); await page.locator('#go').click();
+    await until(page, () => document.querySelectorAll('#findList .site').length === 1 && /Verify First/.test(document.getElementById('findList').innerText), 'the listing with nothing published');
+    const dead = page.locator('#findList .site').first();
+    assert.match(await dead.innerText(), /942 Verify First Rd[\s\S]*0 kW published \u00b7 verify/);
+    assert.match(await dead.locator('.pill').getAttribute('class'), /\bpartial\b/, 'amber'); assert.doesNotMatch(await dead.locator('.pill').getAttribute('class'), /\bblocked\b/);
+    assert.deepEqual(await page.locator('.csPin span.side').evaluateAll(els => els.map(e => e.textContent.trim())), ['Verify'], 'its pin says Verify, in amber');
+    await dead.click();
+    await until(page, () => /X900/.test(document.getElementById('viewSite').innerText), 'its site view');
+    assert.equal(await page.locator('#viewSite .pill').first().innerText(), '0 kW published on X900 \u00b7 verify with the utility');
+    assert.match(await page.locator('#viewSite .pill').first().getAttribute('class'), /\bpartial\b/);
+    assert.equal((await page.locator('#viewSite #verifyMap a').innerText()).trim(), 'Verify on ComEd map \u2197');
+    assert.match(await page.locator('#viewSite').innerText(), /A published map is an estimate: verify with the utility before ruling this site out\./);
+    /* the task's third case: nothing published on either side needs the utility's pre-application report and manual verification */
+    assert.equal(await page.locator('#viewSite #storageVerdict').getAttribute('data-fit'), 'verify');
+    assert.match(await page.locator('#viewSite #storageVerdict').innerText(), /^Storage verdict: Needs ComEd pre-application and manual verification\./);
+    assert.doesNotMatch(await page.locator('#viewSite').innerText(), /No capacity|Not this one|circuit is full/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.locator('#viewSite .back').click();
     /* saved list, account */
     await tab(page, 'saved');
     await page.locator('#savedList .site').waitFor();

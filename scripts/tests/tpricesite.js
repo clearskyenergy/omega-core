@@ -551,15 +551,27 @@ ok('the card carries a decision strip, not another score', function () {
     + 'question, and a single number hides which of five problems a site has');
 });
 
-ok('only an uninterconnectable site is a hard stop', function () {
-  /* A site nobody can interconnect is not a smaller deal, it is not a deal.
-     Everything else is an open question with a name. */
+ok('hosting capacity alone is never a hard stop', function () {
+  /* It was the one hard stop: "a site nobody can interconnect is not a deal". The figure it stood on is a
+     published estimate, and this page read the wrong one (the smaller of ComEd's two sides) and called a
+     site with 790 kW of net load capacity a no-go. 2026-12-29, Tommy: "the tool must never auto-declare a
+     site No-Go from hosting capacity alone. Hosting capacity is verified manually first." A circuit that
+     reads as having nothing left is under review (capStop): what was read, what to check, whom to ask. */
   var fn = html.slice(html.indexOf('function decision(r)'));
-  fn = fn.slice(0, fn.indexOf('\n  var ITC_RATE'));
+  fn = fn.slice(0, fn.indexOf('function nextStep('));
   var blockerPushes = (fn.match(/blockers\.push/g) || []).length;
-  assert(blockerPushes === 1,
-    'there are ' + blockerPushes + ' kinds of hard stop; capacity is the only one');
-  assert(/oversubscribed/.test(fn), 'an oversubscribed circuit is not called out');
+  assert(blockerPushes === 0,
+    'there are ' + blockerPushes + ' kinds of hard stop; hosting capacity alone is never one');
+  assert(/stop = capStop\(r\)/.test(fn), 'a circuit with nothing left is not put under review');
+  var cs = html.slice(html.indexOf('function capStop(r)'));
+  cs = cs.slice(0, cs.indexOf('function verifyMapLink'));
+  assert(/oversubscribed/.test(cs), 'an oversubscribed circuit is not called out');
+  assert(/Under review/.test(cs) && !/Not this one|No capacity|Nothing to do here/.test(cs.replace(/\/\*[\s\S]*?\*\//g, '')),
+    'a circuit with nothing left reads as a no-go');
+  var dh = html.slice(html.indexOf('function decisionHtml'));
+  dh = dh.slice(0, dh.indexOf('function fitOptionsHtml'));
+  assert(!/"no"/.test(dh.slice(0, dh.indexOf('var head'))), 'the verdict can still be drawn as a no');
+  assert(/verifyMapLink\(r\)/.test(dh), 'the verdict does not link the utility\'s own map to verify on');
 });
 
 ok('it names the battery and the installer the team actually chose', function () {

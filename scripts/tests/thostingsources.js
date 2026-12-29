@@ -759,8 +759,38 @@ eq(f3.publishedKw, null, 'single and two phase: no section figure'); ok(f3.notes
 
 /* the body the engine reads */
 var bd = HS.body(HS.byKey('ace'), { label: 'Atlantic City Electric\'s published hosting capacity', addressResolved: true, grainWords: 'the nearest line section' }, gb[0], 'storage');
-deq(Object.keys(bd).sort(), ['addressResolved', 'band', 'basis', 'grain', 'id', 'mode', 'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'utility']);
-eq(bd.utility, 'Atlantic City Electric'); eq(bd.publishedKw, 50);
+/* a two-sided battery figure carries both of its sides to the engine (2026-12-29); a one-sided reading none */
+deq(Object.keys(bd).sort(), ['addressResolved', 'band', 'basis', 'genKw', 'grain', 'id', 'loadKw', 'mode', 'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'utility']);
+eq(bd.utility, 'Atlantic City Electric'); eq(bd.publishedKw, 50); eq(bd.loadKw, gb[0].loadKw); eq(bd.genKw, gb[0].genKw);
+deq(Object.keys(HS.body(HS.byKey('ngrid-ma'), { addressResolved: true }, ng[0], 'storage')).sort(), ['addressResolved', 'band', 'basis', 'grain', 'id', 'mode', 'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'utility'], 'a generation-only reading hands the engine no sides');
+
+/* BOTH SIDES SAID (2026-12-29, the regression fixture): ComEd's F575 / F3563 at TDC457 / S0589 in Chicago Heights.
+   Net load capacity 790 kW, net generation capacity 0 kW, queue 0, battery profile Yes. The door judged its both-ways
+   figure and said "about 0 kW of room" and nothing else; a real site was called a no-go on it. The state stays
+   "Needs a study" (never a no-go) and the sentence now says what the load side carries. The December 2026 field
+   names (FDR, FDR_N, FDR_Q) are read as ComEd publishes them. */
+var f575 = norm('comed', [[0, [F({ FDR: 'F575', FDR_N: 'F3563', SS: 'TDC457', SS_N: 'S0589', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, FDR_Q: 0, FDR_BP: 'Yes', Queue_RD: '11/24/2026' })]]])[0];
+eq(f575.id, 'F575'); eq(f575.alias, 'F3563'); eq(f575.substation, 'S0589', 'the substation key is still ComEd\'s alias'); eq(f575.substationName, 'TDC457'); eq(f575.batteryProfile, 'Yes');
+eq(f575.loadKw, 790); eq(f575.genKw, 0); eq(f575.storageKw, 0); eq(f575.publishedKw, 0); eq(f575.queuedKw, 0); eq(f575.refreshed, '2026-11-24');
+deq(f575.sides.load, { kw: 790, band: null, queuedKw: null, queue: null }); eq(f575.sides.gen.kw, 0); eq(f575.sides.gen.queuedKw, 0); eq(f575.sides.gen.queue, 'subtract');
+var b575 = HS.body(HS.byKey('comed'), { label: 'ComEd\'s published hosting capacity', addressResolved: true }, f575, 'storage'), SIDES575 = ' ComEd publishes 790 kW of load capacity and 0 kW of generation capacity on this circuit: a battery that does not export, or limits its export, could charge at up to 790 kW; export needs the utility\'s study.';
+var j575 = GV.judge({ unit: { kw: 500 }, circuit: b575 });
+eq(j575.verdict.label, 'Needs a study'); eq(j575.circuit.state, 'study'); eq(j575.circuit.netKw, 0); eq(j575.circuit.loadKw, 790); eq(j575.circuit.genKw, 0); eq(j575.circuit.nonExportKw, 790);
+eq(j575.verdict.say, 'Circuit F575 has about 0 kW of room: 0 kW published, less 0 kW already queued. That is too little for the 500 kW unit; it needs a study or a service upgrade.' + SIDES575);
+eq(GV.judge({ circuit: b575 }).verdict.say, 'Circuit F575 has about 0 kW of room: 0 kW published, less 0 kW already queued. That is too little to offer a unit without a study.' + SIDES575, 'no unit chosen: the same two sides');
+ok(!/no-?go/i.test(JSON.stringify(j575)), 'never a no-go');
+/* Z13783 / F5715 at TSS137: 2,160 kW of net load capacity beside 357 kW of net generation capacity */
+var z137 = norm('comed', [[0, [F({ FDR: 'Z13783', FDR_N: 'F5715', SS: 'TSS137', SS_N: 'S0667', PV_HC_kW: 356.52, EV_HC_kW: 2160, BESS_HC: 356.52, FDR_Q: 0 })]]])[0];
+var jz = GV.judge({ unit: { kw: 1000 }, circuit: HS.body(HS.byKey('comed'), { addressResolved: true }, z137, 'storage') });
+eq(jz.verdict.label, 'Fits only smaller'); eq(jz.circuit.maxKw, 350); eq(jz.circuit.nonExportKw, 2160);
+ok(/a unit up to about 350 kW would\. ComEd publishes 2,160 kW of load capacity and 357 kW of generation capacity on this circuit: a battery that does not export, or limits its export, could charge at up to 2,160 kW; export needs the utility's study\.$/.test(jz.verdict.say), jz.verdict.say);
+/* a unit that fits says nothing more, and a circuit whose load side is the smaller one has nothing more to say */
+var jf = GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('comed'), { addressResolved: true }, z137, 'storage') });
+eq(jf.verdict.label, 'Fits'); ok(!/does not export/.test(jf.verdict.say) && jf.circuit.nonExportKw === undefined, 'a fit is not qualified');
+var w109 = norm('comed', [[0, [F({ FDR: 'W109', SS_N: 'S1', PV_HC_kW: 232, EV_HC_kW: 0, BESS_HC: 0, FDR_Q: 0 })]]])[0];
+ok(!/does not export/.test(GV.judge({ unit: { kw: 500 }, circuit: HS.body(HS.byKey('comed'), { addressResolved: true }, w109, 'storage') }).verdict.say), 'no load side to speak of: nothing is offered on it');
+/* an ask for solar or for a load is judged on its own side and is told nothing about batteries */
+ok(!/does not export/.test(GV.judge({ unit: { kw: 500 }, circuit: HS.body(HS.byKey('comed'), { addressResolved: true }, norm('comed', [[0, [F({ FDR: 'F575', SS_N: 'S0589', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, FDR_Q: 0 })]]], { mode: 'export' })[0], 'export') }).verdict.say));
 var gj = GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('ngrid-ma'), { addressResolved: true }, ng[0], 'storage') });
 ok(/Published for generation \(export\) only; the charging side is not published for this circuit/.test(gj.verdict.say), 'a generation-only figure never reads as storage');
 eq(gj.circuit.queuedKw, null); ok(/no queue is published with this figure, so nothing was subtracted/.test(gj.verdict.say), 'a feeder queue beside a section figure is not taken from it');
@@ -1037,6 +1067,61 @@ tests.push(function () {
     eq(r.utility.key, 'ameren-il', 'an old release\'s territory is not served'); ok(n.calls.some(function (c) { return /Electricity_Rates_H3_Res5/.test(c.url); }));
     eq(db.docs[H.CACHE + '/' + H.cacheId('_territory', 39.8403, -88.9548)].v, HS.VERSION, 'rewritten under this release');
   });
+});
+/* THE TWO SIDES, WHOLE, BESIDE THE ANSWER (2026-12-29). A circuit carries each side as published (its own range,
+   its own queue and that queue's rule; the generation side before any restriction), additively: the figure, the
+   range, the queue and the verdict are what they were. A probe cached before circuits carried them is a miss. */
+tests.push(function () {
+  var db = fakeDb();
+  function decatur() {
+    return net([[/Electricity_Rates_H3_Res5/, Esri([['56697', 'AMEREN ILLINOIS COMPANY', 'INVESTOR OWNED', 'IL', 1224108, 1.96e11]])], [/tigerweb/, Places(['Decatur'])],
+      [/IL_HC_Grids/, { features: [F({ FEEDERID: 'L36215', MAXGENMW_TXT: '0.73' }, ring(39.8403, -88.9548, 19))] }],
+      [/AIC_LC_Grids/, { features: [F({ FEEDERID: 'L36215', MAXLOADMW_TXT: '0.99' }, ring(39.8403, -88.9548, 19))] }]]);
+  }
+  var first = decatur();
+  return H.run({ lat: 39.8403, lng: -88.9548, unit: UNIT }, deps(first, db)).then(function (r) {
+    var c = r.circuits[r.best];
+    eq(c.storageKw, 730, 'the battery question is still answered by the smaller side'); eq(c.publishedKw, 730); eq(c.basis, 'storage');
+    ok(c.sides && c.sides.load && c.sides.gen, 'each side rides beside it');
+    eq(c.sides.load.kw, 990, 'the load side as published'); eq(c.sides.load.band, null); eq(c.sides.load.queuedKw, null, 'no queue of its own is never a zero'); eq(c.sides.load.queue, null);
+    eq(c.sides.gen.kw, 730); eq(c.sides.gen.capKw, null); eq(c.sides.own, false, 'the smaller side, worked out here');
+    /* a probe kept before the sides: handed back, a load-sized row would have a figure with no side to stand on */
+    var id = H.CACHE + '/' + H.cacheId('ameren-il', 39.8403, -88.9548), kept = JSON.parse(JSON.stringify(db.docs[id]));
+    kept.result.circuits.forEach(function (x) { delete x.sides; });
+    db.docs[id] = kept;
+    var again = decatur();
+    return H.run({ lat: 39.8403, lng: -88.9548, unit: UNIT }, deps(again, db)).then(function (r2) {
+      ok(again.calls.some(function (x) { return /AIC_LC_Grids/.test(x.url); }), 'a cached probe without its sides is read again');
+      ok(!again.calls.some(function (x) { return /Electricity_Rates_H3_Res5/.test(x.url); }), 'the territory\'s cache stands');
+      ok(r2.circuits[r2.best].sides && db.docs[id].result.circuits[0].sides, 'and kept with them');
+      var third = decatur();
+      return H.run({ lat: 39.8403, lng: -88.9548, unit: UNIT }, deps(third, db)).then(function () { eq(third.calls.length, 0, 'then it is a hit like any other'); });
+    });
+  });
+});
+/* the sides, side by side with what the answer does to them: a subtracted generation queue and a binding DER
+   restriction lower the ANSWER (ACE), and the sides still say what was published; a load range that is not the
+   smaller side rides whole (BGE's, Duke's and JCP&L's ranges); a utility's own battery figure is `own` */
+tests.push(function () {
+  function one(parts, entry, mode) {
+    return HS.normalize(entry, entry, [{ layer: { read: function (a) { return a.p; } }, features: parts.map(function (p) { return { attributes: { p: p }, geometry: null }; }) }], { lat: 0, lng: 0, mode: mode || 'storage' })[0];
+  }
+  function P(o) { var p = { id: 'F1', name: '', sub: '', flags: [], upstream: {}, distanceM: 0 }, k; for (k in o) p[k] = o[k]; return p; }
+  var sub = { key: 't-sub', display: 'T', queue: 'subtract', publishes: { gen: true, load: true } }, ctx = { key: 't-ctx', display: 'T', queue: 'context', publishes: { gen: true, load: true } };
+  var c = one([P({ gen: 3353, load: 5860, genQueue: 2448, capKw: 50, capNote: 'restricted to 50 kW of new DER (category C)' })], sub);
+  eq(c.publishedKw, 50, 'the answer is the restriction'); eq(c.genKw, 50);
+  eq(c.sides.gen.kw, 3353, 'the generation side as published'); eq(c.sides.gen.queuedKw, 2448); eq(c.sides.gen.queue, 'subtract'); eq(c.sides.gen.capKw, 50); ok(/category C/.test(c.sides.gen.capNote));
+  eq(c.sides.load.kw, 5860, 'the load side is not restricted and has no queue'); eq(c.sides.load.queuedKw, null);
+  c = one([P({ gen: 500, loadBand: { minKw: 900, maxKw: 2700, text: '900 kW to 2,700 kW across this grid cell' }, genQueue: 40, loadQueue: 300 })], ctx);
+  eq(c.publishedKw, 500, 'generation is the smaller side'); eq(c.band, null, 'and the answer carries no range');
+  eq(c.sides.load.kw, 900, 'the load side at its low end'); eq(c.sides.load.band.maxKw, 2700, 'with its own range'); eq(c.sides.load.queuedKw, 300, 'and its own queue'); eq(c.sides.load.queue, 'context');
+  eq(c.sides.gen.queuedKw, 40); eq(c.sides.gen.queue, 'context'); eq(c.queuedKw, null, 'a context queue is still beside the answer, not in it'); eq(c.upstream.feederQueuedKw, 40);
+  c = one([P({ storage: 160, genQueue: 610 })], sub);
+  eq(c.sides.own, true, 'a battery map of the utility\'s own'); eq(c.sides.load, null, 'no load side read at this circuit is null, never zero'); eq(c.sides.gen, null);
+  c = one([P({ load: 2780, loadQueue: 300 })], sub, 'load');
+  eq(c.publishedKw, 2780); eq(c.queuedKw, 300, 'a load question still nets the load queue'); eq(c.sides.load.queuedKw, 300); eq(c.sides.load.queue, 'subtract');
+  c = one([P({ charge: 2000, discharge: 2100, gen: 2300 })], ctx);
+  eq(c.storageKw, 2000); eq(c.sides.own, false, 'charge and discharge are its two sides, not one battery figure of its own'); eq(c.sides.load.kw, 2000, 'charging is the load side');
 });
 /* the territory chain stops at its share of the time: three slow national layers never take 24 s */
 tests.push(function () {

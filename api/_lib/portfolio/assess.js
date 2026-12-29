@@ -182,7 +182,11 @@ function powerOf(site, screen) {
      restrictions as notes). A site with no figure from the utility's own feed
      says so and says to verify: a utility named off a map is not a feed. */
   if (h && h.coverage === 'read' && (num(h.loadKw) != null || num(h.genKw) != null || num(h.storageKw) != null)) {
+    /* the second name a utility publishes for the circuit and its substation, and whether a battery profile
+       exists (2026-12-29, ComEd: Feeder Alias, Substation beside Substation Alias, Battery Profile exists?):
+       `substation` is what it always was, which on ComEd is the ALIAS, so the name rides beside it */
     out.hosting = { loadKw: num(h.loadKw), genKw: num(h.genKw), storageKw: num(h.storageKw), circuit: h.circuit || null, substation: h.substation || null, source: h.source || null,
+      circuitAlias: h.circuitAlias || null, substationName: h.substationName || null, batteryProfile: h.batteryProfile || null,
       band: h.band && h.band.text ? String(h.band.text).slice(0, 80) : null, notes: Array.isArray(h.notes) ? h.notes.slice(0, 4) : [], refreshed: h.refreshed || null,
       verify: h.verify || null, link: h.link || null, direct: true };
     if (h.verify) flags.push(h.verify);

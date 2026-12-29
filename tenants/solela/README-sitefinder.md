@@ -340,10 +340,39 @@ automatic lapse, release, oversubscription surfacing, and provider determinism.
    and `sites` is not necessarily, but this is worth a decision before reps
    start using both.
 
-5. **Which hosting-capacity field is authoritative for a BESS claim?**
-   `BESS_HC` is used as nameplate. If load-side interconnection should net
-   against `PV_HC_kW` or the load figure instead, the `setFeeder` call in
-   `ingest()` is the single place to change it.
+5. **Resolved (2026-12-29): which hosting-capacity field a BESS claim rests
+   on.** ComEd's Estimated Net Load Capacity, `EV_HC_kW` (the owner: "Use net
+   load"). `BESS_HC` was used as the nameplate until then, and it is not a
+   capacity ComEd prints anywhere: it is the colour of ComEd's map, the
+   smaller of its net generation capacity (`PV_HC_kW`) and its net load
+   capacity. A circuit with 790 kW of net load capacity and no generation
+   capacity (F575 at 480-484 W 16th St, Chicago Heights) read 0 kW and "No
+   capacity", and the site was called a no-go on it.
+
+   What the Site Finder does now, here and in core (this tenant has no copy
+   of the page: `portal.solelacapital.com` serves core's
+   `clearsky-sitefinder.html`, so the fix reaches Solela when core is
+   deployed):
+
+   - Both figures are shown under ComEd's own labels, with the feeder and
+     its alias, the substation (`SS`) and its alias (`SS_N`, which used to
+     be printed as "Substation"), the queue and "Battery Profile exists?".
+   - A battery is sized on the net load capacity. The queue is generation
+     waiting to connect and is not taken off it.
+   - The storage verdict says which battery the two sides describe:
+     export-capable up to the smaller side; non-export or limited-export
+     behind the meter up to the load side, with export needing a ComEd
+     study; or ComEd's pre-application report where nothing is published on
+     the load side.
+   - **Never a No-Go from hosting capacity alone.** A circuit that reads as
+     having nothing left is Under review, in amber, with **Verify on ComEd
+     map**. Hosting capacity is verified manually first.
+   - `utilities.json` in this folder names the fields the same way
+     (`bess: EV_HC_kW`, `bothWays: BESS_HC`, the names, and a `fieldsNote`).
+
+   The confirmed mapping and its sources: `docs/HOSTING-CAPACITY.md`,
+   *ComEd's fields, confirmed*. The rule and what it moved:
+   `docs/HOSTING-PJM.md`, eighth and ninth passes.
 
 ## Known gaps
 

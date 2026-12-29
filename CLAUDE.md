@@ -1989,6 +1989,135 @@ its Capacity switch). The generation side as published, joins not
 applied: the picture is context, the card is the answer. Never a service or a
 field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
 says which utilities are in PJM.
+**A battery is sized on the load side, both sides are said, and a published
+figure is never a No-Go** (2026-12-23, Tommy, with ComEd's own map beside the
+card for H321 in Albany: "make sure in the site finder that the information
+here is correct, we need to properly reflect the net load capcity for bess";
+2026-12-29, asked which figure a battery there should be sized on: "Use net
+load"; asked whether to ship ComEd alone or put the other utilities on the
+same rule first: "Extend to others first"; and, with ComEd's map for 480-484 W
+16th St, Chicago Heights beside a card that read 0 kW and "No capacity": "we
+are not giving accurate deatils and this is a huge issue … we need to make
+sure we are putting in the score card the right data to select if we can put
+a battery on that site and what size"). **ComEd's fields are confirmed from
+ComEd's own map configuration, never from their names**
+(`docs/HOSTING-CAPACITY.md`, *ComEd's fields, confirmed*): `EV_HC_kW` is
+Estimated Net Load Capacity, `PV_HC_kW` Estimated Net Generation Capacity,
+`FDR_Q` Feeder DER in Queue (generation waiting to connect), `FDR_BP` Battery
+Profile exists?, `SS` the Substation and `SS_N` its ALIAS, `FDR_N` the Feeder
+Alias; `BESS_HC` is in no popup: it is the COLOUR of ComEd's map, the smaller
+of the two sides. The Site Finder sized a battery on `BESS_HC` less the queue,
+headed it "Estimated Net Load Capacity" and printed the alias as
+"Substation": F575 (790 kW of net load capacity, no generation capacity) read
+0 kW, "No capacity", energy score 3, and the site was called a no-go.
+`comed-service.js` asks for all ten fields the popup prints; the dataset and
+its `DEC2026` layer are unchanged, and neither proxy strips a field.
+**The rule, in the Site Finder**: the battery's figure (the size, the circuit
+the score card is fed, the ledger, a hold, the filters, the pin, the shaded
+layer in storage mode) is the LOAD side as its utility publishes it, on every
+utility the registry reads a load side from (`listing-circuit.js LOAD_SIZED`,
+25 of them, held to the registry's verified `publishes.load` entries by
+`tests/listing-circuit.test.js`). The queue published with a hosting figure
+is generation and is never taken off the load side (a queue of LOAD comes off
+where that utility's own rule subtracts one, and rides beside where the rule
+shows one: `circuit.loadQueuedKw`); a range is its low end with the range
+kept (`circuit.band`); a utility whose load side is a range or has its own
+queue (`LOAD_WHOLE`) is sized on it only from a reading that carries the side
+whole and says "Load side not read yet" until it is read again
+(`circuit.loadPending`); FirstEnergy Ohio publishes it on a map of its own
+(`LOAD_APART`: the pass asks the door its load question too); a restriction
+on new DER is said on the generation side, never as the size; with no load
+side published the figure is the both-ways one less the queue, and a blank is
+never a zero. A utility that publishes generation only (Potomac Edison,
+SMECO, Dominion, Consumers, Duke in the Carolinas, National Grid MA, Rhode
+Island Energy) keeps its figure and says "Generation side only". ONE rule in
+three readers on ComEd's wire, held together by `tcomedsides.js`:
+`omega-comed-layers.js sizeOf` (`FIELD.bess` is `EV_HC_kW`),
+`circuit-attribution.js sizeOf`, `listing-circuit.js applyTo`. The ledger
+keeps which figure an entry is (`basis`, with `basisAt` equal to `readAt` on
+the shared `circuitCapacity` record or it is not trusted); a row sized before
+the rule is sized again from the record it carries (`resizeRow`). "Net" is
+ComEd's word and no other utility's.
+**Nothing a published figure says is a stop** (2026-12-29, the task's rule:
+"the tool must never auto-declare a site No-Go from hosting capacity alone";
+hosting capacity is verified manually first). `capStop(r)` (the page and the
+phone) is the ONE answer for a circuit with nothing left, and it is always a
+review, in amber: "Under review — ComEd publishes 0 kW of net load capacity
+on W109", with what was read (a queue as the utility publishes it, never the
+part the ledger took off), what to ask, and `verifyMapLink`, **Verify on
+ComEd map** (ComEd's own app, which takes no centre in its address, so it
+opens the map and not the site). The pill is never `blocked`, a pin is never
+struck out (Verify · Gen N kW · Load N kW · Claimed · Over), `decision(r)` has
+no blocker to give, and the ledger's `closed` says why (`why`: none · queue ·
+claims; "0 kW published" · "Taken by the queue" · "Circuit taken"). Only a
+circuit our OWN claims hold is said as a fact, with nothing to verify. The
+studies follow: `feasibility.js` (`VERSION` 4) answers `verify`, "Under
+review: verify with the utility", where a capacity that was read is under the
+floor, and the three gates (`bess-qualification.js` `VERSION` 2) a
+Conditional capacity check and `Active / Screening`; this replaces the
+2026-12-27 gate rule that a READ capacity under the floor was a No-Go. A
+No-Go is the lot's alone: a parcel read whole that fits no enclosure.
+**The storage verdict** (`storageVerdict`: the card, the phone, the Capacity
+Finder's point panel; only where the card's figure is the load side; it
+computes no size) says which battery the two sides describe: load and
+generation above zero, export-capable up to the smaller, and non-export or
+limited-export up to the load side; load above zero and no generation left,
+a non-export or limited-export battery behind the meter up to the load side,
+export needing the utility's study (amber); nothing on the load side, the
+utility's pre-application report and manual verification (amber). The sizer's
+figure is net load ("Use net load"); the smaller side is said in that line
+and is never what the card sizes on.
+**The names are the utility's**: a row's `sub` is ComEd's alias, and the
+card, the panel, the phone, the study and the exports say Substation TDC457 ·
+alias S0589, Circuit F575 · alias F3563 and Battery profile exists?
+(`comedNames`, `circuit-attribution.js publishedOf`, the door's `alias` /
+`substationName` / `batteryProfile`); the published record is in ComEd's own
+labels and order (`COMED_LABELS` / `COMED_ORDER`: net load is `EV_HC_kW`, and
+`BESS_HC` reads "Estimated Hosting Capacity, both ways (map colour)"); every
+circuit ComEd draws over a point is named with its own figures (`othersOf`);
+a card a live check confirmed keeps that standing through a redraw
+(`keptCheck`).
+**A saved site and an export keep both sides and which one was used**:
+`loadCapacityKw`, `generationCapacityKw`, `hostingCapacityKw` and
+`capacityBasis` (`load` · `generation` · `both`) on the starred site
+(`omega-site-saves.js capacityOf`, `capacityFields` on the page); the CSVs'
+`load_capacity_kw`, `generation_capacity_kw`, `both_ways_kw`,
+`published_queue_kw`, `capacity_basis`, `feeder_alias`, `substation_name`,
+`substation_alias`, `battery_profile`. The older `Substation` column still
+holds the alias, so a sheet joined on it keeps working.
+**NOT changed, and the owner's to decide**: the national door's JUDGEMENT
+(`hosting-capacity.js`, `grid-verdict.js`: Omega Prime, Grid Check, Site
+Plan's layer and the portfolio screen still judge a battery on the both-ways
+figure less the queue). Since 2026-12-29 its sentence SAYS both sides where
+that figure is too small for the unit and the load side is larger, and the
+answer carries `loadKw`, `genKw` and `nonExportKw`; no state, label or figure
+of the verdict moved. The door's readers NAME the circuit by ONE rule,
+`omega-grid-verdict.js names(c, utilityKey)`: Omega Prime's Circuit step, Site
+Map's Grid Check, Site Plan's layer and the proposal's site line
+(`api/customer-quote.js` requires the client) print "F575 (alias F3563)" and
+"substation TDC457 (alias S0589)"; ComEd's alias is never printed as the
+substation, a project whose circuit was read before the names were carried
+says "substation alias S0711" (and its "queue report F1978" reads as the
+alias it is), every other utility prints as it did, and the project's
+`grid.circuit` / `prime.hosting.circuit` keep `alias`, `substationName` and
+`batteryProfile` only where the door gives them (`tgridverdict.js`,
+`tgridlayer.js`, `scripts/test-customer-quote.js`). The pages still name no
+utility of their own. Grid Atlas reads the same door at a pin: its words name
+each side, the load side first (`hcSummary`; a storage figure only where it
+is not the smaller of the two, `hcBothWays`), and its battery checklist's
+hosting row is a risk only when NOTHING is published on either side
+(`grid-atlas-dd.js ckHosting`; capacity on one side is conditional and says
+which; `tgridatlashosting.js` 5c). Also unchanged: the Capacity Finder's scans, reports
+and CSVs (a scan ranks on the field its Battery option names, `BESS_HC`, and
+its "Substation" column is the alias; its point panel and deal header were
+fixed), `BULK`, SDG&E never stored, the registry's and the readings'
+versions. `docs/HOSTING-CAPACITY.md` (the mapping, its sources and the live
+records it was checked against), `docs/HOSTING-PJM.md` seventh to ninth
+passes, `docs/BESS-QUALIFICATION.md`; `scripts/tests/tcomedsides.js`,
+`tsitefinderside.js` (every row swept for the old words), `tstar.js`,
+`thostingsources.js`, `tfeasibility.js`, `tbessqualification.js`, the tests
+under `tests/` for the three readers, and the F575 walk in
+`scripts/test-sitefinder-ui.js` and `scripts/test-sitefinder-app.js`.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly
@@ -2396,8 +2525,15 @@ contract's and are never restated), compute, and the two together, the battery
 first (the sizer's battery, then the largest unit on the load it leaves; no
 battery sized, the largest unit that leaves the battery its floor), and ONE
 recommendation (`recommend`). Never a plain Go: a Feasibility 0 goes to
-Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions; a no-go only
-on a figure that was read and is under `FLOOR`. It also answers the deck's
+Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions. **Never a
+no-go from hosting capacity either** (2026-12-29; until then a capacity read
+under `FLOOR` was a no-go): it is `verify`, "Under review: verify with the
+utility", with what the map shows and what clears it, and the deck draws it
+in amber. Where the Site Finder sizes a battery on the load side
+(`listing-circuit.js LOAD_SIZED`) the battery is judged on that side too
+(`powerOf` `sizedOn`; the card's own word, `circuit.sizedOn`, stands only
+when the utility did not answer), and a generation side at zero or taken by
+the queue is a condition with whom to ask. It also answers the deck's
 words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
 aerials `maps`, each laid from the satellite map's own World Imagery tiles
 (never the service's one-picture export: 2026-12-29, Tommy: "the aerial photo
@@ -2437,8 +2573,10 @@ ONE case, the battery, and `qualification` from the ONE judge
 `api/_lib/bess-qualification.js` (pure): Gate 1's fifteen checks, Gate 2's
 two, the Final Gate's five, each Pass · Conditional · Fail · Evidence needed ·
 Not read by the honesty rule, a verdict that is never a plain Go
-(Conditional Go; No-Go only on a READ capacity under the floor or a lot read
-whole that fits no enclosure; On Hold only on a moratorium reported in the
+(Conditional Go; No-Go only on a lot read whole that fits no enclosure, and
+since 2026-12-29 NEVER on the utility's published capacity: a capacity read
+under the floor is a Conditional check and `Active / Screening`, to verify
+with the utility, `VERSION` 2; On Hold only on a moratorium reported in the
 lot's OWN jurisdiction, matched by name AND kind of government), and the row
 for the board. The figures a check is judged against are the model fire code
 and the state's siting statute as published, in ONE table with source and

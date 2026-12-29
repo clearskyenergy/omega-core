@@ -156,6 +156,19 @@
   }
   function safeHref(u) { return /^https:\/\/[^\s"'<>]+$/i.test(String(u || '')) ? String(u) : ''; }
   function who(res) { return res && res.utility && res.utility.display ? res.utility.display : 'The serving utility'; }
+  /* A circuit's names as its utility prints them (2026-12-29): the shared client's one rule (OmegaGridVerdict.names).
+     A utility that names a circuit and its substation twice is printed with both, and an alias is never called the
+     substation. */
+  function namesOf(c) {
+    var G = V(), key = ST.res && ST.res.utility ? ST.res.utility.key || null : null;
+    if (G && G.names) return G.names(c, key);
+    return { lead: (c && (c.id || c.name)) || '', other: c && c.id && c.name && c.name !== c.id ? c.name : '', substation: (c && c.substation) || '', aliasOnly: false, profile: '' };
+  }
+  /* "out of <substation>" under the circuit: the door's own circuit carries the names; the verdict's echo only the key */
+  function subOf(c, vc) {
+    var n = namesOf(c && (!vc || !vc.id || c.id === vc.id) ? c : vc);
+    return n.substation ? (n.aliasOnly ? 'substation ' : '') + n.substation : '';
+  }
   function bestOf(res) { return res && res.circuits && res.best != null ? res.circuits[res.best] || null : null; }
 
   function verdictBox(a) {
@@ -250,8 +263,10 @@
     if (!c) return '';
     var up = c.upstream || {}, out = '';
     function add(k, v) { if (v !== '' && v != null) out += row(k, esc(v)); }
-    add('Circuit', [c.id, c.name && c.name !== c.id ? c.name : ''].filter(Boolean).join(' · '));
-    add('Substation', c.substation || (ST.sub ? ST.sub.name + ' (nearest, Grid Atlas)' : ''));
+    var nm = namesOf(c);
+    add('Circuit', [nm.lead, nm.other].filter(Boolean).join(' · '));
+    add('Substation', nm.substation || (ST.sub ? ST.sub.name + ' (nearest, Grid Atlas)' : ''));
+    add('Battery profile exists?', nm.profile);
     add('Voltage', c.kv != null ? c.kv + ' kV' : '');
     add('Upstream transformer', up.transformerKw != null ? kw(up.transformerKw) : '');
     add('Upstream bank', up.bankKw != null ? kw(up.bankKw) : '');
@@ -294,7 +309,7 @@
     if (res.coverage === 'read' && c && vc.publishedKw != null) {
       var q = queueWords(vc), side = SIDE[vc.basis] || null, band = vc.band || null;
       h += '<div style="font-size:14px;font-weight:700">' + esc(vc.utility || who(res)) + ' ' + esc(vc.id ? 'circuit ' + vc.id : 'circuit') + '</div>' +
-        (vc.substation ? '<div style="' + SUBTLE + '">out of ' + esc(vc.substation) + '</div>' : '') +
+        (subOf(c, vc) ? '<div style="' + SUBTLE + '">out of ' + esc(subOf(c, vc)) + '</div>' : '') +
         '<div style="font-size:26px;font-weight:800;margin:8px 0 2px">' + kw(vc.netKw) + '</div>' +
         '<div style="' + SUBTLE + ';margin-bottom:6px">' + esc(q.net) + '</div>' +
         row('Published hosting' + (side ? side.label : ''), band && band.text ? esc(band.text) : kw(vc.publishedKw),

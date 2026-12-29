@@ -26,7 +26,20 @@
                       is shown, not subtracted twice;
      band             a published range is judged at its low end;
      basis 'gen'|'load' for a battery: judged, but the sentence says which
-                      side was published and that it is not a storage figure. */
+                      side was published and that it is not a storage figure.
+
+   BOTH SIDES SAID (2026-12-29, Tommy, of ComEd's F575 in Chicago Heights:
+   790 kW of net load capacity beside no net generation capacity, read here
+   as "about 0 kW of room"). A two-sided utility's battery figure is the
+   SMALLER of its load and generation sides, so a circuit a battery could
+   charge from reads as having no room when only its export side is short.
+   Where the room judged does not carry the unit and the utility publishes a
+   load side larger than that room (loadKw, genKw on the circuit), the
+   sentence says so: a battery that does not export, or limits its export,
+   could charge at up to the load side, and export is the utility's study.
+   It changes NO state and no figure: Fits / Fits only smaller / Needs a
+   study stay the judgement for a battery that charges and discharges at the
+   unit's size, and none of them is a no-go. */
 'use strict';
 
 var VERSION = 'grid-verdict-v1';
@@ -167,10 +180,15 @@ function circuit(c, unit) {
     : (basis === 'load' && storageAsk ? (missed ? ' Only the load (charging) side answered for this circuit; the export side did not this time, so this is not a storage figure yet.'
       : ' Published for load (charging) only; the export side is not published for this circuit, so this is not a storage figure.') : '');
   if (direction) out.direction = basis === 'gen' ? 'gen-only' : 'load-only';
+  /* both sides, where the load side is the larger and the room judged is short (the header's rule) */
+  var loadSide = num(c.loadKw), genSide = num(c.genKw);
+  var sides = storageAsk && basis === 'storage' && loadSide != null && genSide != null && loadSide > net
+    ? ' ' + (out.utility || 'The utility') + ' publishes ' + kwFull(loadSide) + ' of load capacity and ' + kwFull(genSide) + ' of generation capacity on this circuit: a battery that does not export, or limits its export, could charge at up to ' + kwFull(loadSide) + '; export needs the utility\'s study.' : '';
+  function twoSided() { out.loadKw = round(loadSide); out.genKw = round(genSide); out.nonExportKw = round(loadSide); return sides; }
   if (unit.kw == null) {
     out.state = net >= SMALLEST_OFFER_KW ? 'unsized' : 'study';
     out.label = out.state === 'study' ? 'Needs a study' : 'Choose a unit';
-    out.say = room + (out.state === 'study' ? ' That is too little to offer a unit without a study.' : ' Choose a unit in the BESS Guided Build to judge it.') + direction;
+    out.say = room + (out.state === 'study' ? ' That is too little to offer a unit without a study.' + (sides ? twoSided() : '') : ' Choose a unit in the BESS Guided Build to judge it.') + direction;
     out.reason = out.state === 'study' ? 'too-little-room' : 'no-unit';
     return out;
   }
@@ -181,10 +199,10 @@ function circuit(c, unit) {
   } else if (net >= SMALLEST_OFFER_KW) {
     out.state = 'smaller'; out.label = 'Fits only smaller';
     out.maxKw = Math.floor(net / 10) * 10;
-    out.say = room + ' The ' + kwWords(unit.kw) + ' unit does not fit; a unit up to about ' + kwFull(out.maxKw) + ' would.';
+    out.say = room + ' The ' + kwWords(unit.kw) + ' unit does not fit; a unit up to about ' + kwFull(out.maxKw) + ' would.' + (sides ? twoSided() : '');
   } else {
     out.state = 'study'; out.label = 'Needs a study'; out.reason = 'too-little-room';
-    out.say = room + ' That is too little for the ' + kwWords(unit.kw) + ' unit; it needs a study or a service upgrade.';
+    out.say = room + ' That is too little for the ' + kwWords(unit.kw) + ' unit; it needs a study or a service upgrade.' + (sides ? twoSided() : '');
   }
   out.say += direction;
   if (!out.addressResolved) out.say += ' This is the best circuit in the surrounding block, not confirmed for this parcel.';

@@ -341,10 +341,16 @@ function remember(entry, mode, lat, lng, deps, r, ttl) {
   return cachePut(deps, probeKey(entry, mode, lat, lng), { result: { outcome: r.outcome, circuits: r.circuits, source: r.source || null, radiusM: r.radiusM || null } },
     ttl || (r.outcome === 'features' ? HIT_TTL_MS : EMPTY_TTL_MS)).then(function () { return r; });
 }
+/* A probe kept before a circuit carried its two sides whole (hosting-sources.js
+   sidesOf, 2026-12-29) is read again, not handed back: whoever sizes a battery
+   on the load side would get the figure without the side it stands on. The
+   figures and the verdict are as they were, so the registry's version is not
+   moved for it and the territory's cache stands. */
+function whole(r) { return !((r && r.circuits) || []).some(function (c) { return !c || c.sides === undefined; }); }
 function probe(entry, lat, lng, mode, deps, deadline, tried) {
   var useCache = entry.cache !== false, t0 = deps.now();
   return (useCache ? cacheGet(deps, probeKey(entry, mode, lat, lng)) : Promise.resolve(null)).then(function (hit) {
-    if (hit && hit.result) { tried.push({ source: entry.key, ms: 0, outcome: 'cache (' + hit.result.outcome + ')' }); return hit.result; }
+    if (hit && hit.result && whole(hit.result)) { tried.push({ source: entry.key, ms: 0, outcome: 'cache (' + hit.result.outcome + ')' }); return hit.result; }
     var budget = { until: Math.min(t0 + SOURCE_MS, deadline) };
     return attemptSpec(entry, entry, false, lat, lng, mode, deps, budget, tried).then(function (r) {
       var why = r.outcome === 'features' ? null : (r.outcome === 'empty' ? 'empty' : 'error');
@@ -360,6 +366,10 @@ function probeFallback(entry, r, lat, lng, mode, deps, deadline, tried) {
        radius). After the primary FAILED it is an older copy standing in
        (ACE's June publication, SCE's year-old copy): kept an hour, so the
        current map is read again soon, never a week under the primary's key. */
+    /* said on the source too (2026-12-29): a stand-in read because the current map FAILED may lack a side only
+       the current map carries (Eversource's legacy map has no load side), and whoever keeps the answer longer
+       than this cache does (listing-circuit.js) has to know that side was not read, not "none here" */
+    if (f.source) f.source.afterFailure = r.outcome !== 'empty';
     if (f.outcome === 'features' || f.outcome === 'empty') return remember(entry, mode, lat, lng, deps, f, r.outcome === 'empty' ? null : STALE_TTL_MS);
     /* the fallback did not answer: the primary's "no parcel here" is not
        "none here" (that is why the fallback was asked), so it is the
@@ -572,7 +582,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
     return o;
   });
   var source = src ? { key: src.key, label: src.label, grain: src.grain, addressResolved: src.addressResolved, distanceM: src.distanceM,
-    refreshed: src.refreshed, units: src.units, layer: src.layer } : null;
+    refreshed: src.refreshed, units: src.units, layer: src.layer, afterFailure: src.afterFailure === true } : null;
   return {
     version: VERSION, point: { lat: lat, lng: lng },
     territory: { candidates: candidates, confident: confident, caution: terr.caution || null, source: terr.source, approximate: !!terr.approximate,

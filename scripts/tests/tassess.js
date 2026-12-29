@@ -140,6 +140,24 @@ test('A03 power: the utility’s published hosting figure rides beside the site�
   var pv = A.powerOf({ serviceCapacityKw: 1500 }, { hosting: { coverage: 'no-public-map', direct: false, verify: 'Verify with Appalachian Power: no hosting capacity figure was read from the utility’s own feed at this point.' } });
   assert.equal(pv.hosting, undefined); assert.ok(/^Verify with Appalachian Power/.test(pv.hostingVerify.words)); assert.ok(pv.verify.some(function (v) { return v.key === 'power-hosting'; }));
   assert.equal(p.substation.name, 'Bondurant'); assert.equal(p.utility, 'MidAmerican Energy'); assert.equal(p.availableKw, 1500);
+  /* BOTH SIDES AND BOTH NAMES (2026-12-29, Tommy, with ComEd's map for 480-484 W 16th St in Chicago Heights: "we show the
+     subtation and the feeder etc we are not giving accurate deatils"). ComEd's F575: 790 kW of net load capacity, none
+     for generation; Feeder Alias F3563; Substation TDC457, Substation Alias S0589; Battery Profile exists? Yes. The load
+     side is the load side, a zero on the export side is said as what a battery sends back (never as no capacity), and the
+     card prints the substation by its name with the alias named as an alias. */
+  var pc = A.powerOf({ serviceCapacityKw: 600 }, { hosting: { coverage: 'read', loadKw: 790, genKw: 0, storageKw: 0, circuit: 'F575', circuitAlias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes', source: 'ComEd hosting capacity' }, utility: { name: 'ComEd' } });
+  assert.equal(pc.hosting.loadKw, 790); assert.equal(pc.hosting.genKw, 0); assert.equal(pc.hosting.storageKw, 0);
+  assert.equal(pc.hosting.circuitAlias, 'F3563'); assert.equal(pc.hosting.substation, 'S0589'); assert.equal(pc.hosting.substationName, 'TDC457'); assert.equal(pc.hosting.batteryProfile, 'Yes');
+  assert.ok(!pc.flags.some(function (f) { return /load hosting figure/.test(f); }), '600 kW sized is inside the 790 kW the load side publishes: ' + pc.flags.join(' | '));
+  assert.ok(pc.flags.some(function (f) { return /published storage hosting figure \(0 kW, F575\).*may limit what a battery sends back/.test(f); }), pc.flags.join(' | '));
+  assert.ok(!pc.flags.some(function (f) { return /no capacity|No-Go|no-go/i.test(f); }), 'a zero on the export side is never "no capacity"');
+  assert.equal(p.hosting.circuitAlias, null); assert.equal(p.hosting.substationName, null); assert.equal(p.hosting.batteryProfile, null);
+  /* the card's own words, cut from the page module: nothing is worked out there */
+  var src = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'omega-portfolio-assess.js'), 'utf8');
+  var i0 = src.indexOf('  function hostingWords(p) {'), i1 = src.indexOf('\n  }\n', i0); assert.ok(i0 > 0 && i1 > i0);
+  var words = new Function('esc', 'n0', src.slice(i0, i1 + 4) + '\nreturn hostingWords;')(function (x) { return String(x == null ? '' : x); }, function (n) { return Math.round(n).toLocaleString('en-US'); });
+  assert.equal(words(pc), '790 kW load · 0 kW generation on F575 (alias F3563), substation TDC457 (alias S0589) · battery profile exists: Yes · ComEd hosting capacity');
+  assert.equal(words({ hosting: { loadKw: 900, genKw: null, storageKw: null, circuit: 'F0297', substation: 'Sub 1', notes: [] } }), '900 kW load on F0297, Sub 1', 'a utility with one name for each reads as it did');
 });
 test('A04 compute: the shelf is 75, 150, 350, 500 and 750 kW and 1 MW of IT at the meter; ONE right-sized pod a site, never a row of small ones; only the 1 MW Micro pod repeats; the chiller’s share of the meter load and the pad are said', function () {
   var cfg = A.configOf(null);

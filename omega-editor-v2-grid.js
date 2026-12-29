@@ -210,7 +210,10 @@
     rec.note = res.note || '';
     rec.verify = href ? { viewerUrl: href, label: res.verify.label || '' } : null;
     rec.who = GV.whoServes ? GV.whoServes(res) : null;
-    rec.power = best ? { id: best.id || '', name: best.name || '', substation: best.substation || '', kv: best.kv == null ? null : best.kv,
+    /* the substation as its utility prints it (2026-12-29): where the door's `substation` is the utility's alias for
+       it, it is never printed as the substation (the shared client's one rule, names) */
+    var nm = best && GV.names ? GV.names(best, res.utility && res.utility.key) : null;
+    rec.power = best ? { id: best.id || '', name: best.name || '', substation: best.substation || '', substationWords: nm ? nm.substation : '', kv: best.kv == null ? null : best.kv,
       transformerKw: up.transformerKw == null ? null : up.transformerKw, bankKw: up.bankKw == null ? null : up.bankKw,
       substationKw: up.substationKw == null ? null : up.substationKw, pnode: up.pnode || null,
       feederQueuedKw: up.feederQueuedKw == null ? null : up.feederQueuedKw, distanceM: best.distanceM == null ? null : best.distanceM } : null;
@@ -240,7 +243,7 @@
   function powerText(p) {
     if (!p) return '';
     var bits = [];
-    if (p.substation) bits.push('substation ' + p.substation);
+    if (p.substationWords || p.substation) bits.push('substation ' + (p.substationWords || p.substation));
     if (p.kv != null) bits.push(p.kv + ' kV');
     if (p.transformerKw != null) bits.push('upstream transformer ' + kwText(p.transformerKw));
     if (p.bankKw != null) bits.push('upstream bank ' + kwText(p.bankKw));

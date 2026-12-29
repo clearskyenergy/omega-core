@@ -161,6 +161,11 @@ function fromHosting(r) {
       addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
       notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
       source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
+      /* the second name a utility publishes for the circuit and for its substation, and whether a battery profile
+         exists (ComEd: Feeder Alias, Substation, Battery Profile exists?). `substation` stays what it always was,
+         which on ComEd is the Substation ALIAS (S0589); the name ComEd's map leads with (TDC457) rides beside it,
+         so no reader has to call the alias the substation. Null where the utility publishes none. */
+      circuitAlias: c.alias ? str(c.alias, 40) : null, substationName: c.substationName ? str(c.substationName, 40) : null, batteryProfile: c.batteryProfile ? str(c.batteryProfile, 8) : null,
       /* the utility's own feed, but a figure is not a will-serve letter; where
          the territory maps name more than one utility here the bill settles it */
       verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };

@@ -36,7 +36,7 @@ var win = {}; (function () { var window = win; /* the shared client, as the page
 assert.ok(win.OmegaGridVerdict && win.OmegaGridVerdict.whoServes, 'the shared client loads');
 var hcState = { k: 'p', res: null, err: null, loading: false };
 var P = new Function('window', 'OmegaGridVerdict', 'hcState', 'esc', 'infoRow',
-  cut('hcKw') + cut('hcHttps') + cut('hcSummary') + cut('hcBlock') + '\nreturn { hcSummary: hcSummary, hcBlock: hcBlock };')(
+  cut('hcKw') + cut('hcHttps') + cut('hcBothWays') + cut('hcSummary') + cut('hcBlock') + '\nreturn { hcSummary: hcSummary, hcBlock: hcBlock, hcBothWays: hcBothWays };')(
   win, win.OmegaGridVerdict, hcState, function (s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); },
   function (c, a, b, d) { return '<row>' + a + ' | ' + b + ' | ' + d + '</row>'; });
 function text(h) { return String(h).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/’/g, "'"); }
@@ -50,9 +50,14 @@ var read = HC.compose({}, 'storage', { candidates: [{ registryKey: 'pepco', disp
 ok(typeof read.best === 'number', 'the door answers best as an index');
 var sm = P.hcSummary(read);
 ok(sm.read === true && sm.kw === 900 && sm.utility === 'Pepco', 'the summary is the utility’s own figure');
-ok(/^Pepco: 900 kW storage, 2,400 kW load on 15001$/.test(sm.words), sm.words);
+/* each side by name, the load side first; a storage figure that is the smaller of the two is not said a third time (2026-12-29) */
+ok(/^Pepco: 2,400 kW load, 900 kW generation on 15001$/.test(sm.words), sm.words);
+ok(sm.loadKw === 2400 && sm.genKw === 900, 'the sides ride beside the figure for the checklist');
 hcState.res = read; var t = text(P.hcBlock());
-ok(/Storage hosting \| the utility's own figure \| 900 kW/.test(t) && /Load hosting \| the utility's own figure \| 2,400 kW/.test(t), 'each side is a row');
+ok(/Load hosting · charging \| the utility's own figure \| 2,400 kW/.test(t) && /Generation hosting · discharging \| the utility's own figure \| 900 kW/.test(t), 'each side is a row');
+ok(/Storage, both ways \| the smaller of the two sides \| 900 kW/.test(t) && !/Storage hosting \|/.test(t), 'the storage figure says it is the smaller side');
+ok(t.indexOf('Load hosting') < t.indexOf('Generation hosting') && t.indexOf('Generation hosting') < t.indexOf('Storage, both ways'), 'the load side leads');
+ok(/A battery charges on the load side\. Pepco publishes 2,400 kW of load capacity and 900 kW of generation capacity here: a battery that does not export, or limits its export, could charge at up to 2,400 kW; exporting to the grid needs the utility's study\./.test(t), t.slice(0, 900));
 ok(/Queue on the circuit \| not published \| —/.test(t), 'a queue the utility does not publish is not a zero');
 ok(/a restriction applies/.test(t) && /Source: Pepco hosting capacity · refreshed 2026-10 · 12 m from the pin/.test(t), 'notes and the source');
 ok(/NOT a will-serve letter or a study/.test(t), 'a published figure is never a confirmation');
@@ -83,6 +88,7 @@ ok(item(base).status === 'open' && item(base).value === '☐', 'never asked: evi
 var withRead = item({ hosting: { read: true, kw: 900, words: sm.words, unsure: false } });
 ok(withRead.status === 'conditional' && withRead.value === sm.words && /NOT confirmed capacity/.test(withRead.note), 'a published figure is conditional, never a pass');
 ok(item({ hosting: { read: true, kw: 0, words: 'Pepco: 0 kW storage on 15001' } }).status === 'risk', 'no remaining capacity is a risk');
+ok(item({ hosting: { read: true, kw: 0, loadKw: 0, genKw: 0, words: 'Pepco: 0 kW load, 0 kW generation on 15001' } }).status === 'risk', 'and so is nothing on either side');
 var ver = item({ hosting: { read: false, words: sv.words } });
 ok(ver.status === 'open' && ver.value === 'Verify' && /^Verify with Appalachian Power/.test(ver.note), 'no feed: Verify, still open');
 
@@ -92,10 +98,37 @@ var j = HS.byKey('jcpl');
 var near = HC.compose({}, 'storage', { candidates: [{ registryKey: 'jcpl', display: j.display, eiaId: j.eiaIds[0] }], states: ['NJ'], confident: true, source: 't' },
   [{ entry: j, r: { outcome: 'features', circuits: [{ id: '', name: 'nearest transformer point', genKw: 0, loadKw: 0, storageKw: 0, basis: 'storage', publishedKw: 0, queuedKw: null, queueNetted: false, distanceM: 43, notes: [] }] } }], [], 40.7114, -74.5554);
 var sn = P.hcSummary(near);
-ok(sn.read === true && sn.verify === true && /^JCP&L: 0 kW storage, 0 kW load on nearest transformer point$/.test(sn.words), sn.words);
+ok(sn.read === true && sn.verify === true && /^JCP&L: 0 kW load, 0 kW generation on nearest transformer point$/.test(sn.words), sn.words);
 hcState.res = near;
 ok(/Verify with JCP&amp;L\. This is the nearest figure JCP&amp;L publishes(, \d+ m from the pin)?, not a figure confirmed for this address\./.test(text(P.hcBlock())), text(P.hcBlock()).slice(0, 600));
 ok(/hcSm\.verify\?"; not confirmed for this address, verify"/.test(page), 'and the glance line says so');
+hcState.res = null;
+
+/* 5c. ONE SIDE AT ZERO IS NOT "NO REMAINING CAPACITY" (2026-12-29, Tommy, with ComEd's own map for 480-484 W 16th St in
+   Chicago Heights: Feeder F575, Estimated Net Load Capacity 790 kW, Estimated Net Generation Capacity 0 kW). The record is
+   ComEd's as its service answers, read by the registry's own reader and composed by the real door; Grid Atlas read it as
+   "0 kW storage, 790 kW load" and its battery checklist as a risk with "no remaining capacity". */
+var ce = HS.byKey('comed');
+var F575 = { FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' };
+var norm = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: F575, geometry: null }] }], { lat: 41.5024, lng: -87.647, mode: 'storage' });
+ok(norm.length === 1 && norm[0].id === 'F575' && norm[0].loadKw === 790 && norm[0].genKw === 0 && norm[0].storageKw === 0, 'the registry reads ComEd\u2019s record: ' + JSON.stringify(norm[0]).slice(0, 300));
+var f575 = HC.compose({}, 'storage', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+  [{ entry: ce, r: { outcome: 'features', circuits: norm, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0, refreshed: '2026-11-24' } } }], [], 41.5024, -87.647);
+var sf = P.hcSummary(f575);
+ok(sf.read === true && /^ComEd: 790 kW load, 0 kW generation on F575$/.test(sf.words), sf.words);
+ok(sf.kw === 0 && sf.loadKw === 790 && sf.genKw === 0, 'the smaller side is still the figure; both sides ride beside it');
+hcState.res = f575; var tf = text(P.hcBlock());
+ok(/Load hosting · charging \| the utility's own figure \| 790 kW/.test(tf) && /Generation hosting · discharging \| the utility's own figure \| 0 kW/.test(tf) && /Storage, both ways \| the smaller of the two sides \| 0 kW/.test(tf), tf.slice(0, 700));
+ok(/A battery charges on the load side\. ComEd publishes 790 kW of load capacity and 0 kW of generation capacity here: a battery that does not export, or limits its export, could charge at up to 790 kW; exporting to the grid needs the utility's study\./.test(tf), 'the panel says what the load side carries');
+var hostF = item({ hosting: { read: sf.read, kw: sf.kw, words: sf.words, unsure: sf.unsure, loadKw: sf.loadKw, genKw: sf.genKw } });
+ok(hostF.status === 'conditional' && hostF.value === sf.words, 'the checklist does not call 790 kW of load capacity a risk: ' + hostF.status);
+ok(/^The utility publishes capacity on the load side, which a battery charges from, and none on the generation side: a battery that does not export, or limits its export, fits the load side; exporting to the grid needs the utility\u2019s study\. NOT confirmed capacity/.test(hostF.note) && !/no remaining capacity/.test(hostF.note), hostF.note);
+ok(/hosting: hcSm\?\{read:hcSm\.read,kw:hcSm\.kw,words:hcSm\.words,unsure:hcSm\.unsure,loadKw:hcSm\.loadKw,genKw:hcSm\.genKw\}/.test(page), 'and the page hands the checklist both sides');
+/* the other way round: generation capacity and no load capacity is not a risk either, and says what charging takes */
+var genOnly = item({ hosting: { read: true, kw: 0, loadKw: 0, genKw: 232, words: 'ComEd: 0 kW load, 232 kW generation on W109' } });
+ok(genOnly.status === 'conditional' && /capacity on the generation side and none on the load side: charging from the grid needs the utility\u2019s study/.test(genOnly.note), genOnly.note);
+/* a figure of the utility's own that is neither side is still said as a storage figure */
+ok(P.hcBothWays({ storageKw: 500, genKw: 900, loadKw: 2400 }) === false && P.hcBothWays({ storageKw: 0, genKw: 0, loadKw: 790 }) === true && P.hcBothWays({ storageKw: 900, genKw: 900, loadKw: null }) === false, 'both ways only where the figure is the smaller of two published sides');
 hcState.res = null;
 
 /* 6. THE QUESTION IS ASKED (2026-12-10, Tommy, of a Basking Ridge pin: "grid atlas is also not findding it"). The page started no

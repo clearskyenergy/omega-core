@@ -89,7 +89,18 @@
     var h = ev.hosting;
     if (!h) return open(HOST_EVIDENCE);
     if (!h.read) { var o = open(HOST_EVIDENCE); o.value = 'Verify'; o.note = (h.words || 'No hosting capacity figure was read from the utility’s own feed at this point.') + ' ' + o.note; return o; }
-    if (measured(h.kw) && h.kw <= 0) return risk(h.words, 'The utility publishes no remaining capacity here. Its figure, not a study result: ask the utility what an upgrade takes.');
+    if (measured(h.kw) && h.kw <= 0) {
+      /* ONE SIDE AT ZERO IS NOT "NO REMAINING CAPACITY" (2026-12-29, Tommy, of ComEd's F575: 790 kW of net load
+         capacity beside no net generation capacity read here as a risk with nothing left). `kw` is the smaller
+         of the two sides; where the utility publishes capacity on either one the row says which, and what the
+         other side takes. Only a circuit with nothing published on any side is the risk. */
+      var load = measured(h.loadKw) && h.loadKw > 0, gen = measured(h.genKw) && h.genKw > 0;
+      if (load || gen) return conditional(h.words, (load
+        ? 'The utility publishes capacity on the load side, which a battery charges from, and none on the generation side: a battery that does not export, or limits its export, fits the load side; exporting to the grid needs the utility’s study.'
+        : 'The utility publishes capacity on the generation side and none on the load side: charging from the grid needs the utility’s study.')
+        + (h.unsure ? ' More than one utility is mapped here, so confirm the serving utility with a bill.' : '') + ' NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.');
+      return risk(h.words, 'The utility publishes no remaining capacity here. Its figure, not a study result: ask the utility what an upgrade takes.');
+    }
     return conditional(h.words, 'The utility’s own published figure at this point' + (h.unsure ? '; more than one utility is mapped here, so confirm the serving utility with a bill' : '') + '. NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.');
   }
   function ckUtility(ev) {

@@ -43,7 +43,7 @@ check gets one of five words, the platform's honesty rule:
 |---|---|
 | Pass | A reading that can answer the check's own question; it still says who confirms it |
 | Conditional | Read, and something a person has to clear |
-| Fail | A figure that was READ fails the check |
+| Fail | A figure that was READ fails the check. Never the utility's published capacity: see *Never a No-Go from hosting capacity alone* |
 | Evidence needed | A document or a decision only a person produces; the public record says what it can meanwhile |
 | Not read | The service did not answer. Never a pass, never a zero |
 
@@ -73,10 +73,33 @@ statute's figures, the utility's published fees as reported) and marks every
 one Evidence needed.
 
 **The verdict** is never a plain Go. `Conditional Go` is the furthest a first
-screen reaches. `No-Go` is given only when the capacity that was READ is under
-the floor, or no enclosure fits a lot that was read whole. `On Hold` only when
-a moratorium is reported in force in the lot's OWN jurisdiction. `Active /
-Screening` when capacity or the lot was not read.
+screen reaches. `No-Go` is given only when no enclosure fits a lot that was
+read whole. `On Hold` only when a moratorium is reported in force in the
+lot's OWN jurisdiction. `Active / Screening` when capacity or the lot was not
+read, **or when the capacity that was read is under the floor**.
+
+**Never a No-Go from hosting capacity alone** (2026-12-29, the owner's rule:
+hosting capacity is verified manually first). Until that day a capacity
+figure READ under the floor was a No-Go; 480-484 W 16th St in Chicago Heights
+was ruled out that way on a circuit ComEd publishes 790 kW of net load
+capacity for (`docs/HOSTING-CAPACITY.md`, *ComEd's fields, confirmed*). Now:
+
+- The capacity check is **Conditional**, never Fail. It says what the map
+  shows, that a published map is an estimate, and what clears it: the
+  utility's own hosting-capacity map at the address, then its
+  pre-application report on the circuit.
+- The site's verdict is `Active / Screening` (key `verify`): it stays in
+  intake on the board, and the first next step is that verification. The
+  full study's headline for the same case is "Under review: verify with the
+  utility".
+- **Which side is judged.** Where the Site Finder sizes a battery on the
+  load side (`listing-circuit.js LOAD_SIZED`), the check is judged on the
+  load capacity and says the generation side beside it: none free reads as
+  a battery that does not export, or limits its export, up to the load
+  capacity, with export needing the utility's study; less than the load
+  side holds an exporting battery to that; not read is said as not read.
+- `VERSION` is 2 from this rule, so a study made under the old one can be
+  told apart.
 
 **Whose rules.** Illinois's county siting statute (55 ILCS 5/5-12024, in force
 2026-06-01) reaches land a county zones and not a municipality, so the judge
