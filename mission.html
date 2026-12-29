@@ -2018,6 +2018,19 @@ body.officeReading::before{display:none!important}
 .landForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 6px}
 .landForm label{display:flex;flex-direction:column;gap:4px;font:12px/1.3 system-ui;color:#a9bccd;min-width:0}
 .landForm .wide{grid-column:1/-1}
+.landWho{margin:10px 0 0}
+.landForm textarea{box-sizing:border-box;font:13px/1.45 system-ui;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:6px;padding:7px 9px;min-height:58px;resize:vertical;width:100%}
+.landForm label.tick{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#dbe8f7}
+.landForm label.tick input{min-height:0;width:16px;height:16px;padding:0;flex:none}
+.tenForm{grid-template-columns:minmax(0,1fr)}
+.tenGroup{border-top:1px solid #1c2f41;padding:8px 0}
+.tenGroup summary{font:600 11px system-ui;letter-spacing:1.3px;text-transform:uppercase;color:#9fd3df;cursor:pointer;padding:2px 0}
+.tenGroup .landForm{margin:10px 0 2px}
+@media(min-width:1700px){.tenForm{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.landMark{display:flex;gap:6px;flex-wrap:wrap}
+.landMark button[aria-pressed="true"]{background:#294557;color:#effaff;border-color:#7fc8d8}
+.landTable tr[data-site]{cursor:pointer}.landTable tr[data-site]:hover td{background:#152b3e}
+.landTable tr[data-site]:focus-visible{outline:2px solid #c3ebff;outline-offset:-2px}
 .landStudy{border:1px solid #2a4155;border-radius:10px;padding:10px 12px;margin:10px 0 0;background:#0c1a29;min-width:0}
 .landStudy h5{font:600 14px/1.4 system-ui;margin:0 0 4px;color:#f1f7fc;overflow-wrap:anywhere}
 .landStudy p{margin:3px 0;font:13px/1.5 system-ui;color:#c5d3e0;overflow-wrap:anywhere}
@@ -2797,6 +2810,7 @@ body.officeReading::before{display:none!important}
           <div><h2>Landman</h2><p>Site host leases for the battery programme: every parcel on one ladder, from the first screen to a signed lease.</p></div>
           <div class="acts"><button class="landBtn" id="landRefresh" type="button">Refresh</button><button class="landBtn" id="landScreen" type="button" disabled>Run the screen again</button><button class="landBtn go" id="landTask" type="button">Hand Cole a task</button></div>
         </div>
+        <div class="landTabs landWho" id="landWho" aria-label="Whose sites" hidden></div>
         <div class="landNote" id="landNote">Reading the land book…</div>
         <div class="landLadder" id="landLadder" aria-label="The lease ladder: one stage a parcel"></div>
         <div class="landGrid">
@@ -10141,6 +10155,8 @@ async function loadLand(force){
     if(!brainOn) await probeBrain();
     if(!brainOn){ landBook=null; landErr='offline'; }
     else{
+      try{ landTen=await brainAsk('/land/tenants'); tenErr=''; }catch(e){ landTen=null; tenErr=e.status===404?'old':(e.message||'unreadable'); }
+      if(tenantOf(landWho)) await tenLoad(landWho,force);
       landBook=await brainAsk('/land/book'); landAt=Date.now();
       if(force||!officeExec) await loadOfficeExec();   /* whether Cole's desk is switched on is the runner's to say */
       try{ landStudies=await brainAsk('/devco/studies'); studiesErr=''; }catch(e){ landStudies=null; studiesErr=e.status===404?'old':(e.message||'unreadable'); }
@@ -10193,6 +10209,10 @@ function renderLand(){
   landWire();
   const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), main=el('landMain'), side=el('landSide'), zones=el('landZones'), pill=el('nLand');
   if(!note) return;
+  landWhoDraw();
+  const tenant=tenantOf(landWho);
+  el('landScreen').hidden=!!tenant; el('landTask').hidden=!!tenant;
+  if(tenant){ renderTenant(tenant); return; }
   [ladder,tabs,main,side,zones].forEach(n=>{ n.textContent=''; });
   const b=landBook, ready=!!(b&&b.ready);
   el('landScreen').disabled=!(ready&&b.sheet&&b.termsOnFile); el('landTask').disabled=!brainOn;
@@ -10353,6 +10373,172 @@ function studiesList(list){
     if(x.memo){ const d=officeH('details'); d.appendChild(officeH('summary',null,'The go / no-go memo')); d.appendChild(officeH('pre',null,x.memo)); c.appendChild(d); }
     list.appendChild(c);
   });
+}
+/* ── a tenant's own sites ──────────────────────────────────────────────────
+   Thomas, 2026-12-29: "select a tenant i.e solela or WIP and then pull the data
+   from the individual site trackers ... filter them BTM or FOM etc and allow me
+   to run studies and export leases and contracts ... input the terms on the
+   agreement and payments etc. also when i am in the solela tenant or wip it
+   should automatically put that as the details for the contract".
+   A tenant's tracker is the starred sites of its own Site Finder, read through
+   GET /api/land-sites (ClearSky staff only, read-only): where a site stands is
+   the one pipeline's word. Who the tenants are, each one's details and the
+   agreement itself are files on the Mac (GET /land/tenants); the form is the
+   agreement script's own list of blanks, and what is typed for a site is kept
+   on the Mac (POST /land/site). POST /land/agreement writes a new DRAFT .docx
+   on the tenant's paper and shows it in Finder. This page holds none of the
+   agreement's words, no party's details and no rule of the fill; it never
+   mails, signs or asks for a host's bank details. */
+let landTen=null, tenErr='', landWho='book', tenSel=null, tenCfgF='all', tenStageF=null, tenTab='sites', tenSay=null;
+const tenSites={}, TEN_MARK={fom:'FOM',btm:'BTM',compute:'Compute'}, TEN_CFG=[['all','All'],['fom','FOM'],['btm','BTM'],['compute','Compute'],['none','Not marked']];
+try{ landWho=localStorage.getItem('mc.landWho')||'book'; }catch(_){ }
+function tenantOf(key){ return landTen&&landTen.tenants?landTen.tenants.find(t=>t.key===key)||null:null; }
+function tenSaved(key,id){ const all=landTen&&landTen.sites&&landTen.sites[key]; return (all&&all[id])||null; }
+function tenMarks(key,id){ const r=tenSaved(key,id), t=(r&&r.terms)||{}; return Object.keys(TEN_MARK).filter(k=>t[k]===true); }
+async function tenLoad(key,force){
+  const t=tenantOf(key); if(!t) return;
+  const have=tenSites[key]; if(have&&have.sites&&!force&&Date.now()-have.at<60000) return;
+  try{
+    if(!t.org) throw new Error('its workspace is not named in the tenants file');
+    const u=auth.currentUser; if(!u) throw new Error('sign in as ClearSky staff to read a tenant’s sites');
+    const r=await fetch('/api/land-sites?org='+encodeURIComponent(t.org),{headers:{Authorization:'Bearer '+await u.getIdToken()}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(r.status===403?'this sign-in is not ClearSky staff':r.status===404&&j.error?'the workspace '+t.org+' does not exist':r.status===404?'this deployment does not have the tenant sites door yet (/api/land-sites)':(j.error||'HTTP '+r.status));
+    tenSites[key]={sites:j.sites||[],stages:j.stages||[],more:!!j.more,at:Date.now(),err:''};
+  }catch(e){ tenSites[key]={sites:null,stages:[],more:false,at:Date.now(),err:e.message||'unreadable'}; }
+}
+function landWhoPick(key){
+  landWho=key; tenSel=null; tenSay=null; tenStageF=null; tenCfgF='all'; landSel=null; landSay=null;
+  try{ localStorage.setItem('mc.landWho',key); }catch(_){ }
+  renderLand();
+  if(tenantOf(key)) tenLoad(key,false).then(()=>{ if(landWho===key) renderLand(); });
+}
+function landWhoDraw(){
+  const h=el('landWho'); if(!h) return; h.textContent='';
+  const ts=(landTen&&landTen.tenants)||[]; h.hidden=!ts.length;
+  if(landWho!=='book' && landTen && !tenantOf(landWho)) landWho='book';
+  [['book','Battery programme']].concat(ts.map(t=>[t.key,t.name||t.key])).forEach(x=>{
+    const b=officeH('button',null,x[1]); b.type='button'; b.dataset.who=x[0]; b.setAttribute('aria-pressed',String(landWho===x[0])); b.addEventListener('click',()=>landWhoPick(x[0])); h.appendChild(b);
+  });
+}
+function renderTenant(t){
+  const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), main=el('landMain'), side=el('landSide'), pill=el('nLand');
+  [ladder,tabs,main,side,el('landZones')].forEach(n=>{ n.textContent=''; }); el('landZonesPanel').hidden=true; if(pill) pill.textContent='';
+  const d=tenSites[t.key], sites=d&&d.sites, paper=t.legalName||t.name;
+  note.className='landNote'+(sites?'':' warn'); note.textContent='';
+  if(!d) note.textContent='Reading '+t.name+'’s sites…';
+  else if(!sites) note.textContent=t.name+'’s sites could not be read: '+d.err+'. They are the starred sites of its own Site Finder, so nothing is shown here rather than an empty list.';
+  else note.appendChild(document.createTextNode(t.name+' · '+sites.length+' site'+(sites.length===1?'':'s')+' in its Site Finder CRM, read '+sStamp(new Date(d.at).toISOString())+'. An agreement goes out on '+paper+'’s paper.'));
+  const warn=[];
+  if(landTen && !landTen.ready && landTen.why) warn.push(landTen.why);
+  if(t.missing&&t.missing.length) warn.push('Not on file for '+paper+'’s paper: '+t.missing.join(', ')+'. They stay blank on an agreement until they are added to agreement.json on the Mac ('+landTen.home+').');
+  if(d&&d.more) warn.push('Only the 500 most recently changed sites are shown.');
+  warn.forEach(w=>note.appendChild(officeH('div','landNote warn',w)));
+  ((d&&d.stages)||[]).forEach(st=>{
+    const c=sites?sites.filter(x=>x.stage===st.key).length:0, b=officeH('button','landStage'+(c?'':' zero')); b.type='button'; b.dataset.stage=st.key; b.setAttribute('aria-pressed',String(tenStageF===st.key));
+    b.appendChild(officeH('span','n',String(c))); b.appendChild(officeH('span','l',st.label)); b.appendChild(officeH('span','g',t.short||t.name));
+    b.addEventListener('click',()=>{ tenStageF=(tenStageF===st.key)?null:st.key; tenTab='sites'; renderLand(); }); ladder.appendChild(b);
+  });
+  const st=landStudies&&landStudies.studies?landStudies.studies.length:0;
+  [['sites','Sites'+(sites?' · '+sites.length:'')],['studies','Site studies'+(st?' · '+st:'')]].forEach(x=>{
+    const b=officeH('button',null,x[1]); b.type='button'; b.dataset.tab=x[0]; b.setAttribute('aria-pressed',String(tenTab===x[0])); b.addEventListener('click',()=>{ tenTab=x[0]; renderLand(); }); tabs.appendChild(b);
+  });
+  if(tenTab==='sites' && sites) TEN_CFG.forEach(x=>{
+    const c=x[0]==='all'?sites.length:sites.filter(s=>tenCfgHit(t.key,s.id,x[0])).length;
+    const b=officeH('button',null,x[1]+' · '+c); b.type='button'; b.dataset.cfg=x[0]; b.dataset.stage='cfg'; b.setAttribute('aria-pressed',String(tenCfgF===x[0])); b.addEventListener('click',()=>{ tenCfgF=x[0]; renderLand(); }); tabs.appendChild(b);
+  });
+  if(tenTab==='studies'){ studiesDraw(main); const b=main.querySelector('[data-f="brand"]'); if(b&&!b.value) b.value=t.name; }
+  else if(!sites) main.appendChild(officeH('p','landEmpty','Nothing to show until the sites are read.'));
+  else tenSitesDraw(main,t,sites);
+  const s=tenSel&&sites?sites.find(x=>x.id===tenSel):null;
+  if(s) tenSideSite(side,t,s); else{ tenSel=null; tenSideIdle(side,t,sites); }
+}
+const tenOpen={}; function group0(d){ return d.dataset.group; }
+function tenCfgHit(key,id,f){ const m=tenMarks(key,id); return f==='all'?true:f==='none'?!m.length:m.indexOf(f)>=0; }
+function tenSize(s){ return s.kw?landKw(s.kw)+(s.kwh?' / '+(s.kwh>=1000?(Math.round(s.kwh/100)/10)+' MWh':Math.round(s.kwh)+' kWh'):''):dash; }
+function tenSitesDraw(main,t,sites){
+  const rows=sites.filter(s=>(!tenStageF||s.stage===tenStageF)&&tenCfgHit(t.key,s.id,tenCfgF));
+  if(!sites.length){ main.appendChild(officeH('p','landEmpty',t.name+' has no starred site in its Site Finder yet. A site is starred there to enter its tracker.')); return; }
+  if(!rows.length){ main.appendChild(officeH('p','landEmpty','No site matches that filter.')); return; }
+  const tb=landTable([['Site','28%'],['Stage','15%'],['Deployment','14%'],['Battery','12%','landNum'],['Utility','11%'],['Next step','20%']]);
+  rows.slice(0,LAND_SHOW).forEach(s=>{
+    const tr=officeH('tr',tenSel===s.id?'sel':null); tr.dataset.site=s.id; tr.tabIndex=0;
+    landTd(tr,s.name||s.address||s.siteId,[s.name&&s.address&&s.name!==s.address?s.address:'',s.apn?'APN '+s.apn:''].filter(Boolean).join(' · '));
+    landTd(tr,officeH('span','landChip',s.stageLabel||s.stage),s.done+' of '+s.total+' steps'+(s.assignee?' · '+s.assignee:''));
+    const marks=tenMarks(t.key,s.id), cell=officeH('span'); if(!marks.length) cell.textContent=dash; marks.forEach(k=>{ cell.appendChild(officeH('span','landChip good',TEN_MARK[k])); cell.appendChild(document.createTextNode(' ')); });
+    const sv=tenSaved(t.key,s.id), ex=sv&&sv.exports&&sv.exports.length?sv.exports[sv.exports.length-1]:null;
+    landTd(tr,cell,ex?'agreement written '+sStamp(ex.at):sv?'terms saved':'');
+    landTd(tr,tenSize(s),null,'landNum'); landTd(tr,s.utility||dash,s.feeder||''); landTd(tr,s.next||dash);
+    const pick=()=>{ tenSel=(tenSel===s.id)?null:s.id; tenSay=null; renderLand(); if(tenSel && window.matchMedia('(max-width:1250px)').matches){ const x=el('landSide'); if(x) x.scrollIntoView({block:'start',behavior:'smooth'}); } };
+    tr.addEventListener('click',pick); tr.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); pick(); } });
+    tb.body.appendChild(tr);
+  });
+  landMount(main,tb);
+  if(rows.length>LAND_SHOW) main.appendChild(officeH('p','landNote','Showing the first '+LAND_SHOW+' of '+rows.length+'. Pick a stage or a filter above to narrow it.'));
+}
+function tenSideIdle(side,t,sites){
+  side.appendChild(officeH('h3',null,t.name));
+  if(!sites){ side.appendChild(officeH('p','landNote','Nothing can be read yet.')); return; }
+  const un=sites.filter(s=>!tenMarks(t.key,s.id).length).length, out=sites.filter(s=>{ const r=tenSaved(t.key,s.id); return r&&r.exports&&r.exports.length; }).length;
+  side.appendChild(officeH('p','landNote','Pick a site to mark it BTM or FOM, run its study, type the agreement’s terms and payments, and export the agreement on '+(t.legalName||t.name)+'’s paper.'));
+  const kv=officeH('dl','landKV'); [['Sites',String(sites.length)],['Not marked yet',String(un)],['Agreements written',String(out)],['Agreement on file',landTen&&landTen.template?'Yes'+(landTen.writtenFor&&landTen.writtenFor!==(t.legalName||t.name)?', written for '+landTen.writtenFor+'; its details are replaced with '+(t.short||t.name)+'’s':''):'No']].forEach(x=>{ kv.appendChild(officeH('dt',null,x[0])); kv.appendChild(officeH('dd',null,x[1])); });
+  side.appendChild(kv);
+}
+async function tenSave(t,s,terms){ const r=await brainAsk('/land/site',{tenant:t.key,siteId:s.id,name:s.name||s.address||'',terms:terms}); if(landTen){ landTen.sites=landTen.sites||{}; (landTen.sites[t.key]=landTen.sites[t.key]||{})[s.id]=r.site; } return r.site; }
+function tenSideSite(side,t,s){
+  const saved=tenSaved(t.key,s.id), had=(saved&&saved.terms)||null, fields=(landTen&&landTen.fields)||[], paper=t.legalName||t.name;
+  const hd=officeH('div','landRow'), h=officeH('h3',null,s.name||s.address||s.siteId); h.style.cssText='margin:0;flex:1 1 200px;text-transform:none;letter-spacing:0;font:600 17px system-ui;color:#f4f8fc;overflow-wrap:anywhere';
+  const x=officeH('button','landBtn','Close'); x.type='button'; x.addEventListener('click',()=>{ tenSel=null; tenSay=null; renderLand(); }); hd.appendChild(h); hd.appendChild(x); side.appendChild(hd);
+  const kv=officeH('dl','landKV'); [['Address',s.address],['Parcel (APN)',s.apn],['Owner on record',s.owner],['Utility',[s.utility,s.feeder].filter(Boolean).join(' · ')],['Battery',s.kw?tenSize(s):''],['Stage',(s.stageLabel||s.stage)+' · '+s.done+' of '+s.total+' steps'],['Next step',s.next],['Whose site',s.assignee]].forEach(r=>{ if(!r[1]) return; kv.appendChild(officeH('dt',null,r[0])); kv.appendChild(officeH('dd',null,r[1])); });
+  side.appendChild(kv);
+  const say=officeH('div','landMsg'+(tenSay&&tenSay.ok?' ok':'')); say.id='tenSay'; say.textContent=tenSay?tenSay.text:'';
+  const tell=(text,ok)=>{ tenSay={text:text,ok:!!ok}; say.textContent=text; say.className='landMsg'+(ok?' ok':''); };
+  /* the study */
+  const sec1=officeH('div','landSec'); sec1.appendChild(officeH('h4',null,'Feasibility study'));
+  const sr=officeH('div','landRow'), sg=officeH('button','landBtn','Run the study'), ss=officeH('span','landMsg'); sg.type='button'; sg.disabled=!brainOn||!(s.address||s.lat!=null);
+  sg.addEventListener('click',()=>{ sg.disabled=true; const body={level:1,brand:t.name}; if(s.address) body.address=s.address; if(s.lat!=null&&s.lon!=null){ body.lat=s.lat; body.lng=s.lon; }
+    studyStart(body,ss,'The result appears under Site studies.').then(()=>{ sg.disabled=false; }); });
+  sr.appendChild(sg); sr.appendChild(ss); sec1.appendChild(sr); side.appendChild(sec1);
+  /* the agreement */
+  const sec=officeH('div','landSec'); sec.appendChild(officeH('h4',null,'Site host agreement')); side.appendChild(sec);
+  if(!fields.length){ sec.appendChild(officeH('p','landNote warn',(landTen&&landTen.why)||(tenErr==='old'?'The runner on this Mac does not know the agreement yet. Restart JARVIS to load it.':'The agreement’s form could not be read from the Mac.'))); return; }
+  sec.appendChild(officeH('p','landNote','Developer / operator: '+[paper,t.attn?'Attn '+t.attn:'',t.email,t.phone].filter(Boolean).join(' · ')+'. Filled in from the tenant you are in.'));
+  const all=officeH('div'); all.id='tenForm'; let group='', form=null;
+  const start=k=>{ if(had) return had[k]; const f=fields.find(z=>z.key===k); return f&&f.from&&s[f.from]!=null?s[f.from]:''; };
+  const inputs={};
+  fields.forEach(f=>{
+    /* a section a group, folded: the mark and the money open first, the rest one click away, and the choice kept while the site is open */
+    if(f.group!==group){ group=f.group; const d=document.createElement('details'); d.className='tenGroup'; d.dataset.group=group; d.open=tenOpen[group]!==undefined?tenOpen[group]:(group==='Deployment'||group==='Payments'||group==='Parties');
+      d.addEventListener('toggle',()=>{ tenOpen[group0(d)]=d.open; }); d.appendChild(officeH('summary',null,group)); form=officeH('div','landForm tenForm'); d.appendChild(form); all.appendChild(d); }
+    let node; const l=officeH('label',f.kind==='check'?'tick':null), v=start(f.key);
+    if(f.kind==='check'){ node=document.createElement('input'); node.type='checkbox'; node.checked=v===true; l.appendChild(node); l.appendChild(document.createTextNode(f.label)); }
+    else{
+      l.appendChild(document.createTextNode(f.label));
+      if(f.kind==='choice'){ node=document.createElement('select'); (f.choices||[]).forEach(c=>{ const o=document.createElement('option'); o.value=c; o.textContent=c?((f.words&&f.words[c])||c):'Not chosen'; node.appendChild(o); }); node.value=v||''; }
+      else if(f.kind==='text'){ node=document.createElement('textarea'); node.maxLength=1200; node.value=v||''; }
+      else{ node=document.createElement('input'); node.type=f.kind==='date'?'date':'text'; if(f.kind==='money'||f.kind==='number') node.inputMode='decimal'; node.maxLength=240; node.value=v||''; }
+      l.appendChild(node);
+    }
+    node.dataset.term=f.key; inputs[f.key]=node; form.appendChild(l);
+  });
+  sec.appendChild(all);
+  if(!had) sec.appendChild(officeH('p','landNote','Nothing is saved for this site yet: the address, parcel, utility, owner and battery size above are read off '+t.name+'’s tracker as a start. The host’s bank details are never typed here; that exhibit is the host’s to complete.'));
+  const read=()=>{ const o={}; fields.forEach(f=>{ const n=inputs[f.key]; o[f.key]=f.kind==='check'?n.checked:n.value.trim(); }); return o; };
+  const row=officeH('div','landRow'), save=officeH('button','landBtn','Save the terms'), go=officeH('button','landBtn go','Export the agreement'); save.type='button'; go.type='button'; save.id='tenSave'; go.id='tenExport';
+  save.disabled=go.disabled=!brainOn; if(landTen&&!landTen.template) go.disabled=true;
+  save.addEventListener('click',async()=>{ save.disabled=go.disabled=true; tell('saving…',true);
+    try{ await tenSave(t,s,read()); tenSay={text:'Saved.',ok:true}; renderLand(); }catch(e){ tell('Not saved: '+e.message); save.disabled=go.disabled=false; } });
+  go.addEventListener('click',async()=>{ const terms=read();
+    if(!terms.fom&&!terms.btm&&!terms.compute){ tell('Tick FOM, BTM or compute first: the agreement ticks one.'); return; }
+    save.disabled=go.disabled=true; tell('writing the agreement…',true);
+    try{ await tenSave(t,s,terms); const r=await brainAsk('/land/agreement',{tenant:t.key,siteId:s.id},60000);
+      if(landTen&&r.site) landTen.sites[t.key][s.id]=r.site;
+      tenSay={ok:true,text:'Shown in Finder: '+r.shown+'. A draft for Legal to read; nothing was sent.'+((r.derived||[]).length?' '+r.derived.join(' '):'')+((r.unfilled||[]).length?' Still blank on it: '+r.unfilled.join('; ')+'.':' Every blank the form covers is filled.')};
+      renderLand();
+    }catch(e){ tell('Not written: '+e.message); save.disabled=go.disabled=false; } });
+  row.appendChild(save); row.appendChild(go); sec.appendChild(row); sec.appendChild(say);
+  const ex=(saved&&saved.exports)||[];
+  if(ex.length) sec.appendChild(officeH('p','landNote','Written before: '+ex.slice(-3).reverse().map(e=>sStamp(e.at)).join(', ')+'. Each export is a new file; none is replaced.'));
 }
 /* ── the side: what needs you, or one parcel ── */
 function landSideIdle(side){

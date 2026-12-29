@@ -213,6 +213,14 @@ function brainStub(route, u, B) {
   if (p === '/land/book') return B.land === 'old' ? send(404, { ok: false, error: 'not found' }) : send(200, B.land === 'empty' ? landBookEmpty() : landBook());
   if (p === '/land/update') return send(200, landUpdate(body));
   if (p === '/land/screen') return send(200, { ok: true, message: 'Screened 5 parcels.', book: landBook() });
+  if (p === '/land/tenants') return B.tenants === 'old' ? send(404, { ok: false, error: 'not found' }) : send(200, { ok: true, ready: true, why: '', template: true, writtenFor: 'Stand-In Developer Co', home: '/stand-in/inputs/land',
+    fields: require('./_lib/host-agreement').FIELDS, sites: B.tenSites,
+    tenants: [{ key: 'one', org: 'ten.example', name: 'Ten Co', legalName: 'Ten Co LLC', short: 'Ten', attn: 'Pat Standin', email: 'pat@ten.example', phone: '(555) 010-0000', missing: ['state of organisation', 'entity type'] },
+      { key: 'two', org: 'nobody.example', name: 'Second Tenant With A Long Name', legalName: 'Second Tenant LLC', short: 'Second', missing: [] }] });
+  if (p === '/land/site') { B.tenSites[body.tenant] = B.tenSites[body.tenant] || {}; var row = B.tenSites[body.tenant][body.siteId] = Object.assign({}, B.tenSites[body.tenant][body.siteId], { terms: body.terms, name: body.name, at: new Date().toISOString() }); B.tenAsked.push(body); return send(200, { ok: true, site: row }); }
+  if (p === '/land/agreement') { var site = B.tenSites[body.tenant] && B.tenSites[body.tenant][body.siteId]; if (!site) return send(400, { ok: false, error: 'Save the site\u2019s terms first.' });
+    site.exports = (site.exports || []).concat([{ at: new Date().toISOString(), file: 'DRAFT Site Host Agreement - stand-in.docx', folder: 'x' }]); B.tenAsked.push({ agreement: body });
+    return send(200, { ok: true, shown: 'DRAFT Site Host Agreement - stand-in.docx', unfilled: ['Effective date', 'Site host email'], derived: [], rebranded: true, missing: [], site: site }); }
   if (p === '/devco/studies') {
     /* a study is seen running once, and is on file the next time the page asks */
     var out = { ok: true, ready: true, running: B.running.filter(function (j) { return !j.filed; }).map(function (j) { return { id: j.id, address: j.address, status: 'running', startedAt: j.startedAt, error: '' }; }), studies: B.studies.slice(), home: '/stand-in/devco', why: '' };
@@ -250,6 +258,7 @@ FD.mock('../api/_lib/admin', {
   FieldValue: function () { return {}; }
 });
 var sales = require('../api/sales');
+var landSites = require('../api/land-sites');
 
 var DAY = 86400000, NOW = Date.now();
 /* the ISO week the plans are keyed by, computed as the page computes it */
@@ -286,12 +295,23 @@ var SEED = {
   'sales_activity/h1': { kind: 'note', at: ago(0.3), by: 'agent:support', summary: 'SUPPORT: HANDOFF #SUPPORT-20261006-1 → Theo: Grid Atlas map blank on Safari' },
   'sales_candidates/nine-dot-energy': { key: 'nine-dot-energy', company: 'Nine Dot Energy LLC', status: 'new', projects: 77, states: ['NY'] }
 };
-function reset() { db.data.clear(); Object.keys(SEED).forEach(function (k) { db.seed(k, SEED[k]); }); }
+function reset() { db.data.clear(); Object.keys(SEED).forEach(function (k) { db.seed(k, SEED[k]); });
+  /* one tenant's Site Finder CRM, for the Landman tab's tenant view (read by the REAL /api/land-sites) */
+  db.seed('omega_orgs/ten.example', { name: 'Ten Co', status: 'active' });
+  db.seed('sites/ten.example__a', { orgId: 'ten.example', siteId: 'a', saved: true, address: '1 Tracker St, Elgin, IL 60120', lat: 42, lon: -88, pin: '06-30', ownerName: 'Acme LLC', utility: 'ComEd', feeder: 'W109',
+    size: { kw: 5000, kwh: 20000 }, crm: { stage: 'dev' }, assignedTo: { email: 'ana@ten.example', name: 'Ana' }, updatedAt: 10 });
+  db.seed('sites/ten.example__b', { orgId: 'ten.example', siteId: 'b', saved: true, address: '2 Tracker Ave', updatedAt: 20 });
+  db.seed('sites/ten.example__gone', { orgId: 'ten.example', siteId: 'gone', saved: false, address: 'Unstarred', updatedAt: 30 });
+  db.seed('sites/other.example__z', { orgId: 'other.example', siteId: 'z', saved: true, address: 'Not theirs', updatedAt: 40 });
+}
 reset();
-
 var TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 var server = http.createServer(function (req, res) {
   var u = new URL(req.url, 'http://x');
+  if (u.pathname === '/api/land-sites') {
+    var lq = {}; u.searchParams.forEach(function (v, k) { lq[k] = v; });
+    return landSites({ method: req.method, query: lq, headers: req.headers, body: {} }, { statusCode: 200, status: function (st) { this.statusCode = st; return this; }, json: function (j) { res.writeHead(this.statusCode, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); }, setHeader: function () {} });
+  }
   if (u.pathname === '/api/sales') {
     var body = '';
     req.on('data', function (c) { body += c; });
@@ -328,7 +348,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   for (var vp of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 'phone', width: 390, height: 844 }]) {
     reset();   /* each viewport starts from the same book */
     landReset();
-    var B = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [] };
+    var B = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
     var page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     /* these passes walk every screen from the rail, so every group is open; the folds are judged in the Command Center pass */
     await page.addInitScript(function () { try { localStorage.setItem('jarvisNavShut', '[]'); } catch (e) { /* no storage */ } });
@@ -909,6 +929,54 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await page.waitForFunction(function () { return !/not switched on/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
     ok(!/not switched on/.test(await page.textContent('#landNote')) && await page.locator('#landMain tr[data-id]').count() >= 4, 'switched on again, the line goes and the book reads as before');
 
+    /* a tenant's own sites: the picker, its Site Finder CRM through the REAL door, the BTM / FOM mark, the terms and the export */
+    ok(await page.locator('#landWho button').count() === 3 && await page.getAttribute('#landWho button[data-who="book"]', 'aria-pressed') === 'true', 'the tenants on file are offered beside the battery programme');
+    await page.click('#landWho button[data-who="one"]');
+    await page.waitForSelector('#landMain tr[data-site]', { timeout: 8000 }).catch(function () {});
+    var tn = await page.evaluate(function () { var t = function (q) { var n = document.querySelector(q); return n ? n.textContent : ''; };
+      return { note: t('#landNote'), tabs: t('#landTabs'), rows: [].map.call(document.querySelectorAll('#landMain tr[data-site]'), function (r) { return r.textContent; }), ladder: document.querySelectorAll('#landLadder .landStage').length,
+        hidden: [document.getElementById('landScreen').hidden, document.getElementById('landTask').hidden, document.getElementById('landZonesPanel').hidden], side: t('#landSide') }; });
+    ok(/Ten Co · 2 sites in its Site Finder CRM/.test(tn.note) && /goes out on Ten Co LLC’s paper/.test(tn.note) && /Not on file for Ten Co LLC’s paper: state of organisation, entity type/.test(tn.note), 'the tenant’s sites are read, and what its paper still lacks is said', tn.note);
+    ok(tn.rows.length === 2 && /2 Tracker Ave/.test(tn.rows[0]) && /1 Tracker St, Elgin, IL 60120/.test(tn.rows[1]) && /Development/.test(tn.rows[1]) && /5 MW \/ 20 MWh/.test(tn.rows[1]) && !/Unstarred|Not theirs/.test(tn.rows.join(' ')), 'its starred sites only, each where the one pipeline says it stands', tn.rows);
+    ok(tn.ladder === 6 && /Sites · 2/.test(tn.tabs) && /All · 2/.test(tn.tabs) && /Not marked · 2/.test(tn.tabs) && tn.hidden.every(Boolean), 'the ladder is the tracker’s six stages, with the BTM / FOM filter; the programme’s own controls stand down', [tn.ladder, tn.tabs, tn.hidden]);
+    var tc0 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc0.length, 'nothing overlaps on a tenant’s sites', tc0);
+    await page.click('#landMain tr[data-site="ten.example__a"]'); await page.waitForSelector('#tenForm');
+    var tf = await page.evaluate(function () { var v = function (k) { var n = document.querySelector('#tenForm [data-term="' + k + '"]'); return n ? (n.type === 'checkbox' ? n.checked : n.value) : null; };
+      return { addr: v('propertyAddress'), csz: v('propertyCityStateZip'), apn: v('apn'), host: v('hostLegalName'), util: v('utility'), mw: v('mw'), mwh: v('mwh'), btm: v('btm'), rate: v('ratePerSqFt'), bank: !!document.querySelector('#tenForm [data-term*="ank"]'), side: document.getElementById('landSide').textContent }; });
+    ok(tf.addr === '1 Tracker St' && tf.csz === 'Elgin, IL 60120' && tf.apn === '06-30' && tf.host === 'Acme LLC' && tf.util === 'ComEd' && tf.mw === '5' && tf.mwh === '20' && tf.btm === false && tf.rate === '', 'the form starts from what the tracker says and leaves the rest blank', tf);
+    ok(/Developer \/ operator: Ten Co LLC · Attn Pat Standin · pat@ten\.example/.test(tf.side) && !tf.bank && /bank details are never typed here/.test(tf.side), 'the developer is the tenant you are in, and no bank field is offered');
+    await page.click('#tenExport');
+    ok(/Tick FOM, BTM or compute first/.test(await page.textContent('#tenSay')) && !B.tenAsked.length, 'an agreement with no deployment ticked is not written');
+    await page.check('#tenForm [data-term="btm"]'); await page.fill('#tenForm [data-term="btmFixedFee"]', '12000'); await page.click('#tenSave');
+    await page.waitForFunction(function () { return /Saved\./.test((document.getElementById('tenSay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    ok(B.tenAsked.length === 1 && B.tenAsked[0].tenant === 'one' && B.tenAsked[0].siteId === 'ten.example__a' && B.tenAsked[0].terms.btm === true && B.tenAsked[0].terms.btmFixedFee === '12000' && B.tenAsked[0].terms.propertyAddress === '1 Tracker St', 'Save keeps the mark and the terms for that site, on the Mac');
+    ok(/BTM · 1/.test(await page.textContent('#landTabs')) && /Not marked · 1/.test(await page.textContent('#landTabs')) && await page.inputValue('#tenForm [data-term="btmFixedFee"]') === '12000', 'the site is now BTM in the filter, and the form shows what was saved');
+    await page.click('#landTabs button[data-cfg="btm"]');
+    ok(await page.locator('#landMain tr[data-site]').count() === 1 && /BTM/.test(await page.textContent('#landMain tr[data-site] .landChip.good')), 'the BTM filter shows the BTM site alone');
+    await page.click('#landTabs button[data-cfg="fom"]');
+    ok(/No site matches that filter\./.test(await page.textContent('#landMain')), 'and FOM shows none');
+    await page.click('#landTabs button[data-cfg="all"]');
+    await page.click('#tenExport');
+    await page.waitForFunction(function () { return /Shown in Finder/.test((document.getElementById('tenSay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    var te = await page.textContent('#tenSay');
+    ok(/Shown in Finder: DRAFT Site Host Agreement - stand-in\.docx\. A draft for Legal to read; nothing was sent\./.test(te) && /Still blank on it: Effective date; Site host email\./.test(te) && B.tenAsked.some(function (x) { return x.agreement && x.agreement.tenant === 'one' && x.agreement.siteId === 'ten.example__a'; }), 'Export writes the draft on the Mac and says what is still blank', te);
+    ok(/agreement written/.test(await page.textContent('#landMain tr[data-site="ten.example__a"]')) && /Written before:/.test(await page.textContent('#landSide')), 'and the site shows an agreement was written');
+    var tc1 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc1.length, 'nothing overlaps with a site and its agreement form open', tc1);
+    var tw = await page.evaluate(function () { return [document.documentElement.scrollWidth, window.innerWidth]; }); ok(tw[0] <= tw[1] + 1, 'and nothing scrolls sideways', tw);
+    if (shotsAt) { await page.evaluate(function () { window.scrollTo(0, 0); }); await page.screenshot({ path: path.join(shotsAt, 'mission-land-tenant-' + vp.name + '.png'), fullPage: true }); }
+    await page.click('#landSide .landRow .landBtn:not(.go)');
+    await page.click('#landTabs button[data-tab="studies"]');
+    ok(await page.inputValue('#landMain [data-f="brand"]') === 'Ten Co', 'a study run for a tenant carries the tenant’s name on its cover');
+    await page.click('#landTabs button[data-tab="sites"]');
+    await page.click('#landWho button[data-who="two"]');
+    await page.waitForFunction(function () { return /could not be read/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(/sites could not be read: the workspace nobody\.example does not exist\./.test(await page.textContent('#landNote')) && !(await page.$('#landMain tr[data-site]')), 'a tenant whose sites cannot be read says why, and no empty list is drawn', await page.textContent('#landNote'));
+    var tc2 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc2.length, 'nothing overlaps there either', tc2);
+    await page.click('#landWho button[data-who="book"]');
+    await page.waitForSelector('#landMain tr[data-id]', { timeout: 8000 }).catch(function () {});
+    ok(await page.locator('#landLadder .landStage').count() === 9 && !(await page.evaluate(function () { return document.getElementById('landTask').hidden; })), 'back on the battery programme, the land book is as it was');
+    B.tenSites = {}; B.tenAsked = [];
+
     if (vp.name === 'desktop') {
       /* the Command Center: the Sales panel and its door, and Needs you */
       await page.click('.navItem[data-view="command"]');
@@ -985,7 +1053,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   for (var cc of [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }]) {
     var tag = cc.w + ' x ' + cc.h + ' ' + cc.mode;
     reset(); landReset();
-    var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [] };
+    var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
     cPage.on('pageerror', function (e) { cErrors.push(e.message); });
     await cPage.addInitScript(function (m) { try { localStorage.setItem('jarvisMode', m); } catch (e) { /* no storage: the default mode */ } }, cc.mode);
     await cPage.route('**/*', function (route) {
