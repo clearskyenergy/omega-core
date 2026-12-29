@@ -3519,6 +3519,8 @@
       /* the units on the drawing and the protection they carry (the render check clicks one) */
       units: state.doc.entities.filter(function (x) { return x.type === 'equip'; }).map(function (x) { var p = D.padOf(x), f = D.guardOf(state.doc, x.id); return { id: x.id, key: x.key, x: x.x, y: x.y, w: x.w, h: x.h, pad: p ? { w: p.w, h: p.h, custom: p.custom } : null, fence: f ? { id: f.id, clearFt: guardClearOf(f), pts: f.pts, units: f.guard.ids.length } : null }; }),
       protection: D.protection(state.doc),
+      /* the solar the drawing shows, and the year kept for it (the render check holds them equal) */
+      solar: { shown: D.summary(state.doc).solarKwDc, arrays: D.summary(state.doc).arrayCount, design: state.doc.solarDesign || null },
       buildings: state.doc.entities.filter(function (x) { return x.type === 'obstruction' && x.building; }).map(function (x) { return { heightFt: x.building.heightFt, source: x.building.source, use: x.building.use }; }),
       map: mapAt ? { z: mapAt.z, tiles: mapAt.tiles, note: mapNote, source: mapAt.source || 'esri' } : null };
   }

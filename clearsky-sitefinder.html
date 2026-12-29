@@ -8666,7 +8666,7 @@
       'table.lt.c{font-size:10.5px;line-height:1.3}table.lt.c th{font-size:12px;padding:3px 10px}table.lt.c td{padding:3px 10px}table.lt.c small{font-size:10px}' +
       'ul{margin:2px 0 0;padding:0 0 0 18px}li{margin:2.5px 0}.nr{color:#9aa0a8;font-style:italic}small{display:block;color:#5f6670;font-size:10.5px;line-height:1.35;margin-top:1px}' +
       '.two{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:14px;align-items:start}' +
-      '.map{position:relative;background:#e3e6ea;aspect-ratio:4/3;overflow:hidden}.map img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.map img.tl{inset:auto;object-fit:fill;max-width:none}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .cr{position:absolute;right:6px;bottom:4px;font-size:9.5px;color:#fff;text-shadow:0 0 3px #000}.map .no{position:absolute;left:10px;bottom:8px;right:120px;font-size:10.5px;color:#5f6670;font-style:italic}.cap{font-size:10px;color:#9aa0a8;margin:3px 0 0}' +
+      '.map{position:relative;background:#e3e6ea;height:0;padding-top:75%;overflow:hidden}.map img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}.map img.tl{object-fit:fill;max-width:none}.map svg{position:absolute;left:0;top:0;width:100%;height:100%}.map .cr{position:absolute;right:6px;bottom:4px;font-size:9.5px;color:#fff;text-shadow:0 0 3px #000}.map .no{position:absolute;left:10px;bottom:8px;right:120px;font-size:10.5px;color:#5f6670;font-style:italic}.cap{font-size:10px;color:#9aa0a8;margin:3px 0 0}' +
       '.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.dc{background:#fff;border:1px solid #d9dce1;border-top:9px solid #9aa0a8;padding:12px 14px 12px}' +
       '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc.hold,.dc.verify{border-top-color:#c98a2b}.dc.hold .v,.dc.verify .v{color:#9a6a12}.dc .k{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670}' +
       '.dc .v{font:700 18px/1.25 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;margin:2px 0 8px}.dc.conditions .v,.dc.go .v{color:#2e8b5c}.dc.no-go .v{color:#c2513c}.dc.unread .v{color:#5f6670}' +
@@ -8717,7 +8717,7 @@
       sv += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="8" fill="#f03a6b" stroke="#fff" stroke-width="2.5"/>';
       if (label) sv += '<rect x="' + (px + 12).toFixed(1) + '" y="' + (py + 6).toFixed(1) + '" width="' + (16 + label.length * 8.2).toFixed(0) + '" height="26" fill="#f03a6b"/><text x="' + (px + 20).toFixed(1) + '" y="' + (py + 24).toFixed(1) + '" fill="#fff" font-size="15" font-weight="700" font-family="Arial,sans-serif">' + esc(label) + '</text>';
       /* the photograph is the satellite map's own tiles, each placed by its share of the frame (the server's figures) */
-      var ph = (m.tiles && m.tiles.length ? m.tiles : []).map(function (t) { return /^https:\/\/server\.arcgisonline\.com\//.test(t.url) ? '<img class="tl" src="' + esc(t.url) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()" style="left:' + (t.x * 100).toFixed(3) + '%;top:' + (t.y * 100).toFixed(3) + '%;width:' + (t.w * 100 + 0.06).toFixed(3) + '%;height:' + (t.h * 100 + 0.08).toFixed(3) + '%">' : ''; }).join('');
+      var ph = (m.tiles && m.tiles.length ? m.tiles : []).map(function (t) { var src = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(t.data || '') ? t.data : /^https:\/\/server\.arcgisonline\.com\//.test(t.url) ? t.url : ''; return src ? '<img class="tl" src="' + esc(src) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()" style="left:' + (t.x * 100).toFixed(3) + '%;top:' + (t.y * 100).toFixed(3) + '%;width:' + (t.w * 100 + 0.06).toFixed(3) + '%;height:' + (t.h * 100 + 0.08).toFixed(3) + '%">' : ''; }).join('');
       if (!ph && m.url) ph = '<img src="' + esc(m.url) + '" alt="Aerial view" referrerpolicy="no-referrer" onerror="this.remove()">';
       return '<div class="map"><span class="no">The aerial photograph did not load. The outline and the marks are in their true places.</span>' + ph + '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + sv + '</svg><span class="cr">' + esc(m.credit) + '</span></div>';
     }
@@ -8805,6 +8805,33 @@
   /* level 0: the go / no-go, in a window to print. level 1: the same readings as a PowerPoint deck to the scope of
      work, built by the server and saved by the browser (2026-12-14, Tommy: "a second button to be the feasibility 1
      study ... produce a ppt file"). */
+  /* THE AERIAL IS CARRIED IN THE STUDY (2026-12-29, Tommy: "the aerial photo still isn't showing get it done"). The
+     study's window is a document of its own, and a photograph it must fetch for itself is one more thing that can
+     fail there. So each tile is read HERE, where the satellite map already loads them, and written into the study
+     as its own bytes; a tile this browser could not read is asked of the server (/api/site-catalog "aerial"); one
+     neither could read keeps its address, as before. Never longer than a few seconds, never a failed study. */
+  function feasPhotos(st, org) {
+    var tiles = [], maps = (st && st.maps) || {};
+    ['site', 'region'].forEach(function (k) { ((maps[k] && maps[k].tiles) || []).forEach(function (t) { if (t && /^https:\/\/server\.arcgisonline\.com\//.test(t.url || '')) tiles.push(t); }); });
+    if (!tiles.length || !window.fetch || !window.FileReader) return Promise.resolve();
+    function within(p, ms) { return new Promise(function (ok) { var done = 0; function fin() { if (!done) { done = 1; ok(); } } setTimeout(fin, ms); p.then(fin, fin); }); }
+    function one(t) {
+      return fetch(t.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (res) { if (!res.ok) throw new Error('no'); return res.blob(); }).then(function (bl) {
+        if (!/^image\/jpe?g/i.test(bl.type || '') || bl.size < 300 || bl.size > 3000000) throw new Error('no');
+        return new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { var s = String(fr.result || ''), i = s.indexOf(','); if (i < 0) return no(new Error('no')); t.data = 'data:image/jpeg;base64,' + s.slice(i + 1); ok(); }; fr.onerror = no; fr.readAsDataURL(bl); });
+      })['catch'](function () {});
+    }
+    return within(Promise.all(tiles.map(one)), 8000).then(function () {
+      var miss = tiles.filter(function (t) { return !t.data; }), user = window.firebase && firebase.auth().currentUser;
+      if (!miss.length || !user) return;
+      return within(user.getIdToken().then(function (token) {
+        return fetch('/api/site-catalog', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ orgId: org, action: 'aerial', tiles: miss.map(function (t) { return t.url; }) }) });
+      }).then(function (res) { return res.ok ? res.json() : {}; }).then(function (d) {
+        var got = (d && d.tiles) || {};
+        miss.forEach(function (t) { var b = got[t.url]; if (typeof b === 'string' && /^[A-Za-z0-9+\/=]+$/.test(b)) t.data = 'data:image/jpeg;base64,' + b; });
+      }), 14000);
+    })['catch'](function () {});
+  }
   function runFeasibility(r, level, scope) {
     level = level === 1 ? 1 : 0; scope = scope === 'bess' && !level ? 'bess' : '';
     var key = r.id + ':' + (scope ? 'b' : level), name = scope ? 'Battery Feasibility 0 study' : level ? 'Feasibility 1 study' : 'Feasibility 0 study';
@@ -8834,7 +8861,7 @@
       _feasLast = { id: r.id, level: level, scope: scope, study: d.study };
       /* the battery study's answer is kept for the approval: the row that goes to the board is this one */
       if (scope && d.study.qualification && d.study.qualification.crm) _bess[r.id] = { study: d.study, at: Date.now(), rec: r, win: w };
-      if (!level) { end(feasHtml(d.study, r)); if (scope) { try { redrawPipeline(null, true); } catch (eP) {} } return; }
+      if (!level) { return feasPhotos(d.study, org).then(function () { end(feasHtml(d.study, r)); if (scope) { try { redrawPipeline(null, true); } catch (eP) {} } }); }
       var bin = atob(d.deck.base64), bytes = new Uint8Array(bin.length), i;
       for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       var a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: d.deck.type || 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));

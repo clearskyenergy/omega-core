@@ -2398,9 +2398,19 @@ working; only what a person reads says Omega Maximus.
   never a hold) and prints no product or tenant name of its own.
   `scripts/tests/teditorv2tenpct.js` (in `test:editor-v2-outputs`) fails on
   any supplied value; `check:editor-v2` types a developer and reads it back
-  out of the PDF. Not built: a PowerPoint export, per-meter systems on the
-  single-line (the model has one service), and the manufacturer's datasheet
-  page (DS 1.0 lists what is on file and asks for the selected hardware's).
+  out of the PDF. **The same day** (Tommy: "get it all done"): the row has a
+  **PowerPoint** button (`Sheets.toPptx`: the sheet ops as editable lines,
+  boxes, text and photos, a slide a sheet at the sheet's own size, written
+  as a stored ZIP with no library); **a system a meter** on EE 1.2 when a
+  person types how many battery units are on each meter (`Ten.systems`:
+  units in tag order, each system rated by `E.analyze` on its own units,
+  keeping the plan's tags; counts that do not add up to the drawing draw
+  one system and the sheet says why; a meter number is never supplied); and
+  **protection settings** printed only as typed, a line each, with the
+  source typed (`Ten.tripRows`; nothing typed, no table). Not built: the
+  manufacturer's datasheet page (DS 1.0 lists what is on file and asks for
+  the selected hardware's), and a per-unit choice of meter (the split is by
+  tag order).
 - **A guided build draws the enclosures the energy needs** (2026-12-29: the
   BESS, topology, compute and engineering builds drew ONE 20 × 8 ft box for
   any battery from 50 kW to 20 MW). `api/_lib/guided-build.js` `BESS_REF` is
@@ -2464,6 +2474,24 @@ working; only what a person reads says Omega Maximus.
   easement) is signed separately. `scripts/test-site-host-agreement.js`,
   `scripts/render-site-host-agreement.js`. Design and the not-built list for
   both documents: `docs/MAXIMUS-CLIENT-DOCUMENTS.md`.
+- **The solar year is for the array as drawn** (2026-12-29, Tommy: "fix the
+  solar production figure so it matches what's drawn"; it was for a second,
+  denser layout of the first array's outline, 998 kW-DC on the sample where
+  603 are drawn). ONE layout rule, `omega-editor-v2-geom.js layoutArray`:
+  the editor draws with it (`D.arrayLayout`) and `api/_lib/solar-design.js`
+  reads it by a literal `require`. The browser sends EVERY array as drawn
+  (`omega-editor-v2-solar.js payload`: outline, mount, setback, coverage,
+  table size, kW target, a kW typed by hand; each solar block with its kW;
+  the obstructions on a layer switched on) and the engine runs the year on
+  the kW-DC the drawing shows, at the 3D view's tilt (`G.arrayTilt`), rows
+  due south, never re-packed or re-aimed. The answer carries `drawnKwDc`
+  and `asDrawn`; another module on the same tables, or an array too small
+  to string (`left[]`), is said in words on the report and on Analyze,
+  never shown as the drawing's year. With nothing drawn the outline's
+  potential is answered and stored nowhere. The outline road (`boundary`
+  with no `arrays`) is unchanged for `solar-site-main.js`. A year kept from
+  before this reads in red on Analyze until it is run again.
+  `scripts/tests/tsolardrawn.js`; `docs/MAXIMUS-CLIENT-DOCUMENTS.md` §5.
 - **A download is text unless it is a PDF** (2026-12-29, the quality pass:
   `docs/MAXIMUS-CLIENT-DOCUMENTS.md` §4 lists what was fixed and what was
   found and left): `download()` once sent any string with a high character
@@ -2585,7 +2613,10 @@ the queue is a condition with whom to ask. It also answers the deck's
 words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
 aerials `maps`, each laid from the satellite map's own World Imagery tiles
 (never the service's one-picture export: 2026-12-29, Tommy: "the aerial photo
-isn't showing"), with the lot line and marks placed by `mapFrame`); what a first study does not read (wetlands, topography, access,
+isn't showing"), with the lot line and marks placed by `mapFrame`); the page reads each tile itself
+and writes its bytes into the study before the window is drawn (`feasPhotos`; a tile the browser could not read is
+asked of the door's `aerial` action, which fetches only those tile addresses), so the study's own window fetches no
+photograph (same day: "the aerial photo still isn't showing"); what a first study does not read (wetlands, topography, access,
 the National Risk Index) says Not read. **Feasibility 0** is drawn by the page
 as 16:9 pages in a window opened on the click (cover on contour lines, notice,
 executive summary, go / no-go, site review, utilities, test fit, regional

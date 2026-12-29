@@ -375,6 +375,18 @@ eq(plan.units[0], { label: 'BESS 1', key: 'bess', ring: [86, 95, 114, 95, 114, 1
 ok(JSON.stringify(plan).indexOf('Maricopa') < 0 && JSON.stringify(plan).indexOf('acres') < 0 && JSON.stringify(plan).indexOf('heightFt') < 0, 'line work only: no parcel record rides on it');
 ok(JSON.stringify(plan).indexOf('[[') < 0, 'no array of arrays (the database refuses one)');
 eq(S.planOf({ id: 'p9' }), null, 'no drawing, no plan');
+/* the plan's names: six units in a row, shoulder to shoulder, and no two names share space */
+(function () {
+  function bx(x, y, w, h) { return [x, y, x + w, y, x + w, y + h, x, y + h]; }
+  var tight = { v: 1, unit: 'ft', lot: [-400, -300, 60, -300, 60, 60, -400, 60], fences: [], pads: [], buildings: [], units: [
+    { label: 'BESS', ring: bx(-70, -10, 20, 8) }, { label: 'Step-up transformer', ring: bx(-38, -9, 8, 6) }, { label: 'AC disconnect', ring: bx(-22, -7, 3, 2) },
+    { label: 'Switchgear', ring: bx(-16, -8, 10, 4) }, { label: 'Revenue meter', ring: bx(4, -7, 2, 2) }, { label: 'Utility point of interconnection', ring: bx(11, -8, 4, 4) }] };
+  var svg = DOC.plan(tight).split('data-plan="site"')[1] || '', re = /<text x="([\d.-]+)" y="([\d.-]+)" text-anchor="middle" font-size="8.5"[^>]*>([^<]*)<\/text>/g, m, list = [], i, k;
+  while ((m = re.exec(svg))) list.push({ x: +m[1], y: +m[2], w: m[3].length * 8.5 * 0.5 });
+  eq(list.length, 6, 'every unit on the detail is named');
+  for (i = 0; i < list.length; i++) for (k = i + 1; k < list.length; k++) ok(!(Math.abs(list[i].x - list[k].x) < (list[i].w + list[k].w) / 2 && Math.abs(list[i].y - list[k].y) < 9), 'two names never share space');
+  ok(svg.lastIndexOf('PROJECT SITE (DETAIL)') > svg.lastIndexOf('fill-opacity=".92"'), 'the title, scale bar and north arrow sit on a backing the lot line cannot cross');
+})();
 eq(S.planOf({ id: 'p9', editorV2: { schema: 'something/else', entities: [] } }), null, 'a drawing of another kind is not read');
 eq([S.stateOf('1 Main St, Springfield, IL 62701'), S.stateOf('1 Main St, Springfield, IL, USA'), S.stateOf('Somewhere')], ['Illinois', 'Illinois', '']);
 

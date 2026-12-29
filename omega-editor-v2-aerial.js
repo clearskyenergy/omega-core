@@ -62,9 +62,17 @@
     };
   }
 
-  function exportUrl(box, width, height) {
+  /* The enlarged plans of a 10% design are drawn at a few feet to the inch,
+     past what the national photo resolves. They ask this service first, as
+     the proposal's site plan does, and fall back to the national photo. */
+  var DETAIL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export';
+  var DETAIL_ATTRIBUTION = 'Esri World Imagery';
+  var CREDIT = ATTRIBUTION + '. Public domain.';
+  var DETAIL_CREDIT = 'Esri World Imagery. (c) Esri and its data providers.';
+
+  function exportUrl(box, width, height, base) {
     var w = width || 800, h = height || 600;
-    return SERVICE + '?bbox=' + [box.west, box.south, box.east, box.north].join(',') +
+    return (base || SERVICE) + '?bbox=' + [box.west, box.south, box.east, box.north].join(',') +
       '&bboxSR=4326&imageSR=4326&size=' + w + ',' + h + '&format=jpg&f=image';
   }
 
@@ -77,21 +85,25 @@
 
   /* One photo for a box given in drawing feet. The caller draws it on
      exactly that box, so the photo and the linework share one registration. */
-  function fetchBox(doc, feet, cb, width, height) {
+  function fetchBox(doc, feet, cb, width, height, detail) {
     var anchor = anchorOf(doc);
     if (!anchor || !G || !G.ftToLatLng || !feet) { cb(new Error('no site point')); return; }
     if (typeof fetch !== 'function') { cb(new Error('no fetch')); return; }
     var sw = G.ftToLatLng(feet.minX, feet.minY, anchor), ne = G.ftToLatLng(feet.maxX, feet.maxY, anchor);
     var box = { west: Math.min(sw.lng, ne.lng), south: Math.min(sw.lat, ne.lat), east: Math.max(sw.lng, ne.lng), north: Math.max(sw.lat, ne.lat) };
     var w = width || 800, h = height || 600;
-    fetch(exportUrl(box, w, h)).then(function (res) {
-      if (!res.ok) throw new Error('imagery ' + res.status);
-      return res.arrayBuffer();
-    }).then(function (buf) {
-      var bytes = new Uint8Array(buf);
-      if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('imagery was not a JPEG');
-      cb(null, { jpeg: bytesToB64(bytes), width: w, height: h, attribution: ATTRIBUTION, bbox: box, feet: feet });
-    }).catch(function (err) { cb(err); });
+    function grab(base, attribution, credit, next) {
+      fetch(exportUrl(box, w, h, base)).then(function (res) {
+        if (!res.ok) throw new Error('imagery ' + res.status);
+        return res.arrayBuffer();
+      }).then(function (buf) {
+        var bytes = new Uint8Array(buf);
+        if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('imagery was not a JPEG');
+        cb(null, { jpeg: bytesToB64(bytes), width: w, height: h, attribution: attribution, credit: credit, bbox: box, feet: feet });
+      }).catch(function (err) { if (next) next(); else cb(err); });
+    }
+    if (detail) grab(DETAIL, DETAIL_ATTRIBUTION, DETAIL_CREDIT, function () { grab(SERVICE, ATTRIBUTION, CREDIT, null); });
+    else grab(SERVICE, ATTRIBUTION, CREDIT, null);
   }
 
   function fetchImage(doc, cb) {

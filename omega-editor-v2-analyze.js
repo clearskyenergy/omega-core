@@ -143,6 +143,21 @@
     return localDay(iso) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
   }
 
+  /* Whether a stored solar year is for the solar the drawing shows now.
+     `match` is true only when the kW-DC the year covers IS the drawing's. */
+  function solarBasis(sd, drawnKw) {
+    var covers = +sd.kwDc || 0, now = +drawnKw || 0, i, left = sd.left || [], bits = [];
+    function same(a, b) { return Math.abs(a - b) <= 0.05; }
+    if (same(covers, now)) return { match: true, text: 'For the ' + now + ' kW-DC on the drawing, as drawn.' };
+    if (sd.basis === 'drawing' && sd.drawnKwDc != null && same(+sd.drawnKwDc, now)) {
+      for (i = 0; i < left.length; i++) bits.push(left[i].name + ' (' + left[i].kwDc + ' kW-DC) is not in it.');
+      if (!bits.length && sd.moduleName) bits.push('It was run with ' + sd.moduleName + ', which the same tables carry less or more of.');
+      return { match: false, text: 'This year covers ' + covers + ' of the ' + now + ' kW-DC on the drawing. ' + bits.join(' ') };
+    }
+    if (sd.basis === 'drawing') return { match: false, text: 'This year is for ' + covers + ' kW-DC and the drawing now shows ' + now + '. Run the solar design again.' };
+    return { match: false, text: 'This year is for ' + covers + ' kW-DC, from a run that laid the outline out again, and the drawing shows ' + now + '. Run the solar design again for the array as drawn.' };
+  }
+
   /* What Run did, whether the drawing has moved on since, and Run itself. */
   function runHeader(host, state) {
     var Run = root.OmegaEditorV2Run, last = state.doc.lastRun, box = el('div', 'quiet-block');
@@ -199,7 +214,11 @@
     heading(rom, 'Civil');
     rom.appendChild(el('p', null, countType(state.doc, 'obstruction') + ' obstruction' + (countType(state.doc, 'obstruction') === 1 ? '' : 's') + ', ' + countType(state.doc, 'setback') + ' setback' + (countType(state.doc, 'setback') === 1 ? '' : 's') + ', ' + countType(state.doc, 'fence') + ' fence. Conduit length ' + conduitFeet(state.doc) + ' ft, measured on the drawing.'));
     heading(rom, 'Energy');
-    rom.appendChild(el('p', null, (facts.solarKw || 0) + ' kW-DC on the drawing. Annual kWh is not estimated from the nameplate.'));
+    /* a year is shown here only when it is for the solar as it is drawn */
+    var romYear = facts.solar && facts.solar.acKwh > 0 && solarBasis(facts.solar, facts.solarKw).match;
+    rom.appendChild(el('p', null, (facts.solarKw || 0) + ' kW-DC on the drawing. ' + (romYear
+      ? ('Year 1 ' + Math.round(facts.solar.acKwh).toLocaleString() + ' kWh AC, from the solar design on the array as drawn.')
+      : (facts.solarKw > 0 ? 'Annual kWh comes from the solar design run, never from the nameplate. See Generation.' : 'No solar is drawn.'))));
     if (facts.billKwh != null) rom.appendChild(el('p', null, 'Bill annual use ' + Math.round(facts.billKwh).toLocaleString() + ' kWh, as entered.'));
     heading(rom, 'Financials');
     var cr = state.doc.costRun;
@@ -275,7 +294,12 @@
     if (sd && sd.acKwh > 0) {
       gen.appendChild(el('p', null, 'Year 1 ' + Math.round(sd.acKwh).toLocaleString() + ' kWh AC · ' + Math.round(sd.specificYield || 0).toLocaleString() + ' kWh/kW' +
         (sd.p90 > 0 ? (' · P50 ' + Math.round(sd.p50).toLocaleString() + ' / P90 ' + Math.round(sd.p90).toLocaleString() + ' kWh') : '') + '.'));
-      gen.appendChild(el('p', null, 'Source: the solar design run' + (sd.at ? (' on ' + localDay(sd.at)) : '') + ' (' + (sd.kwDc || 0) + ' kW-DC). A screening estimate, not a production guarantee. Run it again after the drawing changes.'));
+      /* The year is for the array as drawn, and this says so, or says
+         plainly that it is not: a run kept from before the design read the
+         drawing, a drawing changed since, or a run that covers part of it. */
+      var basis = solarBasis(sd, facts.solarKw);
+      gen.appendChild(el('p', basis.match ? null : 'run-stale', basis.text));
+      gen.appendChild(el('p', null, 'Source: the solar design run' + (sd.at ? (' on ' + localDay(sd.at)) : '') + '. A screening estimate, not a production guarantee.'));
     } else {
       gen.appendChild(el('p', null, 'Source: the arrays on the drawing. An annual kWh figure needs the solar design run, and none is stored yet.'));
     }
@@ -289,7 +313,9 @@
       gen.appendChild(solarBtn);
     }
     if (facts.billKwh != null && facts.solarKw > 0) {
-      gen.appendChild(el('p', null, 'The bill\'s annual use is ' + Math.round(facts.billKwh).toLocaleString() + ' kWh. Solar kWh is not estimated from the nameplate.'));
+      gen.appendChild(el('p', null, 'The bill\'s annual use is ' + Math.round(facts.billKwh).toLocaleString() + ' kWh.' + (sd && sd.acKwh > 0 && solarBasis(sd, facts.solarKw).match
+        ? (' The array\'s year one is ' + Math.round(sd.acKwh).toLocaleString() + ' kWh.')
+        : ' The array\'s kWh comes from the solar design run, never from the nameplate.')));
     }
 
     var irr = fold(host, 'IRR', !!(vsr && (vsr.irr != null || vsr.npv != null)));
@@ -411,6 +437,7 @@
     },
     download: download,
     when: { day: localDay, minute: localMinute },
+    solarBasis: solarBasis,
     VERSION: 'editor-v2-analyze/3'
   };
   root.OmegaEditorV2Analyze = api;

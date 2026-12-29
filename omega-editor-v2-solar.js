@@ -3,6 +3,11 @@
  * Solar design report on the Site Plan. This file asks /api/solar-design
  * and shows the answer. It does not pack modules, size a string, or
  * compute an hour.
+ *
+ * The year is for the arrays AS DRAWN (2026-12-29): every array and solar
+ * block on the drawing is sent, and the server lays each out with the
+ * drawing's own rule, so the kW-DC of the year is the kW-DC the drawing
+ * shows. It was for a second, denser layout of the first array's outline.
  */
 (function (root) {
   'use strict';
@@ -11,49 +16,90 @@
 
   function $(id) { return document.getElementById(id); }
 
+  /* A field the editor's own layout reads, sent so the server reads the
+     same thing. Absent stays absent (the preset stands in), null stays null,
+     and a value that is not a number is left out, as the layout leaves it. */
+  var FIELDS = ['setbackFt', 'gcr', 'tableW', 'tableH', 'maxKwDc', 'kwOverride'];
+  function carry(out, e) {
+    var i, k, v;
+    for (i = 0; i < FIELDS.length; i++) {
+      k = FIELDS[i];
+      if (e[k] === undefined) continue;
+      if (e[k] === null) { out[k] = null; continue; }
+      v = +e[k];
+      if (isFinite(v)) out[k] = v;
+    }
+    return out;
+  }
+  function labelOf(e, n) {
+    return String(e.label || e.name || ('Array ' + n)).slice(0, 60);
+  }
+
+  /* What the design is asked: EVERY array on the drawing, as drawn (its
+     outline and the fields its tables are laid out from), each solar block
+     placed as equipment with its kW, and the obstructions on a layer that
+     is switched on. The server lays each array out with the drawing's own
+     rule, so the year it answers with is for the kW-DC the drawing shows.
+     With nothing drawn, the largest outline is sent instead (`boundary`),
+     for what it could carry: that answer is never kept as the project's. */
   function payload(doc) {
     var G = root.OmegaEditorV2Geom;
+    var D = root.OmegaEditorV2Doc;
     var list = (doc && doc.entities) || [];
-    var array = null, boundaryEnt = null, i, e, b, area, bestA = -1;
-    for (i = 0; i < list.length; i++) if (list[i].type === 'array') { array = list[i]; break; }
-    if (array && array.boundaryId) {
-      for (i = 0; i < list.length; i++) if (list[i].id === array.boundaryId) boundaryEnt = list[i];
-    }
-    if (!boundaryEnt) {
-      for (i = 0; i < list.length; i++) {
-        e = list[i];
-        if (e.type !== 'polygon' && e.type !== 'rect') continue;
-        b = G.boundsOf(e);
-        area = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxY - b.minY);
-        if (area > bestA) { bestA = area; boundaryEnt = e; }
-      }
-    }
-    var exclusions = [], assumed = false, pts, h;
+    var arrays = [], i, e, host, ring, kw, n = 0, b, area, bestA = -1, boundaryEnt = null;
     for (i = 0; i < list.length; i++) {
       e = list[i];
-      if (e.type !== 'obstruction') continue;
-      pts = G.ringOf(e);
-      if (!pts) continue;
-      h = +e.heightFt;
+      if (e.type === 'array') {
+        n++;
+        host = e.boundaryId ? find(list, e.boundaryId) : e;
+        ring = host ? G.ringOf(host) : null;
+        if (!ring) continue;
+        arrays.push(carry({ id: e.id, name: labelOf(e, n), boundary: ring, mount: e.mount || 'fixed-ground' }, e));
+      } else if ((e.type === 'equip' || e.type === 'rect') && e.key === 'pv') {
+        kw = +e.kw || +e.derKw || 0;
+        if (kw > 0) arrays.push({ id: e.id, name: String(e.label || 'Solar PV').slice(0, 60), kwDc: kw, block: true });
+      }
+    }
+    var exclusions = [], assumed = false, obs = D && D.obstructions ? D.obstructions(doc) : [], h;
+    for (i = 0; i < obs.length; i++) {
+      h = obs[i].heightFt;
       if (!(h > 0)) { h = 15; assumed = true; }
-      exclusions.push({ pts: pts, heightFt: h });
+      exclusions.push({ pts: obs[i].pts, heightFt: h });
     }
     var anchor = (doc && doc.anchor) || {};
     var horizon = [];
     if (doc && doc.solar && doc.solar.horizon) horizon = doc.solar.horizon;
     else if (doc && doc.horizon) horizon = doc.horizon;
-    return {
+    var body = {
       name: (doc && doc.name) || '',
       lat: anchor.lat,
       lon: anchor.lng != null ? anchor.lng : anchor.lon,
-      boundary: boundaryEnt ? G.ringOf(boundaryEnt) : null,
       exclusions: exclusions,
-      mount: array ? array.mount : null,
-      setbackFt: array ? array.setbackFt : null,
-      gcr: array && array.gcr > 0 ? array.gcr : null,
       horizon: horizon,
       assumedHeight: assumed
     };
+    if (arrays.length) { body.arrays = arrays; return body; }
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e.type !== 'polygon' && e.type !== 'rect') continue;
+      b = G.boundsOf(e);
+      area = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxY - b.minY);
+      if (area > bestA) { bestA = area; boundaryEnt = e; }
+    }
+    body.boundary = boundaryEnt ? G.ringOf(boundaryEnt) : null;
+    body.mount = null;
+    body.setbackFt = null;
+    body.gcr = null;
+    return body;
+  }
+  function find(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  /* The kW-DC the drawing shows now. */
+  function onDrawing(doc) {
+    var D = root.OmegaEditorV2Doc;
+    return D && D.summary ? (+D.summary(doc).solarKwDc || 0) : 0;
   }
 
   function ensureDialog() {
@@ -65,7 +111,7 @@
     dlg.innerHTML =
       '<form id="solar-form">' +
       '<h2 id="solar-title">Solar design report</h2>' +
-      '<p id="solar-lead">The drawing is the design. Run it to fill the modules, the strings, and the year.</p>' +
+      '<p id="solar-lead">The arrays on the drawing are the design. Run it for the strings and the year.</p>' +
       '<div id="solar-summary"></div>' +
       '<details id="solar-advanced"><summary>Module and inverter</summary><div id="solar-picks"></div></details>' +
       '<details id="solar-detail" hidden><summary>Loss tree, months, shading, bill, wiring</summary><pre id="solar-body"></pre></details>' +
@@ -141,7 +187,7 @@
     var err = $('solar-error');
     var detail = $('solar-detail');
     var run = $('solar-run');
-    lead.textContent = 'The drawing is the design. Run it to fill the modules, the strings, and the year.';
+    lead.textContent = 'The arrays on the drawing are the design. Run it for the strings and the year.';
     sum.textContent = '';
     err.textContent = '';
     detail.hidden = true;
@@ -162,8 +208,9 @@
       err.textContent = 'Set the site anchor, then run the design.';
       return;
     }
-    if (!body.boundary || body.boundary.length < 3) {
-      err.textContent = 'Draw a closed boundary, then run the design.';
+    var potential = !body.arrays;
+    if (potential && (!body.boundary || body.boundary.length < 3)) {
+      err.textContent = 'Draw an array, then run the design.';
       return;
     }
     var picks = $('solar-picks');
@@ -188,11 +235,19 @@
         if (ctx.setStatus) ctx.setStatus(msg, true);
         return;
       }
-      paint(ctx, res.body, assumed);
+      paint(ctx, res.body, assumed, potential);
     });
   }
 
-  function paint(ctx, rep, assumed) {
+  /* Why a run covers less (or more) than the drawing shows, in a sentence. */
+  function gapWords(rep) {
+    var s = (rep && rep.summary) || {}, left = (rep && rep.left) || [], bits = [], i;
+    for (i = 0; i < left.length; i++) bits.push(left[i].name + ' (' + left[i].kwDc + ' kW-DC) is not in it. ' + left[i].reason);
+    if (!bits.length && s.moduleName) bits.push('With ' + s.moduleName + ' the same tables carry ' + s.kwDc + ' kW-DC.');
+    return bits.join(' ');
+  }
+
+  function paint(ctx, rep, assumed, potential) {
     var s = rep.summary || {};
     var price = rep.pricing && rep.pricing.perWdc != null ? ('$' + Number(rep.pricing.perWdc).toFixed(2) + '/W') : 'price not on file';
     var lines = [
@@ -201,22 +256,47 @@
       'P50 ' + Math.round(s.p50).toLocaleString() + ' kWh · P90 ' + Math.round(s.p90).toLocaleString() + ' kWh',
       price
     ];
+    var shown = onDrawing(ctx.getDoc());
+    var changed = !potential && Math.abs(shown - (+s.drawnKwDc || 0)) > 0.05;
+    if (potential) lines.unshift('Nothing is drawn yet. This is what the largest outline could carry.');
+    else if (changed) lines.unshift('The drawing now shows ' + shown + ' kW-DC and this run read ' + s.drawnKwDc + '. Run it again.');
+    else if (!s.asDrawn) lines.unshift('The drawing shows ' + s.drawnKwDc + ' kW-DC. ' + gapWords(rep));
+    else lines.unshift('As drawn: ' + s.drawnKwDc + ' kW-DC' + (s.arrays > 1 ? (', ' + s.arrays + ' arrays') : '') + '.');
     if (assumed) lines.push('An obstruction had no height. Shade used 15 ft.');
     $('solar-summary').textContent = lines.join('\n');
-    $('solar-lead').textContent = 'Year 1 is on the drawing. The detail is the same report.';
+    $('solar-lead').textContent = potential
+      ? 'This is not on the project: draw the array, and the year is run on the array as drawn.'
+      : 'Year 1 is on the drawing. The detail is the same report.';
     $('solar-body').textContent = rep.text || '';
     $('solar-detail').hidden = false;
     $('solar-run').textContent = 'Run again';
+    if (potential) {
+      if (ctx.setStatus) ctx.setStatus('The outline could carry ' + s.kwDc + ' kW-DC. Draw the array to put a year on the project.');
+      return;
+    }
     if (ctx.setMeta) ctx.setMeta({ solarDesign: metaOf(rep) });
     if (ctx.setStatus) ctx.setStatus(s.kwDc + ' kW-DC · ' + Math.round(s.specificYield) + ' kWh/kW · P90 ' + Math.round(s.p90).toLocaleString() + ' kWh.');
   }
 
   /* What the project keeps from a run: the year, the yield and the price,
-     never the 8,760 or the module corners. */
+     never the 8,760 or the module corners. It keeps the kW-DC the drawing
+     showed when it ran (drawnKwDc) beside the kW-DC the year covers, and
+     each array's own year, so every reader can tell a year for the drawing
+     as it stands from one that is not. */
   function metaOf(rep) {
     var s = (rep && rep.summary) || {};
+    var arrays = ((rep && rep.arrays) || []).slice(0, 40).map(function (a) {
+      return { id: a.id, name: a.name, kwDc: a.kwDc, acKwh: a.acKwh, specificYield: a.specificYield };
+    });
+    var left = ((rep && rep.left) || []).slice(0, 40).map(function (a) { return { name: a.name, kwDc: a.kwDc, reason: a.reason }; });
     return {
       version: rep && rep.version || null,
+      basis: (rep && rep.basis) || 'outline',
+      drawnKwDc: s.drawnKwDc != null ? s.drawnKwDc : null,
+      asDrawn: s.asDrawn === true,
+      moduleName: s.moduleName || null,
+      arrays: arrays,
+      left: left,
       kwDc: s.kwDc,
       kwAc: s.kwAc,
       acKwh: s.acKwh,
@@ -234,7 +314,8 @@
     var body = payload(doc);
     delete body.assumedHeight;
     if (body.lat == null || body.lon == null) return Promise.resolve({ ok: false, error: 'Set the site point on the map to run the solar design.' });
-    if (!body.boundary || body.boundary.length < 3) return Promise.resolve({ ok: false, error: 'Draw a closed boundary to run the solar design.' });
+    /* Run puts a year on the project only for what is drawn */
+    if (!body.arrays) return Promise.resolve({ ok: false, error: 'Draw an array to run the solar design.' });
     return ask(body).then(function (res) {
       if (!res.ok || !res.body || res.body.ok === false) {
         var msg = (res.body && (res.body.reason || res.body.error)) || 'The solar design did not run.';
@@ -242,7 +323,9 @@
         if (res.status === 0) msg = 'The solar design did not answer. Check the connection and run again.';
         return { ok: false, error: msg };
       }
-      return { ok: true, meta: metaOf(res.body) };
+      var meta = metaOf(res.body), note = '';
+      if (!meta.asDrawn) note = 'The solar year covers ' + meta.kwDc + ' of the ' + meta.drawnKwDc + ' kW-DC on the drawing. ' + gapWords(res.body);
+      return { ok: true, meta: meta, note: note };
     });
   }
 
@@ -278,5 +361,5 @@
     ensureDialog();
   }
 
-  root.OmegaEditorV2Solar = { attach: attach, open: open, design: design, payload: payload, VERSION: 'editor-v2-solar/2' };
+  root.OmegaEditorV2Solar = { attach: attach, open: open, design: design, payload: payload, metaOf: metaOf, VERSION: 'editor-v2-solar/3' };
 })(typeof window !== 'undefined' ? window : global);

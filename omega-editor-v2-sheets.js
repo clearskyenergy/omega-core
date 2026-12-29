@@ -1074,6 +1074,193 @@
     return parts.join('');
   }
 
+  /* ── PowerPoint: the same ops as editable shapes, a slide a sheet ─────
+     A .pptx is a ZIP of XML parts. The parts are stored, not compressed,
+     so no library is needed and the file opens everywhere. Lines, boxes,
+     circles, text and photos stay separate, editable objects. */
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    var c, n, k, crc = -1;
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (n = 0; n < 256; n++) {
+        c = n;
+        for (k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    for (n = 0; n < bytes.length; n++) crc = CRC_TABLE[(crc ^ bytes[n]) & 255] ^ (crc >>> 8);
+    return (crc ^ -1) >>> 0;
+  }
+  function utf8Bytes(str) {
+    var bin = unescape(encodeURIComponent(String(str))), out = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function binBytes(bin) {
+    var out = new Uint8Array(bin.length), i;
+    for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 255;
+    return out;
+  }
+  function zipStore(files) {
+    var parts = [], central = [], offset = 0, i, f, name, head, cen, total = 0, size, end, out, pos;
+    function le(arr, at, value, n) { for (var b = 0; b < n; b++) arr[at + b] = (value >>> (8 * b)) & 255; }
+    for (i = 0; i < files.length; i++) {
+      f = files[i]; name = utf8Bytes(f.name); f.crc = crc32(f.data);
+      head = new Uint8Array(30 + name.length);
+      le(head, 0, 0x04034b50, 4); le(head, 4, 20, 2); le(head, 6, 0x0800, 2); le(head, 8, 0, 2);
+      le(head, 10, 0, 2); le(head, 12, 0x21, 2);
+      le(head, 14, f.crc, 4); le(head, 18, f.data.length, 4); le(head, 22, f.data.length, 4);
+      le(head, 26, name.length, 2); le(head, 28, 0, 2); head.set(name, 30);
+      cen = new Uint8Array(46 + name.length);
+      le(cen, 0, 0x02014b50, 4); le(cen, 4, 20, 2); le(cen, 6, 20, 2); le(cen, 8, 0x0800, 2); le(cen, 10, 0, 2);
+      le(cen, 12, 0, 2); le(cen, 14, 0x21, 2);
+      le(cen, 16, f.crc, 4); le(cen, 20, f.data.length, 4); le(cen, 24, f.data.length, 4);
+      le(cen, 28, name.length, 2); le(cen, 42, offset, 4); cen.set(name, 46);
+      parts.push(head, f.data); central.push(cen);
+      offset += head.length + f.data.length;
+    }
+    size = 0;
+    for (i = 0; i < central.length; i++) size += central[i].length;
+    end = new Uint8Array(22);
+    le(end, 0, 0x06054b50, 4); le(end, 8, files.length, 2); le(end, 10, files.length, 2);
+    le(end, 12, size, 4); le(end, 16, offset, 4);
+    parts = parts.concat(central); parts.push(end);
+    for (i = 0; i < parts.length; i++) total += parts[i].length;
+    out = new Uint8Array(total); pos = 0;
+    for (i = 0; i < parts.length; i++) { out.set(parts[i], pos); pos += parts[i].length; }
+    return out;
+  }
+
+  var EMU = 914400;
+  function emu(inches) { return Math.round(inches * EMU); }
+  function hex(c) {
+    c = c || INK;
+    var s = '', i, h;
+    for (i = 0; i < 3; i++) { h = Math.max(0, Math.min(255, Math.round(c[i] * 255))).toString(16); s += h.length < 2 ? '0' + h : h; }
+    return s.toUpperCase();
+  }
+  function lnXml(sw, rgb, dash) {
+    return '<a:ln w="' + Math.max(3175, Math.round((sw || 0.6) * 12700)) + '"><a:solidFill><a:srgbClr val="' + hex(rgb) + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : '') + '</a:ln>';
+  }
+  function nv(tag, id, name, extra) {
+    return '<p:nv' + tag + 'Pr><p:cNvPr id="' + id + '" name="' + name + ' ' + id + '"/>' + extra + '<p:nvPr/></p:nv' + tag + 'Pr>';
+  }
+  function geomXml(x, y, w, h, prst, more) {
+    return '<a:xfrm' + (more || '') + '><a:off x="' + emu(x) + '" y="' + emu(y) + '"/><a:ext cx="' + Math.max(0, emu(w)) + '" cy="' + Math.max(0, emu(h)) + '"/></a:xfrm><a:prstGeom prst="' + prst + '"><a:avLst/></a:prstGeom>';
+  }
+  /* the width a line of text needs, generous: the box does not wrap */
+  function pptTextW(text, pt) { return String(text).length * pt * 0.62 / 72 + 0.12; }
+
+  function slideXml(page, rels) {
+    var out = [], id = 2, i, o, x, y, w, h, flip, asc, dx, dy, cx, cy, algn, rid;
+    for (i = 0; i < page.ops.length; i++) {
+      o = page.ops[i];
+      if (o.t === 'l') {
+        x = Math.min(o.x1, o.x2); y = Math.min(o.y1, o.y2);
+        flip = (o.x2 < o.x1 ? ' flipH="1"' : '') + (o.y2 < o.y1 ? ' flipV="1"' : '');
+        out.push('<p:cxnSp>' + nv('CxnSp', id, 'Line', '<p:cNvCxnSpPr/>') + '<p:spPr>' + geomXml(x, y, Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1), 'line', flip) + lnXml(o.sw, o.rgb, o.dash) + '</p:spPr></p:cxnSp>');
+        id++;
+      } else if (o.t === 'r' || o.t === 'c') {
+        if (o.t === 'r' && !o.fill && !o.rgb) continue;
+        x = o.t === 'c' ? o.x - o.r : o.x; y = o.t === 'c' ? o.y - o.r : o.y;
+        w = o.t === 'c' ? o.r * 2 : o.w; h = o.t === 'c' ? o.r * 2 : o.h;
+        if (w < 0) { x += w; w = -w; }
+        if (h < 0) { y += h; h = -h; }
+        out.push('<p:sp>' + nv('Sp', id, o.t === 'c' ? 'Circle' : 'Box', '<p:cNvSpPr/>') + '<p:spPr>' + geomXml(x, y, w, h, o.t === 'c' ? 'ellipse' : 'rect') +
+          (o.fill ? '<a:solidFill><a:srgbClr val="' + hex(o.fill) + '"/></a:solidFill>' : '<a:noFill/>') +
+          (o.rgb ? lnXml(o.sw, o.rgb) : '<a:ln><a:noFill/></a:ln>') + '</p:spPr></p:sp>');
+        id++;
+      } else if (o.t === 'img' && o.b64) {
+        rid = rels.image(o.b64);
+        out.push('<p:pic>' + nv('Pic', id, 'Photo', '<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>') +
+          '<p:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>' + geomXml(o.x, o.y, o.w, o.h, 'rect') + '</p:spPr></p:pic>');
+        id++;
+      } else if (o.t === 'tx') {
+        if (o.text === '') continue;
+        w = pptTextW(o.text, o.size); h = o.size * 1.2 / 72; asc = o.size * 0.905 / 72;
+        algn = o.anchor === 'middle' ? 'ctr' : (o.anchor === 'end' ? 'r' : 'l');
+        dx = o.anchor === 'middle' ? 0 : (o.anchor === 'end' ? w / 2 : -w / 2);
+        dy = asc - h / 2;
+        /* the box is placed so the baseline's anchor lands on (x, y); a
+           quarter turn is about the box's own middle */
+        if (o.rot) { cx = o.x - dy; cy = o.y + dx; } else { cx = o.x - dx; cy = o.y - dy; }
+        out.push('<p:sp>' + nv('Sp', id, 'Text', '<p:cNvSpPr txBox="1"/>') + '<p:spPr>' + geomXml(cx - w / 2, cy - h / 2, w, h, 'rect', o.rot ? ' rot="16200000"' : '') + '<a:noFill/></p:spPr>' +
+          '<p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="' + algn + '"/>' +
+          '<a:r><a:rPr lang="en-US" sz="' + Math.max(100, Math.round(o.size * 100)) + '" dirty="0"><a:solidFill><a:srgbClr val="' + hex(o.rgb) + '"/></a:solidFill><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:rPr><a:t>' + xmlEscape(o.text) + '</a:t></a:r></a:p></p:txBody></p:sp>');
+        id++;
+      }
+    }
+    return X + '<p:sld xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '" xmlns:p="' + NS_P + '"><p:cSld name="' + xmlEscape((page.number ? page.number + ' ' : '') + String(page.title || '').replace(/\s+/g, ' ')) + '"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
+      out.join('') + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+  }
+
+  var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  var NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  var NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  var NS_P = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+  var REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  var CT = 'application/vnd.openxmlformats-officedocument.presentationml.';
+  function relsXml(list) {
+    return X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.map(function (r) {
+      return '<Relationship Id="' + r[0] + '" Type="' + REL + r[1] + '" Target="' + r[2] + '"/>';
+    }).join('') + '</Relationships>';
+  }
+  function themeXml() {
+    var fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>', ln = '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>', fx = '<a:effectStyle><a:effectLst/></a:effectStyle>';
+    function c(n, v) { return '<a:' + n + '><a:srgbClr val="' + v + '"/></a:' + n + '>'; }
+    function font(n) { return '<a:' + n + 'Font><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:' + n + 'Font>'; }
+    return X + '<a:theme xmlns:a="' + NS_A + '" name="Sheets"><a:themeElements><a:clrScheme name="Sheets">' +
+      c('dk1', '000000') + c('lt1', 'FFFFFF') + c('dk2', '1F2937') + c('lt2', 'F2F2F2') + c('accent1', '1F3A5F') + c('accent2', 'BF0D14') + c('accent3', '4D4D4D') + c('accent4', '8C8C8C') + c('accent5', '593388') + c('accent6', '2E7D32') + c('hlink', '0563C1') + c('folHlink', '954F72') +
+      '</a:clrScheme><a:fontScheme name="Sheets">' + font('major') + font('minor') + '</a:fontScheme><a:fmtScheme name="Sheets"><a:fillStyleLst>' + fill + fill + fill + '</a:fillStyleLst><a:lnStyleLst>' + ln + ln + ln + '</a:lnStyleLst><a:effectStyleLst>' + fx + fx + fx + '</a:effectStyleLst><a:bgFillStyleLst>' + fill + fill + fill + '</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>';
+  }
+  var EMPTY_TREE = '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree>';
+
+  /* built.pages → the bytes of a .pptx (Uint8Array) */
+  function toPptx(built) {
+    var pages = (built && built.pages) || [], files = [], media = {}, mediaList = [], i, n = pages.length;
+    var w = n ? pages[0].w : 36, h = n ? pages[0].h : 24;
+    function add(name, text) { files.push({ name: name, data: typeof text === 'string' ? utf8Bytes(text) : text }); }
+    var slides = [];
+    for (i = 0; i < n; i++) {
+      (function (page, k) {
+        var rl = [['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']], seen = {};
+        var xml = slideXml(page, {
+          image: function (b64) {
+            var key = String(b64).replace(/\s/g, '');
+            if (!media[key]) { media[key] = 'image' + (mediaList.length + 1) + '.jpeg'; mediaList.push({ name: media[key], b64: key }); }
+            if (!seen[key]) { seen[key] = 'rId' + (rl.length + 1); rl.push([seen[key], 'image', '../media/' + media[key]]); }
+            return seen[key];
+          }
+        });
+        slides.push({ xml: xml, rels: relsXml(rl) });
+      })(pages[i], i);
+    }
+    var ctypes = X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/>' +
+      '<Override PartName="/ppt/presentation.xml" ContentType="' + CT + 'presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="' + CT + 'slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="' + CT + 'slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>';
+    var presRels = [['rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'], ['rId2', 'theme', 'theme/theme1.xml']], ids = '';
+    for (i = 0; i < n; i++) {
+      ctypes += '<Override PartName="/ppt/slides/slide' + (i + 1) + '.xml" ContentType="' + CT + 'slide+xml"/>';
+      presRels.push(['rId' + (i + 3), 'slide', 'slides/slide' + (i + 1) + '.xml']);
+      ids += '<p:sldId id="' + (256 + i) + '" r:id="rId' + (i + 3) + '"/>';
+    }
+    add('[Content_Types].xml', ctypes + '</Types>');
+    add('_rels/.rels', relsXml([['rId1', 'officeDocument', 'ppt/presentation.xml']]));
+    add('ppt/presentation.xml', X + '<p:presentation xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '" xmlns:p="' + NS_P + '"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>' + (n ? '<p:sldIdLst>' + ids + '</p:sldIdLst>' : '') + '<p:sldSz cx="' + emu(w) + '" cy="' + emu(h) + '"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>');
+    add('ppt/_rels/presentation.xml.rels', relsXml(presRels));
+    add('ppt/theme/theme1.xml', themeXml());
+    add('ppt/slideMasters/slideMaster1.xml', X + '<p:sldMaster xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '" xmlns:p="' + NS_P + '"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>' + EMPTY_TREE + '</p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>');
+    add('ppt/slideMasters/_rels/slideMaster1.xml.rels', relsXml([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'theme', '../theme/theme1.xml']]));
+    add('ppt/slideLayouts/slideLayout1.xml', X + '<p:sldLayout xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '" xmlns:p="' + NS_P + '" type="blank" preserve="1"><p:cSld name="Sheet">' + EMPTY_TREE + '</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>');
+    add('ppt/slideLayouts/_rels/slideLayout1.xml.rels', relsXml([['rId1', 'slideMaster', '../slideMasters/slideMaster1.xml']]));
+    for (i = 0; i < n; i++) {
+      add('ppt/slides/slide' + (i + 1) + '.xml', slides[i].xml);
+      add('ppt/slides/_rels/slide' + (i + 1) + '.xml.rels', slides[i].rels);
+    }
+    for (i = 0; i < mediaList.length; i++) add('ppt/media/' + mediaList[i].name, binBytes(b64ToBinary(mediaList[i].b64)));
+    return zipStore(files);
+  }
+
   /* ASCII DXF: anything outside ASCII goes out as the format's \U+XXXX */
   function dxfText(s) {
     return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 240).replace(/[^\x20-\x7e]/g, function (c) {
@@ -1127,6 +1314,7 @@
     toPdf: toPdf,
     toSvg: toSvg,
     toDxf: toDxf,
+    toPptx: toPptx,
     pageText: pageText,
     /* The pieces another sheet set is built from (the 10% design set,
        omega-editor-v2-tenpct.js), so its single-line and three-line are

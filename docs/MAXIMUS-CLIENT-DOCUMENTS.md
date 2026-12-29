@@ -178,12 +178,16 @@ The editor was walked end to end in Chromium on a desktop, a tablet and a
 - *The sample drawing*: its transformer and meter stood on the first row of
   tables.
 
+- *The solar year is for the array as drawn* (fixed after the pass, the same
+  day; Tommy: "fix the solar production figure so it matches what's drawn").
+  Analyze › Generation showed a year for a second, denser layout of the
+  first array's outline (998 kW-DC on the sample, where 603 are drawn), so
+  year-one kWh matched neither the cost nor the value stack. The solar
+  design now lays every array out with the drawing's own rule and runs the
+  year on the kW-DC the drawing shows; see §5.
+
 **Found, not fixed**
 
-- The solar year on Analyze › Generation is for the array the solar design
-  run re-packs (998 kW-DC on the sample), not the one drawn (603 kW-DC), so
-  year-one kWh does not match the cost and the value stack. Engine
-  behaviour; it needs a decision.
 - Takeoff leaves out pads, fence and bollards, which the Run and the sheets
   count. A DER "Solar PV" block counts in Takeoff both as solar and as
   generation (cost counts it once).
@@ -236,3 +240,81 @@ the buildable area, KML or shapefile in or out, and an access-road tool.
   other than Chromium were not run.
 - **Rate limits on the public signing page** (views, sign attempts) are per
   server instance; the daily send limits are counted in Firestore.
+
+## 5. The solar year is for the array as drawn (2026-12-29)
+
+Tommy: "fix the solar production figure so it matches what's drawn."
+
+**What was wrong.** The browser sent the solar design ONE outline (the first
+array's lot, or the largest shape) and the engine packed modules into it by
+its own rule: a solstice row pitch, a tilt and azimuth it searched for, no
+table gaps. That is a real design, but it is not the one on the drawing. On
+the sample it answered for 998 kW-DC while the drawing, the cost and the
+value stack all read 603. A second array, a solar block placed as
+equipment, a kW-DC typed by hand, a kW-DC target, a typed table size and a
+layer switched off were all ignored.
+
+**The rule now.** ONE layout rule, `omega-editor-v2-geom.js layoutArray`,
+which the editor draws with (`OmegaEditorV2Doc.arrayLayout`) and the server
+reads by a literal `require` (`api/_lib/solar-design.js`). The browser
+sends every array as drawn (`omega-editor-v2-solar.js payload`: the outline
+and the fields its tables are laid out from, each solar block with its kW,
+the obstructions on a layer that is switched on, a building at its own
+height). The engine lays each array out with that rule, runs the year on the
+kW-DC the drawing shows, and adds the arrays up. The answer carries
+`summary.drawnKwDc`, `summary.asDrawn`, an `arrays[]` row an array and
+`left[]`.
+
+- **Energy is on the drawn kW-DC**, also when the string plan leaves a few
+  modules unstrung. The report says how many; the price and the bill of
+  materials count what is strung.
+- **Tilt is one rule**, `G.arrayTilt(mount, lat)`, the 3D view's: a rooftop
+  table 10°, a carport 5°, a tracker flat at rest, a fixed ground table
+  three quarters of the latitude held between 10° and 35°. Rows face due
+  south (north of the equator), as they are drawn. The engine does not
+  re-aim a drawn array.
+- **Row pitch is the drawing's**: the table's depth over the ground
+  coverage. Row-to-row shade is read at that pitch (a roof takes none, the
+  engine's own rule for a roof).
+- **A solar block** (equipment, key `pv`) is run at its own kW as a fixed
+  ground array with no rows and no shade read, and the assumptions say so.
+- **Another module** chosen in the report dialog is counted onto the same
+  tables by its own size. The kW-DC then differs from the drawing's, the
+  answer keeps both (`asDrawn` false) and the report and Analyze say why. A
+  kW-DC typed by hand is kept whatever the module.
+- **An array the design cannot run** (too small for one string) is named in
+  `left[]` with its kW-DC and the reason; the year covers the rest and says
+  so. Alone, it is refused with the reason.
+- **Nothing drawn**: the dialog still answers what the largest outline could
+  carry (the engine's own packing, as before), says it is not the
+  project's, and stores nothing. Run puts a year on the project only for
+  what is drawn.
+
+**Where it is read.** Analyze › Generation and the summary's Energy line
+print the year only with what it covers: "For the 602.6 kW-DC on the
+drawing, as drawn.", or in red that the drawing has changed, that the run
+covers part of it, or that the year is from a run kept from before this fix
+(which laid the outline out again) and should be run again. The 3D view's
+object card takes an array's energy from the stored year when it is for that
+array as drawn, else says its figure is an estimate. Run asks for the year
+whenever the drawing carries solar (it skipped a drawing with only a solar
+block).
+
+**Not changed.** The outline road (`boundary` with no `arrays`), which
+`api/_lib/solar-site-main.js` and the validation site use, answers exactly
+as before (six cases compared field for field). Site Map is not touched.
+A project that already holds a year from before this fix keeps it until Run
+or the solar design is run again; Analyze says so until then.
+
+**Not built.** The row-to-row shade of a drawn roof is not read (the
+engine's rule for a roof). East-west tables are not a mount the drawing
+has. A drawn array's rows always run east to west, so a rotated array is
+not modelled. The year is still the screening weather year the report
+names.
+
+Held by `scripts/tests/tsolardrawn.js` (the real browser request through
+the real engine: the kW-DC must be the drawing's to the tenth across every
+mount and field, and the energy must start from the insolation on that
+kW-DC) and `check:editor-v2` (the sample in Chromium, Run on the real
+engine).
+

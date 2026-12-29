@@ -612,6 +612,44 @@
     };
   }
 
+  /* One array AS DRAWN: its tables, and the kW-DC the drawing shows for it
+     (the tables' own, or the figure a person typed in by hand). The editor
+     draws, labels, costs and exports with this, and the solar design reads
+     the same function on the server (api/_lib/solar-design.js), so the year
+     a run reports is for the array on the drawing and never for a second
+     layout of the same outline. `a` is the array's own fields. */
+  function layoutArray(ring, exclusions, a) {
+    a = a || {};
+    var layout = fillTables(ring, exclusions, {
+      mount: a.mount || 'fixed-ground',
+      setbackFt: a.setbackFt,
+      gcr: a.gcr,
+      tableW: a.tableW,
+      tableH: a.tableH,
+      maxKwDc: a.maxKwDc
+    });
+    if (!layout.ok) return layout;
+    if (a.kwOverride > 0) {
+      layout.kw = Math.round(+a.kwOverride * 10) / 10;
+      layout.kwAc = Math.round(layout.kw / DC_AC);
+      layout.kwSource = 'entered';
+    } else layout.kwSource = 'modules';
+    return layout;
+  }
+
+  /* The tilt an array of this mount stands at, in degrees. ONE rule: the 3D
+     view stands the tables at it and the solar design runs the year on it.
+     A flat-roof table is 10 degrees, a canopy 5, a tracker turns about a
+     level tube, and a fixed ground array takes its latitude times 0.76,
+     held between 10 and 35. */
+  function arrayTilt(mount, lat) {
+    if (mount === 'rooftop') return 10;
+    if (mount === 'carport') return 5;
+    if (mount === 'tracker-1ax') return 0;
+    var a = Math.abs(num(lat, 33)) || 33;
+    return Math.round(Math.max(10, Math.min(35, a * 0.76)));
+  }
+
   function align(boundsList, mode) {
     /* boundsList: [{id, box}]. Returns {id: {dx, dy}}. */
     var i, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, out = {}, b, dx, dy;
@@ -767,6 +805,8 @@
     hitEntity: hitEntity,
     boxSelect: boxSelect,
     fillTables: fillTables,
+    layoutArray: layoutArray,
+    arrayTilt: arrayTilt,
     align: align,
     distribute: distribute,
     moveEntity: moveEntity,
