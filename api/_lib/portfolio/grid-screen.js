@@ -137,6 +137,57 @@ function bestOf(b) {
   var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
   return i != null && cc[i] && typeof cc[i] === 'object' ? cc[i] : null;
 }
+/* MANY CIRCUITS AT ONE POINT (2026-12-29, 6100 S King Dr: ComEd publishes
+   twelve). The door ranks them for the side it is asked about, so `best` of a
+   load question is the circuit with the most LOAD and says nothing true about
+   a battery (there: 950 kW of load, 0 kW for storage, beside a circuit with
+   560). These are the ONE way a circuit is picked for a side: the screen
+   below and the feasibility study (api/site-catalog.js) both use them. */
+function ckt(v) { return String(str(v, 80) || '').toUpperCase().replace(/\s+/g, ''); }
+function picked(resp, i) { return { status: resp.status, body: Object.assign({}, resp.body, { best: i }) }; }
+/* the door's answer with `best` moved to the circuit named, when the utility
+   publishes that circuit at the point; else the answer as it came */
+function circuitFor(resp, id) {
+  var b = resp && resp.body, cc = b && Array.isArray(b.circuits) ? b.circuits : [], want = ckt(id), i;
+  if (!want || !b || b.coverage !== 'read') return { resp: resp, count: cc.length, card: want ? 'not-published' : '' };
+  for (i = 0; i < cc.length; i++) if (cc[i] && (ckt(cc[i].id) === want || ckt(cc[i].name) === want)) return { resp: picked(resp, i), count: cc.length, card: 'used' };
+  return { resp: resp, count: cc.length, card: cc.length ? 'not-published' : '' };
+}
+/* the answer with `best` moved to the circuit with the most of one side */
+function mostOf(resp, field) {
+  var b = resp && resp.body, cc = b && Array.isArray(b.circuits) ? b.circuits : [], at = -1, i, k;
+  if (!b || b.coverage !== 'read') return resp;
+  for (i = 0; i < cc.length; i++) { k = cc[i] ? num(cc[i][field]) : null; if (k != null && (at < 0 || k > num(cc[at][field]))) at = i; }
+  return at < 0 ? resp : picked(resp, at);
+}
+/* the load side's answer read for a battery, when the storage side did not
+   answer: the circuit named, else the one with the most for storage */
+function batteryCircuit(resp, id) {
+  var p = circuitFor(resp, id);
+  return p.card === 'used' ? p : { resp: mostOf(resp, 'storageKw'), count: p.count, card: p.card };
+}
+/* The screen's one hosting record from the two questions. The load figure is
+   the load circuit's; what a battery can use (storage, generation, the queue)
+   is the battery circuit's, and each keeps its circuit's name. Where one
+   question is not answered its side is found among the circuits the other one
+   read. `sidesApart` marks a record made this way (hostingCurrent). */
+function hostingOf(rLoad, rStor) {
+  function got(x) { return x.ok && x.hosting.coverage === 'read'; }
+  var L = fromHosting(rLoad), S = fromHosting(rStor), base, src;
+  if (!got(L) && !got(S)) return L.ok ? L : S.ok ? S : L;
+  if (!got(L)) L = fromHosting(mostOf(rStor, 'loadKw'));
+  else if (!got(S)) S = fromHosting(batteryCircuit(rLoad).resp);
+  src = got(fromHosting(rStor)) ? rStor : rLoad;
+  /* a utility that publishes no load figure: the record is the battery's circuit, whole */
+  base = L.hosting.loadKw != null ? L : S;
+  var h = Object.assign({}, base.hosting), s = S.hosting;
+  h.genKw = s.genKw; h.storageKw = s.storageKw;
+  h.storageCircuit = s.circuit; h.storageSubstation = s.substation; h.storageQueuedKw = s.queuedKw; h.storageQueueNetted = s.queueNetted;
+  if (base !== S && ckt(s.circuit) !== ckt(h.circuit)) h.notes = h.notes.concat(s.notes.filter(function (n) { return h.notes.indexOf(n) < 0; })).slice(0, 4);
+  h.circuitsAt = Array.isArray(src.body.circuits) ? src.body.circuits.length : null;
+  h.sidesApart = true;
+  return { ok: true, utility: base.utility || S.utility || L.utility, hosting: h };
+}
 function fromHosting(r) {
   var b = r && r.body || {};
   if (!(r && r.status === 200)) return { ok: false, error: b.error ? str(b.error, 200) : 'the hosting check did not answer (' + (r ? r.status : 'no reply') + ')' };
@@ -175,8 +226,9 @@ function fromHosting(r) {
 }
 /* A screen taken before 2026-12-10 kept no hosting figure even where the
    utility publishes one (the reader above was wrong), so it is not fresh:
-   the next run reads it again. */
-function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || typeof h.direct === 'boolean'; }
+   the next run reads it again. So is one read before 2026-12-29, whose
+   storage figure could be another circuit's (hostingOf above). */
+function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || (typeof h.direct === 'boolean' && (h.coverage !== 'read' || h.sidesApart === true)); }
 /* the utility by ZIP, only when the rate book truly knows the ZIP */
 function utilityByZip(zip) {
   var z = String(zip || '').replace(/\D/g, '').slice(0, 5);
@@ -223,8 +275,10 @@ function step(site, prior, deps, opts) {
     var pt = { lat: s.located.lat, lng: s.located.lng }, fcc = deps.fcc || {}, spendFcc = !!fcc.keySet, overBudget = spendFcc && !(num(fcc.left) > 0);
     var net = overBudget ? Promise.resolve({ status: 0, body: { error: 'skipped' } }) : safe(deps.network, pt);
     var host = safe(deps.hosting, { lat: pt.lat, lng: pt.lng, mode: 'load', unit: { kw: num(opts.unitKw) > 0 ? num(opts.unitKw) : 75, kwh: 0, name: 'Compute load' } });
-    return Promise.all([net, host]).then(function (rr) {
-      var n = overBudget ? null : fromNetwork(rr[0]), h = fromHosting(rr[1]);
+    /* and the battery's side, a question of its own: the door ranks the circuits at a point for the side it is asked about */
+    var stor = safe(deps.hosting, { lat: pt.lat, lng: pt.lng, mode: 'storage' });
+    return Promise.all([net, host, stor]).then(function (rr) {
+      var n = overBudget ? null : fromNetwork(rr[0]), h = hostingOf(rr[1], rr[2]);
       if (overBudget) { s.fiber = { carriers: [], carriersRead: false, carriersStatus: 'limit', carriersNote: 'the FCC lookups for today are used up: carrier names on the next run', symmetric1g: null, lateralMi: null, carrierHotel: null, carrierHotelMi: null }; }
       else if (n.ok) { s.fiber = n.fiber; if (n.sources.fcc) s.sources.fcc = n.sources.fcc; if (n.sources.peeringdb) s.sources.peeringdb = n.sources.peeringdb; s.fccSpent = spendFcc; }
       else s.errors.push({ source: 'network-proximity', message: n.error });
@@ -257,5 +311,5 @@ function run(site, deps, opts) {
   return step(site, null, deps, opts).then(function (a) { return a.done ? a.screen : step(site, a.screen, deps, opts).then(function (b) { return b.screen; }); });
 }
 
-module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingCurrent: hostingCurrent,
+module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingOf: hostingOf, circuitFor: circuitFor, batteryCircuit: batteryCircuit, hostingCurrent: hostingCurrent,
   utilityByZip: utilityByZip, step: step, run: run, finish: finish };

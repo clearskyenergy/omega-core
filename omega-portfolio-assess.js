@@ -35,9 +35,13 @@
     var h = p.hosting, v = p.hostingVerify, parts = [];
     if (h) {
       if (h.loadKw != null) parts.push(esc(n0(h.loadKw)) + ' kW load');
+      /* each side on its own circuit, where the utility publishes many at the point (2026-12-29) */
+      var on = function (c, s) { return (c ? ' on ' + esc(c) : '') + (s ? ', ' + esc(s) : ''); };
+      var apart = !!(h.loadKw != null && h.storageCircuit && h.circuit && h.storageCircuit !== h.circuit && (h.genKw != null || h.storageKw != null));
+      if (apart) parts[0] += on(h.circuit, h.substation);
       if (h.genKw != null) parts.push(esc(n0(h.genKw)) + ' kW generation');
       if (h.storageKw != null && h.storageKw !== h.genKw) parts.push(esc(n0(h.storageKw)) + ' kW storage');
-      return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (h.circuit ? ' on ' + esc(h.circuit) : '') + (h.substation ? ', ' + esc(h.substation) : '') +
+      return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (apart ? on(h.storageCircuit, h.storageSubstation) : on(h.circuit, h.substation)) + (h.circuitsAt > 1 ? ' (' + esc(n0(h.circuitsAt)) + ' circuits published here: which one serves the site is the utility’s answer)' : '') +
         (h.source ? ' · ' + esc(h.source) : '') + (h.refreshed ? ', ' + esc(h.refreshed) : '') + (h.verify ? ' · <b>Verify:</b> ' + esc(h.verify) : '') +
         (h.notes && h.notes.length ? ' · ' + h.notes.map(esc).join('; ') : '');
     }

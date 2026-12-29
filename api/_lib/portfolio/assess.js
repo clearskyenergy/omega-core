@@ -182,7 +182,7 @@ function powerOf(site, screen) {
      restrictions as notes). A site with no figure from the utility's own feed
      says so and says to verify: a utility named off a map is not a feed. */
   if (h && h.coverage === 'read' && (num(h.loadKw) != null || num(h.genKw) != null || num(h.storageKw) != null)) {
-    out.hosting = { loadKw: num(h.loadKw), genKw: num(h.genKw), storageKw: num(h.storageKw), circuit: h.circuit || null, substation: h.substation || null, source: h.source || null,
+    out.hosting = { loadKw: num(h.loadKw), genKw: num(h.genKw), storageKw: num(h.storageKw), circuit: h.circuit || null, substation: h.substation || null, storageCircuit: h.storageCircuit || null, storageSubstation: h.storageSubstation || null, circuitsAt: num(h.circuitsAt), source: h.source || null,
       band: h.band && h.band.text ? String(h.band.text).slice(0, 80) : null, notes: Array.isArray(h.notes) ? h.notes.slice(0, 4) : [], refreshed: h.refreshed || null,
       verify: h.verify || null, link: h.link || null, direct: true };
     if (h.verify) flags.push(h.verify);
@@ -195,7 +195,7 @@ function powerOf(site, screen) {
   }
   if (out.hosting && out.availableKw != null) {
     var ex = out.hosting.storageKw != null ? out.hosting.storageKw : out.hosting.genKw;
-    if (ex != null && out.availableKw > ex) flags.push('The circuit’s published ' + (out.hosting.storageKw != null ? 'storage' : 'generation') + ' hosting figure (' + fmt(ex) + ' kW' + (h.circuit ? ', ' + h.circuit : '') + ') is below the ' + fmt(out.availableKw) + ' kW sized here: the utility may limit what a battery sends back.');
+    if (ex != null && out.availableKw > ex) flags.push('The circuit’s published ' + (out.hosting.storageKw != null ? 'storage' : 'generation') + ' hosting figure (' + fmt(ex) + ' kW' + (h.storageCircuit || h.circuit ? ', ' + (h.storageCircuit || h.circuit) : '') + ') is below the ' + fmt(out.availableKw) + ' kW sized here: the utility may limit what a battery sends back.');
   }
   var sub = screen && screen.power;
   if (sub) out.substation = { name: sub.substation || null, kv: num(sub.kv), distanceMi: num(sub.distanceMi) };
@@ -630,7 +630,11 @@ function evidenceFor(key, c) {
     return hint(p.words);
   }
   if (key === 'power-interconnection' && c.upgrade && c.upgrade.status === 'requested') return scr('A utility-side upgrade to ' + fmt(c.upgrade.targetKw) + ' kW is requested' + (c.upgrade.askedBy ? ' through ' + c.upgrade.askedBy : '') + '; the utility’s answer is not on file', 'Site record');
-  if (key === 'power-interconnection' && p.hosting) return scr('The utility publishes ' + [p.hosting.loadKw != null ? fmt(p.hosting.loadKw) + ' kW of load hosting' : null, p.hosting.genKw != null ? fmt(p.hosting.genKw) + ' kW of generation hosting' : null, p.hosting.storageKw != null && p.hosting.storageKw !== p.hosting.genKw ? fmt(p.hosting.storageKw) + ' kW for storage' : null].filter(Boolean).join(', ') + (p.hosting.circuit ? ' on circuit ' + p.hosting.circuit : '') + '; no application is on file', p.hosting.source || 'Utility hosting capacity');
+  if (key === 'power-interconnection' && p.hosting) {
+    var hh = p.hosting, apart = !!(hh.loadKw != null && hh.storageCircuit && hh.circuit && hh.storageCircuit !== hh.circuit), onC = function (c) { return c ? ' on circuit ' + c : ''; };
+    var lp = hh.loadKw != null ? [fmt(hh.loadKw) + ' kW of load hosting'] : [], bp = [hh.genKw != null ? fmt(hh.genKw) + ' kW of generation hosting' : null, hh.storageKw != null && hh.storageKw !== hh.genKw ? fmt(hh.storageKw) + ' kW for storage' : null].filter(Boolean);
+    return scr('The utility publishes ' + (apart && bp.length ? lp.join(', ') + onC(hh.circuit) + ' and ' + bp.join(', ') + onC(hh.storageCircuit) : lp.concat(bp).join(', ') + onC(hh.circuit)) + '; no application is on file', hh.source || 'Utility hosting capacity');
+  }
   if (key === 'power-net' && p.transformerKva) return scr(fmt(p.transformerKva) + ' kVA × ' + CONTINUOUS + ' continuous = ' + fmt(p.transformerKva * CONTINUOUS) + ' kW, before the site’s own load', 'Site record');
   if (key === 'power-evidence' && p.substation && p.substation.name) return scr('Nearest substation: ' + p.substation.name + (p.substation.kv ? ', ' + p.substation.kv + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + p.substation.distanceMi + ' mi' : '') + (p.utility ? ' · ' + p.utility : '') + '; a will-serve letter is the evidence', 'Grid Atlas');
   var su = c.space && c.space.uses && c.space.uses.compute;

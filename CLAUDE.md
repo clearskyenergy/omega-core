@@ -1953,6 +1953,14 @@ stand-in copy read after the primary failed; never an error, a timeout or a
 partial reading (a layer, join or season that did not answer); SDG&E is
 never cached.
 `scripts/tests/thostingsources.js`; `npm run check:hosting` is the live check.
+**Many circuits at one point: one circuit a side, each named** (2026-12-29,
+Tommy, of a No-Go printed at 6100 S King Dr beside a card reading 560 kW free:
+"this is a big no no"). ComEd publishes twelve there and the door ranks them
+for the `mode` asked, so a load answer's `best` says nothing about a battery.
+The feasibility study and the portfolio screen ask both modes; the battery is
+read on the card's circuit, else the one with the most for storage
+(`grid-screen.js` `circuitFor`, `batteryCircuit`, `hostingOf`, the ONE picker),
+compute on the one with the most load. `tfeasibility.js`, `tgridscreen.js` G09.
 **The figure reaches the screen, the assessment and Grid Atlas** (2026-12-10, Tommy:
 "make sure this data all gets reflected into the IRR tool for solela when we
 run reports and screening and also when we use the grid atlas"): the door

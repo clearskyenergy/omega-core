@@ -429,7 +429,7 @@ test('D02 the screens: a job, the Grid Atlas a phase, then the network and the p
   var a = await w.post({ action: 'assess-screen-step', jobId: st.job.id });
   assert.equal(a.phase, 'grid'); assert.equal(a.item.status, 'running'); assert.equal(w.calls.atlas, 1); assert.equal(w.calls.network, 0); assert.equal(w.site('s1').assessment, undefined);
   var b = await w.post({ action: 'assess-screen-step', jobId: st.job.id });
-  assert.equal(b.job.status, 'complete'); assert.equal(b.item.status, 'done'); assert.equal(b.item.parcel, true); assert.equal(w.calls.network, 1); assert.equal(w.calls.hosting, 1); assert.equal(w.calls.parcel, 1);
+  assert.equal(b.job.status, 'complete'); assert.equal(b.item.status, 'done'); assert.equal(b.item.parcel, true); assert.equal(w.calls.network, 1); assert.equal(w.calls.hosting, 2); assert.equal(w.calls.parcel, 1);
   assert.deepStrictEqual(w.calls.parcelBody, { lat: 35.7, lng: -96.88, near: true });
   var s = w.site('s1').assessment;
   assert.equal(s.screen.complete, true); assert.equal(s.screen.power.substation, 'Chandler'); assert.equal(s.screen.utility.name, 'OG&E'); assert.deepStrictEqual(s.screen.fiber.carriers, ['Cox']);

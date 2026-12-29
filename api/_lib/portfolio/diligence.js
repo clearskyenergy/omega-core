@@ -724,6 +724,9 @@ function cleanScreen(x) {
       /* every side the utility publishes, its range and restrictions, and whether the figure is the
          utility's own feed at this point (grid-screen.js fromHosting; 2026-12-10) */
       genKw: sNum(ho.genKw, 1e7), publishedKw: sNum(ho.publishedKw, 1e7), side: sStr(ho.side, 20), queuedKw: sNum(ho.queuedKw, 1e7), queueNetted: ho.queueNetted === true,
+      /* the battery's own circuit, where many are published at the point (grid-screen.js hostingOf; 2026-12-29) */
+      storageCircuit: sStr(ho.storageCircuit, 80), storageSubstation: sStr(ho.storageSubstation, 120), storageQueuedKw: sNum(ho.storageQueuedKw, 1e7), storageQueueNetted: ho.storageQueueNetted === true,
+      circuitsAt: sNum(ho.circuitsAt, 1000), sidesApart: ho.sidesApart === true,
       band: ho.band && typeof ho.band === 'object' ? { loKw: sNum(ho.band.loKw, 1e7), hiKw: sNum(ho.band.hiKw, 1e7), text: sStr(ho.band.text, 80) } : null,
       distanceM: sNum(ho.distanceM, 1e6), addressResolved: ho.addressResolved === true, grain: sStr(ho.grain, 60),
       notes: (Array.isArray(ho.notes) ? ho.notes : []).map(function (n) { return sStr(n, 240); }).filter(Boolean).slice(0, 4),
@@ -1184,9 +1187,11 @@ function linesOf(v, d, site, cfg, files) {
   if (hosting && ix.state !== 'confirmed') {
     var hparts = [];
     if (hosting.loadKw != null) hparts.push(fmt(hosting.loadKw) + ' kW of load hosting');
-    if (hosting.genKw != null) hparts.push(fmt(hosting.genKw) + ' kW of generation hosting');
-    if (hosting.storageKw != null && hosting.storageKw !== hosting.genKw) hparts.push(fmt(hosting.storageKw) + ' kW for storage');
-    i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hparts.length ? hparts.join(', ') : 'no figure') + (hosting.loadKw == null && hparts.length ? ' (no load figure published)' : '') + (hosting.circuit ? ' on ' + hosting.circuit : '') + (hosting.substation ? ' (' + hosting.substation + ')' : ''));
+    var split = !!(hosting.loadKw != null && hosting.storageCircuit && hosting.circuit && hosting.storageCircuit !== hosting.circuit), on = function (c, sub) { return (c ? ' on ' + c : '') + (sub ? ' (' + sub + ')' : ''); }, bparts = split ? [] : hparts;
+    if (hosting.genKw != null) bparts.push(fmt(hosting.genKw) + ' kW of generation hosting');
+    if (hosting.storageKw != null && hosting.storageKw !== hosting.genKw) bparts.push(fmt(hosting.storageKw) + ' kW for storage');
+    i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hparts.length ? hparts.join(', ') : 'no figure') + (hosting.loadKw == null && hparts.length ? ' (no load figure published)' : '') + on(hosting.circuit, hosting.substation) +
+      (split && bparts.length ? '; ' + bparts.join(', ') + on(hosting.storageCircuit, hosting.storageSubstation) : ''));
     if (hosting.verify) i.push(hosting.verify);
     isrc.push(hosting.source || 'Hosting capacity map');
   }

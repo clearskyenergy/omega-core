@@ -128,7 +128,7 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   assert.equal(real.coverage, 'read'); assert.equal(real.genKw, 700); assert.equal(real.loadKw, null, 'a generation-only map gives no load figure, never a zero'); assert.equal(real.circuit, '15001');
   assert.equal(real.band.text, 'Up to 700 kW'); assert.deepEqual(real.notes, ['restricted feeder nearby']); assert.equal(real.confident, false); assert.ok(/confirm the serving utility with a bill/.test(real.verify));
   /* a screen kept before the fix is read again */
-  assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
+  assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), false, 'a figure read before the sides were read apart is read again'); assert.equal(G.hostingCurrent({ hosting: G.hostingOf({ status: 200, body: ans }, { status: 200, body: ans }).hosting }), true); assert.equal(G.hostingCurrent({ hosting: { coverage: 'none', direct: false } }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */
   assert.equal(G.utilityByZip('60601').key, 'comed'); assert.equal(G.utilityByZip('00000'), null); assert.equal(G.utilityByZip('90012'), null, 'a state default (PG&E for Los Angeles) is not the ZIP’s utility');
   assert.equal(G.utilityByZip('12'), null);
@@ -140,7 +140,7 @@ test('G05 one site in two phases: the grid, then fiber and hosting in parallel a
   assert.equal(st.calls.network.length, 0, 'phase one asks the grid only');
   var b = await G.step(SITE, a.screen, st.deps, { now: NOW, unitKw: 450 });
   assert.equal(b.done, true); assert.deepEqual(st.calls.network[0], { lat: 41.8781, lng: -87.6298 });
-  assert.equal(st.calls.hosting[0].mode, 'load'); assert.equal(st.calls.hosting[0].unit.kw, 450);
+  assert.deepEqual(st.calls.hosting.map(function (x) { return x.mode; }), ['load', 'storage']); assert.equal(st.calls.hosting[0].unit.kw, 450);
   var sc = b.screen;
   assert.equal(sc.complete, true); assert.equal(sc.at, NOW); assert.equal(sc.power.kv, 138); assert.equal(sc.fiber.carriersStatus, 'needs-key'); assert.equal(sc.hosting.loadKw, 2400); assert.equal(sc.utility.key, 'comed');
   assert.deepEqual(sc.errors, []);
@@ -167,7 +167,7 @@ test('G05 one site in two phases: the grid, then fiber and hosting in parallel a
 
 test('G06 the FCC allowance: with the key set and today\'s lookups used up, the network check is not called and the note says when the names come', async function () {
   var st = stubs({ fcc: { keySet: true, left: 0 } }), whole = await G.run(SITE, st.deps, { now: NOW });
-  assert.equal(st.calls.network.length, 0); assert.equal(whole.fiber.carriersStatus, 'limit'); assert.ok(/used up/.test(whole.fiber.carriersNote)); assert.equal(st.calls.hosting.length, 1);
+  assert.equal(st.calls.network.length, 0); assert.equal(whole.fiber.carriersStatus, 'limit'); assert.ok(/used up/.test(whole.fiber.carriersNote)); assert.equal(st.calls.hosting.length, 2);
   st = stubs({ fcc: { keySet: true, left: 12 }, network: function () { return Promise.resolve(networkRead()); } });
   whole = await G.run(SITE, st.deps, { now: NOW });
   assert.equal(whole.fccSpent, true); assert.deepEqual(whole.fiber.carriers, ['Lumen', 'Comcast Business']);
@@ -198,6 +198,38 @@ test('G08 it lands through the diligence\'s own rule, and it reads nothing it mu
     'the handlers are handed in; the library requires only the rate book and the pure, keyless market resolver');
   assert.ok(whole.market && whole.market.iso === 'pjm' && whole.market.basis === 'utility', 'the screen resolves the market off the serving utility (ComEd → PJM)');
   assert.ok(SRC.indexOf('© 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.') > 0);
+});
+
+/* ComEd's own figures at 6100 S King Dr on 2026-12-29, five of the twelve circuits */
+var KING = [['Z13786', 950, 0, 0], ['Z13765', 910, 0, 0], ['Z13731', 560, 1350, 560], ['Z13755', 550, 1185, 550], ['Z13747', 100, 788, 100]];
+function kingDoor(x) {
+  var cc = KING.map(function (k) { return { id: k[0], substation: 'S0667', loadKw: k[1], genKw: k[2], storageKw: k[3], publishedKw: x.mode === 'load' ? k[1] : k[3], queuedKw: x.mode === 'storage' ? 0 : null, basis: x.mode, notes: [] }; });
+  cc.sort(function (a, b) { return b.publishedKw - a.publishedKw; });
+  return Promise.resolve({ status: 200, body: { utility: { key: 'comed', display: 'ComEd' }, coverage: 'read', source: { label: 'ComEd' }, best: 0, circuits: cc, territory: { confident: true, candidates: [] } } });
+}
+test('G09 many circuits at one point: the load figure is the load circuit\'s, the battery\'s figures are the battery circuit\'s, and each is named to the last page', async function () {
+  function check(h, q) {
+    assert.deepEqual([h.circuit, h.loadKw, h.storageCircuit, h.storageKw, h.genKw, h.circuitsAt], ['Z13786', 950, 'Z13731', 560, 1350, 5]); assert.equal(h.storageQueuedKw, q); assert.equal(h.sidesApart, true);
+  }
+  var whole = await G.run(SITE, stubs({ hosting: kingDoor }).deps, { now: NOW }); check(whole.hosting, 0);
+  /* one question not answered: its side is found among the circuits the other read, never the other side's best */
+  function only(mode) { return stubs({ hosting: function (x) { return x.mode === mode ? kingDoor(x) : Promise.reject(new Error('timed out')); } }).deps; }
+  check((await G.run(SITE, only('load'), { now: NOW })).hosting, null); check((await G.run(SITE, only('storage'), { now: NOW })).hosting, 0);
+  /* kept whole by the diligence, and said there with each circuit's name */
+  var cfg = D.normalizeConfig(null), r = D.change(null, 'screen', { screen: whole }, { site: SITE, config: cfg, now: NOW, by: 'a@x.example', canEdit: true }), kept = r.diligence.screen.hosting;
+  check(kept, 0); assert.equal(G.hostingCurrent({ hosting: kept }), true, 'a kept record is not read again for nothing');
+  /* the assessment: the flag and the checklist name the battery's circuit */
+  var AS = require('../../api/_lib/portfolio/assess'), p = AS.powerOf({ serviceCapacityKw: 1500 }, whole);
+  assert.ok(p.flags.some(function (f) { return /storage hosting figure \(560 kW, Z13731\)/.test(f); }), p.flags.join('|')); assert.ok(p.flags.some(function (f) { return /load hosting figure \(950 kW, Z13786\)/.test(f); }));
+  var ready = JSON.stringify(AS.assess({ serviceCapacityKw: 1500 }, { screen: whole, now: NOW }));
+  assert.ok(/950 kW of load hosting on circuit Z13786 and 1,350 kW of generation hosting, 560 kW for storage on circuit Z13731/.test(ready));
+  /* the page's words */
+  var page = fs.readFileSync(path.join(ROOT, 'omega-portfolio-assess.js'), 'utf8'), a = page.indexOf('  function hostingWords(p) {'), b = page.indexOf('  function kwWord(kw)');
+  var words = new Function('n0', 'esc', page.slice(a, b) + ' return hostingWords;')(function (n) { return Math.round(n).toLocaleString('en-US'); }, String);
+  assert.ok(/^950 kW load on Z13786, S0667 · 1,350 kW generation · 560 kW storage on Z13731, S0667 \(5 circuits published here/.test(words(p)), words(p));
+  /* a map with no load figure keeps the battery's circuit as the record */
+  var gen = { status: 200, body: { coverage: 'read', best: 0, circuits: [{ id: 'L1', genKw: 400, publishedKw: 400, basis: 'gen' }], source: {}, territory: {} } }, g = G.hostingOf(gen, gen).hosting;
+  assert.deepEqual([g.circuit, g.loadKw, g.genKw, g.storageCircuit], ['L1', null, 400, 'L1']);
 });
 
 (async function () {

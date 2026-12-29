@@ -135,7 +135,7 @@ test('Q06 the Grid Atlas screen: a job a phase at a time; the screen lands and p
   var steps = 0, r;
   do { r = await w.post({ action: 'diligence-screen-step', jobId: st.job.id }); steps++; } while (r.job.status !== 'complete' && steps < 10);
   assert.equal(steps, 4, 'two phases for each of two sites'); assert.equal(r.job.done, 2);
-  assert.equal(w.calls.atlas, 2); assert.equal(w.calls.network, 2); assert.equal(w.calls.hosting, 2);
+  assert.equal(w.calls.atlas, 2); assert.equal(w.calls.network, 2); assert.equal(w.calls.hosting, 4, 'two sites, each asked for the load side and the battery side');
   var s1 = w.site('s1');
   assert.equal(s1.diligence.screen.power.kv, 69); assert.equal(s1.diligence.gates.power.state, 'screened'); assert.equal(s1.diligence.screen.fiber.carriersStatus, 'needs-key');
   assert.equal(w.audits('sitecrm-diligence-screen').length, 2);
