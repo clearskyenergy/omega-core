@@ -2254,6 +2254,18 @@ working; only what a person reads says Omega Maximus.
   easement) is signed separately. `scripts/test-site-host-agreement.js`,
   `scripts/render-site-host-agreement.js`. Design and the not-built list for
   both documents: `docs/MAXIMUS-CLIENT-DOCUMENTS.md`.
+- **A download is text unless it is a PDF** (2026-12-29, the quality pass:
+  `docs/MAXIMUS-CLIENT-DOCUMENTS.md` §4 lists what was fixed and what was
+  found and left): `download()` once sent any string with a high character
+  through a byte path, so a project file with a dash in its name could not
+  be opened again; only a string that starts `%PDF-` is bytes. DXF text
+  beyond ASCII is `\U+XXXX`. Delete leaves a locked layer alone; a copied or
+  duplicated unit keeps its guards (`withGuards`, `duplicate` in the doc
+  module); the module lock makes the editor behind it inert (`lockEditor`);
+  Feedback is the `#dlg-feedback` dialog, never `window.prompt`; at 900 px
+  and under the header is two rows; 3D leaves off a name with no clear
+  place (`markerOrder`, `tagHalf`) and stands back to the whole site on an
+  upright phone (`standBack`).
 - Tests: `npm run test:editor-v2` (incl. `teditorv2run`, `teditorv2parcels`,
   `teditorv2place`, `teditorv2protect`, `teditorv2render`),
   `scripts/tests/tmaximusaccess.js`, `npm run

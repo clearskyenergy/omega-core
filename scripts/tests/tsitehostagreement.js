@@ -447,10 +447,13 @@ ok(/withModuleAnyPlan\(caller, 'maximus'/.test(door) && /Cache-Control', 'no-sto
 /* ── 15. nothing of the company whose form this was ──
    The form was generated from one developer's own agreement. Its name (which
    is also inside its email address and its website), its short name, its
-   signatory, its phone number, the line under its letterhead and its rent
-   benchmark must be in NO file of this feature. This check knows them only
-   as salted hashes: each file is lower-cased and stripped to letters and
-   digits, and every run of the right length is compared. */
+   signatory, the line under its letterhead and its rent benchmark must be
+   in NO file of this feature. This check knows them only as salted hashes:
+   each file is lower-cased and stripped to letters and digits, and every
+   run of the right length is compared. Its phone number is deliberately
+   NOT listed: ten digits are few enough that a hash of them could be worked
+   back out, so no fingerprint of it is kept; the form test below holds the
+   {{dev.phone}} token where it stood. */
 var SALT = 'site-host-form/literals/1:';
 function hh(s) { return crypto.createHash('sha256').update(SALT + s).digest('hex').slice(0, 24); }
 function fnv(s, from, n) { var x = 2166136261, i; for (i = from; i < from + n; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x >>> 0; }
@@ -459,7 +462,6 @@ var RUNS = [
   { what: 'the first two words of the company name', n: 14, f: 4279016398, h: 'c46d55cf3bc058ad8f5541ae' },
   { what: 'the person', n: 12, f: 248153445, h: '84759ba3e7c0dcd5fc927327' },
   { what: 'the person\u2019s surname', n: 6, f: 3633337853, h: '5e16ea566687370c4bfb9def' },
-  { what: 'the phone number', n: 10, f: 3264440507, h: 'aa175eb5a17f8f21b46456e7' },
   { what: 'the line under the letterhead', n: 71, f: 4165527373, h: 'c95bd42f5853447df25042af' }
 ];
 var WORDS = [{ what: 'the short name', h: '4f1925191089837494f32f14' }];

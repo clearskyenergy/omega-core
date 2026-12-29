@@ -143,17 +143,83 @@ enclosures the energy needs:
 - **At most 48 enclosures a build**; past that the build is refused with
   what to change.
 
-## 4. Checks
+## 4. The editor's quality pass (2026-12-29)
+
+Tommy: "make sure the deluxe version is functional and working pristine".
+The editor was walked end to end in Chromium on a desktop, a tablet and a
+390 px phone, and what was broken was fixed, each fix held by a test.
+
+**Fixed**
+
+- *Files that come out*: a project file whose name holds a dash or a middle
+  dot re-imports (every download went through a byte path that cut such
+  text; only a PDF is bytes now); DXF writes non-ASCII text as `\U+XXXX`;
+  the drawing PDF prints dashes and dots, names its units and fills its
+  arrays; the cost report names its lines (it printed "Line" on each); the
+  bill of materials lists conduit by kind, modules, and the pads, fence and
+  bollards switched on (it listed the boxes only); Takeoff rounds kW.
+- *Editing*: Undo and Redo keep the selection; Delete leaves a locked layer
+  alone; a copied or duplicated unit keeps its fence and bollards; Align,
+  Distribute and Ungroup with nothing to do add no undo step; Properties
+  refuse an impossible size or kW and say why; an array's note follows its
+  mount, setback and kW; the Setback tool works as its prompt reads; a key
+  typed after clicking the plan goes to the command line; every action says
+  what it did.
+- *Never a browser popup*: Feedback used `window.prompt`, which an embedded
+  browser answers with nothing; it is a dialog on the page now.
+- *The module lock*: the editor behind the lock card still took Ctrl+A and
+  Delete; it is inert now.
+- *Phone and tablet*: a two-row header at 900 px and under, so the controls,
+  the Details drawer and the next-step button are reachable and nothing
+  covers Outputs or the command line; 3D opens on the whole site on an
+  upright phone.
+- *3D names* no longer pile up on a multi-build site: a name with no clear
+  place is left off (gear first, conduit last).
+- *The sample drawing*: its transformer and meter stood on the first row of
+  tables.
+
+**Found, not fixed**
+
+- The solar year on Analyze › Generation is for the array the solar design
+  run re-packs (998 kW-DC on the sample), not the one drawn (603 kW-DC), so
+  year-one kWh does not match the cost and the value stack. Engine
+  behaviour; it needs a decision.
+- Takeoff leaves out pads, fence and bollards, which the Run and the sheets
+  count. A DER "Solar PV" block counts in Takeoff both as solar and as
+  generation (cost counts it once).
+- A guided build's unit takes a pad, fence or kW only after it is ungrouped
+  (Ctrl+Shift+G); there is no Ungroup button on the ribbon.
+- A click near a unit can pick the conduit over it.
+- With Icons on and zoomed far out, icons overlap.
+- The Parcel lines card stays open over the plan after Use as site boundary
+  until it is closed; on a phone the open Details drawer covers 3D, Outputs
+  and Run until Details is tapped again.
+- DXF import brings array tables back as loose polygons, every layer on
+  Site.
+- The ribbon is long with no scroll cue; Help is hidden at 900 px and under.
+- The slope reading is lost after undo then redo.
+- `guides/editor/Omega-Maximus.pdf` was NOT retaken (it needs the network);
+  its 3D names and phone header have changed.
+
+**Against the competitor's list** (Glint Solar): site screening, buildable
+area with setbacks and slope, PV layout, BESS layout, 3D terrain and a
+photo-real presentation image are all in Maximus. **Not in Maximus**: noise
+analysis (nothing), site-wide cut and fill (only a level-pad figure per pad
+and trench length over terrain), wetland, floodplain and easement layers in
+the buildable area, KML or shapefile in or out, and an access-road tool.
+
+## 5. Checks
 
 - `scripts/tests/tdesignquote.js`, `scripts/test-customer-quote.js` (the
   design cases), `scripts/tests/tquotedesk.js`, `scripts/tests/tprimelinks.js`
 - `scripts/tests/tsitehostagreement.js`, `scripts/test-site-host-agreement.js`
-- `scripts/tests/tguidedbuild.js`
+- `scripts/tests/tguidedbuild.js`, `npm run test:editor-v2`,
+  `scripts/tests/teditorv23d.js`, `scripts/render-editor-v2.js`
 - In Chromium, on the test doubles, desktop and a 390 px phone:
   `scripts/render-maximus-proposal.js`, `scripts/render-site-host-agreement.js`
   (both in `check:editor-v2` and `check:pages`)
 
-## 5. Not built, and not verified
+## 6. Not built, and not verified
 
 - **Nothing live was exercised**: real mail, Firestore, the deployed rules
   and a Vercel deploy were doubles or untouched. The proposal's site map was
