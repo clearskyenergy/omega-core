@@ -176,6 +176,15 @@ var server = http.createServer(function(req,res) {
     assert(tenBytes.subarray(0,4).toString()==='%PDF','the 10% design is a real PDF');
     assert(/-10pct-design-/.test(ten.suggestedFilename()),'and is named as the 10% design');
     assert(tenBytes.toString('latin1').indexOf('(CUSTOMER TRIAL DEVELOPER)')>=0,'the developer typed is the developer printed');
+    /* the same set as an editable PowerPoint: a real file, a slide a sheet */
+    var pptDown=page.waitForEvent('download');
+    await page.click('#out-tenpct-pptx');
+    var ppt=await pptDown; var pptBytes=fs.readFileSync(await ppt.path());
+    assert(pptBytes.subarray(0,2).toString()==='PK','the 10% PowerPoint is a real file');
+    assert(/-10pct-design-.*\.pptx$/.test(ppt.suggestedFilename()),'and is named as the 10% design');
+    assert(pptBytes.indexOf('ppt/slides/slide7.xml')>0 && pptBytes.indexOf('ppt/slides/slide8.xml')<0,'seven sheets are seven slides');
+    assert(pptBytes.indexOf('<a:t>CUSTOMER TRIAL DEVELOPER</a:t>')>0,'the developer typed is on the slides');
+    assert(await page.locator('#out-tenpct-details textarea').count()===1,'protection settings are typed, a line each');
     await page.click('#btn-tenpct');
     await page.waitForFunction(function(){return document.getElementById('dlg-outputs').open;});
     assert(/CO 0\.0\s+COVER SHEET/.test(await page.locator('#out-body .out-bar strong').textContent()),'the 10% preview opens on its cover');

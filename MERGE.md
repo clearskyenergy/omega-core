@@ -1,5 +1,33 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Omega Maximus: the 10% design as PowerPoint, a system a meter, typed protection settings (2026-12-29)
+
+- `omega-editor-v2-sheets.js` `toPptx(built)`: any sheet set as a .pptx,
+  a slide a sheet at the sheet's size. Lines, boxes, circles, text (turned
+  text included) and photos are separate editable shapes; a photo used on
+  several sheets is stored once. The file is a stored ZIP written in the
+  module (CRC-32 and all), so the editor loads no library for it.
+- Outputs, 10% design row: **PowerPoint** beside PDF and DXF.
+- `omega-editor-v2-tenpct.js`: three more typed details. Battery units on
+  each meter gives EE 1.2 one single-line a meter, each rated by the permit
+  set's own analysis of those units alone and keeping the units' plan tags;
+  a count that does not match the drawing draws one system and says why.
+  Protection settings print only as typed, with the source typed. No
+  setting, meter number or split is supplied by the file.
+- Tests: `scripts/tests/teditorv2tenpct.js` unzips the PowerPoint and counts
+  every line, text and photo against the sheets; `check:editor-v2`
+  downloads it from the row.
+- The two layout sheets ask Esri World Imagery first (as the proposal's
+  site plan does), at 2,400 px, and fall back to the USGS photo; each sheet
+  prints the credit of the photo it carries, and only the USGS photo is
+  called public domain. On a photo, linework is drawn heavier over a white
+  edge, tags are larger, and EE 1.1 dimensions the battery units overall.
+  A project still named "Untitled site" no longer prints that on the cover.
+- `omega-sha-doc.js` (the site host agreement's Schedule B-1): equipment
+  names no longer overlap (above, then below, then a row out with a
+  leader), and the title, scale bar and north arrow sit on a backing.
+- Not built: a per-unit choice of meter (the split is by tag order).
+
 ## Omega Maximus: a 10% design set from Outputs (2026-12-29)
 
 Tommy: "make sure when i do the output and permit plot plan, there is an

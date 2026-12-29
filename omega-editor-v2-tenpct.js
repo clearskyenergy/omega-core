@@ -46,11 +46,15 @@
   var FIELDS = [
     ['developer', 'Developer'], ['preparedBy', 'Prepared by'], ['epc', 'EPC contractor'],
     ['approvedBy', 'Approved by'], ['parcelOwner', 'Parcel owner or host'],
-    ['meterNos', 'Utility meter number(s)'],
+    ['meterNos', 'Utility meter number(s), comma separated'],
+    ['unitsPerMeter', 'Battery units on each meter, in the same order (e.g. 8, 7)'],
     ['ibcEdition', 'Adopted IBC edition'], ['ifcEdition', 'Adopted IFC edition'], ['nfpa855Edition', 'Adopted NFPA 855 edition'],
     ['ashraeStation', 'ASHRAE station'], ['ashraeMaxC', 'Extreme mean of max temp (deg C)', 'number'], ['ashraeMinC', 'Extreme mean of min temp (deg C)', 'number'],
-    ['riskCategory', 'Risk category'], ['windMph', 'Wind speed, ASCE 7 (mph)', 'number'], ['snowPsf', 'Snow load, ASCE 7 (lb/sq ft)', 'number']
+    ['riskCategory', 'Risk category'], ['windMph', 'Wind speed, ASCE 7 (mph)', 'number'], ['snowPsf', 'Snow load, ASCE 7 (lb/sq ft)', 'number'],
+    ['tripSource', 'Protection settings: where they come from'],
+    ['tripSettings', 'Protection settings, a line each: function, pickup, clearing time', 'lines']
   ];
+  var MAX_SYSTEMS = 4, MAX_TRIP = 14;
 
   function txt(v) { return v == null ? '' : String(v).replace(/^\s+|\s+$/g, ''); }
   function has(v) { return txt(v) !== ''; }
@@ -123,6 +127,75 @@
     f.title = f.mw && f.mwh ? (f.mw + ' MW / ' + f.mwh + ' MWh BESS') : upper(f.name);
     f.poi = 'POI AT ' + f.voltage + ' V' + (f.voltageAssumed ? ' (ASSUMED)' : '');
     return f;
+  }
+
+  function parseList(v) {
+    var out = [], parts = txt(v).split(/[,;\n]+/), i;
+    for (i = 0; i < parts.length; i++) if (txt(parts[i])) out.push(txt(parts[i]));
+    return out;
+  }
+  function isBess(e) { return !!e && e.type === 'equip' && e.key === 'bess'; }
+
+  /* One system a meter. A person types how many battery units are on each
+     meter; the units are taken in the order they are tagged, and each
+     system is rated by the permit set's own analysis of those units alone.
+     Returns null when nothing is typed, { error } when what is typed does
+     not match the drawing (one system is then drawn, and the sheet says so). */
+  function systems(doc, f, catalog) {
+    var t = tp(doc), counts = parseList(t.unitsPerMeter), meters = parseList(f.meterNos);
+    if (!counts.length) return null;
+    var nums = [], sum = 0, i, n;
+    for (i = 0; i < counts.length; i++) {
+      n = Number(counts[i]);
+      if (!(n > 0) || n % 1) return { error: 'THE BATTERY UNITS ON EACH METER MUST BE WHOLE NUMBERS. ONE SYSTEM IS SHOWN.' };
+      nums.push(n); sum += n;
+    }
+    if (sum !== f.bessCount) return { error: 'THE UNITS ENTERED FOR EACH METER ADD UP TO ' + sum + '. THE DRAWING HAS ' + f.bessCount + ' BATTERY UNITS. ONE SYSTEM IS SHOWN.' };
+    if (nums.length > MAX_SYSTEMS) return { error: 'MORE THAN ' + MAX_SYSTEMS + ' METERS ARE ENTERED. ONE SYSTEM IS SHOWN.' };
+    if (nums.length < 2) return null;
+    var list = (doc && doc.entities) || [], out = [], from = 0, k, e, seen, sub, m, kw, kwh, j;
+    for (i = 0; i < nums.length; i++) {
+      sub = {}; seen = 0;
+      for (k in doc) if (Object.prototype.hasOwnProperty.call(doc, k)) sub[k] = doc[k];
+      sub.entities = [];
+      for (j = 0; j < list.length; j++) {
+        e = list[j];
+        if (!isBess(e)) { sub.entities.push(e); continue; }
+        if (seen >= from && seen < from + nums[i]) sub.entities.push(e);
+        seen++;
+      }
+      m = E.analyze(sub, catalog || {});
+      kw = 0; kwh = 0;
+      for (j = 0; j < m.sources.length; j++) if (m.sources[j].role === 'ess') kw += m.sources[j].kw || 0;
+      for (j = 0; j < m.equipment.length; j++) if (m.equipment[j].key === 'bess') kwh += m.equipment[j].kwh || 0;
+      /* the analysis numbers a system's units from 1; the sheet keeps the
+         tags the units carry on the plan */
+      if (from) m.sld = JSON.parse(JSON.stringify(m.sld).replace(/\bBESS-(\d+)\b/g, (function (off) { return function (all, d) { return 'BESS-' + (Number(d) + off); }; })(from)));
+      out.push({ letter: String.fromCharCode(65 + i), meter: meters[i] || '', count: nums[i], first: from + 1, last: from + nums[i], kw: kw, kwh: kwh, model: m });
+      from += nums[i];
+    }
+    return { list: out };
+  }
+
+  /* Protection settings are typed, never supplied: a line each, as
+     "function, pickup, clearing time". */
+  function tripRows(doc) {
+    var lines = txt(tp(doc).tripSettings).split(/\n+/), rows = [], i, parts;
+    for (i = 0; i < lines.length; i++) {
+      if (!txt(lines[i])) continue;
+      parts = lines[i].split(/[,;\t]/);
+      rows.push([txt(parts[0]), txt(parts[1]), txt(parts.slice(2).join(', '))]);
+    }
+    return rows;
+  }
+  function tripTable(doc) {
+    var src = tripRows(doc), source = txt(tp(doc).tripSource), i;
+    if (!src.length) return null;
+    var rows = [headRow('PROTECTION SETTINGS, AS ENTERED', 3), ['FUNCTION', 'PICKUP', 'CLEARING TIME'].map(function (h) { return { t: h, head: true, align: 'center' }; })];
+    for (i = 0; i < src.length && i < MAX_TRIP; i++) rows.push([upper(src[i][0]), { t: upper(src[i][1]) || NOT, align: 'center' }, { t: upper(src[i][2]) || NOT, align: 'center' }]);
+    if (src.length > MAX_TRIP) rows.push([{ t: (src.length - MAX_TRIP) + ' MORE SETTINGS ARE ENTERED AND ARE NOT SHOWN.', span: 3 }]);
+    rows.push([{ t: 'SOURCE: ' + (upper(source) || 'NOT ON THE PROJECT'), span: 3 }]);
+    return rows;
   }
 
   function systemRows(f, model, full) {
@@ -200,8 +273,8 @@
     var vicinity = { scale: half * 2 / vw, box: { minX: cx - half, minY: cy - half * vh / vw, maxX: cx + half, maxY: cy + half * vh / vw } };
     return {
       vicinity: { box: vicinity.box, scale: vicinity.scale, px: [1280, Math.round(1280 * vh / vw)] },
-      site: site ? { box: site.box, scale: site.scale, px: [1600, Math.round(1600 * plan.h / plan.w)] } : null,
-      bess: bess ? { box: bess.box, scale: bess.scale, px: [1600, Math.round(1600 * plan.h / plan.w)] } : null
+      site: site ? { box: site.box, scale: site.scale, px: [2400, Math.round(2400 * plan.h / plan.w)], detail: true } : null,
+      bess: bess ? { box: bess.box, scale: bess.scale, px: [2400, Math.round(2400 * plan.h / plan.w)], detail: true } : null
     };
   }
 
@@ -380,9 +453,10 @@
     return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
   }
 
+  function creditOf(img) { return img.credit || ((img.attribution || 'U.S. Geological Survey, The National Map') + '. Public domain.'); }
   function label(paper, s, x, y, pt, str, anchor, rgb) {
     var size = pt * s.k, w = widthOf(str, size) + 0.08, h = size / 72 * 1.35;
-    var x0 = anchor === 'middle' ? x - w / 2 : x - 0.04;
+    var x0 = anchor === 'middle' ? x - w / 2 : (anchor === 'end' ? x - w + 0.04 : x - 0.04);
     paper.ops.push({ t: 'r', x: x0, y: y - h * 0.78, w: w, h: h, sw: 0, rgb: null, fill: WHITE });
     paper.text(x, y, size, str, anchor || 'start', rgb || K.INK);
   }
@@ -396,7 +470,10 @@
     var clip = {
       line: function (x1, y1, x2, y2, sw, rgb, dash) {
         var seg = clipLine(x1, y1, x2, y2, A);
-        if (seg) paper.line(seg[0], seg[1], seg[2], seg[3], img ? Math.max(sw || 0.6, 1) : sw, rgb, dash);
+        if (!seg) return;
+        /* on a photo a line is drawn heavier, over a white edge, so it reads on any ground */
+        if (img && !dash) paper.line(seg[0], seg[1], seg[2], seg[3], Math.max((sw || 0.6) * 2, 1.6) + 1.8, WHITE);
+        paper.line(seg[0], seg[1], seg[2], seg[3], img ? Math.max((sw || 0.6) * 2, 1.6) : Math.max(sw || 0.6, 0.9), rgb, dash);
       },
       rect: function (x, y, w, h, sw, rgb, fill) { if (inside(x, y) && inside(x + w, y + h)) paper.rect(x, y, w, h, sw, rgb, fill); },
       circle: function (x, y, r, sw, rgb) { if (inside(x - r, y - r) && inside(x + r, y + r)) paper.circle(x, y, r, sw, rgb); },
@@ -429,30 +506,42 @@
       c = G.bbox(G.rectCorners(e));
       var lx = X(c.cx), ly = Y(c.maxY) - 0.05 * s.k;
       if (!inside(lx, ly)) continue;
-      if (!opts.dims) { label(paper, s, lx, ly, 6, tag, 'middle', K.NAVY); continue; }
+      if (!opts.dims) { label(paper, s, lx, ly, 7.5, tag, 'middle', K.NAVY); continue; }
       /* the enlarged plan letters each unit inside its own outline when it fits */
       var bw = (c.maxX - c.minX) / scale - 0.06, bh = (c.maxY - c.minY) / scale, dimsText = trim(e.w || 0, 2) + ' x ' + trim(e.h || 0, 2) + ' ft';
-      var tagPt = fitPt(tag, bw / s.k, 7, 3.5), dimPt = fitPt(dimsText, bw / s.k, 6, 3.5);
+      var tagPt = fitPt(tag, bw / s.k, 11, 3.5), dimPt = fitPt(dimsText, bw / s.k, 8.5, 3.5);
       if (widthOf(tag, tagPt) * s.k <= bw && widthOf(dimsText, dimPt) * s.k <= bw && bh > (tagPt + dimPt) / 72 * 1.5 * s.k) {
         var midY = Y((c.minY + c.maxY) / 2);
         paper.text(lx, midY - 0.02 * s.k, tagPt * s.k, tag, 'middle', K.NAVY);
         paper.text(lx, midY + dimPt / 72 * 1.25 * s.k, dimPt * s.k, dimsText, 'middle', K.INK);
-      } else label(paper, s, lx, ly, 6, tag + '  ' + dimsText, 'middle', K.NAVY);
+      } else label(paper, s, lx, ly, 7.5, tag + '  ' + dimsText, 'middle', K.NAVY);
+    }
+    /* the enlarged plan dimensions the battery units overall, as drawn */
+    if (opts.dims && bessBox && nBess > 1) {
+      var dx1 = X(bessBox.minX), dx2 = X(bessBox.maxX), dy1 = Y(bessBox.maxY), dy2 = Y(bessBox.minY), off = 0.42 * s.k, tk = 0.08 * s.k;
+      if (inside(dx1, dy1 - off - tk) && inside(dx2, dy1 - off - tk)) {
+        clip.line(dx1, dy1 - off, dx2, dy1 - off, 0.6, RED); clip.line(dx1, dy1 - off - tk, dx1, dy1 - 0.05 * s.k, 0.6, RED); clip.line(dx2, dy1 - off - tk, dx2, dy1 - 0.05 * s.k, 0.6, RED);
+        label(paper, s, (dx1 + dx2) / 2, dy1 - off - 0.07 * s.k, 8, 'BATTERY UNITS OVERALL ' + trim(bessBox.maxX - bessBox.minX, 2) + ' ft', 'middle', RED);
+      }
+      if (inside(dx2 + off + tk, dy1) && inside(dx2 + off + tk, dy2)) {
+        clip.line(dx2 + off, dy1, dx2 + off, dy2, 0.6, RED); clip.line(dx2 + 0.05 * s.k, dy1, dx2 + off + tk, dy1, 0.6, RED); clip.line(dx2 + 0.05 * s.k, dy2, dx2 + off + tk, dy2, 0.6, RED);
+        label(paper, s, dx2 + off + 0.1 * s.k, (dy1 + dy2) / 2 + 0.04 * s.k, 8, trim(bessBox.maxY - bessBox.minY, 2) + ' ft', 'start', RED);
+      }
     }
     if (crowded && bessBox && inside(X((bessBox.minX + bessBox.maxX) / 2), Y(bessBox.maxY) - 0.06)) {
-      label(paper, s, X((bessBox.minX + bessBox.maxX) / 2), Y(bessBox.maxY) - 0.06 * s.k, 6.5, 'BESS-1 TO BESS-' + nBess + '. SEE EE 1.1', 'middle', K.NAVY);
+      label(paper, s, X((bessBox.minX + bessBox.maxX) / 2), Y(bessBox.maxY) - 0.06 * s.k, 8.5, 'BESS-1 TO BESS-' + nBess + '. SEE EE 1.1', 'middle', K.NAVY);
     }
     for (i = 0; i < model.conduits.length; i++) {
       var run = model.conduits[i];
       if (!run.pts || run.pts.length < 2) continue;
       var m = run.pts[Math.floor(run.pts.length / 2)];
-      if (inside(X(m.x), Y(m.y))) label(paper, s, X(m.x) + 0.06, Y(m.y), 6, run.tag + '  ' + run.lengthFt + ' ft', 'start', PURPLE);
+      if (inside(X(m.x), Y(m.y))) label(paper, s, X(m.x) + 0.06, Y(m.y) - 0.08 * s.k, 7.5, run.tag + '  ' + run.lengthFt + ' ft', 'start', PURPLE);
     }
     paper.rect(A.x, A.y, A.w, A.h, 0.6, K.INK);
     pen.fill(PLAN.x, PLAN.y, 2.2, 1.95, WHITE); pen.rect(PLAN.x, PLAN.y, 2.2, 1.95, 0.8, K.INK);
     north(pen, PLAN.x + 1.0, PLAN.y + 1.25, 0.42);
     var cap = img
-      ? ('Imagery: ' + (img.attribution || 'U.S. Geological Survey, The National Map') + '. Public domain. Registered to the site point. Not a survey.')
+      ? ('Imagery: ' + creditOf(img) + ' Registered to the site point. Not a survey.')
       : (opts.aerialOff ? 'Aerial photo is turned off.' : 'No aerial photo is attached to this sheet. The plan is the linework on the drawing.');
     label(paper, s, A.x + 0.12, A.y + A.h - 0.12, 6.5, cap + ' North is up. Dimensions are feet.', 'start', K.INK);
   }
@@ -528,7 +617,7 @@
 
   function cover(pen, paper, doc, model, f, view, img, date, opts) {
     var s = pen.s, lines = [f.title, upper(f.address) || 'ADDRESS NOT ON THE PROJECT', '10% DESIGN', f.poi], i;
-    if (f.title !== upper(f.name)) lines.splice(1, 0, upper(f.name));
+    if (f.title !== upper(f.name) && has(doc && doc.name) && upper(f.name) !== 'UNTITLED SITE') lines.splice(1, 0, upper(f.name));
     for (i = 0; i < lines.length; i++) pen.text(17.1, 1.25 + i * 0.82, fitPt(lines[i], 30 * s.sx / s.k, 44, 14), lines[i], 'middle', K.INK);
     pen.text(VICINITY.x, VICINITY.y - 0.2, 14, 'VICINITY MAP', 'start', K.INK);
     var A = pen.real(VICINITY);
@@ -542,7 +631,7 @@
       label(paper, s, mx + mw + 0.12, my + 0.12, 8, 'PROJECT SITE', 'start', K.INK);
     }
     if (!img) pen.text(VICINITY.x + 0.2, VICINITY.y + 0.4, 9, opts.aerialOff ? 'Aerial photo is turned off.' : (f.anchor ? 'No aerial photo is attached to this sheet.' : 'No site point is on the project, so no vicinity photo is drawn.'), 'start', K.MUTED);
-    pen.text(VICINITY.x, VICINITY.y + VICINITY.h + 0.18, 6.5, (img ? 'IMAGERY: ' + upper(img.attribution || 'U.S. Geological Survey, The National Map') + '. PUBLIC DOMAIN. ' : '') + 'NORTH IS UP. THE RED BOX IS THE EXTENT OF THE DRAWING.', 'start', K.MUTED);
+    pen.text(VICINITY.x, VICINITY.y + VICINITY.h + 0.18, 6.5, (img ? 'IMAGERY: ' + upper(creditOf(img)) + ' ' : '') + 'NORTH IS UP. THE RED BOX IS THE EXTENT OF THE DRAWING.', 'start', K.MUTED);
     pen.text(VICINITY.x, 19.05, 12, 'SITE ADDRESS', 'start', K.NAVY);
     para(pen, VICINITY.x, 19.2, 5.4, (upper(f.address) || 'ADDRESS ' + upper(NOT)) + (f.apn ? '. PARCEL NUMBER ' + upper(f.apn) : ''), 9, K.INK, 1.2);
     pen.text(8.57, 19.05, 12, 'PROJECT LOCATION', 'start', K.NAVY);
@@ -653,14 +742,18 @@
     if (model.circuits.length > 22) rows.push([{ t: (model.circuits.length - 22) + ' more circuits are on the permit set schedule.', span: 4 }]);
     return rows;
   }
-  function elecNotes(f, model) {
-    var ic = model.interconnect, list = [
+  function elecNotes(f, model, doc, sys) {
+    var ic = model.interconnect, typed = doc && tripRows(doc).length > 0, list = [
       'THE DIAGRAM IS GENERATED FROM THE EQUIPMENT PLACED ON THE DRAWING. A BLANK RATING WAS NOT ON THE DRAWING.',
       'CONTINUOUS CIRCUITS ARE SIZED AT 125% OF NAMEPLATE CURRENT, AS ON THE PERMIT SET SCHEDULE.',
       'SERVICE VOLTAGE ' + f.voltage + ' V' + (f.voltageAssumed ? ' IS ASSUMED. FIELD VERIFY.' : ' IS AS ENTERED.'),
-      'TRIP AND RIDE-THROUGH SETTINGS ARE SET BY ' + (upper(f.utility) || 'THE SERVING UTILITY') + ' AND THE LISTED INVERTER. THEY ARE NOT SET ON THIS SHEET.',
+      typed
+        ? 'THE PROTECTION SETTINGS ARE AS ENTERED FOR THIS PROJECT. THEY ARE CONFIRMED WITH ' + (upper(f.utility) || 'THE SERVING UTILITY') + ' AND THE LISTED INVERTER BEFORE THEY ARE APPLIED.'
+        : 'TRIP AND RIDE-THROUGH SETTINGS ARE SET BY ' + (upper(f.utility) || 'THE SERVING UTILITY') + ' AND THE LISTED INVERTER. NONE IS ENTERED ON THE PROJECT.',
       'THE POINT OF INTERCONNECTION AND OWNERSHIP LIMITS ARE SUBJECT TO UTILITY REVIEW AND APPROVAL.'
     ];
+    if (sys && sys.list) list.unshift('ONE SYSTEM IS SHOWN FOR EACH UTILITY METER. THE BATTERY UNITS ARE ASSIGNED TO THE METERS IN TAG ORDER, AS ENTERED IN THE 10% DESIGN DETAILS. EACH SYSTEM IS RATED ON ITS OWN UNITS. FIELD VERIFY WHICH UNIT IS ON WHICH SERVICE.');
+    if (sys && sys.error) list.unshift(sys.error);
     if (ic && ic.cite) list.splice(2, 0, 'INTERCONNECTION: ' + upper(ic.cite) + (ic.ok === false ? '. NOT MET. SEE THE CHECKS IN OUTPUTS.' : (ic.ok ? '. MEETS.' : '.')));
     return list;
   }
@@ -700,6 +793,7 @@
     var imgs = aerialOff ? {} : (opts.images || {});
     var pages = [];
     var o = { aerialOff: aerialOff };
+    var sys = systems(doc, f, opts.catalog || {});
 
     pages.push(sheetOf(size, s, f, date, 'CO 0.0', 'COVER SHEET', 'NTS', function (pen, paper) {
       cover(pen, paper, doc, model, f, views.vicinity, photoFor(imgs, 'vicinity', views.vicinity), date, o);
@@ -718,20 +812,44 @@
       sideColumn(pen, doc, model, f, { legend: legendItems(pen, doc, model, !!img), notes: planNotes(f).concat(['EACH UNIT IS LABELLED WITH ITS TAG AND ITS PLAN SIZE AS DRAWN. A MANUFACTURER FOOTPRINT, DOOR SWING AND SERVICE CLEARANCE ARE CONFIRMED FROM THE SUBMITTAL.']), scale: views.bess ? views.bess.scale : 0 });
     }));
     pages.push(sheetOf(size, s, f, date, 'EE 1.2', 'AC SINGLE\nLINE DIAGRAM', 'NTS', function (pen, paper) {
-      var A = pen.real({ x: 0.85, y: 0.75, w: 27.1, h: 22.5 });
+      var A = pen.real({ x: 0.85, y: 0.75, w: 27.1, h: 22.5 }), lay, i, q, colW, x0;
       pen.text(0.85, 0.72, 7.5, 'Generated from the equipment on the drawing, by the permit set\'s own rules. A blank rating was not on the drawing.', 'start', K.MUTED);
-      var lay = SLD.layout(model.sld, A.w, A.h - 0.2);
-      SLD.draw(lay, A.x, A.y + 0.2, paper.ops);
-      paper._sld = lay;
-      sideColumn(pen, doc, model, f, { notes: elecNotes(f, model), rows: function (x, y, w) { return table(pen, x, y, [w * 0.3, w * 0.12, w * 0.14, w * 0.44], circuitRows(model), 0.3, 7); } });
+      if (sys && sys.list) {
+        colW = 27.1 / sys.list.length;
+        for (i = 0; i < sys.list.length; i++) {
+          q = sys.list[i]; x0 = 0.85 + i * colW;
+          if (i) pen.line(x0 - 0.1, 1.0, x0 - 0.1, 23.1, 0.5, K.HAIR, true);
+          pen.text(x0, 1.25, 12, 'SYSTEM ' + q.letter + (q.meter ? '  |  METER NO. ' + upper(q.meter) : '  |  METER NO. NOT ON THE PROJECT'), 'start', K.NAVY);
+          pen.text(x0, 1.55, 8.5, q.count + ' BATTERY UNITS (BESS-' + q.first + ' TO BESS-' + q.last + ')  |  ' + trim(q.kw, 2) + ' kW  /  ' + trim(q.kwh, 2) + ' kWh', 'start', K.INK);
+          lay = SLD.layout(q.model.sld, (colW - 0.4) * s.sx, A.h - 1.3 * s.sy);
+          SLD.draw(lay, x0 * s.sx, A.y + 1.1 * s.sy, paper.ops);
+          if (!i) paper._sld = lay;
+        }
+        paper._systems = sys.list.length;
+      } else {
+        lay = SLD.layout(model.sld, A.w, A.h - 0.2);
+        SLD.draw(lay, A.x, A.y + 0.2, paper.ops);
+        paper._sld = lay;
+      }
+      sideColumn(pen, doc, model, f, { notes: elecNotes(f, model, doc, sys), rows: function (x, y, w) {
+        var trip = tripTable(doc), rows, k;
+        if (sys && sys.list) {
+          rows = [headRow('SYSTEMS BY METER', 5), ['SYSTEM', 'METER NO.', 'UNITS', 'kW', 'kWh'].map(function (h) { return { t: h, head: true, align: 'center' }; })];
+          for (k = 0; k < sys.list.length; k++) rows.push([{ t: sys.list[k].letter, align: 'center' }, { t: upper(sys.list[k].meter) || NOT, align: 'center' }, { t: String(sys.list[k].count), align: 'center' }, { t: trim(sys.list[k].kw, 2), align: 'center' }, { t: trim(sys.list[k].kwh, 2), align: 'center' }]);
+          rows.push([{ t: 'CIRCUIT RATINGS ARE ON EACH DIAGRAM AND ON THE PERMIT SET SCHEDULE.', span: 5 }]);
+          y = table(pen, x, y, [w * 0.14, w * 0.32, w * 0.14, w * 0.2, w * 0.2], rows, 0.3, 7);
+        } else y = table(pen, x, y, [w * 0.3, w * 0.12, w * 0.14, w * 0.44], circuitRows(model), 0.3, 7);
+        if (trip) y = table(pen, x, y, [w * 0.44, w * 0.26, w * 0.3], trip, 0.3, 7);
+        return y;
+      } });
     }));
     pages.push(sheetOf(size, s, f, date, 'EE 1.3', 'AC THREE\nLINE DIAGRAM', 'NTS', function (pen, paper) {
       K.drawThree(paper, pen.real({ x: 0.85, y: 0.75, w: 27.1, h: 22.5 }), model, { sld: 'EE 1.2', sched: 'EE 1.2 and the permit set schedule' });
-      sideColumn(pen, doc, model, f, { notes: elecNotes(f, model) });
+      sideColumn(pen, doc, model, f, { notes: elecNotes(f, model, doc, null) });
     }));
     pages.push(sheetOf(size, s, f, date, 'DS 1.0', 'TECHNICAL\nSPECIFICATION\nSHEET', 'NTS', function (pen) { specs(pen, doc, model, f); }));
 
-    return { pages: pages, model: model, size: size, date: date, facts: f, views: views };
+    return { pages: pages, model: model, size: size, date: date, facts: f, views: views, systems: sys };
   }
 
   /* ready when something is drawn that the set can describe */
@@ -742,7 +860,7 @@
       : { ready: false, summary: 'Place equipment first. A 10% design describes what is on the drawing.' };
   }
 
-  var api = { build: build, boxes: boxes, facts: facts, systemRows: systemRows, ready: ready, FIELDS: FIELDS, NOT: NOT, VERSION: 'editor-v2-tenpct/1' };
+  var api = { build: build, boxes: boxes, facts: facts, systemRows: systemRows, ready: ready, systems: systems, tripRows: tripRows, FIELDS: FIELDS, NOT: NOT, VERSION: 'editor-v2-tenpct/2' };
   root.OmegaEditorV2TenPct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : global);
