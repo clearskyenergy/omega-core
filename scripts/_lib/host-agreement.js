@@ -201,7 +201,22 @@ function rebrand(xml, from, to) {
     return a + esc(s) + z;
   });
 }
+/* Is the tenant the party the document was written for? Its trade name on the
+   document and its legal name on file ("… LLC") are one party. */
+function sameParty(from, to) {
+  var n = str((from || {}).name), t = to || {};
+  return !n || n === str(t.name) || n === str(t.legalName);
+}
+/* On its own paper only the contract's words take the legal name; the
+   letterhead (capitals) and the mark stay as they are. */
+function legalName(xml, from, to) {
+  var n = str((from || {}).name), legal = str((to || {}).legalName);
+  if (!n || !legal || legal === n) return String(xml);
+  return String(xml).replace(TEXT, function (m, a, t0, z) {
+    return a + esc(unesc(t0).split(legal).join(n).split(n).join(legal)) + z;
+  });
+}
 /* Another party's mark never rides on a tenant's paper: the header's picture goes with the name. */
 function dropPictures(xml) { return String(xml).replace(/<w:drawing>[\s\S]*?<\/w:drawing>/g, '').replace(/<w:pict>[\s\S]*?<\/w:pict>/g, ''); }
 
-module.exports = { FIELDS: FIELDS, BLANK: BLANK, values: values, fill: fill, rebrand: rebrand, dropPictures: dropPictures, textOf: textOf, money: money };
+module.exports = { FIELDS: FIELDS, BLANK: BLANK, values: values, fill: fill, rebrand: rebrand, sameParty: sameParty, legalName: legalName, dropPictures: dropPictures, textOf: textOf, money: money };
