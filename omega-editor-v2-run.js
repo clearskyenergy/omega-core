@@ -29,6 +29,11 @@
   function quantities(doc) {
     var s = D().summary(doc);
     var byMount = {}, placedSolar = 0, items = [], counts = { meter: 0, bollard: 0, hasXfmr: false };
+    /* the concrete pads units stand on and the bollards a security fence
+       carries are site equipment the cost engine already prices */
+    var prot = D().protection ? D().protection(doc) : { pads: 0, bollards: 0 };
+    if (prot.pads) counts.pad = prot.pads;
+    counts.bollard += prot.bollards || 0;
     var list = (doc && doc.entities) || [], i, e, lay, m, kw;
     for (i = 0; i < list.length; i++) {
       e = list[i];
@@ -72,9 +77,15 @@
      question; moving a pad is not. */
   function signature(doc, summary) {
     var s = summary || D().summary(doc), a = (doc && doc.anchor) || {};
-    return [s.bessKw, s.bessKwh, s.solarKwDc, s.chargerCount, s.chargerKw, s.derKw,
+    var sig = [s.bessKw, s.bessKwh, s.solarKwDc, s.chargerCount, s.chargerKw, s.derKw,
       String((doc && doc.address) || '').trim().toLowerCase(),
       a.lat != null ? (+a.lat).toFixed(4) : '', a.lng != null ? (+a.lng).toFixed(4) : ''].join('|');
+    /* a pad or a guard's bollards added or taken off is a new question; a
+       drawing with neither keeps the signature it always had, so no saved
+       run goes stale by this */
+    var prot = doc && D().protection ? D().protection(doc) : null;
+    if (prot && (prot.pads || prot.bollards)) sig += '|pad' + prot.pads + '|bol' + prot.bollards;
+    return sig;
   }
   function isStale(doc, rec) {
     return !!(rec && rec.sig && rec.sig !== signature(doc));

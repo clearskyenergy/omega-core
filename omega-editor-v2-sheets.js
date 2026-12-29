@@ -263,6 +263,7 @@
       if (e.type === 'line' || e.type === 'dim') {
         if (e.a && e.b) paper.line(X(e.a.x), Y(e.a.y), X(e.b.x), Y(e.b.y), 0.6, INK);
       } else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
+        if (e.type === 'equip' && D.padRect && D.padRect(e)) poly(paper, G.rectCorners(D.padRect(e)), X, Y, true, 0.4, INK);
         ring = G.rectCorners(e);
         poly(paper, ring, X, Y, true, 0.7, INK);
       } else if (e.type === 'circle' && e.r > 0) {

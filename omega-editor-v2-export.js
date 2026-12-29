@@ -46,6 +46,8 @@
       pushPoly(rows, layer, e.pts, !!(e.closed || e.type === 'polygon' || e.type === 'obstruction' || e.type === 'setback'));
     } else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
       corners = G.rectCorners(e);
+      /* the concrete pad a unit stands on is on the drawing it exports */
+      if (e.type === 'equip' && D.padRect && D.padRect(e)) pushPoly(rows, layer, G.rectCorners(D.padRect(e)), true);
       pushPoly(rows, layer, corners, true);
       if (e.label) pushText(rows, layer, { x: e.x, y: e.y }, e.label, 1.5);
     } else if (e.type === 'circle') pushCircle(rows, layer, { x: e.x, y: e.y }, e.r);
@@ -176,7 +178,10 @@
       var e = doc.entities[i], lay = D.layerById(doc, e.layer);
       if (lay && lay.visible === false) continue;
       if (e.type === 'line' || e.type === 'dim') strokeRing([e.a, e.b], false);
-      else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') strokeRing(G.rectCorners(e), true);
+      else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
+        if (e.type === 'equip' && D.padRect && D.padRect(e)) strokeRing(G.rectCorners(D.padRect(e)), true);
+        strokeRing(G.rectCorners(e), true);
+      }
       else if (e.type === 'circle' && e.r > 0) {
         var ringC = [], ci;
         for (ci = 0; ci < 24; ci++) ringC.push({ x: e.x + Math.cos(ci / 24 * Math.PI * 2) * e.r, y: e.y + Math.sin(ci / 24 * Math.PI * 2) * e.r });
