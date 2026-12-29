@@ -97,7 +97,28 @@
     var p = G.PRESETS[mount] || G.PRESETS['fixed-ground'];
     return p && p.cf ? p.cf : 0.18;
   }
+  /* the tilt is the geometry module's ONE rule (arrayTilt), which the solar
+     design runs the year on; the figures below are the same, for a page
+     that has not loaded it */
+  /* The solar design's own year for this array, when one is kept for the
+     array as it is drawn now (the same id and the same kW-DC). */
+  function designYield(doc, id, kw) {
+    var sd = doc && doc.solarDesign, list = sd && sd.basis === 'drawing' ? sd.arrays : null, i;
+    if (!list) return null;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].id === id && Math.abs((+list[i].kwDc || 0) - (+kw || 0)) <= 0.05 && list[i].specificYield > 0) return +list[i].specificYield;
+    }
+    return null;
+  }
+  /* An array's year in MWh: the solar design's when it is kept for the
+     array as drawn, else the mount's flat capacity factor, said to be an
+     estimate. */
+  function mwhOf(o) {
+    if (o.yieldKwhPerKw > 0) return (o.kw || 0) * o.yieldKwhPerKw / 1000;
+    return (o.kw || 0) * 8.76 * (o.cf || cfOf(o.mount));
+  }
   function tiltDeg(mount, lat) {
+    if (libs() && G.arrayTilt) return G.arrayTilt(mount, lat);
     if (mount === 'rooftop') return 10;
     if (mount === 'carport') return 5;
     if (mount === 'tracker-1ax') return 0;
@@ -194,7 +215,7 @@
           mount: mount, tilt: tiltDeg(mount, doc.anchor && doc.anchor.lat),
           kw: lay.kw, kwh: 0, tables: lay.tableCount, modules: lay.moduleCount,
           rows: lay.rowCount, pitchFt: lay.pitchFt, gcr: lay.gcr,
-          cf: cfOf(mount), color: '#2C5FA8'
+          cf: cfOf(mount), yieldKwhPerKw: designYield(doc, e.id, lay.kw), color: '#2C5FA8'
         };
         var t, host = e.boundaryId ? D.find(doc, e.boundaryId) : null;
         var hostRing = host ? G.ringOf(host) : null;
@@ -545,12 +566,12 @@
     var i, o, solarMwh = 0, myKw = object.kw || 0, myKwh = object.kwh || 0;
     for (i = 0; i < (scene.objects || []).length; i++) {
       o = scene.objects[i];
-      if (o.kind === 'array') solarMwh += (o.kw || 0) * 8.76 * (o.cf || 0.18);
+      if (o.kind === 'array') solarMwh += mwhOf(o);
     }
     var cost = null, costNote = 'Priced on Run.';
     var energy = null, energyShare = null;
     if (object.kind === 'array' && myKw > 0) {
-      energy = myKw * 8.76 * (object.cf || cfOf(object.mount));
+      energy = mwhOf(object);
       energyShare = solarMwh > 0 ? energy / solarMwh : null;
     }
     var pad = null;
@@ -590,7 +611,7 @@
       kw: myKw, kwh: myKwh,
       kwShare: kwShare, kwhShare: kwhShare,
       cost: cost, costNote: costNote,
-      energyMwh: energy, energyShare: energyShare,
+      energyMwh: energy, energyShare: energyShare, energySource: object.yieldKwhPerKw > 0 ? 'design' : 'estimate',
       pad: pad, warnings: warnings, connections: conn,
       status: warnings.length ? 'Needs a look' : 'On this plan',
       spec: object.spec || ''
@@ -1826,7 +1847,8 @@
         price.textContent = answer.cost == null ? 'Not priced.' : 'Screening cost: ' + money(answer.cost) + '. ' + answer.note;
       }).catch(function (e) { price.textContent = e.message || 'Screening cost is unavailable.'; });
     }
-    if (card.energyMwh) row(host, 'Energy share', Math.round(card.energyMwh) + ' MWh/yr' + (card.energyShare != null ? ' · ' + pct(card.energyShare) : ''));
+    if (card.energyMwh) row(host, 'Energy share', Math.round(card.energyMwh) + ' MWh/yr' + (card.energyShare != null ? ' · ' + pct(card.energyShare) : '') +
+      (card.energySource === 'design' ? ' · the solar design' : ' · estimate, run the solar design'));
     if (card.pad) row(host, 'Slope', card.pad.slopePct.toFixed(1) + '% · limit ' + card.pad.limitPct + '%');
     if (object.kind === 'conduit' && view.civil) row(host, 'Over terrain', Math.round(view.civil.trenchTerrainFt) + ' ft');
     var i;

@@ -285,41 +285,41 @@
     return moved(shifts);
   }
 
-  function exclusions(doc) {
-    var out = [], i, e, ring;
+  /* What stands on the drawing and takes ground from an array: the
+     obstructions on a layer that is switched on, each with its ring and the
+     height it carries (a building's own, where its source gave one). ONE
+     list: the table fill keeps off these rings, and the solar design's shade
+     reads the same ones, so a layer switched off is off for both. */
+  function obstructions(doc) {
+    var out = [], i, e, ring, h;
     for (i = 0; i < doc.entities.length; i++) {
       e = doc.entities[i];
       if (e.type !== 'obstruction') continue;
       var layer = layerById(doc, e.layer);
       if (layer && layer.visible === false) continue;
       ring = G.ringOf(e);
-      if (ring) out.push(ring);
+      if (!ring) continue;
+      h = +e.heightFt > 0 ? +e.heightFt : (e.building && +e.building.heightFt > 0 ? +e.building.heightFt : null);
+      out.push({ id: e.id, pts: ring, heightFt: h });
     }
+    return out;
+  }
+  function exclusions(doc) {
+    var list = obstructions(doc), out = [], i;
+    for (i = 0; i < list.length; i++) out.push(list[i].pts);
     return out;
   }
   function boundaryEntity(doc, arrayEnt) {
     if (arrayEnt.boundaryId) return find(doc, arrayEnt.boundaryId);
     return arrayEnt;
   }
+  /* The array as drawn. The rule is the geometry module's (layoutArray),
+     which the solar design reads too. */
   function arrayLayout(doc, arrayEnt) {
     var host = boundaryEntity(doc, arrayEnt);
     var ring = host ? G.ringOf(host) : null;
     if (!ring) return { ok: false, reason: 'The boundary for this array is missing.' };
-    var layout = G.fillTables(ring, exclusions(doc), {
-      mount: arrayEnt.mount || 'fixed-ground',
-      setbackFt: arrayEnt.setbackFt,
-      gcr: arrayEnt.gcr,
-      tableW: arrayEnt.tableW,
-      tableH: arrayEnt.tableH,
-      maxKwDc: arrayEnt.maxKwDc
-    });
-    if (!layout.ok) return layout;
-    if (arrayEnt.kwOverride > 0) {
-      layout.kw = Math.round(+arrayEnt.kwOverride * 10) / 10;
-      layout.kwAc = Math.round(layout.kw / G.DC_AC);
-      layout.kwSource = 'entered';
-    } else layout.kwSource = 'modules';
-    return layout;
+    return G.layoutArray(ring, exclusions(doc), arrayEnt);
   }
 
   /* ── Site protection for a unit (2026-12-29) ─────────────────────────
@@ -615,6 +615,8 @@
     find: find,
     layerById: layerById,
     arrayLayout: arrayLayout,
+    obstructions: obstructions,
+    boundaryEntity: boundaryEntity,
     PROTECT: PROTECT,
     padOf: padOf,
     padRect: padRect,
