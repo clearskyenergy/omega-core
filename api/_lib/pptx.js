@@ -15,7 +15,7 @@
      el    = { t: 'text',  x, y, w, h, paras: [para], fill, line, valign, inset, name }
              { t: 'rect',  x, y, w, h, fill, line, lineW, alpha }
              { t: 'table', x, y, w, colW: [in], rows: [[cell]], rowH }
-             { t: 'image', x, y, w, h, data: Buffer, ext: 'jpg' | 'png' }
+             { t: 'image', x, y, w, h, data: Buffer, ext: 'jpg' | 'png', crop?: {l,t,r,b} (shares of the picture cut off) }
              { t: 'poly',  x, y, w, h, pts: [[0..1, 0..1]], fill, line, lineW, alpha, name }
              { t: 'line',  x1, y1, x2, y2, color, w, dash }
      para  = { runs: [{ text, b, i, size, color }] | text, bullet, level, align, size, color, b, after }
@@ -67,7 +67,7 @@ function elXml(el, id, rels) {
   }
   if (el.t === 'image') {
     var rid = rels.image(el);
-    return '<p:pic><p:nvPicPr><p:cNvPr id="' + id + '" name="' + esc(el.name || 'Picture ' + id) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>' + xfrm(el.x, el.y, el.w, el.h) + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+    return '<p:pic><p:nvPicPr><p:cNvPr id="' + id + '" name="' + esc(el.name || 'Picture ' + id) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + rid + '"/>' + (el.crop ? '<a:srcRect' + ['l', 't', 'r', 'b'].map(function (k) { var v = Math.round(Math.max(0, Math.min(0.99, Number(el.crop[k]) || 0)) * 100000); return v ? ' ' + k + '="' + v + '"' : ''; }).join('') + '/>' : '') + '<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>' + xfrm(el.x, el.y, el.w, el.h) + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
   }
   if (el.t === 'table') {
     var cols = el.colW || [], rowH = el.rowH || 0.3, n = cols.length;

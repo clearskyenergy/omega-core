@@ -233,8 +233,12 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
      here so they sit inside the file; one that does not load is said on its slide and never fails the deck. The
      brand is the workspace's own name as its page shows it: words on the caller's own document, never a lookup. */
   function text(v,n){return String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,n);}
-  var getImage=deps.image||function(url){return fetch(url,{signal:AbortSignal.timeout(9000)}).then(function(r){if(!r.ok||!/image\/jpe?g/i.test(r.headers.get('content-type')||''))throw new Error('no image');return r.arrayBuffer();}).then(function(a){var buf=Buffer.from(a);if(buf.length<2000||buf.length>3000000)throw new Error('no image');return buf;});};
-  var maps=study.maps||{},im=await Promise.all(['site','region'].map(function(k){return maps[k]?quiet(function(){return getImage(maps[k].url);}):Promise.resolve({err:'no map'});}));
+  /* the photograph is the map's own tiles (feasibility.js mapFrame), fetched here so they sit inside the file */
+  var getImage=deps.image||function(url){return fetch(url,{signal:AbortSignal.timeout(9000)}).then(function(r){if(!r.ok||!/image\/jpe?g/i.test(r.headers.get('content-type')||''))throw new Error('no image');return r.arrayBuffer();}).then(function(a){var buf=Buffer.from(a);if(buf.length<300||buf.length>3000000||buf[0]!==0xFF||buf[1]!==0xD8)throw new Error('no image');return buf;});};
+  var maps=study.maps||{},im=await Promise.all(['site','region'].map(function(k){
+    var tl=maps[k]&&Array.isArray(maps[k].tiles)?maps[k].tiles:[];
+    return Promise.all(tl.map(function(t){return quiet(function(){return getImage(t.url);}).then(function(x){return x.err||!x.v?null:{data:x.v,x:t.x,y:t.y,w:t.w,h:t.h};});})).then(function(a){a=a.filter(Boolean);return {v:a.length?{tiles:a}:null};});
+  }));
   var deck=require('./_lib/feasibility-deck').slides(study,{brand:text(b.brand,80),preparedFor:text(b.preparedFor,80),images:{site:im[0].v||null,region:im[1].v||null}});
   var file=await require('./_lib/pptx').build(deck);
   var name='Feasibility 1 - '+(text(study.site.address,80).replace(/[^A-Za-z0-9 ,.-]/g,'').replace(/\s+/g,' ').trim()||'site')+'.pptx';
