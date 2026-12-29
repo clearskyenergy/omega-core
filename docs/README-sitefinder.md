@@ -436,6 +436,71 @@ remains for an immediate run. A row with no ZIP or
 city that any matched listing shares stays unplaced and searchable. The
 manifest now carries `located`, `approximate` and `unmatched`.
 
+### The pin goes on the lot, by the county's own record
+
+A Census match is measured along the street centreline: a few metres out for
+a storefront, the wrong lot for land (62 Rich Road, DeKalb, sat on the road).
+`api/_lib/parcel-locate.js` is the fourth pass, run by the same button and
+the same worker once the Census pass is done:
+
+1. **On the parcel.** The county's parcel record whose SITE ADDRESS is the
+   listing's (number, street, direction and type where both state one; the
+   county's town or ZIP agreeing, or the record within 2.5 km of the street
+   match where the county fills in neither). The pin goes inside the polygon.
+   Cook County is read from the Assessor's open data: address → PIN → the
+   parcel's coordinates.
+2. **At the county's address point**, where the county publishes its address
+   register and not its parcels' addresses. The point is on the building.
+3. **Between its two neighbours' lots**, when no record carries the number:
+   the nearest recorded number below and above on the same street and the
+   same side, no more than 24 numbers and 300 m apart.
+
+`geocode.precision` is `parcel`, `address` or `between`, with `county`, `pin`
+and the street match it replaced; a row no county could place keeps its
+street position, is marked `parcelTried`, and says "street position, not the
+lot". Nothing is guessed: a listing with no house number is never asked, two
+same-address records with nothing to tell them apart place nothing. A moved
+pin loses the circuit read at the old point, and the circuit pass reads it
+again. The parcel layers are `omega-parcel-sources.js`'s; `ADDRESS` and
+`REGISTERS` in the module say which fields hold the address, county by
+county, and a county that moves or renames one is fixed there. The manifest
+carries `parcel`, `addressPoint`, `betweenLots`, `parcelTried` and
+`parcelsDone`; `{action:'geocode', reset:'parcels'}` asks the counties again.
+
+**Pass 2 (2026-12-09)**, after "1125 S Main Street H, Lombard" sat on South
+Main Street 190 m from its storefront:
+
+- **Two more registers.** DuPage County's address points (`dupage-points`,
+  asked after its parcel layer: a shopping centre is one lot under one site
+  address and its other numbers are only in the register) and Cook County's
+  (`cook-points`, the county's open-data copy, asked after the Assessor).
+- **A unit is its own point** where a register keeps one. The listing's unit
+  is read off its address (`H`, `Gu-1`, `p512`, `#Suite B`); the point with
+  that unit is the pin, else the building's own point.
+- **Between two lots no longer ends the search.** The guess is held while the
+  later registers are asked for the address itself, and is used only when
+  none has it.
+- **The address is read more ways**: a numbered highway is one name however
+  it is written (`Us-20`, `US Highway 20`, `IL-157`, `State Rte 15` → `HWY
+  n`, asked by its number), `St.` is `SAINT`, a direction a county column
+  cut short (`PKWY WES`) is still a direction, a town written after a comma
+  is not part of the street.
+- **The street as the Census reads it.** A listing that says "Armitage
+  Street" for Armitage Avenue finds no record under its own wording; the
+  county is asked again in the wording of the Census match that placed the
+  row (same house number, same town, ZIP and distance checks), and the row
+  says so (`geocode.askedAs`). Only another wording of the SAME street: the
+  two names share a word and any number in one is in the other (the Census
+  put "Illinois Route 157" on Illinois Ave; that is refused).
+- **`PASS`** is the pass number, stamped on each row (`geocode.parcelPass`)
+  and on the manifest when a catalogue is finished (`parcelsPass`). A row an
+  earlier pass left on the street, an area centre or between two lots is
+  asked once more by a later pass; a row on its parcel or its address point
+  never is. The worker re-opens a catalogue finished under an earlier pass,
+  and the page's **Match remaining locations** is live while one is owed
+  (`locationsOwed`). Raise `PASS` when a source is added or an address is
+  read a new way.
+
 ### The circuits are read once, on the server
 
 A listing's serving circuit and its published hosting capacity used to be
@@ -444,9 +509,16 @@ That is fine for a screen of pins and useless for a county: the phone app
 lists a hundred listings across Cook County, the polygon layer refuses an
 extent that wide (`ATTRIB_MAX_DEG`), and every card said "Circuit unknown".
 
-`api/_lib/circuit-attribution.js` asks ComEd once per matched listing (the
-same point query on layer 75 within 46 m the desktop rule uses; the
-service constants live in `api/_lib/comed-service.js`) and writes the
+`api/_lib/circuit-attribution.js` asks ComEd once per matched listing, down
+the same ladder the desktop probe walks: layer 75 within 46 m (the circuit
+at the address), then the block the point is IN on layers 74, 73, 72 and 71
+(sixteenth-section to township: the best circuit in the block; the finer
+layers have holes inside the territory, so only an empty TOWNSHIP, asked
+right after layer 74, means the point is outside ComEd). The service
+constants live in `api/_lib/comed-service.js`. The row records which grain
+answered (`circuit.layer`, `addressResolved`, `grain`) and the card, the
+drawer, the map pin and the export say "best circuit in the block" for
+anything but layer 75. It writes the
 answer onto the row: `feederId`, `sub`, `nameplate`, `queue` and a
 `circuit{attempted, status:'attributed'|'none', at, service}` record. An
 area-centre pin is never asked. `api/logic-worker.js` runs one pass per
@@ -759,3 +831,19 @@ park.
 - `index.html` in the Walters deployment is still a fork pending upstream merge.
 - Map tiles come from CARTO. If tenants need a different basemap or an offline
   one, that is a one-line change in the page.
+
+## Listings in an area search, territory tags, export columns (2026-12-08)
+
+*Search this area* asks the listing snapshot for the map's box (one bounded
+request for each listing set the map draws, the 250 with the most capacity in
+each; a listing held in two sets is listed once) and shows those listings as ordinary
+sites beside the property records, with or without *Imported listings* ticked
+in the map key. Outside ComEd, where there are no property records, the list is the
+workspace's listings in the view on their own. `api/site-catalog.js tagsOf` is the one territory rule
+(`ComEd`; the market only where the serving utility decides it, through
+`omega-iso-market.js`): rows carry `tags`, `select()` takes `tag`, pins carry
+the bits at `[10]` (`[9]` says the circuit was read from a utility other than ComEd), the page's **Territory** filter and chips read it, and both
+exports have a tags column. The exports also carry the full address, the
+Crexi link and listing number, a Google Maps link and the contacts on file
+(the page export: the Call sheet's list; the listing export: the brokers of a
+captured listing page, blank until one is captured).

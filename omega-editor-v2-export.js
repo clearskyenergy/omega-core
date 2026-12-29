@@ -17,8 +17,15 @@
     return (l && l.name) || '0';
   }
   function n(v) { return (Math.round((+v || 0) * 1000) / 1000).toFixed(3); }
+  /* An ASCII DXF: a character outside ASCII is written as the format's own
+     \U+XXXX escape, which every reader decodes. Written raw, a middle dot
+     or a dash came out as a stray byte in the file. */
   function dxfText(s) {
-    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 200);
+    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 200).replace(/[^\x20-\x7e]/g, function (c) {
+      var h = c.charCodeAt(0).toString(16).toUpperCase();
+      while (h.length < 4) h = '0' + h;
+      return '\\U+' + h;
+    });
   }
 
   function pushLine(rows, layer, a, b) {
@@ -46,6 +53,8 @@
       pushPoly(rows, layer, e.pts, !!(e.closed || e.type === 'polygon' || e.type === 'obstruction' || e.type === 'setback'));
     } else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
       corners = G.rectCorners(e);
+      /* the concrete pad a unit stands on is on the drawing it exports */
+      if (e.type === 'equip' && D.padRect && D.padRect(e)) pushPoly(rows, layer, G.rectCorners(D.padRect(e)), true);
       pushPoly(rows, layer, corners, true);
       if (e.label) pushText(rows, layer, { x: e.x, y: e.y }, e.label, 1.5);
     } else if (e.type === 'circle') pushCircle(rows, layer, { x: e.x, y: e.y }, e.r);
@@ -136,8 +145,16 @@
     return { entities: entities, skipped: skipped };
   }
 
+  /* The PDF's Helvetica is written as plain ASCII. The marks this page uses
+     are spelled out, so a title line never prints a question mark. */
+  function plain(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u00b7\u2022]/g, '|').replace(/\u00d7/g, 'x')
+      .replace(/[\u2018\u2019]/g, '\'').replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...')
+      .replace(/\u00b0/g, ' deg').replace(/\u2192/g, '->').replace(/\u00a0/g, ' ');
+  }
   function pdfEscape(s) {
-    return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
+    return plain(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
   }
 
   function toPdf(doc, summary) {
@@ -172,11 +189,22 @@
       for (var k = 1; k < pts.length; k++) cmds.push(X(pts[k].x).toFixed(2) + ' ' + Y(pts[k].y).toFixed(2) + ' l');
       cmds.push(close ? 's' : 'S');
     }
+    var labels = [];
     for (i = 0; i < doc.entities.length; i++) {
       var e = doc.entities[i], lay = D.layerById(doc, e.layer);
       if (lay && lay.visible === false) continue;
+      /* what the plan names is named on the sheet: units, notes, callouts */
+      if (e.type === 'equip' && e.label) labels.push({ x: X(boxes[i].maxX) + 2, y: Y(e.y) - 2, s: e.label });
+      else if (e.type === 'text' && e.text) labels.push({ x: X(e.x), y: Y(e.y), s: e.text });
+      else if (e.type === 'callout' && e.target && e.anchor) {
+        strokeRing([e.target, e.anchor], false);
+        labels.push({ x: X(e.anchor.x) + 2, y: Y(e.anchor.y), s: e.text || '' });
+      }
       if (e.type === 'line' || e.type === 'dim') strokeRing([e.a, e.b], false);
-      else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') strokeRing(G.rectCorners(e), true);
+      else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
+        if (e.type === 'equip' && D.padRect && D.padRect(e)) strokeRing(G.rectCorners(D.padRect(e)), true);
+        strokeRing(G.rectCorners(e), true);
+      }
       else if (e.type === 'circle' && e.r > 0) {
         var ringC = [], ci;
         for (ci = 0; ci < 24; ci++) ringC.push({ x: e.x + Math.cos(ci / 24 * Math.PI * 2) * e.r, y: e.y + Math.sin(ci / 24 * Math.PI * 2) * e.r });
@@ -187,17 +215,28 @@
         var host = D.find(doc, e.boundaryId) || e;
         var ring = G.ringOf(host);
         if (ring) strokeRing(ring, true);
+        /* the tables themselves, as the DXF and the plan draw them */
+        var al = D.arrayLayout(doc, e), ti, tb;
+        if (al.ok && !al.densityOnly && al.tables) {
+          for (ti = 0; ti < al.tables.length; ti++) {
+            tb = al.tables[ti];
+            strokeRing([{ x: tb.x, y: tb.y }, { x: tb.x + tb.w, y: tb.y }, { x: tb.x + tb.w, y: tb.y + tb.h }, { x: tb.x, y: tb.y + tb.h }], true);
+          }
+        }
       }
     }
     function text(x, y, size, str) {
       cmds.push('BT /F1 ' + size + ' Tf ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' Td (' + pdfEscape(str) + ') Tj ET');
     }
-    text(margin, pageH - margin - 4, 14, doc.name || 'Site plan');
-    text(margin, pageH - margin - 20, 9, (doc.address || 'No address') + '   ·   ' + (summary.solarKwDc || 0) + ' kW-DC solar   ·   ' + (summary.bessKw || 0) + ' kW storage');
+    for (i = 0; i < labels.length; i++) text(labels[i].x, labels[i].y, 6, String(labels[i].s).slice(0, 80));
+    /* The title block is the strip kept under the drawing frame. It was
+       written at the top of the page, across the frame's edge and the lot. */
+    text(margin, margin + 56, 14, doc.name || 'Site plan');
+    text(margin, margin + 42, 9, (doc.address || 'No address') + '   ·   ' + (summary.solarKwDc || 0) + ' kW-DC solar   ·   ' + (summary.bessKw || 0) + ' kW storage');
     var cust = (doc.assignment && doc.assignment.customerName) || 'No customer yet';
-    text(margin, pageH - margin - 32, 9, 'Customer: ' + cust);
-    text(margin, margin + 18, 8, 'Omega Maximus preview. Scale is fitted to the sheet. Dimensions on the drawing are in feet.');
-    text(margin, margin + 8, 8, 'Project ' + (doc.projectId || '') + '   ·   Not a permit set.');
+    text(margin, margin + 30, 9, 'Customer: ' + cust);
+    text(margin, margin + 16, 8, 'Omega Maximus preview. Scale is fitted to the sheet. Dimensions on the drawing are in feet.');
+    text(margin, margin + 6, 8, 'Project ' + (doc.projectId || '') + '   ·   Not a permit set.');
 
     var stream = cmds.join('\n');
     var objects = [];

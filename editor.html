@@ -184,6 +184,11 @@ function openOmegaCore(){
      what this session knows and talks to api/helios-intake, which fills
      their own PDF and sends it. -->
 <script src="/omega-helios-intake.js"></script>
+<!-- Compute + Site Economics on the Finance tab: reads the drawing and the
+     Run, posts to /api/compute-lease action site-economics (the model is
+     api/_lib/site-economics.js, server-side like the rate card and gated
+     Standard and above). The button is an offer; the endpoint refuses. -->
+<script src="/omega-site-economics.js"></script>
 <!-- Omega-Core from the Output tab: reads the Run and the drawing, fans out
      through OmegaComputeLease.evidence (loaded above) and asks api/omega-core
      whether the site takes the skids and what the host is paid. -->
@@ -3574,11 +3579,19 @@ if(document.readyState==='loading'){
             <input type="checkbox" id="pad-assembly" checked onchange="_padAsmToggle()" style="width:14px;height:14px"> Full assembly (xfmr + PCS + disconnect)
           </label>
           <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text);cursor:pointer;margin-bottom:6px">
-            <input type="checkbox" id="pad-fence" checked style="width:14px;height:14px"> Security / privacy fence (10.5&#8242; clearance)
+            <input type="checkbox" id="pad-fence" checked style="width:14px;height:14px"> Security / privacy fence
+            <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--sub);font-size:10px">clearance
+              <input type="number" id="pad-fence-clr" value="10.5" min="0" max="200" step="0.5" onclick="event.stopPropagation()" style="width:54px;padding:4px;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:5px;font-family:inherit;font-size:11px"> ft</span>
           </label>
-          <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text);cursor:pointer">
+          <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text);cursor:pointer;margin-bottom:6px">
             <input type="checkbox" id="pad-bollards" checked style="width:14px;height:14px"> Fire bollards (CFC &#167;1207.11.7.3, 3&#8242; O.C.)
           </label>
+          <label style="display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text);cursor:pointer">
+            <input type="checkbox" id="pad-conc" checked style="width:14px;height:14px"> Concrete pad under the equipment
+            <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--sub);font-size:10px">margin
+              <input type="number" id="pad-conc-mg" value="2" min="0" max="50" step="0.25" onclick="event.stopPropagation()" style="width:54px;padding:4px;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:5px;font-family:inherit;font-size:11px"> ft</span>
+          </label>
+          <p style="font-size:9px;color:var(--sub);margin-top:6px">Each of these can be changed afterwards: click the battery and use its panel.</p>
         </div>
         <div style="border-top:1px solid var(--border);margin:10px 0;padding-top:10px">
           <div style="font-size:11px;color:var(--accent);font-weight:700;margin-bottom:6px">Cluster / multi-unit (land sites)</div>
@@ -4674,7 +4687,10 @@ const _CFG = {
      Google Maps Platform > Map Management > Create Map ID > Vector, then
      enable Tilt + Rotation). Without a vector Map ID, GPS Placement falls
      back to classic draggable Markers and 3D tilt is unavailable. */
-  googleMapsMapId: ""
+  /* 2026-12-29: the platform's own vector Map ID (Tilt + Rotation), in the
+     Maps key's project, so 3D Review works on every host that serves this
+     page without a per-browser setting. Settings > API Keys still wins. */
+  googleMapsMapId: "7fc4941eb4ace50c2cdcb087"
 };
 
 /* --- API KEY OVERRIDE ------------------------------------------------
@@ -6214,24 +6230,24 @@ const ICONS={
     ${[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>`<line x1="${i*5}" y1="52" x2="${i*5+4}" y2="57" stroke="#5C3D11" stroke-width="0.6" opacity="0.5"/>`).join('')}
     <!-- Pole base flange / ground plate -->
     <rect x="24" y="50" width="12" height="3" rx="0.5" fill="#3D2800" stroke="#5C3D11" stroke-width="0.8"/>
-    <!-- Main pole shaft -- tapered wood pole -->
+    <!-- Main pole shaft: tapered wood pole -->
     <polygon points="26,4 34,4 33,51 27,51" fill="url(#wood-${s})" stroke="#4A2C00" stroke-width="1.2"/>
     <!-- Pole outer edge highlight (simulate round pole) -->
     <line x1="26" y1="4" x2="27" y2="51" stroke="rgba(255,200,100,.15)" stroke-width="1.5" stroke-linecap="round"/>
-    <!-- Step bolts (climbing steps) -- right side -->
+    <!-- Step bolts (climbing steps), right side -->
     ${[15,22,29,36,43].map(y=>`
       <rect x="33" y="${y-0.8}" width="5" height="1.6" rx="0.5" fill="#888" stroke="#666" stroke-width="0.4"/>
       <circle cx="37.5" cy="${y}" r="0.8" fill="#AAA"/>
     `).join('')}
     <!-- Cross-arm (horizontal member) -->
     <rect x="8" y="9" width="44" height="4" rx="1" fill="#5C3A10" stroke="#3D2800" stroke-width="1.2"/>
-    <!-- Cross-arm hardware -- through-bolt in center -->
+    <!-- Cross-arm hardware: through-bolt in center -->
     <rect x="28.5" y="7" width="3" height="8" rx="0.5" fill="#888" stroke="#666" stroke-width="0.5"/>
     <circle cx="30" cy="11" r="1.8" fill="#777" stroke="#555" stroke-width="0.5"/>
     <!-- Cross-arm braces (diagonal) -->
     <line x1="27" y1="13" x2="14" y2="10" stroke="#3D2800" stroke-width="1" stroke-linecap="round"/>
     <line x1="33" y1="13" x2="46" y2="10" stroke="#3D2800" stroke-width="1" stroke-linecap="round"/>
-    <!-- Insulators (glass/porcelain pin insulators) -- 3 across cross-arm -->
+    <!-- Insulators (glass/porcelain pin insulators), 3 across cross-arm -->
     ${[[13,9],[30,9],[47,9]].map(([ix,iy])=>`
       <rect x="${ix-2}" y="${iy-3}" width="4" height="5" rx="1" fill="#8BAABF" stroke="#5A7A8A" stroke-width="0.7"/>
       <ellipse cx="${ix}" cy="${iy-3}" rx="2.5" ry="1" fill="#B8CDD8" stroke="#5A7A8A" stroke-width="0.5"/>
@@ -9562,7 +9578,11 @@ function renderEl(el){
               fill="none" stroke="${_padK.edge}" stroke-width="3"/>
       </svg>`;
     })() : '';
-    inner=`${_pad}<div class="elbody eq-node" style="width:${sz}px;transform:rotate(${el.rot||0}deg);position:relative;z-index:1">
+    /* The palette charger carries its mounting too, through the same
+       helper the guided-build renderer uses. */
+    let _eqMount='';
+    try{ if(window.OmegaEVMount) _eqMount=OmegaEVMount.overlay(el, sz, sz); }catch(_e){}
+    inner=`${_pad}${_eqMount}<div class="elbody eq-node" style="width:${sz}px;transform:rotate(${el.rot||0}deg);position:relative;z-index:1">
       ${fn(sz)}
     </div>
     ${(!el.hideLabel && el.eqId !== 'bollard') ? `<div class="eq-lbl-wrap" data-lid="${el.id}" style="position:absolute;left:${sz/2+ldx}px;top:${sz/2+ldy}px;transform:translate(-50%,0);cursor:grab;z-index:10;pointer-events:auto">
@@ -9583,23 +9603,12 @@ function renderEl(el){
     // (mirror across trench) and rotate for field-accurate placement.
     var gw=el.w||60, gh=el.h||Math.round(gw*(el.aspect||0.72));
     wrap.style.width=gw+'px'; wrap.style.height=gh+'px';
-    var _EVR=(typeof EVRENDER!=='undefined')?EVRENDER:(window.EVRENDER||{});
-    var rf=(_EVR[el.evKind]||_EVR.service||function(w,h){return '<svg width="'+w+'" height="'+(h||w)+'" viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="3" fill="#37424f" stroke="#8b98a5" stroke-width="1.5"/></svg>';});
     var flip=el.flip?' scaleX(-1)':'';
-    // Chargers: if the selected DCFC model shipped a real photo (evImg), render
-    // that PNG to scale instead of the synthetic vector cabinet.
-    var _gearHtml;
-    if(el.evKind==='charger' && el.evImg){
-      _gearHtml='<img src="'+el.evImg+'" alt="charger" style="width:100%;height:100%;object-fit:contain;display:block" draggable="false">';
-    } else {
-      var _visuals=window.OmegaEquipmentVisuals;
-      var _gearKind=el.evKind==='service'?'meter':el.evKind;
-      if(el.evKind==='service' && el.svcPedestal && ICONS.svcped)
-        _gearHtml=ICONS.svcped(Math.min(gw,gh||gw));   /* a service pedestal wears its own symbol */
-      else if(_visuals && (_gearKind==='meter' || (_gearKind==='panel' && _visuals.resolve(el,'panel'))))
-        _gearHtml=_visuals.symbol(_gearKind,gw,gh);
-      else _gearHtml=rf(gw,gh);
-    }
+    /* The symbol is omegaGearSymbol's to choose — the ONE rule the legend
+       asks too, so the plan and the key cannot draw different artwork for
+       the same object (the product photo, the service pedestal, the
+       catalogue's metered gear, else the plan view) . */
+    var _gearHtml=omegaGearSymbol(el,gw,gh);
     /* Bollard protection pad. The earlier version of this only ran in the
        type==='eq' branch, but guided builds place chargers as type
        'evgear' with the role on .evKind -- so it never appeared on the
@@ -9633,7 +9642,12 @@ function renderEl(el){
         + '<rect x="1.5" y="1.5" width="'+(_pw2-3)+'" height="'+(_ph2-3)+'" rx="3" fill="none" stroke="'+_padK.edge+'" stroke-width="3"/>'
         + '</svg>';
     }
-    inner=_evPad+'<div class="elbody evgear-node" style="position:relative;z-index:1;width:'+gw+'px;height:'+gh+'px;transform:rotate('+(el.rot||0)+'deg)'+flip+';transform-origin:center">'
+    /* HOW IT IS MOUNTED, ON THE DRAWING. Between the bollard island and
+       the cabinet: the island is the stall footprint, the mount is the
+       thing the cabinet is fixed to. */
+    var _evMount='';
+    try{ if(window.OmegaEVMount) _evMount=OmegaEVMount.overlay(el, gw, gh); }catch(_e){}
+    inner=_evPad+_evMount+'<div class="elbody evgear-node" style="position:relative;z-index:1;width:'+gw+'px;height:'+gh+'px;transform:rotate('+(el.rot||0)+'deg)'+flip+';transform-origin:center">'
       + _gearHtml + '</div>'
       + ((!el.hideLabel) ? '<div class="eq-lbl-wrap" data-lid="'+el.id+'" style="position:absolute;left:'+(gw/2+(el.lblDx||0))+'px;top:'+(gh+(el.lblDy||6))+'px;transform:translate(-50%,0);cursor:grab;z-index:10;pointer-events:auto">'
         + '<button class="lbl-hide-btn" onclick="event.stopPropagation();toggleElLabel(\''+el.id+'\')" title="Hide label" style="position:absolute;top:-6px;right:-6px;width:14px;height:14px;border-radius:50%;background:rgba(100,100,120,.8);border:none;color:rgba(255,255,255,.7);font-size:9px;line-height:1;cursor:pointer;padding:0;display:none;align-items:center;justify-content:center;z-index:20">x</button>'
@@ -9786,6 +9800,56 @@ function showProps(id){
       var _s=document.getElementById('p-evfuture-sum');
       if(_s) _s.textContent=OmegaEVFuture.summary();
     } else if(_row){ _row.style.display='none'; }
+  }catch(_e){}
+
+  /* ── MOUNTING ──────────────────────────────────────────────────────
+     Which chargers stand on a pedestal and which hang off the building.
+     Beside the future-proof row and for the same reason: this is a thing
+     a charger IS, so it belongs in the panel that opens when you click
+     one, not behind a ribbon button somebody has to know about. */
+  try{
+    var _mf=document.getElementById('pf');
+    var _mrow=document.getElementById('p-evmount-row');
+    var _isMnt = window.OmegaEVMount && OmegaEVMount.isCharger(el);
+    if(_mf && _isMnt){
+      if(!_mrow){
+        _mrow=document.createElement('div');
+        _mrow.id='p-evmount-row';
+        _mrow.style.cssText='margin:8px 0;padding:8px 10px;background:rgba(215,222,230,.06);'
+          +'border:1px solid rgba(215,222,230,.22);border-radius:7px';
+        _mrow.innerHTML='<div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:5px">Mounting</div>'
+          +'<div style="display:flex;gap:6px">'
+          +'<button type="button" data-mount="pedestal" class="evmnt-b" style="flex:1;padding:6px 4px;border-radius:6px;cursor:pointer;font-size:10px;font-weight:700">Pedestal</button>'
+          +'<button type="button" data-mount="wall" class="evmnt-b" style="flex:1;padding:6px 4px;border-radius:6px;cursor:pointer;font-size:10px;font-weight:700">Wall</button>'
+          +'</div>'
+          +'<div style="font-size:9px;color:var(--sub);margin-top:5px;line-height:1.45">'
+          +'Drawn on the site map and split out in the legend, so the sheet says which units '
+          +'stand on a pedestal and which are fixed to the building.</div>'
+          +'<div id="p-evmount-sum" style="font-size:9px;color:var(--sub);margin-top:5px"></div>';
+        _mf.appendChild(_mrow);
+        _mrow.querySelectorAll('.evmnt-b').forEach(function(b){
+          b.addEventListener('click',function(){
+            var cur=S.elements.find(function(x){return x.id===S.sel;});
+            if(!cur) return;
+            OmegaEVMount.setMount(cur, this.getAttribute('data-mount'));
+            OmegaEVMount.refresh();
+            showProps(S.sel);
+          });
+        });
+      }
+      _mrow.style.display='block';
+      var _cm=OmegaEVMount.mountOf(el);
+      _mrow.querySelectorAll('.evmnt-b').forEach(function(b){
+        var on=b.getAttribute('data-mount')===_cm;
+        b.style.background = on ? 'var(--accent)' : 'var(--surface)';
+        b.style.color      = on ? '#0B1622' : 'var(--text)';
+        b.style.border     = '1px solid '+(on ? 'var(--accent)' : 'var(--border)');
+      });
+      var _ms=document.getElementById('p-evmount-sum');
+      if(_ms) _ms.textContent = OmegaEVMount.isDual(el)
+        ? ('This placement is one dual-port pedestal carrying ' + (el.units||2) + ' units. ' + OmegaEVMount.summary())
+        : OmegaEVMount.summary();
+    } else if(_mrow){ _mrow.style.display='none'; }
   }catch(_e){}
 
   /* DCFC size + shared-trench controls, for chargers only. */
@@ -11384,6 +11448,10 @@ function _padModalConfirm(){
   window._padSpec=JSON.parse(JSON.stringify(spec));
   var m=document.getElementById('pad-modal'); if(m) m.style.display='none';
   var opts={ assembly:_cbChecked('pad-assembly'), fence:_cbChecked('pad-fence'), bollards:_cbChecked('pad-bollards') };
+  /* the pad and the fence line are the person's to size (2026-12-29) */
+  if(document.getElementById('pad-conc')) opts.pad=_cbChecked('pad-conc');
+  var _mg=parseFloat((document.getElementById('pad-conc-mg')||{}).value); if(_mg>=0 && isFinite(_mg)) opts.padMargin=_mg;
+  var _fc=parseFloat((document.getElementById('pad-fence-clr')||{}).value); if(_fc>=0 && isFinite(_fc)) opts.fenceClear=_fc;
   var qty=parseInt((document.getElementById('pad-qty')||{}).value,10)||1;
   var cols=parseInt((document.getElementById('pad-cols')||{}).value,10)||0;
   window._padQty=qty; window._padCols=cols; window._padOpts=opts;
@@ -11402,25 +11470,47 @@ function _padModalConfirm(){
 function _doPlaceBesPadGrid(p,spec,opts,qty,cols){
   qty=Math.max(1,Math.min(50,qty|0));
   var ppf=(S.pxPerFt && S.pxPerFt>0) ? S.pxPerFt : 6;
-  /* footprint estimate: row of bess+aux, plus fence clearance + gutter, in px */
-  var auxDefs=opts.assembly?_asmAuxSpecs():[];
-  var rowLf=spec.lf; for(var a=0;a<auxDefs.length;a++){ rowLf+=auxDefs[a].lf+2.5; }
-  var clrFt=(opts.fence?10.5:(opts.bollards?2.33:2.0));
-  var cellWft=rowLf + clrFt*2 + 6;                 /* +6ft access gutter */
-  var cellHft=spec.wf + (opts.assembly?9:0) + clrFt*2 + 6;
-  var cellW=cellWft*ppf, cellH=cellHft*ppf;
+  var GUTTER_FT=6;                                  /* access between two yards */
   if(!cols||cols<1) cols=Math.max(1,Math.ceil(Math.sqrt(qty)));
   var rows=Math.ceil(qty/cols);
-  /* center the grid on p */
-  var totalW=(cols-1)*cellW, totalH=(rows-1)*cellH;
-  var x0=p.x-totalW/2, y0=p.y-totalH/2;
-  var placed=0;
-  for(var r=0;r<rows && placed<qty;r++){
-    for(var c=0;c<cols && placed<qty;c++){
-      _doPlaceBesPad({ x:x0+c*cellW, y:y0+r*cellH }, spec, opts);
-      placed++;
+  /* THE SPACING IS MEASURED, NOT ESTIMATED (2026-12-29). It was worked out
+     from the unit's length with the gear in a row beside it, but the gear is
+     drawn in a COLUMN, and the pad margin and a fence clearance typed on the
+     dialog were not in it at all: at a 20 ft clearance each yard stood 4 ft
+     inside its neighbour's fence. The first unit is placed, its yard (the
+     parts, out to the fence or the bollards) is read off the drawing, and
+     every other unit is spaced by that plus the gutter. One history step. */
+  var _place=function(){
+    /* a throwaway unit, measured and taken off again: the anchor engine
+       stamps a shape where it is first drawn, so the unit that is measured
+       is never the one that is kept */
+    var first=S.shapes.length;
+    _doPlaceBesPad({ x:p.x, y:p.y }, spec, opts);
+    var a=S.shapes[first], cellW, cellH, offX=0, offY=0;
+    if(a && a.kind==='assembly' && a.parts && a.parts.length){
+      var bb=_asmPartsBBoxPx(a, ppf);
+      var clr=Math.max(a.hasFence?(+a.fenceClear||0):0, a.hasBollards?(+a.bollardOffset||0):0)*ppf;
+      cellW=bb.w+clr*2+GUTTER_FT*ppf; cellH=bb.h+clr*2+GUTTER_FT*ppf;
+      /* the yard is not centred on the unit: the gear column hangs off one end */
+      offX=(bb.x+bb.w/2)-a.cx; offY=(bb.y+bb.h/2)-a.cy;
+    } else {
+      /* a plain pad: its own footprint and a walkway */
+      cellW=(spec.lf+2*2+GUTTER_FT)*ppf; cellH=(spec.wf+2*2+GUTTER_FT)*ppf;
     }
-  }
+    while(S.shapes.length>first){
+      var gone=S.shapes.pop();
+      try{ var gn=document.querySelector('#csvg [data-shid="'+gone.id+'"]'); if(gn && gn.parentNode) gn.parentNode.removeChild(gn); }catch(e){}
+    }
+    var x0=p.x-(cols-1)*cellW/2-offX, y0=p.y-(rows-1)*cellH/2-offY;
+    var placed=0;
+    for(var r=0;r<rows && placed<qty;r++){
+      for(var c=0;c<cols && placed<qty;c++){
+        _doPlaceBesPad({ x:x0+c*cellW, y:y0+r*cellH }, spec, opts);
+        placed++;
+      }
+    }
+  };
+  if(typeof omegaHistBatch==='function') omegaHistBatch(_place); else _place();
   var f=_ppCollectFleet();
   showBanner('shape',' Placed '+qty+' units ('+cols+'\u00d7'+rows+' grid) \u2014 fleet: '+
     (f.totalKwh/1000).toFixed(2)+' MWh / '+(f.totalKw/1000).toFixed(2)+' MW');
@@ -11433,7 +11523,11 @@ function _doPlaceBesPad(p,spec,opts){
   /* `ppf || 6` again: 6 px/ft matches no map at any zoom. Ask the map. */
   var scale = ppf || (window.OmegaScale ? OmegaScale.pxPerFt() : 6);
   var wPx = spec.lf*scale, hPx = spec.wf*scale;
-  if(!opts.assembly && !opts.fence && !opts.bollards){
+  /* opts.pad: true puts a concrete pad under the unit, false leaves it
+     off; absent (every caller before 2026-12-29) is the old rule, a pad
+     whenever there is gear, a fence or bollards. */
+  var _wantPad=(opts.pad!=null) ? !!opts.pad : true;
+  if(!opts.assembly && !opts.fence && !opts.bollards && opts.pad!==true){
     /* plain pad only -- still stamp electrical/cost so it counts in the summary */
     var _pelec=_asmElecFromSpec(spec);
     var sh={ id:uid(), kind:'bespad', pts:[{x:p.x - wPx/2, y:p.y - hPx/2}],
@@ -11472,7 +11566,7 @@ function _doPlaceBesPad(p,spec,opts){
     }
   }catch(e){}
   var parts=[];
-  var padMargin=2.0;    /* ft of concrete around the whole group */
+  var padMargin=(opts.padMargin>=0 && isFinite(opts.padMargin)) ? +opts.padMargin : 2.0;    /* ft of concrete around the whole group */
   var gearVGap=2.5;     /* ft between stacked gear units (vertical) */
   var containerGap=3.0; /* ft between container right end and the gear column */
 
@@ -11497,7 +11591,7 @@ function _doPlaceBesPad(p,spec,opts){
   /* concrete pad encloses the combined footprint + margin, centered at (0,0) */
   var padLf=totalW + padMargin*2;
   var padWf=totalH + padMargin*2;
-  parts.push({ key:'concpad', label:'CONCRETE PAD', lf:padLf, wf:padWf, dx:0, dy:0, hatch:false, isPad:true });
+  if(_wantPad) parts.push({ key:'concpad', label:'CONCRETE PAD', lf:padLf, wf:padWf, dx:0, dy:0, hatch:false, isPad:true });
 
   /* container occupies the LEFT portion, vertically centered */
   var leftEdge = -totalW/2;
@@ -11539,7 +11633,9 @@ function _doPlaceBesPad(p,spec,opts){
               return !!opts.bollards;
             })(),
             sides:{ n:_sideVal, e:_sideVal, s:_sideVal, w:_sideVal },
-            fenceClear:10.5, bollardOffset:2.33, bollardSpacing:3.0, auxGap:3.0 };
+            fenceClear:(opts.fenceClear>=0 && isFinite(opts.fenceClear)) ? +opts.fenceClear : 10.5,
+            bollardOffset:2.33, bollardSpacing:3.0, auxGap:3.0 };
+  if(!_wantPad) asm.noPad=true;
   S.shapes.push(asm); renderShape(asm);
   updShapeCount(); pushHist();
   var bits=['pad'];
@@ -11808,11 +11904,16 @@ function _drawProtection(g, sh, bb, ppf){
     }
   }
   if(anyFence){
+    /* Under the fence line and centred. It stood on the top-left corner,
+       where the selection's corner and edge handles sit on a selected
+       unit and struck through it ("S▢URITY F▢E"). */
     var ft=_mkNS('text');
-    ft.setAttribute('x',fx+4); ft.setAttribute('y',fy-4);
+    ft.setAttribute('x',fx+fw/2); ft.setAttribute('y',fy+fh+13);
+    ft.setAttribute('text-anchor','middle');
     ft.setAttribute('fill',_shapeInk(sh)); ft.setAttribute('font-size','8');
     ft.setAttribute('font-family','monospace'); ft.setAttribute('pointer-events','none');
-    ft.textContent='SECURITY FENCE ('+sh.fenceClear+'\u2032 CLR)';
+    ft.setAttribute('data-asm-cap','fence');
+    ft.textContent='SECURITY FENCE ('+_fmtFt(+sh.fenceClear||0)+'\u2032 CLR)';
     g.appendChild(ft);
   }
 
@@ -11923,15 +12024,31 @@ function _asmRect(g, x, y, w, h, sw, hatch, label){
     inner.setAttribute('stroke-width','0.6'); inner.setAttribute('stroke-dasharray','2,2');
     g.appendChild(inner);
   }
-  if(label && w>16){
+  /* A label is drawn only where it FITS its box: the full name, else the
+     short one a plan set uses, else nothing (the panel lists every part).
+     At a live map's scale a 3 ft cabinet is a dozen pixels wide and its
+     name ran across its neighbours. */
+  var lab=_asmFitLabel(label, w, h, 7);
+  if(lab){
     var t=_mkNS('text');
     t.setAttribute('x',x+w/2); t.setAttribute('y',y+h/2);
     t.setAttribute('text-anchor','middle'); t.setAttribute('dominant-baseline','middle');
     t.setAttribute('fill',SHAPE_STROKE); t.setAttribute('font-size','7');
     t.setAttribute('font-family','monospace'); t.setAttribute('pointer-events','none');
-    t.textContent=label;
+    t.textContent=lab;
     g.appendChild(t);
   }
+}
+/* Monospace at `fs` px is about 0.6 fs a character. */
+var _ASM_SHORT={ 'BATTERY INVERTER':'PCS', 'XFMR':'XFMR', 'AC DISCONNECT':'DISC', 'CONCRETE PAD':'PAD' };
+function _asmTextW(str, fs){ return String(str||'').length*fs*0.6; }
+function _asmFitLabel(label, w, h, fs){
+  if(!label) return '';
+  if(h<fs+2) return '';
+  if(_asmTextW(label, fs)<=w-4) return label;
+  var sh=_ASM_SHORT[String(label).toUpperCase()];
+  if(sh && _asmTextW(sh, fs)<=w-3) return sh;
+  return '';
 }
 function _renderAssembly(g, sh){
   var ppf=(S.pxPerFt && S.pxPerFt>0) ? S.pxPerFt : 6;
@@ -11954,6 +12071,7 @@ function _renderAssembly(g, sh){
 
   /* --- each part, individually selectable. Draw order = array order, so the
      concrete pad (index 0) sits behind the equipment on top of it. --- */
+  var _capLines=[];
   for(var pi=0;pi<sh.parts.length;pi++){
     (function(part, idx){
       var w=part.lf*ppf, h=part.wf*ppf;
@@ -11972,31 +12090,39 @@ function _renderAssembly(g, sh){
         cr.setAttribute('fill','rgba(200,200,200,0.06)');
         cr.setAttribute('stroke',_shapeInk(sh)); cr.setAttribute('stroke-width','2');
         pg.appendChild(cr);
-        var lbl=_mkNS('text');
-        lbl.setAttribute('x',px+4); lbl.setAttribute('y',py+11);
-        lbl.setAttribute('fill',_shapeInk(sh)); lbl.setAttribute('font-size','7');
-        lbl.setAttribute('font-family','monospace'); lbl.setAttribute('opacity','0.7');
-        lbl.setAttribute('pointer-events','none');
-        lbl.textContent='CONCRETE PAD '+_fmtFt(part.lf)+'\u2032 x '+_fmtFt(part.wf)+'\u2032';
-        pg.appendChild(lbl);
+        var _padTxt='CONCRETE PAD '+_fmtFt(part.lf)+'\u2032 x '+_fmtFt(part.wf)+'\u2032';
+        if(_asmTextW(_padTxt,7)<=w-8 && h>=14){
+          var lbl=_mkNS('text');
+          lbl.setAttribute('x',px+4); lbl.setAttribute('y',py+11);
+          lbl.setAttribute('fill',_shapeInk(sh)); lbl.setAttribute('font-size','7');
+          lbl.setAttribute('font-family','monospace'); lbl.setAttribute('opacity','0.7');
+          lbl.setAttribute('pointer-events','none');
+          lbl.textContent=_padTxt;
+          pg.appendChild(lbl);
+        } else { _capLines.push(_padTxt); }
       } else {
         _asmRect(pg, px, py, w, h, isBatt?'2.5':'1.5', !isBatt, isBatt?null:part.label);
         if(isBatt){
-          var pt=_mkNS('text');
-          pt.setAttribute('x',pcx); pt.setAttribute('y',pcy);
-          pt.setAttribute('text-anchor','middle'); pt.setAttribute('dominant-baseline','middle');
-          pt.setAttribute('fill',_shapeInk(sh)); pt.setAttribute('font-size','9');
-          pt.setAttribute('font-family','monospace'); pt.setAttribute('pointer-events','none');
-          pt.textContent=(part.label||'BESS');
-          pg.appendChild(pt);
-          var pt2=_mkNS('text');
-          pt2.setAttribute('x',pcx); pt2.setAttribute('y',pcy+11);
-          pt2.setAttribute('text-anchor','middle'); pt2.setAttribute('dominant-baseline','middle');
-          pt2.setAttribute('fill',_shapeInk(sh)); pt2.setAttribute('font-size','7');
-          pt2.setAttribute('font-family','monospace'); pt2.setAttribute('opacity','0.8');
-          pt2.setAttribute('pointer-events','none');
-          pt2.textContent=_fmtFt(part.lf)+'\u2032 x '+_fmtFt(part.wf)+'\u2032';
-          pg.appendChild(pt2);
+          var _bName=(part.label||'BESS'), _bDim=_fmtFt(part.lf)+'\u2032 x '+_fmtFt(part.wf)+'\u2032';
+          /* inside the container when it holds them; under the assembly,
+             as one caption, when it does not */
+          if(_asmTextW(_bName,9)<=w-6 && h>=26){
+            var pt=_mkNS('text');
+            pt.setAttribute('x',pcx); pt.setAttribute('y',pcy);
+            pt.setAttribute('text-anchor','middle'); pt.setAttribute('dominant-baseline','middle');
+            pt.setAttribute('fill',_shapeInk(sh)); pt.setAttribute('font-size','9');
+            pt.setAttribute('font-family','monospace'); pt.setAttribute('pointer-events','none');
+            pt.textContent=_bName;
+            pg.appendChild(pt);
+            var pt2=_mkNS('text');
+            pt2.setAttribute('x',pcx); pt2.setAttribute('y',pcy+11);
+            pt2.setAttribute('text-anchor','middle'); pt2.setAttribute('dominant-baseline','middle');
+            pt2.setAttribute('fill',_shapeInk(sh)); pt2.setAttribute('font-size','7');
+            pt2.setAttribute('font-family','monospace'); pt2.setAttribute('opacity','0.8');
+            pt2.setAttribute('pointer-events','none');
+            pt2.textContent=_bDim;
+            pg.appendChild(pt2);
+          } else { _capLines.unshift(_bName+'  '+_bDim); }
         }
       }
       /* per-part interaction: mousedown selects the PART (not whole shape) */
@@ -12004,6 +12130,24 @@ function _renderAssembly(g, sh){
       pg.addEventListener('touchstart', function(ev){ _asmPartMouseDown(ev, sh.id, idx); }, {passive:false});
       g.appendChild(pg);
     })(sh.parts[pi], pi);
+  }
+  /* What did not fit its box, as ONE caption under the assembly (under
+     the fence caption where there is a fence): never across the gear. */
+  if(_capLines.length){
+    /* under the fence where there is one; else right under the parts (the
+       fence box is still fenceClear wide when no side carries a fence) */
+    var _pb=_asmPartsBBoxPx(sh, ppf);
+    var _cy0=anyFence ? (fy+fh+24) : (_pb.y+_pb.h+(sh.hasBollards?(+sh.bollardOffset||0)*ppf:0)+13);
+    for(var ci=0;ci<_capLines.length;ci++){
+      var ct=_mkNS('text');
+      ct.setAttribute('x',fx+fw/2); ct.setAttribute('y',_cy0+ci*10);
+      ct.setAttribute('text-anchor','middle');
+      ct.setAttribute('fill',_shapeInk(sh)); ct.setAttribute('font-size',ci===0?'8':'7');
+      ct.setAttribute('font-family','monospace'); ct.setAttribute('pointer-events','none');
+      ct.setAttribute('opacity',ci===0?'1':'0.8'); ct.setAttribute('data-asm-cap','part');
+      ct.textContent=_capLines[ci];
+      g.appendChild(ct);
+    }
   }
 }
 /* helpers for the parts model */
@@ -12023,6 +12167,11 @@ function _fmtFt(v){ var n=Math.round(v*100)/100; return (n===Math.round(n))?Stri
 function _asmReflowPad(sh){
   if(!sh.parts) return;
   var cp=_asmConcPad(sh); if(!cp) return;
+  /* A pad sized by hand keeps the size and the place it was given
+     (2026-12-29, Tommy: "we need to be able to edit the concrete pad …
+     it may not need to be that big"). Fit to equipment in the panel
+     hands it back to this rule. */
+  if(sh.padCustom) return;
   var margin=(sh.padMargin!=null)?sh.padMargin:2.0;
   var minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9, any=false;
   for(var i=0;i<sh.parts.length;i++){
@@ -13783,7 +13932,9 @@ function _asmPartMouseDown(e, shId, idx){
   var xy=_evtXY(e);
   var part=sh.parts[idx];
   S.asmPartDrag=true; S.asmPartId=shId; S.asmPartIdx=idx;
-  S.asmPartIsPad=(part.key==='concpad');   /* dragging concrete pad moves everything */
+  /* dragging the concrete pad moves everything; with no pad, the battery
+     is that handle (or the gear would be left behind where it stood) */
+  S.asmPartIsPad=(part.key==='concpad') || (!_asmConcPad(sh) && (part.isBattery||part.key==='bess'||part.key==='pad'));
   S.asmDox=xy.x; S.asmDoy=xy.y;
   S.asmCx0=sh.cx; S.asmCy0=sh.cy;
   S.asmPartDx0=part.dx; S.asmPartDy0=part.dy;
@@ -13853,12 +14004,16 @@ function _asmPlacePanel(p){
   if(!p) return;
   var sc=document.getElementById('sc'); if(!sc) return;
   var scR=sc.getBoundingClientRect();
-  var pR=p.getBoundingClientRect();
-  var left=pR.left, right=pR.right;
-  var lowest=scR.top+8;
+  var PW=236, EDGE=14, MINH=220;
   /* Candidates: anything positioned over the canvas that is not the panel
      itself and is currently visible. */
-  var cands=document.querySelectorAll('#sc > div, #sc > .ov, .canvas-top, #modebar, #arraybar, #layerbar');
+  var cands=[].slice.call(document.querySelectorAll('#sc > div, #sc > .ov, .canvas-top, #modebar, #arraybar, #layerbar'));
+  /* The status bar and the layer / verb bars are SIBLINGS of #sc that sit
+     over its top edge in their own, higher stacking context (#sc is
+     z-index 1 inside #cw), so no z-index on the panel can lift it above
+     them: it has to start below them. */
+  try{ var sib=sc.parentNode ? sc.parentNode.children : []; for(var q=0;q<sib.length;q++){ if(sib[q]!==sc) cands.push(sib[q]); } }catch(e){}
+  var chrome=[], railLeft=null;
   for(var i=0;i<cands.length;i++){
     var el=cands[i];
     if(el===p || p.contains(el)) continue;
@@ -13866,12 +14021,41 @@ function _asmPlacePanel(p){
     if(cs.display==='none' || cs.visibility==='hidden') continue;
     var r=el.getBoundingClientRect();
     if(r.height<=0 || r.width<=0) continue;
-    /* only things that sit ABOVE the panel and share its column */
+    /* A LAYER is not chrome. The live map (#gmap-wrap) and the element
+       layer (#els) are children of #sc too and fill it edge to edge;
+       measured as "a toolbar above the panel" they put its top at the
+       foot of the canvas with no height left, so on a live map the panel
+       opened where nobody could see it (2026-12-29: "it needs to allow me
+       to modify the size of the security perimeter like it used to").
+       Chrome is short. */
+    if(r.height>Math.max(200, scR.height*0.5)) continue;
+    /* only things that sit over the TOP of the canvas */
     if(r.bottom<=scR.top || r.top>scR.top+220) continue;
-    if(r.right<left+4 || r.left>right-4) continue;
-    if(r.bottom>lowest) lowest=r.bottom;
+    /* The view cube and the zoom buttons are a narrow rail down the right
+       edge. Stand beside them, not under them: under them the panel loses
+       a third of its height, over them the map loses its zoom. */
+    if(r.width<=96 && r.right>=scR.right-140){ if(railLeft==null || r.left<railLeft) railLeft=r.left; continue; }
+    chrome.push(r);
+  }
+  var offR=EDGE;
+  if(railLeft!=null){
+    var beside=Math.round(scR.right-railLeft)+8;
+    /* only where the canvas is wide enough to hold both */
+    if(scR.width>=PW+beside+8) offR=beside;
+  }
+  var right=scR.right-offR, left=right-PW;
+  var lowest=scR.top;
+  for(var k=0;k<chrome.length;k++){
+    var c=chrome[k];
+    if(c.right<left+4 || c.left>right-4) continue;      /* not in the panel's column */
+    if(c.bottom>lowest) lowest=c.bottom;
   }
   var top=Math.max(8, Math.round(lowest-scR.top)+8);
+  /* Whatever was measured, the panel is never placed where it cannot be
+     used: with less than MINH px left under it, it goes to the top and
+     wins the overlap (z-index 430, above in-canvas chrome). */
+  if(scR.height-top-16<MINH) top=8;
+  p.style.right=offR+'px';
   p.style.top=top+'px';
   p.style.maxHeight='calc(100% - '+(top+16)+'px)';
 }
@@ -13884,6 +14068,25 @@ window.addEventListener('resize', function(){
 function _closeAsmPanel(){
   var p=document.getElementById('asm-panel'); if(p) p.style.display='none';
 }
+/* THE BATTERY PANEL FOLLOWS UNDO AND REDO (2026-12-29). It edits one shape,
+   and an undo put that shape back as it was while the panel went on showing
+   the pad size, the pad switch and the fence clearance that had just been
+   taken back, so the next thing typed in it started from a figure that was
+   no longer on the drawing. Open, it is filled again from the shape as it
+   now is; if the step took the shape away, it closes. Called after every
+   undo and redo (the redo module's paint()). */
+function _asmPanelSync(){
+  var ap=document.getElementById('asm-panel');
+  if(!ap || ap.style.display==='none') return;
+  var sh=null;
+  for(var i=0;i<(S.shapes||[]).length;i++){ if(S.shapes[i] && S.shapes[i].id===ap._shId){ sh=S.shapes[i]; break; } }
+  if(!sh){ _closeAsmPanel(); _selAsmPart={ id:null, idx:-1 }; return; }
+  var ix=(_selAsmPart && _selAsmPart.id===sh.id && sh.parts && sh.parts[_selAsmPart.idx]) ? _selAsmPart.idx : 0;
+  _selAsmPart={ id:sh.id, idx:ix };
+  _fillAsmPanel(sh, ix);
+  try{ _highlightAsmPart(sh.id, ix); }catch(e){}
+}
+window._asmPanelSync=_asmPanelSync;
 function _buildAsmPanel(){
   var p=document.createElement('div');
   p.id='asm-panel';
@@ -13938,7 +14141,7 @@ function _fillAsmPanel(sh, activeIdx){
     var sel=(String(i)===String(activeIdx));
     h+='<div onclick="_asmSelectPart(\''+sh.id+'\','+i+')" style="display:flex;align-items:center;gap:6px;padding:5px 6px;margin-bottom:3px;border-radius:4px;cursor:pointer;background:'+(sel?'var(--hl-dim)':'transparent')+';border:1px solid '+(sel?'var(--hl)':'transparent')+'">';
     h+='<span style="flex:1;font-size:10px;color:var(--text)">'+(pt.label||pt.key)+'</span>';
-    h+='<span style="font-size:9px;color:var(--sub);font-family:monospace">'+pt.lf+'\u2032\u00d7'+pt.wf+'\u2032</span></div>';
+    h+='<span style="font-size:9px;color:var(--sub);font-family:monospace;white-space:nowrap">'+_fmtFt(pt.lf)+'\u2032\u00d7'+_fmtFt(pt.wf)+'\u2032</span></div>';
   }
   /* active part size editor */
   if(activeIdx>=0 && _parts[activeIdx]){
@@ -13946,11 +14149,13 @@ function _fillAsmPanel(sh, activeIdx){
     h+='<div style="border-top:1px solid var(--border);margin:8px 0;padding-top:8px">';
     h+='<div style="font-size:9px;color:var(--sub);letter-spacing:.06em;margin-bottom:5px">SIZE \u2014 '+(ap.label||ap.key)+' (ft)</div>';
     h+='<div style="display:flex;gap:6px;margin-bottom:6px">';
-    h+='<input type="number" id="asm-p-lf" value="'+ap.lf+'" step="0.5" min="0.5" oninput="_asmPartSize(\''+sh.id+'\','+activeIdx+')" style="flex:1;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px">';
+    h+='<input type="number" id="asm-p-lf" value="'+_fmtFt(ap.lf)+'" step="0.5" min="0.5" oninput="_asmPartSize(\''+sh.id+'\','+activeIdx+')" style="flex:1;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px">';
     h+='<span style="align-self:center;color:var(--sub)">\u00d7</span>';
-    h+='<input type="number" id="asm-p-wf" value="'+ap.wf+'" step="0.5" min="0.5" oninput="_asmPartSize(\''+sh.id+'\','+activeIdx+')" style="flex:1;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px">';
+    h+='<input type="number" id="asm-p-wf" value="'+_fmtFt(ap.wf)+'" step="0.5" min="0.5" oninput="_asmPartSize(\''+sh.id+'\','+activeIdx+')" style="flex:1;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px">';
     h+='</div></div>';
   }
+  /* the concrete pad under the equipment: on or off, its size, its margin */
+  if(sh.kind==='assembly') h+=_asmPadSection(sh);
   /* enclosure / perimeter protection (per side) */
   var sides=_asmSides(sh);
   h+='<div style="border-top:1px solid var(--border);margin:8px 0;padding-top:8px">';
@@ -13972,6 +14177,122 @@ function _fillAsmPanel(sh, activeIdx){
   if(_parts.length>1) h+='<button onclick="_asmResetLayout(\''+sh.id+'\')" style="width:100%;padding:7px;margin-top:4px;background:var(--panel);border:1px solid var(--border);color:var(--sub);border-radius:5px;font-size:10px;cursor:pointer;font-family:inherit">\u21ba Reset layout</button>';
   h+='</div>';
   p.innerHTML=h;
+}
+/* ── THE CONCRETE PAD ─────────────────────────────────────────────────
+   Tommy, 2026-12-29: "We need to be able to edit the concrete pad area
+   under the BESS as we may not need it or it may not need to be that big".
+   The pad is a part like any other (key 'concpad'), so everything that
+   reads the parts — the fence box, the 3D assembly, the plot plan, the
+   take-off — follows without a reader of its own. Three states:
+     · fitted   the pad wraps the equipment plus padMargin (the default,
+                and what Fit to equipment returns to)
+     · by hand  padCustom: the size typed stays through every reflow
+     · none     noPad: no part; the fence and bollards wrap the equipment */
+function _asmPadSection(sh){
+  var cp=_asmConcPad(sh), id=sh.id;
+  var inp='flex:1;min-width:0;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px';
+  var h='<div style="border-top:1px solid var(--border);margin:8px 0;padding-top:8px" id="asm-pad-sec">';
+  h+='<div style="font-size:9px;color:var(--sub);letter-spacing:.06em;margin-bottom:6px">CONCRETE PAD</div>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text);cursor:pointer;margin-bottom:6px">'+
+     '<input type="checkbox" id="asm-pad-on" '+(cp?'checked':'')+' onchange="_asmPadToggle(\''+id+'\')" style="width:13px;height:13px"> Concrete pad under the equipment</label>';
+  if(cp){
+    h+='<div style="font-size:9px;color:var(--sub);margin-bottom:4px">Length \u00d7 width (ft)</div>';
+    h+='<div style="display:flex;gap:6px;margin-bottom:6px">';
+    h+='<input type="number" id="asm-pad-lf" value="'+_fmtFt(cp.lf)+'" step="0.5" min="1" oninput="_asmPadSize(\''+id+'\')" style="'+inp+'">';
+    h+='<span style="align-self:center;color:var(--sub)">\u00d7</span>';
+    h+='<input type="number" id="asm-pad-wf" value="'+_fmtFt(cp.wf)+'" step="0.5" min="1" oninput="_asmPadSize(\''+id+'\')" style="'+inp+'">';
+    h+='</div>';
+    h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">'+
+       '<span style="font-size:10px;color:var(--sub)">Margin round equipment (ft)</span>'+
+       '<input type="number" id="asm-pad-mg" value="'+_fmtFt(sh.padMargin!=null?sh.padMargin:2)+'" step="0.25" min="0" oninput="_asmPadMargin(\''+id+'\')" style="width:64px;padding:4px;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:4px;font-size:11px"></div>';
+    h+='<div id="asm-pad-note" style="font-size:9px;color:var(--sub);line-height:1.4;margin-bottom:6px">'+_asmPadNote(sh)+'</div>';
+    h+='<button onclick="_asmPadFit(\''+id+'\')" style="width:100%;padding:5px;background:var(--panel);border:1px solid var(--border);color:var(--sub);border-radius:4px;font-size:9px;cursor:pointer;font-family:inherit">Fit to equipment</button>';
+  } else {
+    h+='<div style="font-size:9px;color:var(--sub);line-height:1.4">No pad: the equipment stands on grade (piers, gravel or its own skid). The fence and bollards wrap the equipment.</div>';
+  }
+  h+='</div>';
+  return h;
+}
+/* What the pad's size rests on, and how much slab that is. */
+function _asmPadNote(sh){
+  var cp=_asmConcPad(sh); if(!cp) return '';
+  var sf=Math.round(cp.lf*cp.wf);
+  return (sh.padCustom ? 'Sized by hand' : 'Fitted to the equipment') + ' \u00b7 ' + sf.toLocaleString() + ' sq ft of slab';
+}
+function _asmPadSyncInputs(sh){
+  var cp=_asmConcPad(sh); if(!cp) return;
+  var a=document.getElementById('asm-pad-lf'), b=document.getElementById('asm-pad-wf'), n=document.getElementById('asm-pad-note');
+  if(a && document.activeElement!==a) a.value=_fmtFt(cp.lf);
+  if(b && document.activeElement!==b) b.value=_fmtFt(cp.wf);
+  if(n) n.textContent=_asmPadNote(sh);
+}
+function _asmPadRedraw(sh, refill){
+  try{ if(typeof _geoRestampOne==='function') _geoRestampOne(sh); }catch(e){}
+  renderShape(sh);
+  if(_selShapeId===sh.id) _drawShapeHandles(sh);
+  var ap=_selAsmPart.id===sh.id?_selAsmPart.idx:-1;
+  if(refill) _fillAsmPanel(sh, ap);
+  _highlightAsmPart(sh.id, ap);
+  if(typeof updShapeCount==='function') updShapeCount();
+}
+function _asmPadToggle(shId){
+  var sh=S.shapes.find(function(s){return s.id===shId;}); if(!sh||!sh.parts) return;
+  var on=!!(document.getElementById('asm-pad-on')||{}).checked;
+  var at=-1; for(var i=0;i<sh.parts.length;i++){ if(sh.parts[i].key==='concpad'){ at=i; break; } }
+  if(on && at<0){
+    /* first in the list: draw order is array order, and the pad lies under */
+    sh.parts.unshift({ key:'concpad', label:'CONCRETE PAD', lf:1, wf:1, dx:0, dy:0, hatch:false, isPad:true });
+    sh.noPad=false; sh.padCustom=false;
+    if(sh.padMargin==null) sh.padMargin=2.0;
+    _asmReflowPad(sh);
+    if(_selAsmPart.id===shId && _selAsmPart.idx>=0) _selAsmPart.idx++;
+  } else if(!on && at>=0){
+    sh.parts.splice(at,1);
+    sh.noPad=true; sh.padCustom=false;
+    if(_selAsmPart.id===shId){
+      if(_selAsmPart.idx===at) _selAsmPart.idx=-1;
+      else if(_selAsmPart.idx>at) _selAsmPart.idx--;
+    }
+  } else return;
+  _asmPadRedraw(sh, true);
+  pushHist();
+  showBanner('shape', on ? ' Concrete pad added, fitted to the equipment' : ' Concrete pad removed \u2014 the equipment stands on grade');
+}
+function _asmPadSize(shId){
+  var sh=S.shapes.find(function(s){return s.id===shId;}); if(!sh) return;
+  var cp=_asmConcPad(sh); if(!cp) return;
+  var lf=parseFloat((document.getElementById('asm-pad-lf')||{}).value);
+  var wf=parseFloat((document.getElementById('asm-pad-wf')||{}).value);
+  if(!(lf>0) && !(wf>0)) return;
+  if(lf>0 && isFinite(lf)) cp.lf=lf;
+  if(wf>0 && isFinite(wf)) cp.wf=wf;
+  sh.padCustom=true;
+  _asmPadRedraw(sh, false);
+  _asmPadSyncInputs(sh);
+  _asmPadHist();
+}
+function _asmPadMargin(shId){
+  var sh=S.shapes.find(function(s){return s.id===shId;}); if(!sh) return;
+  var mg=parseFloat((document.getElementById('asm-pad-mg')||{}).value);
+  if(!(mg>=0) || !isFinite(mg)) return;
+  sh.padMargin=mg; sh.padCustom=false;
+  _asmReflowPad(sh);
+  _asmPadRedraw(sh, false);
+  _asmPadSyncInputs(sh);
+  _asmPadHist();
+}
+function _asmPadFit(shId){
+  var sh=S.shapes.find(function(s){return s.id===shId;}); if(!sh) return;
+  sh.padCustom=false;
+  _asmReflowPad(sh);
+  _asmPadRedraw(sh, true);
+  pushHist();
+}
+/* one undo step per run of typing, not one per keystroke */
+var _asmPadHistT=null;
+function _asmPadHist(){
+  if(_asmPadHistT) clearTimeout(_asmPadHistT);
+  _asmPadHistT=setTimeout(function(){ _asmPadHistT=null; try{ pushHist(); }catch(e){} }, 600);
 }
 function _asmSideRow(label, sideKey, val, shId){
   function opt(v,t){ return '<option value="'+v+'"'+(val===v?' selected':'')+'>'+t+'</option>'; }
@@ -14061,8 +14382,9 @@ function _asmPartSize(shId, idx){
   if(wf>0) sh.parts[idx].wf=wf;
   var pk=sh.parts[idx].key;
   if(pk==='bess'||pk==='pad'){ sh.lf=sh.parts[idx].lf; sh.wf=sh.parts[idx].wf; }
-  /* resizing equipment reflows the concrete pad to keep it enclosed */
-  if(pk!=='concpad') _asmReflowPad(sh);
+  /* resizing equipment reflows the concrete pad to keep it enclosed; a
+     size typed for the pad itself is the pad's from then on */
+  if(pk!=='concpad') _asmReflowPad(sh); else { sh.padCustom=true; _asmPadSyncInputs(sh); }
   renderShape(sh); _highlightAsmPart(shId, idx);
   if(_selShapeId===shId){ var s2=S.shapes.find(function(s){return s.id===shId;}); if(s2)_drawShapeHandles(s2); }
 }
@@ -19190,7 +19512,14 @@ function clearScale(){S.pxPerFt=null;document.getElementById('sc-lbl').textConte
 function updateRuler(){
   if(!S.pxPerFt){document.getElementById('ruler').style.display='none';return;}
   const u=S.unitLabel||'ft';const cands=[1,2,5,10,20,25,50,100,200,500];
-  const target=120;const nice=cands.reduce((p,c)=>Math.abs(c/S.pxPerFt-target)<Math.abs(p/S.pxPerFt-target)?c:p);
+  /* The bar is the candidate whose length ON SCREEN is nearest 120 px:
+     feet x px-per-foot. It was feet / px-per-foot, a number that is not a
+     length on screen at all, so the nearest to "120" was always the
+     largest candidate that stayed under it: 200 ft drawn 548 px wide at a
+     live map's zoom 20 and 500 ft drawn 2,740 px wide (off the screen) at
+     zoom 21. Longer candidates serve a zoomed-out parcel. */
+  const cands2=cands.concat([1000,2000,5000]);
+  const target=120;const nice=cands2.reduce((p,c)=>Math.abs(c*S.pxPerFt-target)<Math.abs(p*S.pxPerFt-target)?c:p);
   const barPx=Math.round(nice*S.pxPerFt);
   document.getElementById('ruler-bar').style.width=barPx+'px';
   document.getElementById('ruler-lbl').textContent=`${nice} ${u}`;
@@ -19256,7 +19585,7 @@ function renderLegend(){
 
   /* Placed equipment, grouped with counts (bollards etc. collapse). */
   try{
-    var counts={}, evMeta={}, _lblSeen={}, _lblOrder=[];
+    var counts={}, evMeta={}, _rowEl={}, _lblSeen={}, _lblOrder=[];
     /* 'eq' is the Insert-palette equipment. Guided builds place 'evgear' via
        _evAdd — the meter bank, outdoor panel, switchgear and every charger.
        Filtering to 'eq' alone meant an entire guided build produced a legend
@@ -19281,11 +19610,28 @@ function renderLegend(){
            double-count the same object. */
         if(e && e.id!=null && _fleetElIds[e.id]) return;
         var id=e.eqId||e.evKind||'jbox';
+        /* ── THE KEY DECIDES THE SYMBOL, SO IT MUST BE THE DRAWN ONE ─────
+           renderEl draws a service flagged svcPedestal with ICONS.svcped —
+           its own pedestal symbol — but the key here fell through to the
+           evKind, 'service', so the legend drew the utility-service glyph
+           and called it "Utility Service". Two different symbols for one
+           object on the same sheet is exactly what a reviewer queries.
+           A pedestal placed from Insert is already eqId 'svcped'; this
+           makes the guided-build one agree with it, which also merges the
+           two placement paths into a single row. */
+        if(e.type==='evgear' && e.evKind==='service' && e.svcPedestal) id='svcped';
         /* A future-proofed stall is not a charger the customer owns. Give it
            its own legend key so two installed and two future read as exactly
            that, instead of collapsing into one row of four. */
         try {
           if(window.OmegaEVFuture && OmegaEVFuture.isCharger(e) && OmegaEVFuture.isFuture(e)) id = id + '__future';
+        } catch(_e){}
+        /* ── WHICH ONES HANG ON THE WALL ─────────────────────────────────
+           A job mixes mounting types and the key has to say so, or eight
+           identical rows leave the installer guessing. Same device under
+           two mountings is two rows, each carrying its own symbol. */
+        try {
+          if(window.OmegaEVMount && OmegaEVMount.isCharger(e)) id = id + '__mnt-' + OmegaEVMount.key(e);
         } catch(_e){}
         /* EQ chargers carry no evModel, so record the catalog label for the
            future row too or it prints a raw id. */
@@ -19293,6 +19639,12 @@ function renderLegend(){
            chargers under the charger row, and the pedestal on its own row. */
         counts[id]=(counts[id]||0)+((e.type==='evgear' && e.units>1) ? e.units : 1);
         if(e.type==='evgear' && e.pedestal) counts['evpedestal']=(counts['evpedestal']||0)+1;
+        /* Keep the first element behind each row. The key cannot ask
+           omegaGearSymbol what this thing draws without the thing itself:
+           the symbol turns on the element's own fields (its product photo,
+           the pedestal flag, the catalogue reference), none of which
+           survive in a bare id. */
+        if(!_rowEl[id]) _rowEl[id]=e;
         /* Keep the real unit name and rating so the legend reads
            "Autel MaxiCharger AC Ultra", not "charger". */
         if(e.type==='evgear' && !evMeta[id]){
@@ -19346,16 +19698,43 @@ function renderLegend(){
         /* Last resort: never print a raw snake_case id at a customer. */
         return String(k).replace(/[_-]+/g,' ').replace(/\b\w/g,function(c){ return c.toUpperCase(); });
       }
-      var _isFut=/__future$/.test(id);
-      var _base=_isFut ? id.replace(/__future$/,'') : id;
-      if(_isFut && !eq) eq=(typeof EQ!=='undefined')?EQ.find(x=>x.id===_base):null;
+      /* Strip EVERY marker to get back to the catalogue id. These stack --
+         a future-proofed wall-mounted stall carries both -- so an anchored
+         "__future$" test stopped matching the moment a second marker was
+         appended after it, and the row fell back to a raw id and a junction
+         box icon. Order-independent, and the base is what the catalogue,
+         the icon table and DC_CATALOG are all looked up with. */
+      var _mntK=(/__mnt-([a-z]+)/.exec(id)||[])[1]||null;
+      var _isFut=/__future/.test(id);
+      var _base=id.replace(/__mnt-[a-z]+/,'').replace(/__future/,'');
+      if(_base!==id && !eq) eq=(typeof EQ!=='undefined')?EQ.find(x=>x.id===_base):null;
+      if(_base!==id && !dc) dc=(typeof DC_CATALOG!=='undefined')?DC_CATALOG[_base]:null;
       var label=(ev&&ev.label) ? ev.label
               : (eq ? eq.label
               : (dc ? (dc.model||dc.label||_prettyId(_base))
               : _prettyId(_base)));
       /* Say it on the drawing, not just in the estimate: a reviewer reading
          the legend has to be able to see which stalls are being built. */
+      if(_mntK && window.OmegaEVMount) label += ' \u2014 ' + OmegaEVMount.label(_mntK);
       if(_isFut) label += ' \u2014 future (conduit and breaker only)';
+      /* The key's symbol is the symbol on the map: the mounting swatch for
+         a charger, the catalogue icon for everything else. Resolved off the
+         BASE id, never the marked one, or every marked row prints a
+         junction box. */
+      /* ── THE KEY DRAWS WHAT THE MAP DREW ─────────────────────────────
+         A charger keeps its mounting swatch, which is what tells a
+         pedestal pair from the wall-mounted units. Everything a guided
+         build placed asks omegaGearSymbol — the SAME call renderEl makes
+         — so the outdoor panel, the meter bank, the switchgear and the
+         service pedestal are the artwork that is actually on the plan.
+         Only the Insert palette's own equipment falls through to ICONS,
+         which is what renderEl draws for those. */
+      var ico=null, _rel=_rowEl[id];
+      try{
+        if(_mntK && window.OmegaEVMount) ico=OmegaEVMount.swatch(_mntK,16);
+        else if(_rel && _rel.type==='evgear') ico=omegaGearSymbol(_rel,16,16);
+        else ico=((typeof ICONS!=='undefined' && ICONS[_base]) ? ICONS[_base] : ICONS.jbox)(16);
+      }catch(_e){ try{ ico=ICONS.jbox(16); }catch(_x){ ico=''; } }
       /* The same physical item can arrive under two ids — a battery placed as
          'acblock' in one build and 'bess' in another both read "BESS AC Block".
          Merge on the printed label so the legend lists equipment, not ids. */
@@ -19383,13 +19762,13 @@ function renderLegend(){
         if(!_lblSeen[label].sub && sub) _lblSeen[label].sub = sub;
         return;
       }
-      _lblSeen[label] = { id:id, label:label, qty:(counts[id]||0), sub:sub, order:_lblOrder.length };
+      _lblSeen[label] = { id:id, ico:ico, label:label, qty:(counts[id]||0), sub:sub, order:_lblOrder.length };
       _lblOrder.push(label);
     });
 
     _lblOrder.forEach(function(lb){
       var G=_lblSeen[lb];
-      eqRows+='<div class="li"><div class="li-ico">'+((ICONS[G.id]||ICONS.jbox)(16))+'</div>'
+      eqRows+='<div class="li"><div class="li-ico">'+(G.ico||'')+'</div>'
         +'<span class="li-txt">'+G.label+(G.qty>1?(' \u00d7'+G.qty):'')+(G.sub||'')+'</span></div>';
       eqCount+=G.qty;
     });
@@ -23879,6 +24258,7 @@ function undoLast(){
   if(typeof renderShape==='function') S.shapes.forEach(function(sh){renderShape(sh);});
   showProps(null);updCount();updCondStat();renderLegend();
   if(typeof updShapeCount==='function') updShapeCount();
+  try{ if(typeof _asmPanelSync==='function') _asmPanelSync(); }catch(e){}
 }
 
 // == KEYBOARD ================================================
@@ -28609,6 +28989,22 @@ async function _preCaptureNormalize(el) {
       // If the SVG has no explicit viewBox, give it one matching its box so the
       // rasterized image keeps the same coordinate space.
       if(!clone.getAttribute('viewBox')){ clone.setAttribute('viewBox','0 0 '+w+' '+h); }
+      /* ── A COMMENT CAN TAKE THE WHOLE SYMBOL OFF THE SHEET ───────────
+         The serialized clone is handed to an <img> as image/svg+xml, which
+         is parsed as XML — and XML forbids "--" INSIDE a comment. The HTML
+         parser accepts it, so the icon is perfect on screen and the drawing
+         looks right while you work; it is only the export that silently
+         loses it, because the Image() just fires onerror and we return.
+         That is what hid the utility pole: an authoring note reading
+         "Step bolts (climbing steps) -- right side". The comments carry
+         nothing visual, so strip them rather than trusting every future
+         edit to avoid a double hyphen. */
+      try{
+        var _cw = document.createTreeWalker(clone, NodeFilter.SHOW_COMMENT, null, false);
+        var _dead = [], _cn;
+        while((_cn = _cw.nextNode())) _dead.push(_cn);
+        _dead.forEach(function(n){ if(n.parentNode) n.parentNode.removeChild(n); });
+      }catch(e){}
       var svgStr = new XMLSerializer().serializeToString(clone);
       var url = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)));
       var drawn = await new Promise(function(resolve){
@@ -28697,6 +29093,13 @@ async function _preCaptureNormalize(el) {
      often enough to be unreliable. Rasterize them the same way. */
   var padSvgs = el.querySelectorAll('svg.ev-bollard-pad');
   for(var pi=0; pi<padSvgs.length; pi++){ await _rasterizeSvgInPlace(padSvgs[pi]); }
+
+  /* The mounting symbol (wall bracket / pedestal base plate) sits beside
+     the cabinet in the same way the bollard island does, so it needs the
+     same treatment -- it is the one thing on the sheet that says which
+     chargers hang off the wall and which stand on a pedestal. */
+  var mountSvgs = el.querySelectorAll('svg.ev-mount');
+  for(var mi=0; mi<mountSvgs.length; mi++){ await _rasterizeSvgInPlace(mountSvgs[mi]); }
 
   // The whole conduit + trench layer (single big SVG) — rasterize as one image
   // so every polyline, trench band, label and vertex lands on the export.
@@ -31731,6 +32134,61 @@ function _pcOutline(p){
   }catch(e){ if(window.console) console.warn('[parcels] outline:', e&&e.message); }
 }
 
+/* THE PARCEL AS THE SITE BOUNDARY (2026-12-29, Tommy: "the parcel mapping
+   and buildable area needs to work perfectly").
+
+   Parcel Lines found the lot and drew it, and then the boundary still had to
+   be traced over it by hand, corner by corner, before Buildable Area or a
+   layout would measure anything. The record's own outline is the boundary
+   now: its corners are placed on the drawing through the live map's
+   projection (the same one every anchor uses), as ONE polyline tagged the
+   site boundary, so the buildable area, the exclusions and the layouts read
+   it at once. It is the county's record, not a survey, and the shape says
+   where it came from. Re-doing it replaces the boundary, never adds a
+   second (OmegaSiteRoles: one parcel). The owner is never put on the
+   drawing. Returns { ok, reason } and says what it did. */
+function pcUseAsBoundary(){
+  var m=_pcMap(), p=null;
+  try{ var c=m && m.getCenter && m.getCenter(); if(c) p=_pcFoundAt(c.lat(), c.lng()); }catch(e){}
+  if(!p && _pc.found.length) p=_pc.found[_pc.found.length-1];
+  if(!p || !p.ring || p.ring.length<3){
+    var why=_pc.on ? 'No parcel has been found at the map centre yet. Centre the map on the lot and zoom in.'
+                   : 'Turn on View \u203a Parcel Lines and centre the map on the lot first.';
+    _pcSay(why, true);
+    return { ok:false, reason:why };
+  }
+  var ms=null, sz=null, pts=[], i, q;
+  try{ ms=(typeof _liveMapState==='function') ? _liveMapState() : null; sz=_getCanvasSize(); }catch(e){}
+  for(i=0;i<p.ring.length;i++){
+    q=sz ? _latLngToPx(+p.ring[i][0], +p.ring[i][1], ms, sz.w, sz.h) : null;
+    if(!q || !isFinite(q.x) || !isFinite(q.y)){
+      _pcSay('The parcel could not be placed on the drawing: the site map is not ready.', true);
+      return { ok:false, reason:'The site map is not ready.' };
+    }
+    pts.push({ x:Math.round(q.x*100)/100, y:Math.round(q.y*100)/100 });
+  }
+  /* a ring that repeats its first corner at the end is closed by the role, not twice */
+  if(pts.length>3 && Math.abs(pts[0].x-pts[pts.length-1].x)<0.5 && Math.abs(pts[0].y-pts[pts.length-1].y)<0.5) pts.pop();
+  if(pts.length<3){ _pcSay('That parcel record has no outline to use.', true); return { ok:false, reason:'No outline.' }; }
+  /* an outline taken from a record before is replaced: left behind it would
+     be a second lot line under the new one */
+  for(i=S.shapes.length-1;i>=0;i--){
+    if(S.shapes[i] && S.shapes[i].fromParcel){
+      try{ var on=document.querySelector('#csvg [data-shid="'+S.shapes[i].id+'"]'); if(on && on.parentNode) on.parentNode.removeChild(on); }catch(e){}
+      S.shapes.splice(i,1);
+    }
+  }
+  var sh={ id:uid(), kind:'polyline', pts:pts, style:'solid', color:SHAPE_STROKE,
+           fromParcel:{ apn:p.apn||'', source:p.source||'', acres:(p.acres!=null?p.acres:null) } };
+  S.shapes.push(sh);
+  try{ renderShape(sh); }catch(e){}
+  try{ if(typeof updShapeCount==='function') updShapeCount(); }catch(e){}
+  if(window.OmegaSiteRoles && OmegaSiteRoles.tag) OmegaSiteRoles.tag(sh, 'boundary');   /* tags, repaints, records the step */
+  else { try{ pushHist(); }catch(e){} }
+  _pcSay('Site boundary set from the parcel record: '+_pcDescribe(p)+'. It is the county\u2019s record, not a survey.', true);
+  return { ok:true, id:sh.id, corners:pts.length, parcel:{ apn:p.apn||'', acres:(p.acres!=null?p.acres:null), source:p.source||'' } };
+}
+
 /* The record already found that holds this point, or null. */
 function _pcFoundAt(lat, lng){
   var S=_pcSources(); if(!S) return null;
@@ -31982,6 +32440,9 @@ window.OmegaParcels={
   on:function(){ return _pcOn(true); },
   off:function(){ return _pcOff(true); },
   toggle:pcToggle,
+  useAsBoundary:function(){ return pcUseAsBoundary(); },
+  found:function(){ return _pc.found.length; },
+  isOn:function(){ return !!_pc.on; },
   opacity:function(v){
     var o=parseFloat(v); if(!isFinite(o)) return _pc.opacity;
     _pc.opacity=Math.max(0,Math.min(1,o));
@@ -38599,7 +39060,21 @@ function buildBOM() {
 
   // --- Storage-specific civil ---
   if (_hasBess) {
-    addItem('Component', 'Concrete pad (if not integrated)', '', 1, 'lot', 'Reinforced slab — verify with civil');
+    /* THE PADS THAT ARE DRAWN (2026-12-29). The line was one lot for every
+       storage job. A battery whose pad was taken off in its panel has none
+       to buy, and a pad sized by hand is that size: the placed assemblies
+       are counted, and only a job with no battery on the drawing keeps the
+       old allowance. */
+    var _padN = 0, _padSf = 0, _asmN = 0;
+    (S.shapes || []).forEach(function (sh) {
+      if (!sh || sh.kind !== 'assembly' || !sh.parts) return;
+      var isBat = sh.parts.some(function (q) { return q && (q.isBattery || q.key === 'bess' || q.key === 'pad'); });
+      if (!isBat) return;
+      _asmN++;
+      sh.parts.forEach(function (q) { if (q && q.key === 'concpad') { _padN++; _padSf += (+q.lf || 0) * (+q.wf || 0); } });
+    });
+    if (!_asmN) addItem('Component', 'Concrete pad (if not integrated)', '', 1, 'lot', 'Reinforced slab — verify with civil');
+    else if (_padN) addItem('Component', 'Concrete pad', Math.round(_padSf).toLocaleString('en-US') + ' sq ft', _padN, 'ea', 'Reinforced slab, as drawn — verify with civil');
   }
 
   // --- Bollards: only if shapes were flagged for impact protection ---
@@ -43509,6 +43984,20 @@ function _sPadDims(asm){
     }
   }
   if(cp){ d.padLf=cp.lf; d.padWf=cp.wf; }
+  else if(asm.parts && asm.parts.length){
+    /* NO PAD ON THE DRAWING (2026-12-29: the pad can be taken off in the
+       unit's panel). The detail was still drawn at a 26.5 x 16.5 ft slab
+       nobody placed. It is drawn to the equipment's own extent now, and the
+       sheet says the site map shows no slab under this unit. */
+    var x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+    for(var j=0;j<asm.parts.length;j++){
+      var q=asm.parts[j]; if(!q || !(q.lf>0) || !(q.wf>0)) continue;
+      x1=Math.min(x1,(+q.dx||0)-q.lf/2); x2=Math.max(x2,(+q.dx||0)+q.lf/2);
+      y1=Math.min(y1,(+q.dy||0)-q.wf/2); y2=Math.max(y2,(+q.dy||0)+q.wf/2);
+    }
+    if(x2>x1 && y2>y1){ d.padLf=Math.round((x2-x1)*100)/100; d.padWf=Math.round((y2-y1)*100)/100; }
+    d.noPad=true;
+  }
   if(bess){ d.bessLf=bess.lf; d.bessWf=bess.wf; d.model=bess.label||asm.model||'BESS'; }
   else { d.model=asm.model||'BESS'; }
   d.aux=aux;
@@ -43576,6 +44065,8 @@ function _ppRenderBessPad(sizeKey, street){
   s+=_sLeader(cX+cW+8, cY+6, cX+cW, cY+6, 'SIMPSON PAB8H W/ 9" EMBEDMENT','start');
   s+='<text x="'+(t1x+padW/2)+'" y="'+(t1y+padH+52)+'" font-size="7.5" fill="#1a1a1a" text-anchor="middle">MAINTENANCE ACCESS &amp; FIRE CLEARANCE PER CFC 1207.1-1207.9</text>';
   s+='<text x="'+t1x+'" y="'+(t1y-24)+'" font-size="10" font-weight="700" fill="#1a1a1a">1  '+_ppEsc(_v.padTitle)+'S - TOP VIEW   (SCALE: 1" = 2\')</text>';
+  /* the site map shows this unit with no slab: say so on the detail */
+  if(pd.noPad) s+='<text x="'+t1x+'" y="'+(t1y-40)+'" font-size="8" font-weight="700" fill="#b00020">NO CONCRETE PAD IS DRAWN UNDER THIS UNIT ON THE SITE MAP. TYPICAL SLAB DETAIL SHOWN TO THE EQUIPMENT EXTENT; FOUNDATION PER MANUFACTURER AND ENGINEER OF RECORD.</text>';
 
   /* ---- Detail 2: BESS PAD - SIDE VIEW (slab section) ---- */
   var s2x=90, s2y=t1y+padH+120, slabW=padW, slabH=48;
@@ -55352,7 +55843,14 @@ function initPinchZoom(){
 }
 
 // ── iOS input zoom fix (dynamic) ──────────────────────────────────────────
+/* A touch-first device only. iOS zooms the page when a field under 16px
+   takes focus; a desktop does not, and there this rewrote EVERY field's
+   inline size to 16px, so the dropdowns in the toolbars, the dialogs and
+   the BESS panel were drawn half again as large as designed (2026-12-29).
+   The phone stylesheet's own rule is unchanged. */
+var _COARSE=false; try{ _COARSE=!!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }catch(e){}
 function fixInputFontSize(root){
+  if(!_COARSE) return;
   (root||document).querySelectorAll('input,select,textarea').forEach(function(el){
     if(parseFloat(window.getComputedStyle(el).fontSize||'0')<16)el.style.fontSize='16px';
   });
@@ -61154,6 +61652,271 @@ var EVRENDER = {
 };
 /* Footprint (ft) for realistic scaling. Falls back to sensible defaults. */
 try{ window.EVRENDER = EVRENDER; }catch(e){}
+
+/* ══════════════════════════════════════════════════════════════════════
+ *  ONE OBJECT, ONE SYMBOL
+ *  ---------------------------------------------------------------------
+ *  A thing on the plan and its row in the key must be the SAME drawing.
+ *  They were not, because each side picked its own artwork: renderEl ran
+ *  a four-way branch (a charger's product photo, the service pedestal,
+ *  OmegaEquipmentVisuals for the metered gear, else EVRENDER's plan view)
+ *  while renderLegend reached straight into ICONS by id. For an outdoor
+ *  panel that meant a grey cabinet on the map and a green badge in the
+ *  key (Menachem, 172 Summer St, 2026-10-29: "the outdoor panel
+ *  disconnect is still not the same icon"), and the service pedestal was
+ *  the same fault one branch over, patched there rather than here.
+ *
+ *  So the branch lives in ONE function and both callers ask it. A symbol
+ *  added to either table, or a new rule for picking one, reaches the map
+ *  and the key together or not at all.
+ *
+ *  Sized by the caller: the map passes the element's own footprint in
+ *  pixels, the key passes its 16px swatch. Everything these tables return
+ *  carries a viewBox, so both scale from the same source.
+ * ══════════════════════════════════════════════════════════════════════ */
+function omegaGearSymbol(el, w, h){
+  if(!el) return '';
+  w = Math.max(2, Math.round(w||40)); h = Math.max(2, Math.round(h||w));
+  var ICO = (typeof ICONS!=='undefined') ? ICONS : (window.ICONS||{});
+  var EVR = (typeof EVRENDER!=='undefined') ? EVRENDER : (window.EVRENDER||{});
+  var vis = window.OmegaEquipmentVisuals;
+  /* A charger whose model shipped a real photo is drawn as that photo. */
+  if(el.evKind==='charger' && el.evImg)
+    return '<img src="'+el.evImg+'" alt="charger" style="width:100%;height:100%;'
+         + 'object-fit:contain;display:block" draggable="false">';
+  /* A service on a freestanding pedestal wears the pedestal, not a meter. */
+  if(el.evKind==='service' && el.svcPedestal && ICO.svcped)
+    return ICO.svcped(Math.min(w,h));
+  /* Gear that answers to a real product reference: the meter bank, and the
+     outdoor panel when the catalogue recognises it. */
+  var kind = (el.evKind==='service') ? 'meter' : el.evKind;
+  if(vis && (kind==='meter' || (kind==='panel' && vis.resolve(el,'panel')))){
+    try{ return vis.symbol(kind,w,h); }catch(e){}
+  }
+  /* Otherwise the plan view, and a plain cabinet for a role with none. */
+  if(typeof EVR[el.evKind]==='function'){
+    try{ return EVR[el.evKind](w,h); }catch(e){}
+  }
+  if(typeof EVR.service==='function'){
+    try{ return EVR.service(w,h); }catch(e){}
+  }
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">'
+       + '<rect x="2" y="2" width="36" height="36" rx="3" fill="#37424f" stroke="#8b98a5" stroke-width="1.5"/></svg>';
+}
+try{ window.omegaGearSymbol = omegaGearSymbol; }catch(e){}
+
+/* ══════════════════════════════════════════════════════════════════════
+ *  HOW A CHARGER IS MOUNTED
+ *  ---------------------------------------------------------------------
+ *  A job mixes mounting types: a pair of units share one dual-port floor
+ *  pedestal in the drive aisle while the rest hang off the building wall.
+ *  The drawing had no way to say that. Every charger drew as the same
+ *  free-standing cabinet, so the sheet showed eight identical units and
+ *  the mounting lived only in somebody's email — which is precisely the
+ *  detail an AHJ and the installer both need off the plan.
+ *
+ *  Mounting is a SITE decision, not a model property: most Level 2 units
+ *  ship with both a wall bracket and a pedestal kit (their own spec lines
+ *  read "wall/pedestal"). So it is a per-element field, defaulted from the
+ *  catalogue and changed on the element.
+ *
+ *    el.mount === 'wall'      wall-mounted, bracket on the building face
+ *    el.mount === 'pedestal'  floor pedestal (the default)
+ *    el.units  > 1            that pedestal carries two units, dual-port
+ *
+ *  THE SYMBOLS ARE TOLD APART BY FORM, NOT COLOUR. These sheets print as
+ *  "Technical (black on white)" for permit sets and go through a B&W
+ *  plotter; a distinction carried by hue alone disappears there. A wall
+ *  mount is the hatched wall face with brackets, a pedestal is a base
+ *  plate with anchor bolts — both read at any size, in any style.
+ * ══════════════════════════════════════════════════════════════════════ */
+var OmegaEVMount = (function(){
+  'use strict';
+  var INK = '#D7DEE6', DEEP = '#0E1620';
+
+  function isCharger(e){
+    return !!(e && ((e.type==='evgear' && e.evKind==='charger') ||
+                    (e.type==='eq' && e.eqId==='charger')));
+  }
+  /* The stored value wins. With nothing stored, a catalogue entry that
+     ships as a dual floor pedestal is one, and everything else defaults to
+     a pedestal — which is what the drawing already drew, so an existing
+     project opens looking exactly as it did before this shipped. */
+  function mountOf(e){
+    if(!e) return 'pedestal';
+    var m = String(e.mount||'').toLowerCase();
+    if(m==='wall'||m==='pedestal') return m;
+    return 'pedestal';
+  }
+  function isDual(e){ return !!(e && (e.units>1 || e.pedestal)); }
+  function setMount(e, m){
+    if(!e) return;
+    e.mount = (String(m).toLowerCase()==='wall') ? 'wall' : 'pedestal';
+  }
+  /* The legend key, so wall and pedestal units land on rows of their own
+     instead of collapsing into one "EV Charger x8". */
+  function key(e){ return mountOf(e)==='wall' ? 'wall' : (isDual(e) ? 'dual' : 'pedestal'); }
+  function label(k){
+    return k==='wall' ? 'wall-mounted'
+         : k==='dual' ? 'dual-port pedestal'
+         : 'pedestal-mounted';
+  }
+
+  /* ── THE PLAN SYMBOL ───────────────────────────────────────────────
+     Drawn in the element's own box plus a margin, UNDER the cabinet, so
+     the unit itself is untouched and anything already drawn on it (the
+     photo render, the future-proof colouring) still shows. */
+  /* How far the mount sticks out past the cabinet on every side. The
+     caller needs this to place the overlay, so it is derived once here
+     rather than guessed twice. */
+  function margin(w, h){
+    w = Math.max(8, Math.round(w||40)); h = Math.max(8, Math.round(h||w));
+    return Math.max(4, Math.round(Math.min(w,h)*0.30));
+  }
+  function symbol(kind, w, h, dual){
+    w = Math.max(8, Math.round(w||40)); h = Math.max(8, Math.round(h||w));
+    var m  = margin(w, h);   /* margin for the mount */
+    var W  = w + m*2, H = h + m*2;
+    var s  = '<svg class="ev-mount" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" '
+           + 'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    if(kind==='wall'){
+      /* The building face runs along the back edge: a heavy line with the
+         solid side hatched, which is how a wall reads on any plan, and two
+         short brackets tying the cabinet to it. */
+      var wy = m*0.42, t = Math.max(2, m*0.26);
+      s += '<rect x="'+(m*0.3)+'" y="'+wy+'" width="'+(W-m*0.6)+'" height="'+t+'" fill="'+INK+'"/>';
+      var n = Math.max(3, Math.round(W/Math.max(5,m*0.75)));
+      for(var i=0;i<n;i++){
+        var x0 = m*0.3 + (W-m*0.6)*(i/n);
+        s += '<line x1="'+x0+'" y1="'+wy+'" x2="'+(x0 - m*0.34)+'" y2="'+(wy - m*0.34)+'" '
+           + 'stroke="'+INK+'" stroke-width="'+Math.max(1,t*0.42)+'" opacity=".75"/>';
+      }
+      [0.34, 0.66].forEach(function(f){
+        s += '<rect x="'+(W*f - t*0.7)+'" y="'+(wy+t)+'" width="'+(t*1.4)+'" height="'+(m - wy - t + 2)+'" '
+           + 'fill="'+INK+'" opacity=".9"/>';
+      });
+    } else {
+      /* A base plate under the cabinet with anchor bolts at its corners.
+         A dual pedestal is ONE plate carrying both units, so it is drawn
+         as one plate with a centre post between the two port positions —
+         the thing that tells a reviewer two cabinets share one footing. */
+      var px = m*0.45, py = m*0.45;
+      var pw = W - px*2, ph = H - py*2;
+      s += '<rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" rx="'+Math.max(2,m*0.22)+'" '
+         + 'fill="'+DEEP+'" fill-opacity=".45" stroke="'+INK+'" stroke-width="'+Math.max(1.4,m*0.17)+'"/>';
+      var r = Math.max(1.3, m*0.17);
+      [[px+r*2.2, py+r*2.2],[px+pw-r*2.2, py+r*2.2],
+       [px+r*2.2, py+ph-r*2.2],[px+pw-r*2.2, py+ph-r*2.2]].forEach(function(p){
+        s += '<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+r+'" fill="none" stroke="'+INK+'" '
+           + 'stroke-width="'+Math.max(1,m*0.12)+'"/>';
+      });
+      if(dual){
+        /* THE MARKER HAS TO LIVE WHERE THE CABINET IS NOT. Drawn across the
+           middle of the plate it was perfect and invisible: the cabinet
+           renders over the mount, so a single and a dual pedestal came out
+           as the same picture — which is the one distinction being asked
+           for. Run the divider the full height of the plate so it reads in
+           the exposed band above and below the unit, and put a port mark in
+           that band for each of the two units sharing the footing. */
+        s += '<line x1="'+(W/2)+'" y1="'+py+'" x2="'+(W/2)+'" y2="'+(py+ph)+'" '
+           + 'stroke="'+INK+'" stroke-width="'+Math.max(1.6,m*0.2)+'" stroke-dasharray="'+(m*0.5)+' '+(m*0.34)+'"/>';
+        var pr = Math.max(1.4, m*0.19), by = py+ph-pr-Math.max(1,m*0.1);
+        [W*0.5-pw*0.22, W*0.5+pw*0.22].forEach(function(cx){
+          s += '<circle cx="'+cx+'" cy="'+by+'" r="'+pr+'" fill="'+INK+'"/>';
+        });
+      }
+    }
+    return s + '</svg>';
+  }
+  /* The legend swatch: the same two forms at badge size, around a stub
+     cabinet, so the key and the map carry one symbol between them. */
+  /* A dual pedestal is drawn in the key as what it is: ONE plate under TWO
+     cabinets. Carrying the distinction on a dashed line alone made the two
+     pedestal rows indistinguishable at 16px, which is the size the key is
+     actually read at. */
+  function swatch(k, size){
+    var s2 = size||16, dual = (k==='dual');
+    var h = Math.round(s2*0.52), w = Math.round(s2*(dual?0.66:0.42));
+    var m  = Math.max(2, Math.round(Math.min(Math.round(s2*0.42),h)*0.30));
+    var W  = w + m*2, H = h + m*2;
+    var sc = s2/Math.max(W,H);
+    var cabs;
+    if(dual){
+      var cw = (w - m*0.5)/2;
+      cabs = '<rect x="'+m+'" y="'+m+'" width="'+cw+'" height="'+h+'" rx="1.5" fill="#37424f" stroke="#8b98a5" stroke-width="1.1"/>'
+           + '<rect x="'+(m+cw+m*0.5)+'" y="'+m+'" width="'+cw+'" height="'+h+'" rx="1.5" fill="#37424f" stroke="#8b98a5" stroke-width="1.1"/>';
+    } else {
+      cabs = '<rect x="'+m+'" y="'+m+'" width="'+w+'" height="'+h+'" rx="1.5" fill="#37424f" stroke="#8b98a5" stroke-width="1.2"/>';
+    }
+    return '<svg width="'+s2+'" height="'+s2+'" viewBox="0 0 '+s2+' '+s2+'" xmlns="http://www.w3.org/2000/svg">'
+      + '<g transform="translate('+((s2-W*sc)/2)+','+((s2-H*sc)/2)+') scale('+sc+')">'
+      + symbol(k==='wall'?'wall':'pedestal', w, h, dual).replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'')
+      + cabs + '</g></svg>';
+  }
+
+  function counts(){
+    var out = { wall:0, pedestal:0, dual:0, dualUnits:0, total:0 };
+    try{
+      (S.elements||[]).forEach(function(e){
+        if(!isCharger(e)) return;
+        var n = (e.type==='evgear' && e.units>1) ? e.units : 1;
+        out.total += n;
+        var k = key(e);
+        if(k==='wall') out.wall += n;
+        else if(k==='dual'){ out.dual += 1; out.dualUnits += n; }
+        else out.pedestal += n;
+      });
+    }catch(e){}
+    return out;
+  }
+  function summary(){
+    var c = counts();
+    if(!c.total) return 'No EV chargers on the drawing.';
+    var bits = [];
+    if(c.dualUnits) bits.push(c.dualUnits+' on '+c.dual+' dual-port pedestal'+(c.dual===1?'':'s'));
+    if(c.pedestal)  bits.push(c.pedestal+' pedestal-mounted');
+    if(c.wall)      bits.push(c.wall+' wall-mounted');
+    return bits.join(' · ');
+  }
+  /* Redraw only the chargers, then the key. Same shape as the future-proof
+     module's refresh, and for the same reason: re-rendering drops the
+     selection class the renderer does not own. */
+  function refresh(){
+    try{
+      (S.elements||[]).forEach(function(e){
+        if(isCharger(e) && typeof _reRenderEl==='function'){ try{ _reRenderEl(e.id); }catch(x){} }
+      });
+      var sel = (typeof S!=='undefined') ? S.sel : null;
+      if(sel){ var n=document.querySelector('[data-elid="'+sel+'"]'); if(n) n.classList.add('sel'); }
+    }catch(e){}
+    try{ if(typeof renderLegend==='function') renderLegend(); }catch(e){}
+    try{ if(typeof pushHist==='function') pushHist(); }catch(e){}
+    try{ if(typeof _setSaved==='function') _setSaved('unsaved'); }catch(e){}
+  }
+
+  /* The overlay as renderEl drops it in: positioned, rotated with the unit
+     and inert. Both renderers call this, so the two placement paths — the
+     Insert palette and a guided build — cannot drift apart again.
+
+     The offset and the rotation go on the <svg> ITSELF, not on a wrapper
+     div, because that is what the export's rasterizer reads when it swaps
+     the symbol for a canvas (it prefers the SVG's own declared left/top
+     over a measured rect, which for a rotated element is the rotated
+     bounding box). A wrapper would put the raster back in the corner. */
+  function overlay(el, w, h){
+    if(!isCharger(el)) return '';
+    var m = margin(w, h);
+    return symbol(mountOf(el), w, h, isDual(el)).replace('<svg ',
+      '<svg style="position:absolute;left:'+(-m)+'px;top:'+(-m)+'px;'
+      + 'transform:rotate('+(+el.rot||0)+'deg);transform-origin:center;'
+      + 'pointer-events:none;z-index:0" ');
+  }
+
+  return { isCharger:isCharger, mountOf:mountOf, setMount:setMount, isDual:isDual,
+           key:key, label:label, symbol:symbol, swatch:swatch, margin:margin,
+           overlay:overlay, counts:counts, summary:summary, refresh:refresh };
+})();
+try{ window.OmegaEVMount = OmegaEVMount; }catch(e){}
 var EV_FOOTPRINT = {
   /* OMEGA PATCH 14 -- data-centre plant. */
   substation:{ lf:40.0, wf:30.0 },
@@ -120727,6 +121490,8 @@ window.OmegaBessSizerEngine={MONTHS:['Jan','Feb','Mar','Apr','May','Jun','Jul','
 
   /* A redo button that is always bright lies about whether it will work. */
   function paint() {
+    /* the battery panel shows the shape as the step left it */
+    try { if (typeof window._asmPanelSync === 'function') window._asmPanelSync(); } catch (e) {}
     try {
       var b = document.getElementById('rb-redo');
       if (b) {
@@ -158125,7 +158890,12 @@ function siteFacts(){
                energy campus has containers, transformers, a lattice
                dead-end, gravel yards and chain-link — and no streets, no
                kerbs and no parked cars anywhere near it. */
-            pods: 0, gensets: 0, substation: false, fences: 0, acres: 0, greenfield: false };
+            pods: 0, gensets: 0, substation: false, fences: 0, acres: 0, greenfield: false,
+            /* 2026-12-29: the battery sentence said "40 ft containers, each on
+               a low concrete plinth" whatever was drawn. A pad can now be
+               left off or resized and a unit is often 20 ft, so the words are
+               read off the placed battery, as the counts above are. */
+            bess: { padded: 0, bare: 0, fenced: 0, bollards: 0, maxLenFt: 0 } };
   try {
     var V = root.OmegaSiteVis && root.OmegaSiteVis._V && root.OmegaSiteVis._V();
     if (V && V.site && V.site.items) {
@@ -158136,7 +158906,24 @@ function siteFacts(){
           var m = it.arch.replace('solar-', '');
           if (f.mount.indexOf(m) < 0) f.mount.push(m);
         }
-        if (/^bess-/.test(it.arch)) f.storage++;
+        if (/^bess-/.test(it.arch)) {
+          f.storage++;
+          try {
+            var sh = it.ref || {}, ps = sh.parts || [], hasPad = false, len = 0;
+            ps.forEach(function (pt) {
+              var k = String((pt && pt.key) || '').toLowerCase();
+              if (k === 'concpad' || (pt && pt.isPad)) hasPad = true;
+              if (k === 'bess' || (pt && pt.isBattery)) len = Math.max(len, +pt.lf || 0, +pt.wf || 0);
+            });
+            if (ps.length) {
+              if (hasPad) f.bess.padded++; else f.bess.bare++;
+              if (sh.hasFence) f.bess.fenced++;
+              if (sh.hasBollards) f.bess.bollards++;
+            }
+            if (!len) len = Math.max(+it.lf || 0, +it.wf || 0);
+            if (len > f.bess.maxLenFt) f.bess.maxLenFt = len;
+          } catch (e) {}
+        }
         if (it.arch === 'compute-pod') f.pods++;
         if (it.arch === 'genset') f.gensets++;
         if (it.arch === 'substation') f.substation = true;
@@ -158197,10 +158984,18 @@ function greenfieldPrompt(f, light, mountRule){
     + 'and do not invent buildings, roads or equipment that is not in the view.');
 
   if (f.storage) {
-    parts.push('Battery enclosures: white 40 ft ISO-format containers with ribbed corrugated '
-      + 'sides, corner castings, door hardware on the end, and roof-mounted HVAC units \u2014 '
-      + 'set in straight ranks on a compacted crushed-stone pad, each on a low concrete plinth, '
-      + 'with even service aisles between rows.');
+    var bq = f.bess || {}, L = +bq.maxLenFt || 0;
+    var unit = (L && L <= 12)
+      ? 'white outdoor battery cabinets with louvred doors and a cooling unit on the end'
+      : ('white ' + ((L && L <= 26) ? '20 ft' : '40 ft') + ' ISO-format containers with ribbed corrugated '
+        + 'sides, corner castings, door hardware on the end, and roof-mounted HVAC units');
+    var seat = (bq.padded && !bq.bare) ? 'each on a low concrete pad exactly the size the view shows'
+      : (bq.bare && !bq.padded) ? 'standing directly on the compacted crushed stone, with no concrete pad under them'
+      : (bq.padded && bq.bare) ? 'on a low concrete pad only where the view shows one, the others standing directly on the crushed stone'
+      : 'each on a low concrete plinth';
+    parts.push('Battery enclosures: ' + unit + ' \u2014 in a compacted crushed-stone yard, '
+      + seat + (f.storage > 1 ? ', with even service aisles between them.' : '.'));
+    if (bq.bollards) parts.push('Yellow steel safety bollards stand round the battery exactly where the view shows short posts, and nowhere else.');
   }
   if (f.pods) {
     parts.push('Compute modules: white container-format data-centre pods in a regular grid, '
@@ -158220,9 +159015,13 @@ function greenfieldPrompt(f, light, mountRule){
     parts.push((mountRule(f) || '') + 'Solar: dark blue-black modules with thin silver framing '
       + 'in long even rows on low fixed-tilt racking, grass or bare earth between the rows.');
   }
-  if (f.fences) {
+  if (f.fences || (f.bess && f.bess.fenced)) {
     parts.push('Security fencing: galvanised chain-link on steel posts with a top rail and '
-      + 'three barbed strands on outward-canted arms, following the compound edges.');
+      + 'three barbed strands on outward-canted arms, '
+      + (f.fences ? 'following the compound edges' : 'round the battery yard')
+      + ', exactly on the line the view shows and no larger.');
+  } else if (f.storage) {
+    parts.push('There is no fence in the view: do not add one.');
   }
   parts.push('Ground and surroundings: compacted crushed-stone yards, graded dirt access '
     + 'roads with tyre tracks, mown grass and cropped farmland with hedgerows and field '
@@ -158659,6 +159458,86 @@ function enhance(dataUrl){
    not after. */
 var inFlight = false;
 
+/* THE RESULTS OF THIS SESSION (2026-12-29).
+
+   A second render used to wipe the first, so comparing daylight with dusk
+   meant downloading each one before asking for the next. The pictures made
+   since the page was opened are kept here, newest first, and shown as a
+   strip under the result; a click brings one back with its own Download.
+   Memory only: a render is a megabyte or more, and nothing here is a
+   record of the design. The eight most recent are kept. */
+var RESULTS = [], RESULTS_MAX = 8;
+var LOOKS = { day: 'Daylight', dusk: 'Dusk', diagram: 'Clean', graded: 'Graded' };
+
+function keepResult(url, look, kind, addr){
+  var now = new Date(), hh = now.getHours(), mm = now.getMinutes();
+  var rec = { url: url, look: look, kind: kind, addr: addr || '',
+              at: (hh % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + (hh < 12 ? ' am' : ' pm') };
+  RESULTS.unshift(rec);
+  if (RESULTS.length > RESULTS_MAX) RESULTS.length = RESULTS_MAX;
+  return rec;
+}
+
+function showResults(out, rec){
+  if (!out) return;
+  rec = rec || RESULTS[0];
+  out.innerHTML = '';
+  if (!rec) return;
+  var head = document.createElement('div');
+  head.id = 'omr-out-head';
+  head.style.cssText = 'font-size:9px;color:#64748B;text-transform:uppercase;'
+    + 'letter-spacing:.8px;font-weight:700;margin-bottom:6px';
+  head.textContent = rec.kind === 'graded'
+    ? 'Graded \u2014 every pixel is your model, nothing invented'
+    : 'Result \u00b7 ' + (LOOKS[rec.look] || 'Render') + ' \u00b7 ' + rec.at;
+  out.appendChild(head);
+  /* Built as a node, never as markup: the URL came from a service the
+     user can point anywhere. */
+  var im = document.createElement('img');
+  im.id = 'omr-out-img';
+  im.src = rec.url;
+  im.alt = rec.kind === 'graded' ? 'The 3D view, colour graded' : 'Artist\u2019s impression of the site';
+  im.style.cssText = 'width:100%;border-radius:8px;border:1px solid var(--border);display:block';
+  out.appendChild(im);
+  var a = document.createElement('a');
+  a.id = 'omr-out-dl';
+  a.href = rec.url;
+  a.download = (rec.addr ? rec.addr.replace(/[^\w\-]+/g,'-').toLowerCase().slice(0,50) : 'site')
+    + (rec.kind === 'graded' ? '-graded' : '-render' + (rec.look && rec.look !== 'day' ? '-' + rec.look : '')) + '.png';
+  a.textContent = '\u2193 Download';
+  a.style.cssText = 'display:inline-block;margin-top:10px;background:var(--surface);color:var(--text);'
+    + 'text-decoration:none;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:700';
+  out.appendChild(a);
+  if (RESULTS.length < 2) return;
+  var cap = document.createElement('div');
+  cap.style.cssText = 'font-size:9px;color:#64748B;text-transform:uppercase;letter-spacing:.8px;'
+    + 'font-weight:700;margin:14px 0 6px';
+  cap.textContent = 'This session \u00b7 ' + RESULTS.length + ' pictures';
+  out.appendChild(cap);
+  var strip = document.createElement('div');
+  strip.id = 'omr-history';
+  strip.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding-bottom:4px';
+  RESULTS.forEach(function (r) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', r === rec ? 'true' : 'false');
+    b.title = (r.kind === 'graded' ? 'Graded' : (LOOKS[r.look] || 'Render')) + ' \u00b7 ' + r.at;
+    b.style.cssText = 'flex:0 0 auto;width:118px;padding:0;background:var(--navy);cursor:pointer;'
+      + 'border-radius:7px;overflow:hidden;text-align:left;color:#8FA3B8;font-size:10px;'
+      + 'border:2px solid ' + (r === rec ? '#B45309' : 'var(--border)');
+    var t = document.createElement('img');
+    t.src = r.url; t.alt = '';
+    t.style.cssText = 'display:block;width:100%;height:66px;object-fit:cover';
+    var l = document.createElement('span');
+    l.style.cssText = 'display:block;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    l.textContent = (r.kind === 'graded' ? 'Graded' : (LOOKS[r.look] || 'Render')) + ' \u00b7 ' + r.at;
+    b.appendChild(t); b.appendChild(l);
+    b.onclick = function(){ showResults(out, r); };
+    strip.appendChild(b);
+  });
+  out.appendChild(strip);
+}
+
 function openDialog(){
   var old = document.getElementById('omega-render-modal');
   /* Reopening mid-render used to build a fresh, enabled button while the
@@ -158835,19 +159714,11 @@ function openDialog(){
     enhance(grabView()).then(function (url) {
       enh.disabled = false; enh.style.opacity = '1';
       enh.textContent = '\u25D0 Enhance this view \u2014 no service needed';
-      out.innerHTML = '<div style="font-size:9px;color:#64748B;text-transform:uppercase;'
-        + 'letter-spacing:.8px;font-weight:700;margin-bottom:6px">Graded \u2014 every pixel is your model, '
-        + 'nothing invented</div>'
-        + '<img src="' + url + '" style="width:100%;border-radius:8px;border:1px solid var(--border);display:block">';
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = (f.addr ? f.addr.replace(/[^\w\-]+/g,'-').toLowerCase().slice(0,50) : 'site') + '-graded.png';
-      a.textContent = '\u2193 Download';
-      a.style.cssText = 'display:inline-block;margin-top:10px;background:var(--surface);color:var(--text);'
-        + 'text-decoration:none;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:700';
-      out.appendChild(a);
+      showResults(out, keepResult(url, 'graded', 'graded', f.addr));
     });
   };
+  /* what was made earlier this session is still here when the dialog reopens */
+  if (RESULTS.length) showResults(document.getElementById('omr-out'));
 
   var go = document.getElementById('omr-go');
   if (!go) return;
@@ -158858,8 +159729,8 @@ function openDialog(){
     inFlight = true;
     go.disabled = true; go.style.opacity = '.65'; go.textContent = 'Rendering\u2026';
     msg.textContent = 'This takes 20\u201360 seconds at high quality.';
-    out.innerHTML = '';
-    render(document.getElementById('omr-style').value, function (url, err) {
+    var look = document.getElementById('omr-style').value;
+    render(look, function (url, err) {
       inFlight = false;
       if (!document.body.contains(go)) return;      /* dialog was closed */
       go.disabled = false; go.style.opacity = '1'; go.textContent = '\u2726 Render';
@@ -158874,21 +159745,7 @@ function openDialog(){
         return;
       }
       msg.textContent = 'Done.';
-      out.innerHTML = '<div style="font-size:9px;color:#64748B;text-transform:uppercase;'
-        + 'letter-spacing:.8px;font-weight:700;margin-bottom:6px">Result</div>';
-      /* Built as a node, never as markup: the URL came from a service the
-         user can point anywhere. */
-      var im = document.createElement('img');
-      im.src = url;
-      im.style.cssText = 'width:100%;border-radius:8px;border:1px solid var(--border);display:block';
-      out.appendChild(im);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = (f.addr ? f.addr.replace(/[^\w\-]+/g,'-').toLowerCase().slice(0,50) : 'site') + '-render.png';
-      a.textContent = '\u2193 Download';
-      a.style.cssText = 'display:inline-block;margin-top:10px;background:var(--surface);color:var(--text);'
-        + 'text-decoration:none;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:700';
-      out.appendChild(a);
+      showResults(out, keepResult(url, look, 'render', f.addr));
     }, document.getElementById('omr-aspect').value);
   };
 }
@@ -158902,6 +159759,7 @@ function esc(s){
 root.OmegaRender = {
   openDialog: openDialog, enhance: enhance,
   render: render, prompt: buildPrompt, facts: siteFacts, view: grabView, label: label,
+  results: function(){ return RESULTS.map(function (r) { return { look: r.look, kind: r.kind, at: r.at }; }); },
   setEndpoint: function (u) {
     try { u ? localStorage.setItem('omega.render.endpoint', u)
             : localStorage.removeItem('omega.render.endpoint'); } catch (e) {}
@@ -161781,6 +162639,9 @@ if (root.console && console.info) {
       try { if (typeof pushHist === 'function') pushHist(); } catch (e) {}
     },
     untag: untag,
+    /* Tag a shape this page just made (the county's parcel as the site
+       boundary, OmegaParcels.useAsBoundary). */
+    tag: function (sh, role) { return tagShape(sh, role || 'boundary'); },
     /* Mark whatever is selected, for a shape drawn before this existed.
        _selShapeId is the canonical selection in this build; S.selShape is
        a secondary. Neither path reorders S.shapes, because that would
@@ -171543,8 +172404,76 @@ if (root.console && console.info) {
     try { return (root._alExclusions || []).filter(function (z) { return z && z.length >= 3; }); }
     catch (e) { return []; }
   }
-  function setbackFt() {
+  /* THE SETBACK IS THE SITE'S, NOT A CONSTANT (2026-12-29).
+
+     It was the layout engine's 25 ft for every parcel, with nowhere to
+     change it, so a lot zoned for 10 ft or 50 ft measured wrong and said
+     nothing. It is typed on the panel now and kept ON the traced boundary
+     (buildSetbackFt), so it saves and loads with the drawing. A boundary
+     that was never traced (the largest closed shape stands in) keeps the
+     figure for this session only. Untyped, it is the engine's default. */
+  var sessionSetback = null;
+  var SETBACK_MAX = 500;
+  function setbackDefault() {
     try { return (root.OmegaEngine && root.OmegaEngine.DEFAULTS.setbackFt) || 25; } catch (e) { return 25; }
+  }
+  function boundaryShape() {
+    try {
+      var list = S_().shapes || [], i;
+      for (i = 0; i < list.length; i++) if (list[i] && list[i].omegaRole === 'boundary') return list[i];
+    } catch (e) {}
+    return null;
+  }
+  function setbackFt() {
+    var b = boundaryShape();
+    if (b && b.buildSetbackFt != null && isFinite(+b.buildSetbackFt) && +b.buildSetbackFt >= 0) return +b.buildSetbackFt;
+    if (sessionSetback != null) return sessionSetback;
+    return setbackDefault();
+  }
+  function setSetback(v) {
+    var txt = String(v == null ? '' : v).trim();
+    var b = boundaryShape();
+    if (txt === '') {
+      if (b) delete b.buildSetbackFt;
+      sessionSetback = null;
+    } else {
+      var n = +txt;
+      if (!isFinite(n) || n < 0 || n > SETBACK_MAX) return { ok: false, reason: 'The setback is a distance from 0 to ' + SETBACK_MAX + ' ft.' };
+      n = Math.round(n * 10) / 10;
+      if (b) b.buildSetbackFt = n; else sessionSetback = n;
+    }
+    try { if (typeof root.pushHist === 'function') root.pushHist(); } catch (e) {}
+    return { ok: true, setbackFt: setbackFt(), kept: !!b };
+  }
+
+  /* Battery yards: a placed BESS assembly spends the ground inside its
+     fence (or its bollard line; with neither, its own parts). They were not
+     counted, so "open ground" included the yard of every battery on the lot.
+     The yard is the assembly's own box, turned and moved as it is drawn. */
+  function yards() {
+    var out = [], P = ppf();
+    if (!(P > 0) || typeof root._asmPartsBBoxPx !== 'function') return out;
+    try {
+      (S_().shapes || []).forEach(function (sh) {
+        if (!sh || sh.kind !== 'assembly' || !sh.parts || !sh.parts.length) return;
+        var bb = root._asmPartsBBoxPx(sh, P);
+        var clr = Math.max(sh.hasFence ? (+sh.fenceClear || 0) : 0, sh.hasBollards ? (+sh.bollardOffset || 0) : 0) * P;
+        var x1 = bb.x - clr, y1 = bb.y - clr, x2 = bb.x + bb.w + clr, y2 = bb.y + bb.h + clr;
+        var poly = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
+        var rot = +sh.rot || 0, tx = +sh.tx || 0, ty = +sh.ty || 0, sc = +sh.scale || 1, c = null;
+        if (rot || tx || ty || sc !== 1) {
+          try { c = (typeof root._shapeCenter === 'function') ? root._shapeCenter(sh) : null; } catch (e) {}
+          if (!c) c = { x: +sh.cx || 0, y: +sh.cy || 0 };
+          var r = rot * Math.PI / 180, cos = Math.cos(r), sin = Math.sin(r);
+          poly = poly.map(function (q) {
+            var dx = (q.x - c.x) * sc, dy = (q.y - c.y) * sc;
+            return { x: c.x + dx * cos - dy * sin + tx, y: c.y + dx * sin + dy * cos + ty };
+          });
+        }
+        out.push({ label: sh.label || 'Battery', fenced: !!sh.hasFence, poly: poly, cells: 0 });
+      });
+    } catch (e) {}
+    return out;
   }
 
   /* Compounds the design drew, each with its own fence rectangle. */
@@ -171603,7 +172532,7 @@ if (root.console && console.info) {
     var cs = Math.max(w, h) / GRID;
     var nx = Math.max(1, Math.ceil(w / cs)), ny = Math.max(1, Math.ceil(h / cs));
     var cellSqft = (cs / P) * (cs / P);
-    var ex = exclusions(), comps = compounds(), arrs = arrays();
+    var ex = exclusions(), comps = compounds(), arrs = arrays(), yds = yards();
     var sbCells = (setbackFt() * P) / cs;
 
     /* Pass one: inside the parcel, and inside an exclusion. */
@@ -171653,7 +172582,7 @@ if (root.console && console.info) {
        setback ring is counted once, as exclusion, because taking it
        out twice is how a buildable figure ends up smaller than the
        ground it describes. */
-    var cGross = 0, cExcl = 0, cSetback = 0, cBuild = 0, cComp = 0, cPv = 0;
+    var cGross = 0, cExcl = 0, cSetback = 0, cBuild = 0, cComp = 0, cPv = 0, cYard = 0, cYardOut = 0;
     comps.forEach(function (c) { c.cells = 0; });
     arrs.forEach(function (a) { a.cells = 0; });
     for (j = 0; j < ny; j++) {
@@ -171662,13 +172591,18 @@ if (root.console && console.info) {
         k = j * nx + i;
         if (!inside[k]) continue;
         cGross++;
-        if (excl[k]) { cExcl++; continue; }
+        var xx = x1 + (i + 0.5) * cs, hit = false, inYard = false;
+        for (var y3 = 0; y3 < yds.length; y3++) {
+          if (pip(xx, yy, yds[y3].poly)) { inYard = true; break; }
+        }
+        /* a yard standing in an exclusion or in the setback is said, not
+           quietly dropped: it is equipment on ground that cannot be built on */
+        if (excl[k]) { cExcl++; if (inYard) cYardOut++; continue; }
         /* Half a cell: the parcel edge sits between the last outside
            centre and the first inside one, so measuring from centres
            alone loses half a cell of ring all the way round. */
-        if (dist[k] - 0.5 < sbCells) { cSetback++; continue; }
+        if (dist[k] - 0.5 < sbCells) { cSetback++; if (inYard) cYardOut++; continue; }
         cBuild++;
-        var xx = x1 + (i + 0.5) * cs, hit = false;
         for (var c2 = 0; c2 < comps.length; c2++) {
           var r = comps[c2].r;
           if (xx >= r.x1 && xx <= r.x2 && yy >= r.y1 && yy <= r.y2) {
@@ -171676,6 +172610,9 @@ if (root.console && console.info) {
           }
         }
         if (hit) continue;
+        /* a battery inside a fenced compound is the compound's ground: a
+           yard is counted only where it stands on its own, never twice */
+        if (inYard) { yds[y3].cells++; cYard++; continue; }
         for (var a2 = 0; a2 < arrs.length; a2++) {
           var A = arrs[a2];
           if (A.poly ? pip(xx, yy, A.poly) : false) { A.cells++; cPv++; break; }
@@ -171691,10 +172628,19 @@ if (root.console && console.info) {
     out.exclZones = ex.length;
     out.setbackAc = ac(cSetback);
     out.setbackFt = setbackFt();
+    out.setbackDefaultFt = setbackDefault();
+    out.setbackKept = !!boundaryShape();
+    out.setbackTyped = sessionSetback != null || !!(boundaryShape() && boundaryShape().buildSetbackFt != null);
     out.buildableAc = ac(cBuild);
     out.compoundAc = ac(cComp);
     out.pvAc = ac(cPv);
-    out.openAc = ac(cBuild - cComp - cPv);
+    out.yardAc = ac(cYard);
+    out.yardOutAc = ac(cYardOut);
+    out.yards = yds.map(function (y) { return { label: y.label, fenced: y.fenced, ac: ac(y.cells) }; });
+    out.grossSqft = Math.round(cGross * cellSqft);
+    out.buildableSqft = Math.round(cBuild * cellSqft);
+    out.yardSqft = Math.round(cYard * cellSqft);
+    out.openAc = ac(cBuild - cComp - cPv - cYard);
     out.compounds = comps.map(function (c) {
       return { label: c.label, sub: c.sub, ac: ac(c.cells) };
     }).sort(function (a, b) { return b.ac - a.ac; });
@@ -171746,21 +172692,36 @@ if (root.console && console.info) {
     var R = [];
     var pct = function (v, of) { return of > 0 ? ' \u00b7 ' + Math.round(v / of * 100) + '% of gross' : ''; };
     R.push(['LAND', null, null]);
-    R.push(['Gross parcel', n1(m.grossAc) + ' ac', 'inside the traced boundary']);
-    R.push(['Exclusions', '\u2212 ' + n1(m.exclAc) + ' ac',
+    /* a commercial lot is two or three acres: one decimal of an acre is
+       4,356 sq ft, so a small site reads in hundredths and in square feet */
+    var small = m.grossAc < 10, ac = small ? n2 : n1;
+    var sq = function (v) { return small ? ' \u00b7 ' + n0(v * 43560) + ' sq ft' : ''; };
+    R.push(['Gross parcel', ac(m.grossAc) + ' ac', 'inside the traced boundary' + sq(m.grossAc)]);
+    R.push(['Exclusions', '\u2212 ' + ac(m.exclAc) + ' ac',
             m.exclZones ? m.exclZones + (m.exclZones === 1 ? ' zone' : ' zones') + ', overlaps counted once'
                         : 'none tagged \u2014 add them before trusting the net']);
-    R.push(['Perimeter setback', '\u2212 ' + n1(m.setbackAc) + ' ac',
-            m.setbackFt + ' ft off every boundary, measured not assumed']);
-    R.push(['Net buildable', n1(m.buildableAc) + ' ac', 'what anything can stand on' + pct(m.buildableAc, m.grossAc)]);
+    R.push(['Perimeter setback', '\u2212 ' + ac(m.setbackAc) + ' ac',
+            m.setbackFt + ' ft off every boundary, measured not assumed'
+            + (m.setbackTyped ? '' : ' \u00b7 the default, set yours above')]);
+    R.push(['Net buildable', ac(m.buildableAc) + ' ac', 'what anything can stand on' + pct(m.buildableAc, m.grossAc) + sq(m.buildableAc)]);
 
     R.push(['LAYOUT', null, null]);
     if (m.compounds.length) {
       m.compounds.forEach(function (c) {
         R.push([c.label, n1(c.ac) + ' ac', c.sub || 'fenced compound']);
       });
-    } else {
+    } else if (!(m.yards && m.yards.length)) {
       R.push(['Fenced compounds', '\u2014', 'nothing drawn yet \u2014 run Design Site']);
+    }
+    if (m.yards && m.yards.length) {
+      var fenced = m.yards.filter(function (y) { return y.fenced; }).length;
+      R.push([m.yards.length === 1 ? 'Battery yard' : m.yards.length + ' battery yards', ac(m.yardAc) + ' ac',
+              (fenced === m.yards.length ? 'inside the security fence' : fenced ? 'inside the fence where there is one, else the equipment' : 'the equipment and its pad, no fence')
+              + (small ? ' \u00b7 ' + n0(m.yardSqft) + ' sq ft' : '')]);
+      if (m.yardOutAc > 0) {
+        R.push(['Battery on ground that is not buildable', ac(m.yardOutAc) + ' ac',
+                'part of a battery yard stands in the setback or an exclusion \u2014 move it or change the setback']);
+      }
     }
     if (m.pvAc > 0) {
       R.push(['PV area', n1(m.pvAc) + ' ac',
@@ -171768,7 +172729,7 @@ if (root.console && console.info) {
       R.push(['Table area', n1(m.tableAc) + ' ac',
               'GCR ' + n2(m.gcr) + ' \u2014 module footprint over PV ground']);
     }
-    R.push(['Open ground', n1(m.openAc) + ' ac',
+    R.push(['Open ground', ac(m.openAc) + ' ac',
             'buildable and unspent' + (m.buildableAc > 0
               ? ' \u00b7 ' + Math.round(m.openAc / m.buildableAc * 100) + '% of buildable' : '')]);
     if (m.itMw) {
@@ -171807,20 +172768,55 @@ if (root.console && console.info) {
         + '<div style="color:var(--sub);margin-top:8px;font-size:11.5px">'
         + 'Nothing is estimated from what is here instead \u2014 an acreage derived from '
         + 'the wrong input is worse than no acreage.</div></div>';
+      /* the lot's own record can BE the boundary: no tracing over it */
+      if (!boundary() && root.OmegaParcels && root.OmegaParcels.useAsBoundary) {
+        var nFound = 0, pcOn = false;
+        try { nFound = root.OmegaParcels.found(); pcOn = root.OmegaParcels.isOn(); } catch (e) {}
+        body += '<div style="margin-top:14px;padding:12px 13px;border:1px solid var(--border);border-radius:9px">'
+          + '<div style="font-size:12.5px;font-weight:700;color:var(--text)">Start from the parcel record</div>'
+          + '<div id="ob-parcel-note" style="font-size:11.5px;color:var(--sub);line-height:1.55;margin:4px 0 10px">'
+          + (nFound ? 'Parcel Lines found the lot at the map centre. Its outline can be the site boundary; it is the county\u2019s record, not a survey.'
+                    : pcOn ? 'Parcel Lines is on, but no parcel has been found at the map centre yet. Centre the map on the lot and zoom in, then try again.'
+                           : 'Turn on View \u203a Parcel Lines and centre the map on the lot. Its outline can then be the site boundary, with no tracing.')
+          + '</div>'
+          + '<button data-a="parcel"' + (nFound ? '' : ' disabled') + ' style="padding:9px 14px;background:var(--accent);color:var(--ink);border:none;'
+          + 'border-radius:7px;font-weight:700;font-family:inherit;font-size:12px;cursor:' + (nFound ? 'pointer' : 'default') + ';opacity:' + (nFound ? '1' : '.55') + '">'
+          + 'Use the parcel as the site boundary</button>'
+          + '<span style="font-size:11.5px;color:var(--sub);margin-left:10px">or trace it by hand with Trace Boundary.</span>'
+          + '</div>';
+      }
     } else {
       /* One sentence first. Somebody who reads nothing else should still
          come away with the number they came for. */
+      var fa = m.grossAc < 10 ? n2 : n1, spent = m.compoundAc + m.pvAc + (m.yardAc || 0);
       body = '<div style="background:var(--hl-dim);border:1px solid rgba(74,143,216,.4);'
         + 'border-radius:9px;padding:13px 14px;line-height:1.6;margin-bottom:6px">'
-        + '<div style="font-size:13.5px;font-weight:700;color:var(--green)">'
-        + n1(m.buildableAc) + ' buildable acres of ' + n1(m.grossAc) + '</div>'
+        + '<div id="ob-headline" style="font-size:13.5px;font-weight:700;color:var(--green)">'
+        + fa(m.buildableAc) + ' buildable acres of ' + fa(m.grossAc) + '</div>'
         + '<div style="font-size:11.5px;color:var(--text);margin-top:5px">'
-        + (m.exclAc > 0 ? n1(m.exclAc) + ' ac excluded and ' : '')
-        + n1(m.setbackAc) + ' ac in the ' + m.setbackFt + ' ft setback. '
-        + (m.compoundAc + m.pvAc > 0
-            ? n1(m.compoundAc + m.pvAc) + ' ac spent, ' + n1(m.openAc) + ' ac still open.'
+        + (m.exclAc > 0 ? fa(m.exclAc) + ' ac excluded and ' : '')
+        + fa(m.setbackAc) + ' ac in the ' + m.setbackFt + ' ft setback. '
+        + (spent > 0
+            ? fa(spent) + ' ac spent, ' + fa(m.openAc) + ' ac still open.'
             : 'Nothing built on it yet.')
-        + '</div></div>';
+        + '</div></div>'
+        /* the setback is typed here, and the panel measures again */
+        + '<div style="display:flex;align-items:center;gap:10px;margin:10px 0 2px;flex-wrap:wrap">'
+        + '<label for="ob-setback" style="font-size:12px;color:var(--text);font-weight:600">Perimeter setback</label>'
+        + '<input id="ob-setback" type="text" inputmode="decimal" value="' + m.setbackFt + '" '
+        + 'style="width:72px;padding:7px 8px;background:var(--navy);border:1px solid var(--border);'
+        + 'border-radius:6px;color:var(--text);font-family:inherit;font-size:12.5px">'
+        + '<span style="font-size:12px;color:var(--sub)">ft off every side</span>'
+        + '<button data-a="setback" style="padding:7px 12px;background:var(--hover);border:1px solid var(--border);'
+        + 'color:var(--text);border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">Measure again</button>'
+        + (m.setbackTyped ? '<button data-a="setback-default" style="padding:7px 10px;background:none;border:none;'
+          + 'color:var(--sub);cursor:pointer;font-family:inherit;font-size:11.5px;text-decoration:underline">Back to '
+          + m.setbackDefaultFt + ' ft</button>' : '')
+        + '</div>'
+        + '<div id="ob-setback-note" style="font-size:10.5px;color:var(--sub);line-height:1.5;min-height:15px">'
+        + (m.setbackKept ? 'Kept with the traced boundary, so it saves with the project.'
+                         : 'No boundary is traced (the largest closed shape stands in), so this is kept for this session only. Trace Boundary to keep it.')
+        + '</div>';
       rows(m).forEach(function (r) {
         if (r[1] == null) {
           body += '<div style="font-size:10px;letter-spacing:1.2px;text-transform:uppercase;'
@@ -171857,9 +172853,29 @@ if (root.console && console.info) {
       + 'border-radius:8px;font-weight:700;cursor:pointer;font-family:inherit;font-size:12px">'
       + 'Close</button></div></div>';
 
+    function applySetback(v) {
+      var res = setSetback(v), note = document.getElementById('ob-setback-note');
+      if (!res.ok) { if (note) { note.textContent = res.reason; note.style.color = 'var(--warn)'; } return; }
+      open();
+      var again = document.getElementById('ob-setback');
+      if (again) { try { again.focus(); again.select(); } catch (er) {} }
+    }
+    w.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.id === 'ob-setback') { e.preventDefault(); applySetback(e.target.value); }
+    });
     w.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-a]') : null;
       if (!b) { if (e.target === w) w.remove(); return; }
+      if (b.getAttribute('data-a') === 'setback') { applySetback((document.getElementById('ob-setback') || {}).value); return; }
+      if (b.getAttribute('data-a') === 'setback-default') { applySetback(''); return; }
+      if (b.getAttribute('data-a') === 'parcel') {
+        var done = null;
+        try { done = root.OmegaParcels.useAsBoundary(); } catch (er) { done = { ok: false, reason: 'The parcel could not be used.' }; }
+        if (done && done.ok) { open(); return; }
+        var pn = document.getElementById('ob-parcel-note');
+        if (pn) { pn.textContent = (done && done.reason) || 'The parcel could not be used.'; pn.style.color = 'var(--warn)'; }
+        return;
+      }
       if (b.getAttribute('data-a') === 'copy') {
         try { navigator.clipboard.writeText(asText(m)); b.textContent = 'Copied'; } catch (er) {}
         return;
@@ -171918,7 +172934,7 @@ if (root.console && console.info) {
     if (root.console) console.info(TAG + ' ready \u2014 OmegaBuildable.report()');
   }
 
-  root.OmegaBuildable = { open: open, report: report, measure: measure, text: function () { return asText(measure()); } };
+  root.OmegaBuildable = { open: open, report: report, measure: measure, setSetback: setSetback, text: function () { return asText(measure()); } };
   if (typeof document === 'undefined') { /* node */ }
   else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

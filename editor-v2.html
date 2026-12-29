@@ -67,7 +67,9 @@
     display: flex; gap: 8px; align-items: center; height: var(--banner); padding: 0 12px;
     background: #F3F7FC; border-bottom: 1px solid var(--line); flex: none; min-width: 0; overflow-x: auto;
   }
-  #stages { display: flex; gap: 2px; align-items: center; min-width: 0; }
+  /* the tabs keep their width and the banner scrolls: squeezed, they ran on
+     under the next-step button and Outputs and Funding could not be tapped */
+  #stages { display: flex; gap: 2px; align-items: center; flex: none; }
   #stages button {
     border: 1px solid transparent; background: transparent; border-radius: 6px;
     padding: 4px 10px; font-weight: 700; font-size: 13px; min-height: 28px;
@@ -208,7 +210,14 @@
     overflow: auto;
   }
   #tools .tool { width: 100%; text-align: left; padding: 7px 8px; }
-  #stage { position: relative; min-width: 0; min-height: 0; background: var(--paper); overflow: hidden; }
+  /* The stage never scrolls. The photo's tiles reach past it, so under
+     overflow:hidden anything that scrolls a piece of it into view (a
+     keyboard focus, text selected and dragged past the edge, find in page)
+     slid the drawing, the photo and the cards out of place until a reload.
+     clip makes no scroll container; hidden is for a browser without it,
+     where the editor's own scroll listener puts it back at once. */
+  #stage { position: relative; min-width: 0; min-height: 0; background: var(--paper); overflow: hidden; overflow: clip; }
+  #gsat { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; transform-origin: 50% 50%; pointer-events: none; }
   #map { position: absolute; inset: 0; pointer-events: none; }
   #map img { position: absolute; display: block; }
   #map::after { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.12); pointer-events: none; }
@@ -225,6 +234,12 @@
   .field input, .field select {
     border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--white); color: var(--ink);
   }
+  .check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--navy, #1F4E79); }
+  .props-sub { margin: 14px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .props-note { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  #buildable-kv { margin: 12px 0 8px; }
+  #buildable-kv span { color: var(--muted); }
   .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
   .kv b { font-variant-numeric: tabular-nums; }
   .layer { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 6px; align-items: center; padding: 4px 0; font-size: 13px; }
@@ -237,7 +252,7 @@
   }
   footer label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #B7C3D1; min-width: 0; }
   #cmd {
-    flex: 1; background: #0F1620; color: white; border: 1px solid #314052; border-radius: 4px;
+    flex: 1; min-width: 0; background: #0F1620; color: white; border: 1px solid #314052; border-radius: 4px;
     padding: 5px 8px; font-family: var(--mono); font-size: 13px;
   }
   #status { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
@@ -291,6 +306,29 @@
     .side-toggle { display: inline-flex; }
     #help-list { columns: 1; }
     .party { grid-template-columns: 1fr 1fr; }
+    /* the narrow tool rail: Polyline and Setback were cut off at its edge */
+    #tools { padding: 8px 3px; }
+    #tools .tool { padding: 7px 2px; font-size: 11px; text-align: center; }
+  }
+  /* A phone or a tablet upright. The header's buttons ran off the right
+     edge (Feedback and the Details drawer could not be reached), the
+     project name was squeezed to nothing and the status line was written
+     over the command line. Two header rows: the name and Details, then the
+     actions, which scroll sideways when they are wider than the screen. */
+  @media (max-width: 900px) {
+    :root { --header: 92px; }
+    header { flex-wrap: wrap; align-content: center; row-gap: 4px; padding: 4px 8px; }
+    .brand { flex: none; }
+    #project-name { flex: 1 1 0; margin-right: 78px; }
+    .head-actions { flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; }
+    .head-actions::-webkit-scrollbar { display: none; }
+    .head-actions > * { flex: none; }
+    .head-actions .btn, #customer-btn { min-height: 36px; white-space: nowrap; }
+    #customer-btn { max-width: 124px; }
+    #btn-side { position: absolute; top: 6px; right: 8px; background: var(--white); }
+    #stages button, #next-action { min-height: 32px; }
+    footer label { font-size: 0; gap: 0; }
+    #status { max-width: 50vw; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { scroll-behavior: auto !important; transition: none !important; }
@@ -346,6 +384,9 @@
     <div class="group" data-stage="always"><div class="row">
       <button type="button" data-act="undo" title="Undo (Ctrl+Z)">Undo</button>
       <button type="button" data-act="redo" title="Redo (Ctrl+Y)">Redo</button>
+      <button type="button" data-act="delete" title="Delete what is selected (Delete). Undo brings it back.">Delete</button>
+      <button type="button" data-act="copy" title="Copy what is selected (Ctrl+C)">Copy</button>
+      <button type="button" data-act="paste" title="Paste the copy, 10 ft over (Ctrl+V)">Paste</button>
     </div><h2>Edit</h2></div>
     <div class="group" data-stage="design"><div class="row">
       <button type="button" data-tool="line">Line</button>
@@ -387,6 +428,7 @@
       <button type="button" data-act="snap-grid" aria-pressed="true">Grid</button>
       <button type="button" data-act="snap-end" aria-pressed="true">Endpoint</button>
       <button type="button" data-act="ortho" aria-pressed="false">Ortho</button>
+      <button type="button" data-act="icons" aria-pressed="false" title="Site Map's icon on each unit: the BESS, the transformer, the charger, the utility pole">Icons</button>
       <button type="button" data-act="zoom-ext">Fit</button>
     </div><h2>View</h2></div>
   </div>
@@ -410,6 +452,7 @@
       <button type="button" class="tool" data-act="erase">Erase</button>
     </nav>
     <div id="stage">
+      <div id="gsat" aria-hidden="true"></div>
       <div id="map" aria-hidden="true"></div>
       <div id="map-parcels" aria-hidden="true"></div>
       <canvas id="cv" aria-label="Site drawing. Use the command line to draw by typing."></canvas>
@@ -460,6 +503,25 @@
             <button type="button" class="btn" id="site-parcels" aria-pressed="false">Show parcel lines</button>
           </div>
           <p class="hint">Parcel lines are the county's lot lines over the photo. Pick the lot, then Use as site boundary.</p>
+        </div>
+        <div class="quiet-block" id="site-buildings-block">
+          <h3>Buildings on the lot</h3>
+          <p>Found from FEMA's building footprints (with their heights), else OpenStreetMap, when the lot line is set. Each is an obstruction: builds keep off it, and 3D raises it to height.</p>
+          <div class="row-actions">
+            <button type="button" class="btn" id="site-buildings">Find buildings</button>
+          </div>
+        </div>
+        <div class="quiet-block" id="site-buildable-block">
+          <h3>Buildable area</h3>
+          <p>What is left of the lot after the setback, the buildings and obstructions, and ground too steep to build on.</p>
+          <label class="field">Setback from the lot line (ft) <input id="buildable-setback" inputmode="decimal" placeholder="0"></label>
+          <label class="field">Steepest ground to build on (%) <input id="buildable-slope" inputmode="decimal" value="5"></label>
+          <div class="row-actions">
+            <button type="button" class="btn" id="buildable-read">Read the ground slope</button>
+            <button type="button" class="btn" id="buildable-shade" aria-pressed="true">Shade it on the plan</button>
+          </div>
+          <div class="kv" id="buildable-kv"></div>
+          <p class="hint" id="buildable-note"></p>
         </div>
         <div class="quiet-block">
           <h3>Does this site work?</h3>
@@ -553,13 +615,15 @@
       <li><b>F3</b> snaps &nbsp; <b>F7</b> grid &nbsp; <b>F8</b> ortho</li>
       <li><b>Ctrl+Z / Ctrl+Y</b> undo / redo</li>
       <li><b>Ctrl+C / Ctrl+V</b> copy / paste</li>
-      <li><b>Ctrl+G</b> group &nbsp; <b>Delete</b> erase</li>
+      <li><b>Ctrl+G</b> group &nbsp; <b>Ctrl+Shift+G</b> ungroup</li>
+      <li><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+A</b> select all &nbsp; <b>Delete</b> erase</li>
+      <li>A guided build in hand: <b>R</b> turns it, <b>Enter</b> puts it down, <b>Esc</b> puts it away</li>
       <li><b>Outputs</b> permit set and single-line</li>
       <li>Drag left→right encloses. Right→left crosses.</li>
       <li>Wheel zooms at the cursor. Space pans.</li>
       <li><b>Build</b> on the left &nbsp; <b>Run</b> and <b>Outputs</b> on the right</li>
       <li><b>3D</b> the site in 3D &nbsp; <b>2D</b> back to the plan</li>
-      <li>This page does not write a workspace. Site Map at /editor.html is unchanged.</li>
+      <li><b>Save to workspace</b> (Ctrl+S) keeps the project on your account. <b>Save here</b> keeps a copy in this browser.</li>
     </ul>
     <div class="row-actions"><button type="button" class="btn" id="help-close">Close</button></div>
   </div>
@@ -656,10 +720,12 @@
 <script src="omega-grid-layers.js"></script>
 <script src="omega-grid-verdict.js"></script>
 <script src="omega-editor-v2-grid.js"></script>
+<script src="omega-editor-v2-render.js"></script>
 <script src="omega-editor-v2-3d.js"></script>
 <script src="omega-editor-v2-electrical.js"></script>
 <script src="omega-editor-v2-sld.js"></script>
 <script src="omega-editor-v2-sheets.js"></script>
+<script src="omega-editor-v2-tenpct.js"></script>
 <script src="omega-editor-v2-guided.js"></script>
 <script src="omega-editor-v2-aerial.js"></script>
 <script src="omega-editor-v2-outputs.js"></script>
@@ -667,7 +733,16 @@
 <script src="omega-editor-v2-solar.js"></script>
 <script src="omega-editor-v2-run.js"></script>
 <script src="omega-parcel-sources.js"></script>
+<script src="omega-editor-v2-satellite.js"></script>
+<script src="omega-equipment-icons.js"></script>
+<script src="omega-editor-v2-icons.js"></script>
+<script src="omega-editor-v2-buildings.js"></script>
 <script src="omega-editor-v2-parcels.js"></script>
+<script src="omega-editor-v2-buildable.js"></script>
+<script src="omega-quote-deck.js"></script>
+<script src="omega-editor-v2-proposal.js"></script>
+<script src="omega-sha-doc.js"></script>
+<script src="omega-editor-v2-agreement.js"></script>
 <script src="omega-editor-v2-app.js"></script>
 <script>OmegaEditorV2App.boot();</script>
 </body>

@@ -205,6 +205,39 @@ var pdf = X.toPdf(doc, over.takeoff);
 check(pdf.indexOf('%PDF-1.4') === 0 && pdf.indexOf('%%EOF') > 0, 'PDF');
 check(pdf.indexOf('West lot') >= 0 && pdf.indexOf('Sample customer') >= 0, 'PDF names the project and the customer');
 check(pdf.indexOf('50 kW-DC') >= 0, 'PDF carries the entered capacity');
+/* A dash or a middle dot in a name: the DXF stays ASCII (a raw high byte
+   stopped the file at that line in a CAD program), the PDF's Helvetica
+   prints a plain mark instead of "?", and the heading is in the title block
+   under the frame, where it was once written across the frame's top edge. */
+var uni = D.create({ name: 'Mesa \u2014 phase 1 \u00b7 north', address: '1 Example Rd' });
+uni.entities.push({ id: 'lot', type: 'polygon', layer: 'site', closed: true, pts: [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 120 }, { x: 0, y: 120 }] });
+uni.entities.push({ id: 'arr', type: 'array', layer: 'array', boundaryId: 'lot', mount: 'fixed-ground', setbackFt: 10 });
+uni.entities.push({ id: 'note', type: 'text', layer: 'annotation', x: 20, y: 20, h: 2, text: 'Gate \u00b7 6 ft \u2014 north' });
+uni.entities.push({ id: 'bat', type: 'equip', layer: 'equipment', key: 'bess', label: 'BESS', x: 150, y: 60, w: 20, h: 8, rot: 0, kw: 500, kwh: 1000 });
+var uniDxf = X.toDxf(uni);
+check(!/[^\x00-\x7e]/.test(uniDxf), 'the DXF is plain ASCII');
+check(uniDxf.indexOf('Gate \\U+00B7 6 ft \\U+2014 north') >= 0, 'and a mark outside ASCII goes out as its \\U+ escape, which CAD reads back');
+var uniPdf = X.toPdf(uni);
+check(uniPdf.indexOf('(Mesa - phase 1 | north)') >= 0 && uniPdf.indexOf('(Gate | 6 ft - north)') >= 0, 'the PDF prints a dash and a bar, never a question mark');
+check(!/\([^)]*\?[^)]*\) Tj/.test(uniPdf), 'no text on the sheet carries a "?" its font could not print');
+check(uniPdf.indexOf(' 36.0 92.0 Td (Mesa - phase 1 | north)') >= 0, 'the heading is in the title block under the frame (y 92 of a frame that starts at 114)');
+check(uniPdf.indexOf('(BESS) Tj') >= 0, 'units are named on the sheet');
+var uniTables = D.arrayLayout(uni, D.find(uni, 'arr')).tables.length;
+check(uniTables > 4 && uniPdf.split(' l\ns').length - 1 >= uniTables + 2, 'the array is drawn table by table, not as an outline only: ' + uniTables);
+/* the charger total is a figure a person can read */
+var chg = D.create({ name: 'Chargers' }), ck;
+for (ck = 0; ck < 3; ck++) chg.entities.push({ id: 'c' + ck, type: 'equip', layer: 'equipment', key: 'charger', label: 'Charger', x: ck * 10, y: 0, w: 3, h: 2, rot: 0, kw: 7.7 });
+check(D.summary(chg).chargerKw === 23.1, 'three 7.7 kW chargers are 23.1 kW, not 23.099999999999998: ' + D.summary(chg).chargerKw);
+/* nothing to align or distribute is not an edit: no undo step is left */
+var idle = D.createState(D.create({ name: 'Idle' }));
+var i1 = D.add(idle, { type: 'rect', layer: 'site', x: 10, y: 10, w: 4, h: 2, rot: 0 });
+var i2 = D.add(idle, { type: 'rect', layer: 'site', x: 30, y: 10, w: 4, h: 2, rot: 0 });
+var i3 = D.add(idle, { type: 'rect', layer: 'site', x: 50, y: 10, w: 4, h: 2, rot: 0 });
+var steps = idle.past.length;
+check(D.align(idle, [], 'left') === 0 && D.align(idle, [i1], 'left') === 0 && idle.past.length === steps, 'Align with fewer than two objects changes nothing and leaves no undo step');
+check(D.align(idle, [i1, i2, i3], 'bottom') === 0 && idle.past.length === steps, 'objects already in line: nothing moved, no undo step');
+check(D.distribute(idle, [i1, i2], 'x') === 0 && D.distribute(idle, [i1, i2, i3], 'x') === 0 && idle.past.length === steps, 'nor does Distribute with too few, or with objects already evenly spaced');
+check(D.align(idle, [i1, i2, i3], 'left') === 2 && idle.past.length === steps + 1, 'a real align says how many moved and is one undo step');
 
 /* ── local draft, same rules as the Site Map recovery ───────────────── */
 var store = R.memory();

@@ -17,10 +17,17 @@ the same endpoints as `clearsky-sitefinder.html`:
 
 | Screen | What it does | Where it comes from |
 |---|---|---|
-| Find | Search the listing catalogue, or **Near me** / **Search this map**; listings sorted by available kW on the serving circuit, scored and sized | `/api/site-catalog`, `omega-comed-layers.js` (layer 75, 46 m rule), `/api/site-score` |
+| Find | Search the listing catalogue, or **Near me** / **Search this map**; listings sorted by available kW on the serving circuit, scored and sized | `/api/site-catalog`, `omega-comed-layers.js` (layer 75, 46 m rule), `omega-hosting-layers.js` + `/api/hosting-layer` (the other utilities' published maps, same Capacity switch), `/api/site-score` |
 | Site | The property facts (asking, NOI, tenant, lease expiry, brokers; "pending API integration" where Crexi keeps the data), the battery fit (one unit of the closest product), the host lease offer with the printed proposal, the call sheet, star | `omega-bess-catalog.js`, `/api/site-lease`, `omega-site-lease.js`, `omega-site-saves.js` |
 | Saved | The team's saved sites with the last call | `omega-site-saves.js` |
 | Account | Workspace, install, the desktop tool, sign out | |
+
+**Every listing set.** A workspace holds its listings as sets (a state of a
+network each). The app reads all of them, as the desktop tool does: the map
+draws every listing as a dot (`pins`), a search, Near me and Search this map
+ask every set and read as one list, and a listing outside ComEd is read from
+its own utility when it opens (`circuit`). It once asked only for the first
+set, so it showed Cook County and nothing else.
 
 Nothing is copied from the desktop tool: every shared file loads from the
 root by absolute path. Holds and the cost estimator stay on the desktop.

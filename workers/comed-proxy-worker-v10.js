@@ -30,12 +30,12 @@
    same constant for the same-origin proxy; redeploy this worker with wrangler
    after changing it. JUN2026 stopped answering (403) on 22 Sep 2026. */
 const COMED =
-  "https://utility.arcgis.com/usrsvcs/servers/2ee23dc46a374272ac3fe1528a451819" +
-  "/rest/services/ComEd_BESS_Hosting_Capacity_SEP2026/FeatureServer";
+  "https://utility.arcgis.com/usrsvcs/servers/a4c420d9dff7498daedc34934944860d" +
+  "/rest/services/ComEd_BESS_Hosting_Capacity_DEC2026/FeatureServer";
 
 const AS_REFERER =
-  "https://exelonutilities.maps.arcgis.com/apps/webappviewer/index.html?id=c4068de162b943c9bd81fe4c4fbfe0ea";
-const AS_ORIGIN = "https://exelonutilities.maps.arcgis.com";
+  "https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c";
+const AS_ORIGIN = "https://experience.arcgis.com";
 
 /**
  * VERIFY EACH ENDPOINT BEFORE TRUSTING IT. County GIS URLs move without

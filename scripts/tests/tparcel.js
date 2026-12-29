@@ -107,7 +107,8 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
   ok(same(H.countiesAt(42.3636, -87.8448), ['lake']), 'Waukegan is Lake only');
   ok(same(H.countiesAt(42.0334, -88.0834), ['cook']), 'Schaumburg — above DuPage\'s box, below Lake\'s — is Cook');
   ok(same(H.countiesAt(41.8445, -90.1887), []), 'Clinton, Iowa: no layer covers it');
-  ok(same(H.countiesAt(43.0389, -87.9065), []), 'Milwaukee: no layer covers it');
+  ok(same(H.countiesAt(37.6872, -97.3301), []), 'Wichita: no layer covers it');
+  ok(same(H.countiesAt(43.0389, -87.9065), ['wi']), 'Milwaukee: Wisconsin\'s statewide layer, which drew lines and now answers a point');
   ok(H.COUNTY_ORDER[H.COUNTY_ORDER.length - 1] === 'cook', 'Cook is always asked last');
   ok(Object.keys(H.PARCELS).every(k => { const b = H.PARCELS[k].bbox; return b[0] < b[2] && b[1] < b[3]; }),
      'every bbox is [south, west, north, east] with south < north and west < east');
@@ -224,6 +225,7 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
   ok(out && out.ok === false && out.reason === 'no parcel record here', 'Clinton, Iowa: ok:false, reason "no parcel record here"');
   ok(CALLS.length === 0 && same(out.tried, []), 'and nobody upstream was asked (REGRID_TOKEN is not set in this process)');
   ok(!('note' in out), 'no note when nothing was even tried');
+  ok(out.licensed === 'not-configured', 'and the miss says the licensed source was not asked because it is not configured (a word, never the key)');
 
   /* ── 11 · a Cook point through the stubbed layer ───────────────────── */
   console.log('a Cook point');
@@ -306,6 +308,116 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
     out = await post(COOK);
     ok(out && out.ok === true && out.source === 'cook' && CALLS.length === 2 && JSON.stringify(out).indexOf('SECRET') < 0,
        'the add-on asks Regrid; a Regrid 401 falls through to the county, body not echoed');
+    /* a point no public layer covers: the miss says whether the licensed source was asked */
+    reset(); SCRIPT = [];
+    out = await post({ lat: 41.8445, lng: -90.1887 });
+    ok(out && out.ok === false && out.licensed === 'not-on-plan' && CALLS.length === 0, 'outside every public layer on a plan without it: the miss says the licensed source is not on the plan');
+    reset({ 'omega_orgs/concordenergyusa.com/billing/current': { tier: 'internal' } }); SCRIPT = [{ json: { parcels: { type: 'FeatureCollection', features: [] } } }, { status: 404 }];
+    out = await post({ lat: 41.8445, lng: -90.1887 });
+    ok(out && out.ok === false && out.licensed === 'asked' && same(out.tried, ['regrid', 'regrid-tiles']) && !out.note && JSON.stringify(out).indexOf('SECRET') < 0, 'and on a plan with it: asked, nothing there, the token never in the answer');
+    /* ── the lot off the parcel TILES: the key carries the tiles and not the point lookup ── */
+    {
+      const MVT = require('../../api/_lib/mvt');
+      /* a small encoder for the test alone: one layer, polygons in tile units */
+      const vint = (n) => { const o = []; while (n > 127) { o.push((n % 128) | 128); n = Math.floor(n / 128); } o.push(n); return o; };
+      const zz = (n) => (n < 0 ? -2 * n - 1 : 2 * n);
+      const fld = (f, bytes) => vint(f * 8 + 2).concat(vint(bytes.length), bytes);
+      const strb = (t) => Array.from(Buffer.from(t, 'utf8'));
+      const geom = (ring) => { const g = [1 * 8 + 1, zz(ring[0][0]), zz(ring[0][1]), (ring.length - 1) * 8 + 2]; for (let k = 1; k < ring.length; k++) g.push(zz(ring[k][0] - ring[k - 1][0]), zz(ring[k][1] - ring[k - 1][1])); g.push(1 * 8 + 7); return g.reduce((a, n) => a.concat(vint(n)), []); };
+      const tile = (feats) => {
+        let layer = fld(1, strb('parcels')); const keys = ['parcelnumb', 'owner'], vals = [];
+        feats.forEach((f) => { const tags = []; [f.apn, f.owner].forEach((v, k) => { tags.push(k, vals.length); vals.push(v); });
+          layer = layer.concat(fld(2, fld(2, tags.reduce((a, n) => a.concat(vint(n)), [])).concat(vint(3 * 8), vint(3), fld(4, geom(f.ring))))); });
+        keys.forEach((k) => { layer = layer.concat(fld(3, strb(k))); });
+        vals.forEach((v) => { layer = layer.concat(fld(4, fld(1, strb(v)))); });
+        layer = layer.concat(vint(5 * 8), vint(4096));
+        return Buffer.from(fld(3, layer));
+      };
+      /* Rice County, Kansas (no public parcel source of any kind), at the middle of its z16 tile so the test lots sit inside it */
+      const mid = MVT.toLatLng(MVT.tileOf(38.35, -98.20, 16), 2048, 2048, 4096), OK = { lat: mid[0], lng: mid[1] };
+      const at = (z) => { const t = MVT.tileOf(OK.lat, OK.lng, z); return { t, px: Math.round(t.fx * 4096), py: Math.round(t.fy * 4096) }; };
+      const z16 = at(16), sq = (c, h) => [[c.px - h, c.py - h], [c.px + h, c.py - h], [c.px + h, c.py + h], [c.px - h, c.py + h]];
+      /* pure: the lot under the point, and not its neighbour */
+      const whole = tile([{ apn: 'OK-1', owner: 'Lot Owner LLC', ring: sq(z16, 300) }, { apn: 'OK-2', owner: 'Next Door', ring: sq({ px: z16.px + 900, py: z16.py }, 300) }]);
+      const got = H.fromTile(whole, z16.t, OK.lat, OK.lng);
+      ok(got && got.ok === true && got.apn === 'OK-1' && got.owner === 'Lot Owner LLC' && got.source === 'regrid-tiles' && got.ring.length === 4 && !got.partial,
+         'the tile reader finds the polygon under the point (not its neighbour), with the parcel number and owner the tile carries');
+      /* a z16 tile is about 500 m across here, so a 600-unit square is about 73 m a side: 1.3 acres or so */
+      ok(got.acres > 0.9 && got.acres < 1.8, 'and its acres are measured off the outline (' + got.acres + ')');
+      ok(got.ring.every(function (p) { return Math.abs(p[0] - OK.lat) < 0.002 && Math.abs(p[1] - OK.lng) < 0.002; }), 'in latitude and longitude, around the point');
+      ok(H.fromTile(tile([{ apn: 'OK-2', owner: 'x', ring: sq({ px: z16.px + 900, py: z16.py }, 300) }]), z16.t, OK.lat, OK.lng) === null, 'no polygon under the point is null, never the nearest one');
+      /* through the door: the point lookup is refused, no county covers Oklahoma, the tile answers */
+      reset({ 'omega_orgs/concordenergyusa.com/billing/current': { tier: 'internal' } });
+      const realFetch = global.fetch; const asked = [];
+      global.fetch = function (url) {
+        asked.push(String(url));
+        if (/tiles\.regrid\.com/.test(url)) return Promise.resolve({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(whole.buffer.slice(whole.byteOffset, whole.byteOffset + whole.length)) });
+        return Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({}) });
+      };
+      try {
+        out = await post(OK);
+        ok(out && out.ok === true && out.source === 'regrid-tiles' && out.apn === 'OK-1' && asked.length === 2 && /\/16\/\d+\/\d+\.mvt\?token=/.test(asked[1]),
+           'a key that carries the tiles and not the point lookup: the lot is read off the tile the point is in');
+        ok(JSON.stringify(out).indexOf('SECRET') < 0, 'and the token is not in the answer');
+        /* a lot cut by the tile edge: a wider tile is asked; whole there, it is the answer */
+        const cut = tile([{ apn: 'BIG', owner: 'x', ring: [[-64, z16.py - 300], [z16.px + 300, z16.py - 300], [z16.px + 300, z16.py + 300], [-64, z16.py + 300]] }]);
+        const z15 = at(15), wide = tile([{ apn: 'BIG', owner: 'x', ring: sq(z15, 400) }]);
+        const body = (b) => ({ ok: true, status: 200, arrayBuffer: () => Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) });
+        asked.length = 0; reset({ 'omega_orgs/concordenergyusa.com/billing/current': { tier: 'internal' } });
+        global.fetch = function (url) { asked.push(String(url)); return Promise.resolve(/\/16\/\d+\/\d+\.mvt/.test(url) ? body(cut) : /\/15\/\d+\/\d+\.mvt/.test(url) ? body(wide) : { ok: false, status: 403, json: () => Promise.resolve({}) }); };
+        out = await post({ lat: OK.lat + 0.01, lng: OK.lng });            /* another point: the first is cached */
+        ok(out && out.ok === false, 'a point the tile has nothing under is still a miss');
+        asked.length = 0;
+        global.fetch = function (url) { asked.push(String(url)); return Promise.resolve(/\/16\/\d+\/\d+\.mvt/.test(url) ? body(cut) : /\/15\/\d+\/\d+\.mvt/.test(url) ? body(wide) : { ok: false, status: 403, json: () => Promise.resolve({}) }); };
+        const viaLookup = await H.lookup({ orgId: 't' }, { regrid: true }, OK.lat, OK.lng);
+        ok(viaLookup.ok === true && viaLookup.apn === 'BIG' && !viaLookup.partial && asked.filter((u) => /\.mvt/.test(u)).length === 2, 'a lot cut by the tile’s edge is asked again on a wider tile, and the whole one is the answer');
+        /* cut at every zoom: kept, and said */
+        global.fetch = function (url) { return Promise.resolve(/\.mvt/.test(url) ? body(cut) : { ok: false, status: 403, json: () => Promise.resolve({}) }); };
+        const stillCut = await H.fromTiles(OK.lat, OK.lng, 'SECRET-REGRID-TOKEN', function (u) { return Promise.resolve(cut); });
+        ok(stillCut === null || stillCut.partial === true, 'a lot still cut at the widest tile is marked partial, never passed off as whole');
+        /* the refusal is said as a refusal */
+        global.fetch = function () { return Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({}) }); };
+        const refused = await H.lookup({ orgId: 't' }, { regrid: true }, OK.lat + 0.02, OK.lng);
+        ok(refused.ok === false && /regrid refused the key \(HTTP 403\)/.test(refused.note || '') && refused.licensed === 'asked' && JSON.stringify(refused).indexOf('SECRET') < 0,
+           'a key the service refuses is said as that (the status, never the key): ' + refused.note);
+      } finally { global.fetch = realFetch; }
+    }
+    /* ── the statewide layers and a state's own WMS (2026-11-23) ── */
+    {
+      const PSL = require('../../omega-parcel-sources.js'), sq = (la, lo, h) => [[lo - h, la - h], [lo + h, la - h], [lo + h, la + h], [lo - h, la + h], [lo - h, la - h]];
+      /* Maryland: the right-of-way polygon under a road is not a lot, and an id-less polygon never is */
+      const MD = { lat: 39.29, lng: -76.61 };
+      const mdAns = { features: [{ attributes: { ACCTID: 'ROW', POLYACRES: 660 }, geometry: { rings: [sq(MD.lat, MD.lng, 0.01)] } }, { attributes: { ACCTID: '0206000001372', ZONING: 'C-2' }, geometry: { rings: [sq(MD.lat, MD.lng, 0.0002)] } }] };
+      const md = H.fromEsri(mdAns, 'md', MD.lat, MD.lng);
+      ok(md && md.apn === '0206000001372' && md.county === 'Maryland' && md.acres < 1, 'Maryland: the ROW polygon is skipped and the lot under the point is the answer');
+      ok(H.fromEsri({ features: [{ attributes: { ACCTID: null }, geometry: { rings: [sq(MD.lat, MD.lng, 0.01)] } }] }, 'md', MD.lat, MD.lng) === null, 'a statewide layer\'s id-less polygon (a road corridor) is never a lot');
+      const nc = H.fromEsri({ features: [{ attributes: { parno: '1703786949', ownname: 'WAKE COUNTY', cntyname: 'Wake', gisacres: 2.036 }, geometry: { rings: [sq(35.78, -78.64, 0.0003)] } }] }, 'nc', 35.78, -78.64);
+      ok(nc && nc.county === 'Wake' && nc.owner === 'WAKE COUNTY' && nc.acres === 2.036 && nc.source === 'nc', 'a statewide layer names the county off the record, not the state');
+      /* Oklahoma through OKMaps: the lot the point is ON, never its neighbour, and never cached */
+      const W = PSL.WMS_LOOKUPS[0], T = { lat: 36.154, lng: -95.9928 };
+      const okAns = { type: 'FeatureCollection', features: [
+        { geometry: { type: 'MultiPolygon', coordinates: [[sq(T.lat, T.lng + 0.001, 0.0002)]] }, properties: { parcelid: 'NEXT', owner: 'x', county: 'Tulsa', acres: 1 } },
+        { geometry: { type: 'MultiPolygon', coordinates: [[sq(T.lat, T.lng, 0.0003)]] }, properties: { parcelid: 'R005', owner: 'TULSA AUTHORITY', county: 'Tulsa', acres: 0 } }] };
+      const okHit = H.fromWms(okAns, W, T.lat, T.lng);
+      ok(okHit && okHit.apn === 'R005' && okHit.county === 'Tulsa' && okHit.source === 'okmaps' && okHit.acres > 0.5 && okHit.ring.length === 4, 'Oklahoma: the feature under the point, its acres measured when the record says 0');
+      ok(/GetFeatureInfo/.test(H.wmsUrl(W, T.lat, T.lng)) && /ogi_wms%3AStatewide_Parcels/.test(H.wmsUrl(W, T.lat, T.lng)) && H.NO_CACHE.okmaps === true, 'asked through the state\'s own WMS, one feature at a point, and never kept');
+      reset(); SCRIPT = [{ json: okAns }];
+      delete process.env.REGRID_TOKEN;
+      out = await post(T);
+      ok(out && out.ok === true && out.source === 'okmaps' && CALLS.length === 1 && /okmaps\.org/.test(CALLS[0]) && WRITES.length === 0, 'through the door with no key at all: Oklahoma answers, and the outline is not cached');
+      /* the nearest lot, only for a caller that asks */
+      const road = { type: 'FeatureCollection', features: [] }, nearAns = { type: 'FeatureCollection', features: [{ geometry: { type: 'MultiPolygon', coordinates: [[sq(T.lat + 0.0004, T.lng, 0.0003)]] }, properties: { parcelid: 'NEAR', owner: 'x', county: 'Tulsa', acres: 1 } }] };
+      reset(); SCRIPT = [{ json: road }];
+      out = await post(T);
+      ok(out && out.ok === false && CALLS.length === 1, 'a point on a road is a miss for a caller that did not ask for the nearest lot (the editor)');
+      reset(); SCRIPT = [{ json: road }, { json: nearAns }];
+      out = await post({ lat: T.lat, lng: T.lng, near: true });
+      ok(out && out.ok === true && out.apn === 'NEAR' && out.nearest === true && out.nearestFt > 20 && out.nearestFt < 60 && CALLS.length === 2, 'asked for, the nearest lot within 100 ft is the answer and is SAID to be the nearest (' + (out && out.nearestFt) + ' ft)');
+      reset(); SCRIPT = [{ json: road }, { json: { type: 'FeatureCollection', features: [{ geometry: { type: 'MultiPolygon', coordinates: [[sq(T.lat + 0.002, T.lng, 0.0003)]] }, properties: { parcelid: 'FAR', county: 'Tulsa' } }] } }];
+      out = await post({ lat: T.lat, lng: T.lng, near: true });
+      ok(out && out.ok === false, 'a lot more than 100 ft away is never taken for the site\'s');
+      process.env.REGRID_TOKEN = 'SECRET-REGRID-TOKEN';
+    }
     reset({ 'omega_orgs/concordenergyusa.com': undefined }); SCRIPT = [{ json: REGRID_HIT }];
     AUTH = () => Promise.resolve({ uid: 's1', email: 'ops@clearsky-usa.com', orgId: 'clearsky-usa.com', staff: true });
     out = await post(COOK);
@@ -324,6 +436,11 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
   ok(out && out.ok === true && CALLS.length === 1 && same(WRITES, ['parcel_cache/41.87810_-87.62980']), 'a hit is written to parcel_cache/{key}');
   const row = DOCS['parcel_cache/41.87810_-87.62980'];
   ok(row && row.hit && row.hit.source === 'cook' && row.expiresAt > Date.now() && row.expiresAt <= Date.now() + H.CACHE_TTL_MS, 'with the hit and an expiry');
+  /* Firestore refuses an array inside an array: the ring is kept flat, and comes back as it was */
+  ok(row.hit.ring === undefined && Array.isArray(row.hit.ringFlat) && row.hit.ringFlat.length === out.ring.length * 2 && row.hit.ringFlat.every(function (v) { return typeof v === 'number'; }),
+     'the ring is stored flat (no array inside an array, which Firestore refuses)');
+  const back = H.unpackHit(H.packHit(out));
+  ok(same(back.ring, out.ring) && back.apn === out.apn && same(Object.keys(back).sort(), Object.keys(out).sort()), 'and packs and unpacks to the same answer');
   SCRIPT = [];
   const again = await post({ lat: 41.878104, lng: -87.629796 });
   ok(again && again.ok === true && again.apn === out.apn && same(again.ring, out.ring) && CALLS.length === 0,

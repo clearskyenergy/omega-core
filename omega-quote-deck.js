@@ -660,11 +660,329 @@
       + foot(m);
   }
 
+  /* ── a proposal priced from a drawing (system.kind 'design') ─────────────
+     An Omega Maximus drawing is many things: batteries, arrays, chargers,
+     gear, pads and fences on a lot. Its customer view carries what is on the
+     drawing as rows (system.rows) and a sanitised plan (system.plan: features
+     of a kind, a short label and flat lat/lng points; api/_lib/design-quote.js
+     builds both). This draws them: the system as a table, the plan on the
+     same Web-Mercator imagery export as a Prime plan, with each unit at its
+     true footprint, and the site map's schedule. Everything here is reached
+     only when system.kind is 'design'; a Prime quote is drawn exactly as it
+     always was, by the functions above. */
+  var SOLAR = '#1D4ED8', CHARGER = '#0E9F6E', GEN = '#8B5E34', COMPUTE = '#6D4FC2', PAD = '#C9CED6', FENCE = '#1B2430', BOLLARD = '#F2B705', TRENCH = '#7A4B1E';
+  var UNIT_FILL = { transformer: XFMR, substation: XFMR, charger: CHARGER, poi: POI, genset: GEN, fuelcell: GEN, wind: GEN, pv: SOLAR, racks: COMPUTE, cooling: COMPUTE, ups: COMPUTE };
+  var GEAR_WORD = { panel: 'switchgear', disco: 'disconnect', meter: 'meter', pcs: 'inverter', ems: 'controls' };
+  function isDesign(m) { return text(m.sys.kind) === 'design'; }
+  function unitFill(key, accent) { return key === 'bess' ? accent : (UNIT_FILL[key] || DISCO); }
+  /* [lat, lng, lat, lng, …] → [{ lat, lng }]; a pair that is not two numbers ends the list */
+  function pairs(ll) {
+    var out = [], i;
+    if (!Array.isArray(ll)) return out;
+    for (i = 0; i + 1 < ll.length; i += 2) {
+      if (fin(ll[i]) == null || fin(ll[i + 1]) == null || Math.abs(ll[i]) > 85 || Math.abs(ll[i + 1]) > 180) break;
+      out.push({ lat: +ll[i], lng: +ll[i + 1] });
+    }
+    return out;
+  }
+  function designFeatures(planObj) {
+    var list = obj(planObj).features, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (f) {
+      f = obj(f);
+      var pts = pairs(f.ll), kind = text(f.kind);
+      if (kind && pts.length >= 2) out.push({ kind: kind, pts: pts, closed: f.closed === true, label: text(f.label), key: text(f.key), tag: text(f.tag), kw: fin(f.kw), fill: f.fill === true });
+    });
+    return out;
+  }
+  var GEAR_KINDS = { unit: 1, pad: 1, fence: 1, conduit: 1, trench: 1 };
+  /* is the gear a small part of the site? Then the plan is drawn twice: the
+     whole site, and the equipment area on its own */
+  function designNeedsDetail(F) {
+    function span(list) {
+      var a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+      list.forEach(function (f) { f.pts.forEach(function (p) { var x = mercX(p.lng), y = mercY(p.lat); a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }); });
+      return list.length ? { w: b - a, h: d - c } : null;
+    }
+    var all = span(F), gear = span(F.filter(function (f) { return GEAR_KINDS[f.kind] === 1; })), units = F.filter(function (f) { return f.kind === 'unit'; }).length;
+    return !!(all && gear && units && gear.w < all.w * 0.45 && gear.h < all.h * 0.45);
+  }
+  /* planObj: system.plan. opts: { width, height, accent, imagery (default
+     true), imageScale, focus: 'equipment' (frame the gear, not the lot) } */
+  function designPlan(planObj, opts) {
+    opts = opts || {};
+    var F = designFeatures(planObj), W = Math.round(fin(opts.width) || 720), H = Math.round(fin(opts.height) || 420), accent = hex(opts.accent) || ACCENT;
+    var sat = opts.imagery !== false, focus = opts.focus === 'equipment';
+    var framed = focus ? F.filter(function (f) { return GEAR_KINDS[f.kind] === 1; }) : F;
+    if (!framed.length) return '';
+    var xs = [], ys = [];
+    framed.forEach(function (f) { f.pts.forEach(function (p) { xs.push(mercX(p.lng)); ys.push(mercY(p.lat)); }); });
+    var mx0 = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2, my0 = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2;
+    var kf = Math.cos(unMercY(my0) * RAD) * FT;   /* ground feet per Mercator metre here */
+    function P(p) { return { x: (mercX(p.lng) - mx0) * kf, y: (mercY(p.lat) - my0) * kf }; }
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    framed.forEach(function (f) { f.pts.forEach(function (q) { var p = P(q); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }); });
+    /* the frame: what is drawn with a margin round it, never under 60 ft wide */
+    var MIN = 60, margin = Math.max(focus ? 12 : 15, (focus ? 0.14 : 0.07) * Math.max(maxX - minX, maxY - minY));
+    minX -= margin; maxX += margin; minY -= margin; maxY += margin;
+    var spanX = maxX - minX, spanY = maxY - minY;
+    if (spanX < MIN) { minX -= (MIN - spanX) / 2; maxX += (MIN - spanX) / 2; spanX = MIN; }
+    if (spanY < MIN * H / W) { var want = MIN * H / W; minY -= (want - spanY) / 2; maxY += (want - spanY) / 2; spanY = want; }
+    var padL = 14, padR = 14, padT = 14, padB = 30, plotW = W - padL - padR, plotH = H - padT - padB;
+    var s = Math.min(plotW / spanX, plotH / spanY);
+    var ox = padL + (plotW - spanX * s) / 2, oy = padT + (plotH - spanY * s) / 2;
+    function X(x) { return ox + (x - minX) * s; }
+    function Y(y) { return oy + (maxY - y) * s; }
+    function MX(u) { return mx0 + (minX + (u - ox) / s) / kf; }
+    function MY(v) { return my0 + (maxY - (v - oy) / s) / kf; }
+    /* a feature in svg px: its points, and the box round them */
+    function px(f) {
+      var pts = f.pts.map(function (q) { var p = P(q); return { x: X(p.x), y: Y(p.y) }; }), b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      pts.forEach(function (p) { b.x0 = Math.min(b.x0, p.x); b.y0 = Math.min(b.y0, p.y); b.x1 = Math.max(b.x1, p.x); b.y1 = Math.max(b.y1, p.y); });
+      return { pts: pts, b: b, line: pts.map(function (p) { return f1(p.x) + ',' + f1(p.y); }).join(' ') };
+    }
+    function inFrame(b) { return b.x1 >= -20 && b.y1 >= -20 && b.x0 <= W + 20 && b.y0 <= H + 20; }
+    var out = ['<svg class="oqd-svg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + (focus ? 'Equipment area' : 'Site plan') + (sat ? ' on satellite imagery' : '') + '" data-plan="design" font-family="Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">'];
+    out.push('<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="' + (sat ? '#DCE2E8' : '#FBFCFE') + '"/>');
+    if (sat) {
+      /* the imagery layers, coarse to fine, exactly as a Prime plan asks for them */
+      var q = Math.min(fin(opts.imageScale) || 2, 4096 / W, 4096 / H), maxPw = Math.floor(W * q), mercW = MX(W) - MX(0), seen = {};
+      IMAGERY_RES.forEach(function (res) {
+        var pw = Math.max(16, Math.min(maxPw, Math.round(mercW / res)));
+        if (seen[pw]) return; seen[pw] = true;
+        var ph = Math.ceil(pw * H / W - 1e-9), ih = W * ph / pw, iy = (H - ih) / 2;
+        var bb = { w: unMercX(MX(0)), e: unMercX(MX(W)), n: unMercY(MY(iy)), s: unMercY(MY(iy + ih)) }, url = esc(imageryUrl(bb, pw, ph));
+        out.push('<image data-role="imagery" data-px="' + pw + 'x' + ph + '" x="0" y="' + f3(iy) + '" width="' + W + '" height="' + f3(ih) + '" preserveAspectRatio="none" href="' + url + '" xlink:href="' + url + '"/>');
+      });
+    }
+    var bar = nice((W * 0.2) / s);
+    function of(kind) { return F.filter(function (f) { return f.kind === kind; }); }
+    function shape(f, g) { return f.closed ? '<polygon points="' + g.line + '"' : '<polyline points="' + g.line + '"'; }
+    /* the lot line, then what was there before the design */
+    of('lot').forEach(function (f) {
+      var g = px(f);
+      out.push('<g data-role="lot">' + shape(f, g) + ' fill="none" stroke="#0B1220" stroke-opacity=".6" stroke-width="4.6" stroke-linejoin="round"/>'
+        + shape(f, g) + ' fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="11 6" stroke-linejoin="round"/></g>');
+    });
+    of('setback').concat(of('outline')).forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="' + f.kind + '">' + shape(f, g) + ' fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2" stroke-dasharray="4 4"/></g>');
+    });
+    of('building').concat(of('obstruction')).forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="' + f.kind + '">' + shape(f, g) + ' fill="#fff" fill-opacity="' + (sat ? '.16' : '.6') + '" stroke="' + (sat ? '#fff' : GRAY) + '" stroke-width="1.4" stroke-dasharray="5 3" stroke-linejoin="round"/></g>');
+    });
+    /* the arrays: their rows; an array whose rows are not on the plan is its extent, filled */
+    var arrays = of('array').map(function (f) { return { f: f, g: px(f) }; });
+    arrays.forEach(function (a) {
+      if (a.f.fill && inFrame(a.g.b)) out.push('<g data-role="array">' + shape(a.f, a.g) + ' fill="' + SOLAR + '" fill-opacity=".55" stroke="#fff" stroke-width="1.2"/></g>');
+    });
+    var rows = [];
+    of('row').forEach(function (f) { var g = px(f); if (inFrame(g.b)) rows.push('<polygon points="' + g.line + '"/>'); });
+    if (rows.length) out.push('<g data-role="array-rows" fill="' + SOLAR + '" fill-opacity=".9" stroke="#fff" stroke-opacity=".85" stroke-width=".7">' + rows.join('') + '</g>');
+    of('pad').forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="pad">' + shape(f, g) + ' fill="' + PAD + '" fill-opacity=".92" stroke="#fff" stroke-width="1"/></g>');
+    });
+    of('trench').forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="trench">' + shape(f, g) + ' fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>'
+        + shape(f, g) + ' fill="none" stroke="' + TRENCH + '" stroke-width="2.2" stroke-dasharray="6 4" stroke-linejoin="round"/></g>');
+    });
+    of('conduit').forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="conduit">' + shape(f, g) + ' fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>'
+        + shape(f, g) + ' fill="none" stroke="' + CONDUIT + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></g>');
+    });
+    of('fence').forEach(function (f) {
+      var g = px(f);
+      if (inFrame(g.b)) out.push('<g data-role="fence">' + shape(f, g) + ' fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="3.6" stroke-linejoin="round"/>'
+        + shape(f, g) + ' fill="none" stroke="' + FENCE + '" stroke-width="1.6" stroke-dasharray="7 3" stroke-linejoin="round"/></g>');
+    });
+    /* bollards, to scale with the plan: a fine dotted line when the site is drawn small */
+    var dots = pairs(obj(planObj).dots), dotR = Math.max(0.8, Math.min(3, 0.42 * s)), marks = [];
+    dots.forEach(function (d) { var p = P(d), x = X(p.x), y = Y(p.y); if (x >= 0 && x <= W && y >= 0 && y <= H) marks.push('<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="' + f1(dotR) + '"/>'); });
+    if (marks.length) out.push('<g data-role="bollards" fill="' + BOLLARD + '"' + (dotR >= 1.6 ? ' stroke="#0B1220" stroke-width=".6"' : '') + '>' + marks.join('') + '</g>');
+    /* what a label may not cover, and the labels, each at the first clear spot */
+    var taken = [], labels = [];
+    function block(x0, y0, x1, y1) { taken.push({ x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }); }
+    function cover(b) {
+      var c = 0, i, t;
+      c += Math.max(0, 2 - b.x0) * 50 + Math.max(0, 2 - b.y0) * 50 + Math.max(0, b.x1 - W + 2) * 50 + Math.max(0, b.y1 - H + 2) * 50;
+      for (i = 0; i < taken.length; i++) { t = taken[i]; c += Math.max(0, Math.min(b.x1, t.x1) - Math.max(b.x0, t.x0)) * Math.max(0, Math.min(b.y1, t.y1) - Math.max(b.y0, t.y0)); }
+      return c;
+    }
+    /* o.must: drawn where it covers least when nowhere is clear; else left off */
+    function place(role, spots, words, o) {
+      o = o || {};
+      var size = o.size || 10, w = textW(words, size), pick = null, least = null, i, sp, b, c, x0;
+      for (i = 0; i < spots.length && !pick; i++) {
+        sp = spots[i];
+        x0 = sp.anchor === 'middle' ? sp.x - w / 2 : sp.anchor === 'end' ? sp.x - w : sp.x;
+        b = { x0: x0 - 3, y0: sp.y - size * 0.95, x1: x0 + w + 3, y1: sp.y + size * 0.35 };
+        c = cover(b);
+        if (!c) pick = { sp: sp, b: b };
+        else if (!least || c < least.c) least = { sp: sp, b: b, c: c };
+      }
+      if (!pick && o.must) pick = least;
+      if (!pick) return false;
+      taken.push(pick.b);
+      labels.push('<g data-role="label-' + role + '">' + label(pick.sp.x, pick.sp.y, words, { size: size, fill: o.fill, anchor: pick.sp.anchor, weight: o.weight || 700, haloW: sat ? 3.6 : 3 }) + '</g>');
+      return true;
+    }
+    function around(b, gap) {
+      gap = gap || 4;
+      var cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, list = [], k, d;
+      for (k = 0; k < 2; k++) {
+        d = k * 12;
+        list.push({ x: cx, y: b.y0 - gap - d, anchor: 'middle' }, { x: cx, y: b.y1 + gap + 9 + d, anchor: 'middle' });
+        if (!k) list.push({ x: b.x1 + gap + 1, y: cy + 4, anchor: 'start' }, { x: b.x0 - gap - 1, y: cy + 4, anchor: 'end' });
+        list.push({ x: b.x0, y: b.y0 - gap - d, anchor: 'start' }, { x: b.x1, y: b.y0 - gap - d, anchor: 'end' }, { x: b.x0, y: b.y1 + gap + 9 + d, anchor: 'start' }, { x: b.x1, y: b.y1 + gap + 9 + d, anchor: 'end' });
+      }
+      return list;
+    }
+    /* the units, each at its footprint; one too small to see at this scale is a mark */
+    var units = [];
+    of('unit').forEach(function (f) {
+      var g = px(f), fill = unitFill(f.key, accent), w = g.b.x1 - g.b.x0, h = g.b.y1 - g.b.y0, cx = (g.b.x0 + g.b.x1) / 2, cy = (g.b.y0 + g.b.y1) / 2;
+      if (!inFrame(g.b)) return;
+      if (w < 7 && h < 7) {
+        g.b = { x0: cx - 5, y0: cy - 5, x1: cx + 5, y1: cy + 5 };
+        out.push('<g data-role="unit" data-key="' + esc(f.key) + '" data-mark="1"><circle cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="4.2" fill="' + fill + '" stroke="#0B1220" stroke-opacity=".55" stroke-width="2.6"/><circle cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="4.2" fill="none" stroke="#fff" stroke-width="1.2"/></g>');
+      } else {
+        out.push('<g data-role="unit" data-key="' + esc(f.key) + '"><polygon points="' + g.line + '" fill="' + fill + '" stroke="#0B1220" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/><polygon points="' + g.line + '" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></g>');
+      }
+      block(g.b.x0 - 1, g.b.y0 - 1, g.b.x1 + 1, g.b.y1 + 1);
+      units.push({ f: f, b: g.b, size: w * h });
+    });
+    /* north arrow, top right; scale bar, bottom left; the imagery credit, bottom right */
+    var nx = W - 24, ny = 12;
+    block(nx - 13, ny - 4, nx + 13, ny + 38);
+    out.push('<g data-role="north">' + (sat ? '<rect x="' + (nx - 12) + '" y="' + (ny - 4) + '" width="24" height="42" rx="5" fill="#fff" fill-opacity=".88"/>' : '')
+      + '<path d="M' + nx + ' ' + ny + 'l7 18l-7-5l-7 5z" fill="' + INK + '"/>' + label(nx, ny + 31, 'N', { size: 11, anchor: 'middle', weight: 700 }) + '</g>');
+    var bx = 18, by = H - 16, bw = bar * s, barWords = num(bar) + ' ft';
+    block(bx - 8, by - 14, bx + bw + textW(barWords, 9.5) / 2 + 8, H - 1);
+    var credit = '';
+    if (sat) {
+      var cw = textW(IMAGERY_CREDIT, 8.5);
+      block(W - cw - 12, H - 17, W - 2, H - 2);
+      credit = '<g data-role="attribution"><rect x="' + f1(W - cw - 10) + '" y="' + (H - 16) + '" width="' + f1(cw + 6) + '" height="13" rx="3" fill="#fff" fill-opacity=".85"/>'
+        + label(W - 7, H - 6.5, IMAGERY_CREDIT, { size: 8.5, weight: 500, anchor: 'end', fill: '#3A4654', halo: false }) + '</g>';
+    }
+    /* the names: each array, then the units' tags, the largest first; a tag
+       with nowhere clear to go is left off (the schedule lists every unit) */
+    arrays.forEach(function (a) {
+      if (!a.f.label || !inFrame(a.g.b)) return;
+      var b = a.g.b;
+      place('array', [{ x: b.x0 + 4, y: b.y0 - 6, anchor: 'start' }, { x: b.x0 + 4, y: b.y1 + 14, anchor: 'start' }, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 + 4, anchor: 'middle' }, { x: b.x1 - 4, y: b.y0 - 6, anchor: 'end' }, { x: b.x1 - 4, y: b.y1 + 14, anchor: 'end' }],
+        a.f.label, { size: 10.5, must: true });
+    });
+    units.sort(function (p, q2) { return q2.size - p.size; }).slice(0, 80).forEach(function (u, i) {
+      if (u.f.tag) place('unit', around(u.b), u.f.tag, { size: 9.5, must: i < 6 });
+    });
+    out.push(labels.join(''));
+    out.push(credit);
+    out.push('<g data-role="scale">' + (sat ? '<rect x="' + (bx - 8) + '" y="' + (by - 13) + '" width="' + f1(bw + 16 + textW(barWords, 9.5) / 2) + '" height="' + 28 + '" rx="5" fill="#fff" fill-opacity=".88"/>' : '')
+      + '<path d="M' + bx + ' ' + (by - 5) + 'V' + by + 'H' + f1(bx + bw) + 'V' + (by - 5) + 'M' + f1(bx + bw / 2) + ' ' + (by - 3) + 'V' + by + '" fill="none" stroke="' + INK + '" stroke-width="1.4"/>'
+      + label(bx, by + 11, '0', { size: 9.5, weight: 500 }) + label(bx + bw, by + 11, barWords, { size: 9.5, weight: 500, anchor: 'middle' }) + '</g>');
+    out.push('</svg>');
+    return out.join('');
+  }
+  /* what the colours and the tag letters mean, from what is on this plan */
+  function designLegend(planObj, accent) {
+    var F = designFeatures(planObj), has = {}, keys = {}, letters = {}, items = [];
+    F.forEach(function (f) { has[f.kind] = true; if (f.kind === 'unit') { keys[f.key] = true; var m = /^[A-Z]+/.exec(f.tag); if (m) letters[f.key] = m[0]; } });
+    function sw(style) { return '<i style="' + style + '"></i>'; }
+    function tagged(words, list) { var ls = []; list.forEach(function (k) { if (letters[k] && ls.indexOf(letters[k]) < 0) ls.push(letters[k]); }); return esc(words) + (ls.length ? ' (' + esc(ls.join(', ')) + ')' : ''); }
+    function group(list, words, fill) { var on = list.filter(function (k) { return keys[k]; }); if (on.length) items.push('<span>' + sw('background:' + fill) + tagged(words, on) + '</span>'); }
+    if (has.lot) items.push('<span>' + sw('border:1.4pt dashed #8A94A3;background:transparent') + 'Lot line</span>');
+    if (has.building || has.obstruction) items.push('<span>' + sw('border:1pt dashed #8A94A3;background:#EEF1F5') + 'Existing building or obstruction</span>');
+    if (has.array) items.push('<span>' + sw('background:' + SOLAR) + 'Solar array</span>');
+    group(['bess'], 'Battery storage', accent);
+    group(['transformer', 'substation'], 'Transformer', XFMR);
+    var gear = ['panel', 'disco', 'meter', 'pcs', 'ems'].filter(function (k) { return keys[k]; });
+    if (gear.length) {
+      var words = gear.map(function (k) { return GEAR_WORD[k]; }).join(', ');
+      items.push('<span>' + sw('background:' + DISCO) + tagged(words.charAt(0).toUpperCase() + words.slice(1), gear) + '</span>');
+    }
+    group(['charger'], 'EV charger', CHARGER);
+    group(['poi'], 'Point of interconnection', POI);
+    group(['genset', 'fuelcell', 'wind'], 'On-site generation', GEN);
+    group(['pv'], 'Solar block', SOLAR);
+    group(['racks', 'cooling', 'ups'], 'Compute and cooling', COMPUTE);
+    group(['gear'], 'Other equipment', DISCO);
+    if (has.pad) items.push('<span>' + sw('background:' + PAD + ';border:.6pt solid #8A94A3') + 'Concrete pad</span>');
+    if (has.fence) items.push('<span>' + sw('border:1.2pt dashed ' + FENCE + ';background:transparent') + 'Security fence</span>');
+    if (pairs(obj(planObj).dots).length) items.push('<span>' + sw('background:' + BOLLARD + ';border-radius:50%;width:8pt') + 'Bollard</span>');
+    if (has.conduit) items.push('<span>' + sw('background:' + CONDUIT + ';height:3pt;vertical-align:2pt') + 'Conduit</span>');
+    if (has.trench) items.push('<span>' + sw('background:' + TRENCH + ';height:3pt;vertical-align:2pt') + 'Trench</span>');
+    return items.length ? '<div class="oqd-legend">' + items.join('') + '</div>' : '';
+  }
+  function designTitle(m) {
+    var h = text(m.opts.title) || text(m.sys.title) || 'Site design proposal';
+    var c = m.customer, who = text(c.company) || text(c.name), where = text(m.site.address);
+    var lead = [who ? 'Prepared for ' + who : '', where].filter(Boolean).join(' · ');
+    return '<section class="oqd-title"><h1 class="oqd-h1">' + esc(h) + '</h1>' + (lead ? '<p class="oqd-lead">' + esc(lead) + '</p>' : '') + standing(m) + '</section>';
+  }
+  /* what is on the drawing, a row a kind of thing */
+  function designSystem(m) {
+    var rows = (Array.isArray(m.sys.rows) ? m.sys.rows : []).map(obj).filter(function (r) { return text(r.name); });
+    if (!rows.length) return '';
+    var more = fin(m.sys.more) || 0;
+    return '<section class="oqd-sec oqd-keep"><h2 class="oqd-h2">The system</h2><table class="oqd-sched" data-role="design-system"><thead><tr><th>Equipment</th><th>Quantity</th><th>Size</th></tr></thead><tbody>'
+      + rows.map(function (r) { return '<tr><td class="k">' + esc(text(r.name)) + '</td><td>' + esc(text(r.qty) || '—') + '</td><td><span>' + esc(text(r.detail) || '—') + '</span></td></tr>'; }).join('') + '</tbody></table>'
+      + '<p class="oqd-note">As drawn on the site map' + (more > 0 ? ', with ' + esc(num(more)) + ' more ' + (more === 1 ? 'line' : 'lines') + ' on the drawing' : '') + '. Makes and models are confirmed when the order is placed.</p></section>';
+  }
+  function designPlanNote(m, sat) {
+    var dropped = fin(obj(m.sys.plan).dropped) || 0;
+    return '<p class="oqd-note">' + (sat ? 'The site design drawn on satellite imagery (' + esc(IMAGERY_CREDIT) + '). ' : 'Schematic drawn from the site design. ')
+      + 'Each unit is drawn at its footprint. ' + (dropped > 0 ? esc(num(dropped)) + ' ' + (dropped === 1 ? 'item on the drawing is' : 'items on the drawing are') + ' not shown here. ' : '')
+      + 'Not a survey or a construction drawing; final placement follows the engineered drawings and the utility’s requirements.</p>';
+  }
+  /* the plan, and the equipment area on its own when the gear is a small part of the site */
+  function designPlans(m, tall) {
+    var sat = m.opts.imagery !== false, p = obj(m.sys.plan);
+    var svg = designPlan(p, { accent: m.accent, width: m.opts.planWidth, height: m.opts.planHeight || (tall ? 560 : 420), imagery: sat });
+    if (!svg) return null;
+    var detail = designNeedsDetail(designFeatures(p)) ? designPlan(p, { accent: m.accent, width: m.opts.planWidth, height: tall ? 420 : 320, imagery: sat, focus: 'equipment' }) : '';
+    return { site: svg, detail: detail, sat: sat };
+  }
+  function designPlanSection(m) {
+    var d = designPlans(m, false);
+    if (!d) return '';
+    return '<section class="oqd-sec oqd-plan oqd-keep"><h2 class="oqd-h2">Site plan</h2><div class="oqd-planbox">' + d.site + '</div>' + designLegend(m.sys.plan, m.accent) + (d.detail ? '' : designPlanNote(m, d.sat)) + '</section>'
+      + (d.detail ? '<section class="oqd-sec oqd-plan oqd-keep"><h3 class="oqd-h3">Equipment area</h3><div class="oqd-planbox">' + d.detail + '</div>' + designPlanNote(m, d.sat) + '</section>' : '');
+  }
+  function designSchedule(m) {
+    var rows = (Array.isArray(obj(m.sys.plan).schedule) ? obj(m.sys.plan).schedule : []).map(obj).filter(function (r) { return text(r.name); });
+    if (!rows.length) return '';
+    return '<table class="oqd-sched" data-role="design-schedule"><thead><tr><th>On the plan</th><th>Size or count</th><th>What it is</th></tr></thead><tbody>'
+      + rows.map(function (r) { return '<tr><td class="k">' + (text(r.tag) ? esc(text(r.tag)) + ' · ' : '') + esc(text(r.name)) + '</td><td>' + esc(text(r.size) || '—') + '</td><td><span>' + esc(text(r.detail) || '—') + '</span></td></tr>'; }).join('') + '</tbody></table>';
+  }
+  function designSiteMapBody(m) {
+    var d = designPlans(m, true);
+    var c = m.customer, who = text(c.company) || text(c.name), s = m.site;
+    var lead = [who ? 'Prepared for ' + who : '', text(s.address)].filter(Boolean).join(' · ');
+    var where = [text(s.utility) ? 'Utility: ' + text(s.utility) : '', text(s.circuit) ? 'Circuit: ' + text(s.circuit) : ''].filter(Boolean).join(' · ');
+    return letterhead(m)
+      + '<section class="oqd-title"><h1 class="oqd-h1">' + esc(text(m.opts.title) || 'Site map') + '</h1>' + (lead ? '<p class="oqd-lead">' + esc(lead) + '</p>' : '')
+      + (where ? '<p class="oqd-note">' + esc(where) + '</p>' : '') + standing(m) + '</section>'
+      + (d ? '<section class="oqd-sec oqd-plan oqd-keep"><div class="oqd-planbox">' + d.site + '</div>' + designLegend(m.sys.plan, m.accent) + '</section>'
+          + (d.detail ? '<section class="oqd-sec oqd-plan oqd-keep"><h3 class="oqd-h3">Equipment area</h3><div class="oqd-planbox">' + d.detail + '</div></section>' : '')
+          + '<section class="oqd-sec"><h2 class="oqd-h2">What is on the site map</h2>' + designSchedule(m) + designPlanNote(m, d.sat) + '</section>'
+        : '<section class="oqd-sec"><p>No site map has been drawn for this proposal yet.</p></section>')
+      + foot(m);
+  }
+  function designBody(m) {
+    if (m.part === 'sitemap') return designSiteMapBody(m);
+    return letterhead(m) + designTitle(m) + parties(m) + designSystem(m) + (m.part === 'quote' ? '' : designPlanSection(m)) + scope(m) + price(m) + terms(m) + approval(m) + foot(m);
+  }
+
   /* ── the document ──────────────────────────────────────────────────────── */
   function body(view, opts) {
     if (!view || typeof view !== 'object') return '<div class="oqd"><div class="oqd-doc"><p>There is no proposal to show.</p></div></div>';
     var m = model(view, opts), inner;
-    if (m.part === 'sitemap') inner = siteMapBody(m);
+    if (isDesign(m)) inner = designBody(m);
+    else if (m.part === 'sitemap') inner = siteMapBody(m);
     else if (m.part === 'quote') inner = letterhead(m) + title(m) + parties(m) + system(m) + scope(m) + price(m) + terms(m) + approval(m) + foot(m);
     else inner = letterhead(m) + title(m) + parties(m) + system(m) + planSection(m) + scope(m) + price(m) + terms(m) + approval(m) + foot(m);
     return '<div class="oqd oqd-part-' + m.part + '" style="--oqd-accent:' + m.accent + '"><article class="oqd-doc">' + inner + '</article></div>';
@@ -755,7 +1073,7 @@
     return true;
   }
 
-  var API = { body: body, document: documentHtml, documentHtml: documentHtml, print: print, plan: plan, css: css, titleOf: titleOf, PARTS: PARTS,
+  var API = { body: body, document: documentHtml, documentHtml: documentHtml, print: print, plan: plan, designPlan: designPlan, css: css, titleOf: titleOf, PARTS: PARTS,
     esc: esc, date: date, num: num, safeUrl: safeUrl, VERSION: VERSION, IMAGERY: IMAGERY, IMAGERY_CREDIT: IMAGERY_CREDIT,
     /* for the test: the print wait, on a stand-in window */
     _whenReady: whenReady };

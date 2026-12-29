@@ -243,7 +243,8 @@
   };
   DocRef.prototype['delete'] = function () { var self = this, s = this.firestore._store; return s.later(function () { var e = s.refuses(self.path, 'write'); if (e) throw e; s.write('delete', self.path); s.drop(self.path); }); };
   DocRef.prototype.onSnapshot = function (a, b, c) {
-    var next = typeof a === 'function' ? a : (a && a.next), onErr = typeof a === 'function' ? b : (a && a.error), self = this, s = this.firestore._store;
+    /* (next, error), ({ next, error }) or, as the SDK also takes, (options, next, error) */
+    var opt = a && typeof a !== 'function' && typeof b === 'function', next = opt ? b : typeof a === 'function' ? a : (a && a.next), onErr = opt ? c : typeof a === 'function' ? b : (a && a.error), self = this, s = this.firestore._store;
     var last, l = { kind: 'doc', key: this.path, live: true, fire: function () {
       var e = s.refuses(self.path, 'read'); if (e) { if (onErr) onErr(e); return; }
       var snap = self._snap(), sig = JSON.stringify(snap._d === undefined ? null : snap._d);
@@ -303,7 +304,8 @@
   };
   Query.prototype.get = function () { var self = this, s = this.firestore._store; return s.later(function () { var e = s.refuses(self.path, 'read'); if (e) throw e; return new QuerySnap(self._run()); }); };
   Query.prototype.onSnapshot = function (a, b, c) {
-    var next = typeof a === 'function' ? a : (a && a.next), onErr = typeof a === 'function' ? b : (a && a.error), self = this, s = this.firestore._store;
+    /* (next, error), ({ next, error }) or, as the SDK also takes, (options, next, error) */
+    var opt = a && typeof a !== 'function' && typeof b === 'function', next = opt ? b : typeof a === 'function' ? a : (a && a.next), onErr = opt ? c : typeof a === 'function' ? b : (a && a.error), self = this, s = this.firestore._store;
     var last, prev = null, l = { kind: 'query', key: this.path, live: true, fire: function () {
       var e = s.refuses(self.path, 'read'); if (e) { if (onErr) onErr(e); return; }
       var docs = self._run(), sig = JSON.stringify(docs.map(function (d) { return [d.ref.path, d._d]; }));

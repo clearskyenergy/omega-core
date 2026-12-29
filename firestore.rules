@@ -563,6 +563,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Site Host Agreements (Omega Maximus, 2026-12-29): the agreement as
+    // sent, each signer's link key as a sha256, the signatures and the
+    // history. Admin SDK only, through /api/site-host-agreement: a signer
+    // reads it through the key-checked door, the workspace through its
+    // projection. sends/ falls to the default deny.
+    match /site_host_agreements/{agreementId} {
+      allow read, write: if false;
+    }
+
     // Hosting-capacity cache (api/hosting-capacity.js): a utility's published
     // figures per ~11 m cell, the territory answer and resolved service
     // names. Admin SDK only; a browser that could write it could put a
@@ -2420,6 +2429,10 @@ service cloud.firestore {
        transaction. A browser that could write it would reset its own limit.
        Stated, like the lines above. */
     match /omega_orgs/{orgId}/quote_counters/{counterId} { allow read, write: if false; }
+    /* A workspace's site-host-agreement sends per day
+       (api/site-host-agreement.js), counted in a transaction. A browser that
+       could write it would reset its own limit. Stated, like the lines above. */
+    match /omega_orgs/{orgId}/agreement_counters/{counterId} { allow read, write: if false; }
     /* Packaged usage counters (Phase 7): one document per billing cycle,
        counted by the producing endpoints in a transaction and idempotent by
        client id (the events subcollection). A browser that could write it
@@ -2595,6 +2608,39 @@ service cloud.firestore {
                  == request.auth.token.email.lower();
       }
 
+      /* THE PIPELINE'S LOG IS APPEND-ONLY (2026-12-10, Tommy: "if someone
+         else is they can help out but it logs what they did"). The Site
+         Finder's pipeline (omega-site-pipeline.js, written only through
+         omega-site-saves.js track()) keeps `activity[]` on the site: one row
+         per change. Anyone in the workspace may update a site, so without
+         this a row could be rewritten, removed, or written under a
+         colleague's name. A write either leaves the log exactly as it was,
+         or adds ONE row at the end whose `by` is the writer's own address
+         (the earlier rows byte for byte; at the 500-row cap the oldest row
+         drops and the rest shift). And the stage, the steps and the
+         assignee (`crm`, `assignedTo`) never change without that row.
+         A write that touches none of these (a star, a note, a size from an
+         older tab, the dashboard's status) needs nothing. */
+      function logWas() { return resource.data.get('activity', []); }
+      function logNow() { return request.resource.data.get('activity', []); }
+      function logAppended() {
+        return logNow() is list && logWas() is list
+            && logNow().size() > 0
+            && logNow()[logNow().size() - 1].by == request.auth.token.email.lower()
+            /* A site's first row has nothing before it to compare, and the
+               rules engine refuses an empty slice ([0:0]) outright. */
+            && ((logWas().size() == 0 && logNow().size() == 1)
+                || (logWas().size() > 0 && logNow().size() == logWas().size() + 1
+                    && logNow()[0:logWas().size()] == logWas())
+                || (logWas().size() == 500 && logNow().size() == 500
+                    && logNow()[0:499] == logWas()[1:500]));
+      }
+      function pipelineOk() {
+        return (logNow() == logWas() || logAppended())
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['crm', 'assignedTo'])
+                || logAppended());
+      }
+
       allow read: if mineHere();
 
       /* ⚠ ONLY orgId AND status ARE REQUIRED. An earlier draft also demanded a
@@ -2613,6 +2659,7 @@ service cloud.firestore {
       allow update: if mineHere()
                     && request.resource.data.orgId == resource.data.orgId
                     && hasStatus(request.resource.data)
+                    && pipelineOk()
                     /* ← LOCK ATTRIBUTION — uncomment the next three lines the
                        day this board drives commission. A rep may then claim
                        an OPEN site but never take one off a colleague; only an
@@ -3822,6 +3869,21 @@ service cloud.firestore {
        the row, so a leak here is a list of labels, not a set of credentials;
        still, nobody needs it in a browser. */
     match /agent_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    /* ════════════════════════════════════════════════════════════════════════
+       INTAKE LINKS  —  intake_links/{il_…}                     ← SERVER ONLY
+       ════════════════════════════════════════════════════════════════════════
+       A shareable site-intake link for the OSA portfolio: the id IS the link
+       (/site-intake?l=il_…), so a browser that could read this collection
+       could list every live link and file sites through any of them. Body:
+       orgId, partnerName, label, active, expiresAt, dailyCap, count, day,
+       dayCount, notify, createdBy. Written and read ONLY by api/site-intake.js
+       and api/agent/intake-links.js through the Admin SDK
+       (api/_lib/intake-links.js is the rule). Explicit, for the reason
+       agent_keys gives. */
+    match /intake_links/{linkId} {
       allow read, write: if false;
     }
 

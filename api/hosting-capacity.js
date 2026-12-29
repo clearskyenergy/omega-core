@@ -236,7 +236,7 @@ function probeArcgis(entry, spec, lat, lng, mode, deps, budget) {
       var must = got.filter(function (g) { return g.err && g.layer.join && g.layer.required; })[0];
       if (must) throw must.err;
       var ok = got.filter(function (g) { return !g.err; });
-      var circuits = HS.normalize(entry, spec, ok, { lat: lat, lng: lng, mode: mode });
+      var circuits = HS.normalize(entry, spec, ok, { lat: lat, lng: lng, mode: mode, radiusM: r });
       lastCoreErr = coreFailed.length ? coreFailed[0].err : null;
       last = { outcome: circuits.length ? 'features' : 'empty', circuits: circuits, radiusM: r, partial: got.some(function (g) { return g.err; }) };
       if (circuits.some(function (c) { return c.publishedKw != null; })) return last;
@@ -397,12 +397,12 @@ function noteFor(coverage, entry, util, ctx) {
       return who + '\'s hosting capacity map has no circuit within ' + (ctx.radiusM || 400) + ' m of this point. Downtown network areas and unmapped sections read this way; it is not a zero. Ask ' + who + ', or open its map.';
     case 'no-public-map':
       return (ctx.unassigned ? 'This point is unassigned under Georgia\'s Territorial Electric Service Act, so the site may choose its supplier. ' : '') +
-        (entry && entry.note ? entry.note : who + ' does not publish hosting capacity; ask its interconnection team.');
+        (ctx.unmapped && entry.unmappedNote ? entry.unmappedNote : entry && entry.note ? entry.note : who + ' does not publish hosting capacity; ask its interconnection team.');
     case 'account-required':
       return (entry && entry.note ? entry.note + ' ' : '') + 'OMEGA does not read it; open the utility\'s page to register.';
     case 'not-wired':
       return entry ? who + ': ' + (entry.note || 'a published map that OMEGA has not wired yet.') :
-        who + ' is outside the utilities OMEGA has researched (IL, FL, GA, NJ, AZ, CA, CT, MA, RI); the DOE atlas lists the hosting capacity maps utilities publish.';
+        who + ' is outside the utilities OMEGA has researched (' + HS.STATES.join(', ') + '); the DOE atlas lists the hosting capacity maps utilities publish.';
     case 'unreachable':
       return who + '\'s hosting capacity service did not answer (' + (ctx.why || 'it failed') + '). Try again in a minute, or open its map.';
     default:
@@ -417,6 +417,13 @@ function modeOf(m) {
   if (m === 'export' || m === 'pv' || m === 'gen') return 'export';
   return 'storage';
 }
+/* A utility whose map covers only some of its states (Indiana Michigan
+   Power: Michigan) is not asked at a point outside them, and the answer says
+   that it publishes nothing there, never "no circuit within 150 m". */
+function unmapped(entry, states) {
+  if (!entry || !entry.mapped || !states || !states.length) return false;
+  return !entry.mapped.some(function (s) { return states.indexOf(s) >= 0; });
+}
 function run(input, deps) {
   deps = deps || {};
   if (!deps.now) deps.now = Date.now;
@@ -429,7 +436,7 @@ function run(input, deps) {
     var strong = terr.candidates.filter(function (c) { return !c.weak; });
     (strong.length ? strong : terr.candidates).forEach(function (c) {
       var e = c.registryKey ? HS.byKey(c.registryKey) : null;
-      if (e && e.status === 'verified' && !seen[e.key] && list.length < MAX_PROBES) { seen[e.key] = true; list.push(e); }
+      if (e && e.status === 'verified' && !seen[e.key] && list.length < MAX_PROBES && !unmapped(e, terr.states)) { seen[e.key] = true; list.push(e); }
     });
     return Promise.all(list.map(function (e) { return probe(e, lat, lng, mode, deps, deadline, tried).then(function (r) { return { entry: e, r: r }; }); }))
       .then(function (probes) {
@@ -440,8 +447,36 @@ function run(input, deps) {
           return probeFallback(p.entry, p.r, lat, lng, mode, deps, deadline, tried).then(function (f) { p.r = f; });
         })).then(function () { return probes; });
       })
-      .then(function (probes) { return compose(input, mode, terr, probes, tried, lat, lng); });
+      .then(function (probes) { return compose(input, mode, terr, probes, tried, lat, lng); })
+      .then(function (ans) { return withStation(ans, terr, lat, lng, deps, deadline); });
   });
+}
+/* WHERE NO CIRCUIT FIGURE IS READ, the nearest transmission station a utility of the point
+   publishes (hosting-sources.js STATIONS: AEP's, for its companies with no circuit map). It
+   rides beside the answer as `station`, in the registry's own words, and is never a circuit.
+   One point lookup; a station source that does not answer is said in `tried` and the answer
+   stands without it. */
+function withStation(ans, terr, lat, lng, deps, deadline) {
+  if (!ans || (ans.circuits && ans.circuits.length)) return ans;
+  var strong = (terr.candidates || []).filter(function (c) { return !c.weak; }), src = null, who = null;
+  (strong.length ? strong : (terr.candidates || [])).forEach(function (c) {
+    var e = c.registryKey ? HS.byKey(c.registryKey) : null;
+    if (!src && e && e.station && HS.STATIONS[e.station]) { src = HS.STATIONS[e.station]; who = e; }
+  });
+  if (!src) return ans;
+  var s0 = deps.now();
+  return within(deps, { until: Math.min(deadline, s0 + SOURCE_MS) }, HS.stationQuery(src, lat, lng)).then(function (j) {
+    if (!j || typeof j !== 'object' || j.error) { ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: 'service error' }); return ans; }
+    var st = HS.stationsFrom(src, j, lat, lng);
+    ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: st ? 'station' : 'none in reach' });
+    if (st) {
+      st.utility = src.display; st.label = src.label; st.servingUtility = who.display;
+      st.viewerUrl = src.viewerUrl; st.viewerLabel = src.viewerLabel;
+      st.note = HS.stationWords(src, st, who.display);
+      ans.station = st;
+    }
+    return ans;
+  }, function (err) { ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: outcomeOf(err) }); return ans; });
 }
 function compose(input, mode, terr, probes, tried, lat, lng) {
   var strong = terr.candidates.filter(function (c) { return !c.weak; }), strongKey = {};
@@ -469,6 +504,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   else if (!terr.candidates.length) coverage = 'outside';
   else if (top && top.unassigned) coverage = 'no-public-map';
   else if (!entry) coverage = 'not-wired';
+  else if (entry.status === 'verified' && unmapped(entry, terr.states)) coverage = 'no-public-map';
   else if (entry.status === 'verified') {
     var mine = probes.filter(function (p) { return p.entry.key === entry.key; })[0];
     if (mine && mine.r.outcome === 'empty') { coverage = 'none-here'; src = mine.r.source || null; }
@@ -482,7 +518,14 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   for (i = 0; i < circuits.length; i++) if (circuits[i].publishedKw != null) { best = i; break; }
   if (best == null && circuits.length) best = 0;
   var c = best == null ? null : circuits[best];
-  if (c) circuits.forEach(function (x) { x.ledgerId = (entry.kind === 'comed' ? x.id : entry.key + ':' + x.id).slice(0, 40); });
+  /* A reading with no feeder named (a grid block, a quad, a line drawn in
+     ranges) is keyed by the publisher's own cell name, else by the point to
+     about 100 m: `utility:` alone would put every such listing of a utility
+     on one ledger, and a hold on one would come off all of them. */
+  if (c) circuits.forEach(function (x) {
+    var own = x.id || x.cell || ('@' + Number(lat).toFixed(3) + ',' + Number(lng).toFixed(3));
+    x.ledgerId = (entry.kind === 'comed' ? x.id : entry.key + ':' + own).slice(0, 40);
+  });
   var body = c ? HS.body(entry, src, c, mode) : null;
   /* a one-sided figure because the other side's layer did not answer (not
      because the utility does not publish it): the verdict says so too */
@@ -505,7 +548,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   var verify = entry && entry.viewerUrl ? { viewerUrl: entry.viewerUrl, label: entry.viewerLabel || entry.display + '\'s map' }
     : (coverage === 'not-wired' && !entry ? { viewerUrl: HS.DOE_ATLAS, label: 'the DOE atlas of utility hosting capacity maps' } : null);
   var partial = !!(wire && wire.r.partial);
-  var note = noteFor(coverage, entry, util, { source: src, basis: c && c.basis, radiusM: src && src.radiusM, why: why, unassigned: !!(top && top.unassigned), mode: mode, partial: partial });
+  var note = noteFor(coverage, entry, util, { source: src, basis: c && c.basis, radiusM: src && src.radiusM, why: why, unassigned: !!(top && top.unassigned), mode: mode, partial: partial, unmapped: !wire && unmapped(entry, terr.states) });
   /* the other strong candidates by name; the same utility under a second EIA id is not "another" */
   var others = [];
   strong.forEach(function (x) {
@@ -540,6 +583,6 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   };
 }
 
-module.exports._helpers = { run: run, compose: compose, probe: probe, probeFallback: probeFallback, territory: territory, modeOf: modeOf, cacheId: cacheId, noteFor: noteFor,
+module.exports._helpers = { run: run, compose: compose, withStation: withStation, probe: probe, probeFallback: probeFallback, territory: territory, modeOf: modeOf, cacheId: cacheId, noteFor: noteFor,
   liveFetchJson: liveFetchJson, MODULES: MODULES, TERRITORY_MS: TERRITORY_MS, VERSION: VERSION, SOURCE_MS: SOURCE_MS, TOTAL_MS: TOTAL_MS, CACHE: CACHE,
   HIT_TTL_MS: HIT_TTL_MS, EMPTY_TTL_MS: EMPTY_TTL_MS, STALE_TTL_MS: STALE_TTL_MS, PER_MINUTE: PER_MINUTE };

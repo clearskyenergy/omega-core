@@ -46,7 +46,13 @@ HS.ENTRIES.forEach(function (e) {
   ok(/^[a-z0-9-]+$/.test(e.key) && !keys[e.key], 'a unique key: ' + e.key); keys[e.key] = true;
   ok(e.display && Array.isArray(e.eiaIds) && Array.isArray(e.states) && e.states.length, e.key + ' names, ids, states');
   ok(STATUS.indexOf(e.status) >= 0, e.key + ' status');
-  ok(e.verifiedAt === HS.VERIFIED_AT || (e.verifiedAt === HS.AZ_VERIFIED_AT && e.states.indexOf('AZ') >= 0), e.key + ' verified on ' + e.verifiedAt);
+  ok(e.verifiedAt === HS.VERIFIED_AT || (e.verifiedAt === HS.AZ_VERIFIED_AT && e.states.indexOf('AZ') >= 0)
+    || (e.verifiedAt === HS.TX_VERIFIED_AT && e.states.indexOf('TX') >= 0)
+    || (e.verifiedAt === HS.PJM_VERIFIED_AT && e.states.some(function (s) { return HS.PJM_STATES.indexOf(s) >= 0; }))
+    /* New Jersey's two that the PJM second pass proved again: PSE&G republished its services, PHI its restrictions */
+    || (e.verifiedAt === HS.PJM_VERIFIED_AT && ['pseg', 'ace'].indexOf(e.key) >= 0)
+    /* read live and wired on the owner's word, 2026-12-10 */
+    || (e.verifiedAt === '2026-12-10' && ['bge', 'peco', 'dominion'].indexOf(e.key) >= 0), e.key + ' verified on ' + e.verifiedAt);
   ok(typeof e.note === 'string' && e.note.length > 20, e.key + ' says something plain');
   ok(e.terms, e.key + ' terms');
   e.eiaIds.forEach(function (id) { ok(/^\d{1,6}$/.test(id), e.key + ' EIA id ' + id); });
@@ -76,12 +82,26 @@ var NAMED = {
   'Florida Public Utilities': 'fpu', 'JEA': 'jea', 'OUC': 'ouc', 'municipals and co-ops': ['fl-munis', 'fl-coops'], 'Georgia Power': 'georgia-power',
   'EMCs (co-ops)': 'ga-emcs', 'municipals': 'ga-munis', 'PSE&G': 'pseg', 'JCP&L': 'jcpl', 'Atlantic City Electric': 'ace', 'Rockland Electric': 'reco',
   'APS': 'aps', 'Tucson Electric Power': 'tep', 'SRP': 'srp', 'PG&E': 'pge', 'SCE': 'sce', 'SDG&E': 'sdge', 'Eversource CT': 'eversource-ct',
-  'United Illuminating': 'ui', 'Eversource': 'eversource-ma', 'National Grid': 'ngrid-ma', 'Unitil': 'unitil-ma', 'Rhode Island Energy': 'ri-energy' };
+  'United Illuminating': 'ui', 'Eversource': 'eversource-ma', 'National Grid': 'ngrid-ma', 'Unitil': 'unitil-ma', 'Rhode Island Energy': 'ri-energy',
+  'Oncor': 'oncor', 'CenterPoint Energy': 'centerpoint', 'AEP Texas': 'aep-texas', 'TNMP': 'tnmp', 'Austin Energy': 'austin-energy', 'CPS Energy': 'cps-energy',
+  /* "co-ops" is named in five states: each state's own group */
+  'co-ops': { TX: 'tx-coops', VA: 'va-coops', KY: 'ky-coops', MI: 'mi-coops', NC: 'nc-coops' },
+  /* PJM, 2026-12-09 */
+  'Delmarva Power': 'delmarva', 'Delaware Electric Co-op': 'dec-de', 'Pepco': 'pepco', 'BGE': 'bge', 'Potomac Edison': { MD: 'potomac-edison', WV: 'potomac-edison-wv' },
+  'PECO': 'peco', 'PPL Electric': 'ppl', 'Duquesne Light': 'duquesne', 'Met-Ed': 'met-ed', 'PENELEC': 'penelec', 'West Penn Power': 'west-penn',
+  /* PJM second pass, 2026-12-09 */
+  'AEP Ohio': 'aep-ohio', 'FirstEnergy (Ohio Edison, CEI, Toledo Edison)': ['ohio-edison', 'cei', 'toledo-edison'], 'Duke Energy Ohio': 'duke-ohio', 'AES Ohio': 'aes-ohio',
+  'Dominion Energy Virginia': 'dominion', 'Appalachian Power': 'appalachian', 'Mon Power': 'mon-power',
+  'AES Indiana': 'aes-indiana', 'Duke Energy Indiana': 'duke-indiana', 'NIPSCO': 'nipsco', 'I&M': 'im', 'CenterPoint Indiana': 'centerpoint-in',
+  'LG&E / KU': ['lge', 'ku'], 'Duke Energy Kentucky': 'duke-kentucky', 'Kentucky Power': 'kentucky-power', 'DTE Energy': 'dte', 'Consumers Energy': 'consumers',
+  'Duke Energy Carolinas': 'duke-carolinas', 'Duke Energy Progress': 'duke-progress', 'Dominion Energy NC': 'dominion',
+  'TVA local power companies (Nashville Electric, MLGW, Knoxville Utilities and others)': 'tn-lpcs' };
 HS.STATES.forEach(function (st) {
   var m = new RegExp('\\b' + st + ":\\{utils:\\[([^\\]]*)\\]").exec(jur);
   ok(m, st + ' is in the editor\'s jurisdiction table');
   m[1].split(/',\s*'/).map(function (s) { return s.replace(/^'|'$/g, ''); }).forEach(function (u) {
     var ks = NAMED[u];
+    if (ks && typeof ks === 'object' && !Array.isArray(ks)) ks = ks[st];
     ok(ks, st + ': ' + u + ' is mapped to a registry entry');
     [].concat(ks).forEach(function (k) {
       var e = HS.byKey(k);
@@ -95,6 +115,70 @@ eq(HS.byKey('georgia-power').status, 'account'); eq(HS.byKey('unitil-ma').status
 ['fpl', 'duke-fl', 'teco', 'aps', 'srp', 'tep', 'unse', 'midamerican-il'].forEach(function (k) { eq(HS.byKey(k).status, 'none', k + ' publishes nothing'); });
 ['comed', 'ameren-il', 'pseg', 'jcpl', 'ace', 'reco', 'pge', 'sce', 'sdge', 'ladwp', 'eversource-ct', 'ui', 'eversource-ma', 'ngrid-ma', 'ri-energy'].forEach(function (k) {
   eq(HS.byKey(k).status, 'verified', k + ' verified'); });
+/* PJM second pass, 2026-12-09: who publishes a readable map, who publishes one that is not wired, who publishes none */
+['ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio', 'im', 'consumers', 'dte', 'duke-carolinas', 'duke-progress'].forEach(function (k) {
+  var e = HS.byKey(k);
+  eq(e.status, 'verified', k + ' verified'); eq(e.verifiedAt, HS.PJM_VERIFIED_AT); eq(e.geometry, 'polygon', k + ' is a grid or an area, asked as one');
+  eq(e.terms, 'review', k + ': the terms are not cleared, and say so'); ok(e.termsNote && e.termsNote.length > 60, k + ' says what the utility\'s terms say');
+});
+['choptank'].forEach(function (k) { eq(HS.byKey(k).status, 'candidate', k + ' is found, not wired'); ok(!HS.byKey(k).layers, k + ' has no layer to ask'); });
+/* BGE, PECO and Dominion (2026-12-10, Tommy: "dont need permission just do lookups ... this is public infomration and should b
+   accesible they are jsut preventing the resale of this data and we are not selling it"). Wired on the owner's decision. Each
+   still quotes the sentence of the utility's own terms that governs, is still marked for legal review, and says who decided. */
+var LCB = require('../../api/_lib/listing-circuit');
+[['bge', /You will not reproduce or use in any other medium, distribute, or otherwise use the tool or its information for any purpose other than the identification of potential sites/],
+  ['peco', /You shall not reproduce, use in any other medium, distribute, or otherwise utilize the tool or its information for any purpose other than the identification of potential sites for additional load/],
+  ['dominion', /Any disclosure, copying, publication or distribution of the contents or results of the use of this Tool is prohibited/]].forEach(function (x) {
+  var e = HS.byKey(x[0]);
+  eq(e.status, 'verified', x[0] + ' is read'); eq(e.verifiedAt, '2026-12-10');
+  eq(e.terms, 'review', x[0] + ': the terms are not cleared'); ok(x[1].test(e.termsNote), x[0] + ' still quotes the sentence that governs');
+  ok(/read (again )?2026-12-09/.test(e.termsNote), x[0] + ': read that day');
+  ok(/Wired 2026-12-10 on the owner's decision/.test(e.termsNote) && /Legal sign-off on that reading is still owed/.test(e.termsNote), x[0] + ' says who decided, and that the legal reading is owed');
+  ok(/one point lookup per site/.test(e.termsNote) && /never sold or handed on as data/.test(e.termsNote), x[0] + ': point lookups, never resold');
+  ok(e.cache !== false, x[0] + ' is kept, as every wired utility on the background list is');
+  ok(LCB.BULK.indexOf(x[0]) >= 0, x[0] + ' is on the background allowlist');
+  ok(e.resolvedWithinM === null, x[0] + ' names no feeder, so it never claims the address is resolved');
+  ok(Array.isArray(e.test) && Array.isArray(e.bbox) && /^https:\/\//.test(e.viewerUrl), x[0] + ' has a test point and its own map linked');
+});
+['MD', 'PA', 'VA', 'NC'].forEach(function (st) { ok(LCB.bulkStates().indexOf(st) >= 0, st + ' is read by the background pass'); });
+ok(/AUTHORIZED USERS ONLY/.test(HS.byKey('dominion').termsNote) && /Dominion's wording is the widest/.test(HS.byKey('dominion').termsNote), 'Dominion\'s wider wording is said, not softened');
+ok(/never read as its top/.test(HS.byKey('dominion').note) && /no line at a point is not a zero/.test(HS.byKey('dominion').note), 'Dominion: a range\'s top is never the figure, and no line is not a zero');
+ok(/for LOAD only/.test(HS.byKey('peco').note) && /No generation or storage figure/.test(HS.byKey('peco').note), 'PECO\'s figure is load, and is said to be');
+deq(HS.byKey('peco').publishes, { gen: false, load: true, storage: false }); deq(HS.byKey('dominion').publishes, { gen: true, load: false, storage: false }); deq(HS.byKey('bge').publishes, { gen: true, load: true, storage: false });
+/* Dominion's lines are asked for without their shape, and only they are */
+var domL = HS.byKey('dominion').layers[0], domU = HS.arcgisQuery(domL, 6, 37.666, -77.5064, 60, 'line');
+ok(/returnGeometry=false/.test(domU) && !/outSR|maxAllowableOffset|geometryPrecision/.test(domU) && /outFields=LIMIT_VAL%2CLine_Voltage/.test(domU), domU);
+ok(/returnGeometry=true/.test(HS.arcgisQuery(HS.byKey('smeco').layers[0], 1, 38.29, -76.63, 60, 'line')), 'every other layer is still asked with its shape');
+deq(HS.byKey('bge').layers.map(function (l) { return [l.ids[0], !!l.join, !!l.attrsOnly]; }), [[42, false, false], [1, false, false], [0, true, true]], 'BGE: its finest grid, its load grid, and the restricted feeders as a join');
+deq(HS.byKey('peco').layers[0].ids, [1]); deq(HS.byKey('peco').fallback.layers[0].ids, [0]); deq(HS.byKey('peco').fallbackOn, ['empty'], 'PECO: the minor quad, and the major quad only where none is drawn');
+/* SMECO: proven by point in the third pass and switched on the same day on the owner's word ("Yes, switch SMECO on"), in one change with
+   its place on the Site Finder's background allowlist (a wired Maryland utility off that list would take Maryland out of the background pass). */
+var sm = HS.byKey('smeco');
+eq(sm.status, 'verified'); ok(require('../../api/_lib/listing-circuit').BULK.indexOf('smeco') >= 0, 'and it is on the background allowlist, so Maryland is still read');
+ok(require('../../api/_lib/listing-circuit').bulkStates().indexOf('MD') >= 0, 'Maryland is still a state the background pass reads'); eq(sm.verifiedAt, HS.PJM_VERIFIED_AT); eq(sm.terms, 'review'); ok(/indemnify and hold SMECO/.test(sm.termsNote), 'SMECO\'s indemnity is quoted for review');
+eq(sm.kind, 'arcgis'); eq(sm.grain, 'line-section'); eq(sm.geometry, 'line'); deq(sm.radii, [60, 150, 400]); eq(sm.units, 'MW'); eq(sm.queue, 'context');
+deq(sm.publishes, { gen: true, load: false, storage: false }, 'SMECO publishes solar (generation) only'); deq(sm.test, [38.2912, -76.6355]); ok(Array.isArray(sm.bbox) && /^https:\/\//.test(sm.viewerUrl));
+eq(sm.layers.length, 1); ok(/SMECO_2024_CIRCUITS_101024\/FeatureServer$/.test(sm.layers[0].url)); deq(sm.layers[0].ids, [1]);
+deq(sm.layers[0].outFields, ['SubId', 'FeederId', 'SectId', 'MaxCapacity']); deq(sm.layers[0].for, ['storage', 'export'], 'never asked for a load figure');
+ok(/Generation \(solar\) only/.test(sm.note) && !/not switched on/.test(sm.note) && /10 MW is the highest value/.test(sm.note) && /October 2024/.test(sm.note), 'SMECO\'s note says what the figure is and how old its map is');
+['appalachian', 'mon-power', 'wheeling-power', 'kentucky-power', 'kingsport-power', 'duke-indiana', 'duke-kentucky', 'aes-indiana', 'nipsco', 'centerpoint-in', 'lge', 'ku', 'tn-lpcs',
+  'ppl', 'duquesne', 'met-ed', 'penelec', 'penn-power', 'west-penn', 'ugi-pa'].forEach(function (k) { eq(HS.byKey(k).status, 'none', k + ' publishes nothing for a site\'s circuit'); });
+ok(/Terms of Use/.test(HS.byKey('bge').termsNote) && HS.byKey('bge').terms === 'review', 'BGE\'s Terms of Use are quoted and still marked for review');
+ok(/TRANSMISSION/.test(HS.byKey('lge').note) && /TRANSMISSION/.test(HS.byKey('ku').note), 'LG&E and KU\'s transmission bus map is never a site\'s circuit');
+ok(/EV charging requests only/.test(HS.byKey('dominion').note), 'Dominion\'s EV map is not read as a site\'s load capacity');
+/* one EIA id, two states: one entry names both */
+deq(HS.byKey('im').states, ['IN', 'MI']); deq(HS.byKey('dominion').states, ['VA', 'NC']); deq(HS.byKey('appalachian').states, ['VA', 'WV']);
+ok(/MICHIGAN ONLY/.test(HS.byKey('im').note) && /West Virginia is not mapped/.test(HS.byKey('potomac-edison').note), 'the unmapped state is said');
+eq(HS.forCandidate({ eiaId: '9324', type: 'INVESTOR OWNED', state: 'IN' }, ['IN']).key, 'im');
+/* Potomac Edison's West Virginia side: every point of it is inside Maryland's padded box, so its EIA id finds the Maryland
+   entry, whose map has no West Virginia cell. `states` stays Maryland, the state whose map is read; West Virginia has its own row. */
+deq(HS.byKey('potomac-edison').states, ['MD']); eq(HS.byKey('potomac-edison-wv').status, 'none'); deq(HS.byKey('potomac-edison-wv').eiaIds, []);
+deq(HS.statesAt(39.4562, -77.9639), ['MD', 'VA', 'WV'], 'Martinsburg, West Virginia'); eq(HS.forCandidate({ eiaId: '15263', type: 'INVESTOR OWNED', state: 'PA' }, HS.statesAt(39.4562, -77.9639)).key, 'potomac-edison');
+deq(HS.ENTRIES.filter(function (e) { return e.status === 'verified' && e.states.indexOf('WV') >= 0; }), [], 'no West Virginia map is wired');
+eq(HS.forCandidate({ eiaId: '999995', type: 'COOPERATIVE', state: 'OH' }, ['OH']).key, 'oh-coops'); eq(HS.forCandidate({ eiaId: '999994', type: 'MUNICIPAL', state: 'MI' }, ['MI']).key, 'mi-munis');
+eq(HS.forCandidate({ eiaId: '13216', name: 'NASHVILLE ELECTRIC SERVICE', type: 'MUNICIPAL', state: 'TN' }, ['TN']).key, 'tn-lpcs', 'a TVA local power company is Tennessee\'s group');
+eq(HS.forCandidate({ eiaId: '999993', type: 'COOPERATIVE', state: 'TN' }, ['TN', 'KY']).key, 'tn-lpcs'); eq(HS.forCandidate({ eiaId: '999993', type: 'COOPERATIVE', state: 'KY' }, ['TN', 'KY']).key, 'ky-coops');
+['OH', 'VA', 'WV', 'IN', 'KY', 'MI', 'NC', 'TN'].forEach(function (s) { ok(HS.STATES.indexOf(s) >= 0 && HS.PJM_STATES.indexOf(s) >= 0, s + ' is researched since the PJM second pass'); });
 eq(HS.byKey('sdge').cache, false, 'SDG&E\'s terms forbid replicating its map: never cached');
 eq(HS.byEia('7801').key, 'fpl', 'Gulf Power\'s old id is FPL'); eq(HS.byEia('13214').key, 'ri-energy'); eq(HS.byEia('17040').key, 'il-coops');
 eq(HS.forCandidate({ eiaId: '12341' }, ['IL']).key, 'midamerican-il'); eq(HS.forCandidate({ eiaId: '14354' }, []), null, 'PacifiCorp outside California is not researched');
@@ -102,7 +186,9 @@ eq(HS.forCandidate({ eiaId: '999999', type: 'COOPERATIVE' }, ['GA']).key, 'ga-em
 eq(HS.forCandidate({ eiaId: null, name: 'Bear Valley Electric Service', type: 'INVESTOR OWNED' }, ['CA']).key, 'bear-valley');
 /* review hosting:5 — a group answers only for a utility OF its state: the
    row's own STATE when it has one, never the padded box the point falls in */
-deq(HS.statesAt(39.008, -75.578), ['NJ'], 'Felton, Delaware is inside New Jersey\'s padded box');
+/* Since 2026-12-09 Delaware and Maryland are researched too: Felton is in New Jersey's padded box AND its own state's
+   (and Maryland's, whose box reaches the Delaware line); the EIA id and the row's own state still decide, below. */
+deq(HS.statesAt(39.008, -75.578), ['NJ', 'DE', 'MD', 'VA'], 'Felton, Delaware is inside New Jersey\'s padded box, and Delaware\'s, Maryland\'s and (since the second pass) Virginia\'s');
 eq(HS.forCandidate({ eiaId: '5070', name: 'DELAWARE ELECTRIC COOPERATIVE', type: 'COOPERATIVE', state: 'DE' }, ['NJ']), null, 'a Delaware co-op is never named Sussex REC');
 eq(HS.forCandidate({ eiaId: '999996', name: 'CITY OF DOVER - (DE)', type: 'MUNICIPAL', state: 'DE' }, ['NJ']), null, 'nor a Delaware city a New Jersey borough');
 eq(HS.forCandidate({ eiaId: '999998', type: 'COOPERATIVE', state: 'IN' }, ['IL']), null, 'an Indiana co-op inside Illinois\'s box gets no Illinois words');
@@ -112,7 +198,13 @@ eq(HS.forCandidate({ eiaId: '999997', type: 'COOPERATIVE', state: 'NJ' }, ['NJ']
 eq(HS.forCandidate({ eiaId: '40299', type: 'COOPERATIVE', state: 'NJ' }, ['NJ']).key, 'sussex-rec');
 eq(HS.forCandidate({ eiaId: '9726', type: 'INVESTOR OWNED', state: 'OH' }, ['NJ']).key, 'jcpl', 'an EIA id still answers where the national layer tags JCP&L "OH"');
 ok(HS.ENTRIES.every(function (e) { return !e.group || e.type === 'group'; }), 'only a group entry carries a group');
-deq(HS.statesAt(41.88, -87.63), ['IL']); deq(HS.statesAt(31.97, -99.9), [], 'Texas is outside the nine');
+/* Michigan's rectangle has to reach the Upper Peninsula's west end and the state's south line, so it holds Chicago:
+   an EIA id still decides the utility, and a Michigan group answers only for a Michigan utility */
+deq(HS.statesAt(41.88, -87.63), ['IL', 'MI']); eq(HS.forCandidate({ eiaId: '4110', type: 'INVESTOR OWNED', state: 'IL' }, HS.statesAt(41.88, -87.63)).key, 'comed');
+eq(HS.forCandidate({ eiaId: '999992', type: 'COOPERATIVE', state: 'IL' }, HS.statesAt(41.88, -87.63)).key, 'il-coops', 'an Illinois co-op in Michigan\'s box is Illinois\'s');
+deq(HS.statesAt(31.97, -99.9), ['TX'], 'Texas is researched since 2026-10-28');
+deq(HS.statesAt(31.7619, -106.485), ['TX'], 'El Paso is inside Texas\'s padded box'); deq(HS.statesAt(39.74, -104.99), [], 'Denver is outside the researched states');
+deq(HS.statesAt(32.3199, -106.7637), [], 'Las Cruces is outside it: EPE\'s New Mexico side is the NMPRC\'s, never answered with Texas\'s rules');
 
 /* ── Arizona, utility by utility (2026-10-20, docs/HOSTING-ARIZONA.md) ─
    No Arizona utility publishes distribution hosting capacity: each entry is
@@ -163,6 +255,51 @@ HS.ENTRIES.forEach(function (e) {
    only inside ArcGIS Online, and APS's DG_Locations carries meters */
 var regSrc = read('api/_lib/hosting-sources.js') + read('api/_lib/utility-territory.js');
 ok(['ICaY8VX3lsUsMBRl', 'SRP_PSA', 'wF9gckwE55J0Ayag', 'CCN_ServiceTerritory', 'DG_Locations/'].every(function (s) { return regSrc.indexOf(s) < 0; }), 'neither SRP\'s nor APS\'s own boundary layer is in the code');
+
+/* ── Texas, utility by utility (2026-10-28, docs/HOSTING-TEXAS.md) ─
+   No Texas utility publishes distribution hosting capacity (no PUCT rule,
+   no DOE atlas entry, no utility map): each entry is checked on 2026-10-28,
+   says so plainly, and hands the person the route its utility offers
+   instead, its own pages and the PUCT's own public boundary viewer. */
+var TXE = HS.ENTRIES.filter(function (e) { return e.states.indexOf('TX') >= 0; });
+ok(TXE.length >= 13, TXE.length + ' Texas entries');
+TXE.forEach(function (e) {
+  eq(e.verifiedAt, HS.TX_VERIFIED_AT, e.key + ' checked on 2026-10-28');
+  eq(e.status, 'none', e.key + ': nothing is published in Texas');
+  eq(e.publishes.gen || e.publishes.load || e.publishes.storage, false, e.key + ' publishes nothing');
+  ok(/^https:\/\//.test(e.viewerUrl || '') && e.route, e.key + ' links its own page and names its route');
+  if (e.type !== 'group') ok(e.check && /experience\.arcgis\.com/.test(e.check.url) && /PUCT/.test(e.check.label), e.key + ' hands the PUCT\'s own boundary viewer');
+});
+/* the EIA ids, each proven at a live point of the national layer on 2026-10-28 */
+eq(HS.byEia('44372').key, 'oncor'); eq(HS.byEia('8901').key, 'centerpoint'); eq(HS.byEia('40051').key, 'tnmp'); eq(HS.byEia('11292').key, 'lpl');
+eq(HS.byEia('3278').key, 'aep-texas', 'AEP Texas Central\'s legacy id'); eq(HS.byEia('20404').key, 'aep-texas', 'AEP Texas North\'s legacy id');
+eq(HS.byEia('5701').key, 'epe-tx'); eq(HS.byEia('17718').key, 'sps'); eq(HS.byEia('17698').key, 'swepco'); eq(HS.byEia('55937').key, 'entergy-tx');
+eq(HS.byEia('1015').key, 'austin-energy'); eq(HS.byEia('16604').key, 'cps-energy');
+eq(HS.byEia('14626').key, 'tx-coops', 'Pedernales'); eq(HS.byEia('5078').key, 'tx-coops', 'CoServ (Denton County EC)'); eq(HS.byEia('11501').key, 'tx-coops', 'Magic Valley');
+eq(HS.byEia('6958').key, 'tx-munis', 'Garland'); eq(HS.byEia('5063').key, 'tx-munis', 'Denton');
+eq(HS.byEia('6173').key, 'tx-coops', 'Fannin County EC: typed NOT AVAILABLE on the layer, named so it never reads as a water district');
+eq(HS.byEia('1287').key, 'tx-munis', 'the City of Bartlett\'s electric: same, the Coleman County precedent');
+/* the layer tags AEP Texas's rows with AEP's Ohio state code: the EIA id still answers in Texas */
+eq(HS.forCandidate({ eiaId: '3278', type: 'INVESTOR OWNED', state: 'OK' }, ['TX']).key, 'aep-texas');
+eq(HS.forCandidate({ eiaId: '999994', type: 'COOPERATIVE', state: 'TX' }, ['TX']).key, 'tx-coops', 'a Texas co-op the list does not name falls to the group');
+eq(HS.forCandidate({ eiaId: '999993', type: 'MUNICIPAL', state: 'TX' }, ['TX']).key, 'tx-munis');
+eq(HS.forCandidate({ eiaId: '999992', type: 'COOPERATIVE', state: 'OK' }, ['TX']), null, 'an Oklahoma co-op inside Texas\'s box gets no Texas words');
+/* the routes: the TDUs answer under 16 TAC §25.211/§25.212, never a map */
+['oncor', 'centerpoint', 'aep-texas', 'tnmp'].forEach(function (k) { ok(/25\.211/.test(HS.byKey(k).route || HS.byKey(k).note), k + ' names the PUCT\'s interconnection rule'); });
+ok(/pre-screen in lieu of a hosting capacity map/.test(HS.byKey('centerpoint').note) && /56211/.test(HS.byKey('centerpoint').note), 'CenterPoint\'s own docket answer is quoted');
+ok(/prescreen options/.test(HS.byKey('oncor').note), 'Oncor\'s own page offers a pre-screen');
+ok(/Minnesota and Colorado only/.test(HS.byKey('sps').note), 'Xcel\'s maps are other states\'; SPS\'s Texas system has none');
+ok(/QUEUE/.test(HS.byKey('epe-tx').note) && /not capacity/.test(HS.byKey('epe-tx').note), 'EPE\'s public queue is never read as capacity');
+ok(/likelier utility/.test(HS.byKey('epe-tx').note), 'Rio Grande EC\'s polygon over the city of El Paso says where it overreaches');
+ok(/wires company/.test(HS.byKey('oncor').note) && /retail provider/.test(HS.byKey('oncor').note), 'retail choice: the TDU answers, never the provider on the bill');
+ok(/March and April 2024/.test(HS.byKey('lpl').note) && /stays the wires company/.test(HS.byKey('lpl').note), 'LP&L is in ERCOT retail choice and keeps the wires');
+ok(/refuse scripted reads/.test(HS.byKey('lpl').note), 'LP&L\'s bot wall is said, never papered over');
+ok(/IPODG/.test(HS.byKey('entergy-tx').route), 'Entergy Texas\'s own schedule');
+ok(/Distributed Generation Manual/.test(HS.byKey('cps-energy').route), 'CPS\'s own manual');
+ok(/New Braunfels Utilities is missing/.test(HS.byKey('tx-munis').note), 'a muni the national layer misses is said');
+/* the PUCT's own boundary layers are licensed to Platts MSA holders and are never queried */
+ok(regSrc.indexOf('N6Lzvtb46cpxThhu') < 0, 'the PUCT\'s Platts-licensed service is not in the code');
+ok(/Platts/.test(regSrc), 'and the licence is recorded where the layer would have been wired');
 /* geometry: inside or out, and how far the edge is */
 var eIn = HS.edgeOf(ring(40, -75, 100), 40, -75); eq(eIn.inside, true); ok(Math.abs(eIn.edgeM - 100) < 1, 'well inside: 100 m to the edge');
 var eOut = HS.edgeOf(ring(40 + 150 / 111320, -75, 100), 40, -75); eq(eOut.inside, false); ok(Math.abs(eOut.edgeM - 50) < 1, '50 m outside');
@@ -240,17 +377,27 @@ var peoria = norm('ameren-il', [[0, [F({ FEEDERID: 'A42002', OPERATINGVOLTAGE: '
   [1, [F({ FEEDERID: 'A42002', LOADLIMITER: 'Loading', MAXLOADMW_TXT: '0.0' }, ring(LAT, LNG, 19))]]]);
 eq(peoria[0].storageKw, 0, 'Peoria A42002: 0.38 MW out, 0.0 MW in → 0'); eq(peoria[0].genKw, 380);
 
-/* PSE&G (Newark): the binding figure is already net of solar; 26 kV rows carry nothing */
-var ps = norm('pseg', [[0, [F({ BASE_CIRCUITID: 'FED4001', VVT_VOLTAGE: '4kV', circuittype: 'Network', circuitavailability: 1200, stationavailability: 14.89, TotalAvailabilitySymbol: 14.89, PendingSolar: 0, stationname: 'Federal Square' }, pt(LAT, LNG, 12)),
-  F({ BASE_CIRCUITID: 'PAT9999', VVT_VOLTAGE: '26kV', circuitavailability: null, stationavailability: null, TotalAvailabilitySymbol: null }, pt(LAT, LNG, 2))]],
-  [0, [F({ BASE_CIRCUITID: 'NEB8001', VVT_VOLTAGE: '13kV', circuittype: 'Network', circuitavailability: 4875, stationavailability: 34875, TotalAvailabilitySymbol: 4875, PendingSolar: 125, stationname: 'Newark Switch' }, pt(LAT, LNG, 30))]],
-  [1, [F({ EV_CID: 'NEB8010', CAPACITY_REMAINING: 8 }, pt(LAT, LNG, 40)), F({ EV_CID: 'NEB8001', CAPACITY_REMAINING: -1.98948 }, pt(LAT, LNG, 45))]]]);
-var fed = ps.filter(function (c) { return c.id === 'FED4001'; })[0], neb1 = ps.filter(function (c) { return c.id === 'NEB8001'; })[0];
-ok(!ps.some(function (c) { return c.id === 'PAT9999'; }), 'a 26 kV row with no figure is skipped');
-eq(fed.genKw, 15, 'FED4001: min(circuit 1,200, station 14.89) → 15 kW'); eq(fed.upstream.substationKw, 15); ok(fed.notes.indexOf('network circuit') >= 0);
-eq(neb1.genKw, 4875); eq(neb1.loadKw, 0, 'a negative EV remaining is clipped to 0'); eq(neb1.storageKw, 0); eq(neb1.queuedKw, 125); eq(neb1.queueNetted, true, 'PSE&G nets its solar queue');
-var psExp = norm('pseg', [[0, [F({ BASE_CIRCUITID: 'NEB8003', VVT_VOLTAGE: '13kV', circuitavailability: 4908, stationavailability: 34761.9, TotalAvailabilitySymbol: 4908, PendingSolar: 0, stationname: 'Newark Switch' }, pt(LAT, LNG, 10))]]], { mode: 'export' });
-eq(psExp[0].publishedKw, 4908); eq(psExp[0].basis, 'gen'); eq(psExp[0].upstream.substationKw, 34762);
+/* PSE&G (New Brunswick and Trenton, read 2026-12-09). PSE&G closed NM_HCM_ServicePoints (499 Token Required) and
+   republished on 2026-11-30: generation on NM_HCM_GenerationCapacity, load on NM_HCM_LOAD_EVCapacity, both in kW,
+   neither naming a circuit or a station. The binding figure is already net of complete and pending generation;
+   a service point PSE&G has not analysed carries nulls and is never a reading. */
+var psE = HS.byKey('pseg');
+ok(/NM_HCM_GenerationCapacity\/FeatureServer$/.test(psE.layers[0].url) && /NM_HCM_LOAD_EVCapacity\/FeatureServer$/.test(psE.layers[1].url), 'PSE&G is read from the services its own portal uses since 2026-11-30');
+ok(!psE.layers.some(function (l) { return /NM_HCM_ServicePoints|\/EVCapacity\//.test(l.url); }), 'the closed service is not asked');
+deq(psE.layers[0].ids, [0, 1]); deq(psE.layers[1].ids, [0, 1], 'primary and secondary service points, both sides');
+['BASE_CIRCUITID', 'stationname', 'EV_CID', 'CAPACITY_REMAINING', 'UNIFORMLOAD_DISPLAY', 'UniformLoad_Display'].forEach(function (f) {
+  ok(psE.layers.every(function (l) { return l.outFields.indexOf(f) < 0; }), 'PSE&G: ' + f + ' is not asked for (gone, or not a capacity)'); });
+eq(psE.units, 'kW', 'load is published in kW now, not MW'); eq(psE.queue, 'netted'); eq(psE.verifiedAt, HS.PJM_VERIFIED_AT); deq(psE.publishes, { gen: true, load: true, storage: false });
+var ps = norm('pseg', [[0, [F({ VVT_VOLTAGE: '13kV', circuittype: null, circuitavailability: 4572.5, stationavailability: 11439.21, TotalAvailabilitySymbol: 4572.5, PendingSolar: 54, Data_AsOf: 1796026329000 }, pt(LAT, LNG, 12)),
+  F({ VVT_VOLTAGE: '26kV', circuittype: null, circuitavailability: null, stationavailability: null, TotalAvailabilitySymbol: null, PendingSolar: null, Data_AsOf: 1796026329000 }, pt(LAT, LNG, 2))]],
+  [1, [F({ voltage: '13kV', capacity_remaining: 1270, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 14)), F({ voltage: '13kV', capacity_remaining: null, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 3))]]]);
+eq(ps.length, 1, 'a nearer service point with no figure is skipped, never read as 0'); eq(ps[0].id, ''); eq(ps[0].name, 'nearest service point');
+eq(ps[0].genKw, 4573, 'New Brunswick: 4,572.5 kW available'); eq(ps[0].loadKw, 1270, '1,270 kW of load, in kW as published (the old service was MW)'); eq(ps[0].storageKw, 1270);
+eq(ps[0].queuedKw, 54); eq(ps[0].queueNetted, true, 'PSE&G nets its pending generation'); eq(ps[0].upstream.substationKw, 11439); eq(ps[0].kv, 13); eq(ps[0].refreshed, '2026-11-30');
+var psExp = norm('pseg', [[0, [F({ VVT_VOLTAGE: '13kV', circuittype: 'Network', circuitavailability: 97.18, stationavailability: 16629.03, TotalAvailabilitySymbol: 97.18, PendingSolar: 4024.99, Data_AsOf: 1796026329000 }, pt(LAT, LNG, 10))]],
+  [1, [F({ voltage: '13kV', capacity_remaining: -120, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 10))]]], { mode: 'export' });
+eq(psExp[0].publishedKw, 97, 'Trenton: 97.18 kW left with 4,025 kW pending, already netted'); eq(psExp[0].basis, 'gen'); eq(psExp[0].queuedKw, 4025); eq(psExp[0].upstream.substationKw, 16629);
+eq(psExp[0].loadKw, 0, 'a negative remaining load is clipped to 0'); ok(psExp[0].notes.indexOf('network circuit') >= 0);
 
 /* JCP&L (Morristown): one value per transformer point; under 100 is a bucket */
 var jc = norm('jcpl', [[0, [F({ RemainNum: 50, Remaining: 'Less than 100 kW AC' }, pt(LAT, LNG, 20)), F({ RemainNum: 4000, Remaining: '4000 kW AC' }, pt(LAT, LNG, 90))]],
@@ -302,6 +449,218 @@ var gbOld = norm('ace', [[0, [F({ FeederID: 'NJ0748', Allowable_PV_kW: 3363, Tra
 eq(gbOld[0].genKw, 50, 'the older ACE publication is capped by the same restriction layer'); eq(HS.byKey('ace').fallback.layers.length, 3); eq(HS.byKey('ace').fallback.stale, true);
 var woodstown = norm('ace', [[0, [F({ FeederID: 'NJ0202', Allowable_PV_kW: 2503, Transformer_Large_Gen_HC: 2025 }, line(LAT, LNG, 5))]]], { mode: 'export' });
 eq(woodstown[0].genKw, 2025, 'the transformer limit binds (Woodstown)');
+
+/* Pepco and Delmarva (PHI, 2026-12-09): ACE's reader on PHI's own layers; figures as read live that day */
+var pp = norm('pepco', [[0, [F({ FeederID: '14860', Substation: 'Rockville', Voltage: 13.8, State: 'MD', Allowable_PV_kW: 12850.880122, Transformer_Large_Gen_HC: 57637.5, Total_Pending_Gen_kW: 27.26, Last_Updated: 1790702051000 }, line(LAT, LNG, 12))]],
+  [1, [F({ FEEDERID: '14860', Substation: 'ROCKVILLE SUB. 24', Capacity_MW: 3.13 }, line(LAT, LNG, 12))]]]);
+eq(pp[0].genKw, 12851, 'Rockville 14860: 12,851 kW'); eq(pp[0].queuedKw, 27); eq(pp[0].upstream.transformerKw, 57638, 'the transformer limit, rounded as every figure is'); eq(pp[0].loadKw, 3130); eq(pp[0].substation, 'Rockville');
+/* 2026-12-10: the queue is generation, so it comes off the generation side.
+   Rockville 14860 read 3,130 − 27 = 3,103 kW; 12,851 − 27 leaves far more
+   than the 3,130 kW load side, so the battery figure is 3,130 */
+eq(pp[0].publishedKw, 3130, 'the load side is the smaller: 3,130 kW'); eq(pp[0].storageKw, 3130); eq(pp[0].queueNetted, true, 'the generation queue is shown, never taken off the load figure');
+ok(pp[0].notes.some(function (n) { return /the load side sets the battery figure \(3,130 kW\): the 27 kW queued is generation, which still leaves 12,824 kW/.test(n); }), pp[0].notes);
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), { addressResolved: true }, pp[0], 'storage') }).circuit.netKw, 3130, 'Rockville 14860 for a battery: 3,130 kW, not 3,103');
+/* the queue leaves LESS generation than the load side: generation sets it */
+var ppQ = norm('pepco', [[0, [F({ FeederID: 'X1', Allowable_PV_kW: 5000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 2000 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X1', Capacity_MW: 4 }, line(LAT, LNG, 12))]]]);
+eq(ppQ[0].publishedKw, 5000); eq(ppQ[0].queuedKw, 2000); eq(ppQ[0].queueNetted, false); eq(ppQ[0].storageKw, 4000, 'the published sides stay as published'); eq(ppQ[0].basis, 'storage');
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppQ[0], 'storage') }).circuit.netKw, 3000, 'min(5,000 − 2,000, 4,000) = 3,000 (it read 4,000 − 2,000 = 2,000)');
+ok(ppQ[0].notes.some(function (n) { return /generation sets the battery figure: 5,000 kW published less 2,000 kW queued leaves 3,000 kW/.test(n); }), ppQ[0].notes);
+/* a queue bigger than the load side no longer reads "no capacity" */
+var ppBig = norm('pepco', [[0, [F({ FeederID: 'X2', Allowable_PV_kW: 10000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 4000 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X2', Capacity_MW: 3 }, line(LAT, LNG, 12))]]]);
+eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppBig[0], 'storage') }).circuit.netKw, 3000, '10,000 − 4,000 = 6,000 of generation beside 3,000 of load: 3,000, where it read 0');
+/* generation the smaller side: as before, its own queue comes off it */
+var ppGen = norm('pepco', [[0, [F({ FeederID: 'X3', Allowable_PV_kW: 2000, Transformer_Large_Gen_HC: 50000, Total_Pending_Gen_kW: 500 }, line(LAT, LNG, 12))]], [1, [F({ FEEDERID: 'X3', Capacity_MW: 6 }, line(LAT, LNG, 12))]]]);
+eq(ppGen[0].publishedKw, 2000); eq(ppGen[0].queueNetted, false); eq(GV.judge({ unit: { kw: 250 }, circuit: HS.body(HS.byKey('pepco'), {}, ppGen[0], 'storage') }).circuit.netKw, 1500);
+/* a load side of zero is zero whatever the queue (Delmarva DE0143, read live 2026-12-10: 3,893 kW of generation, 0 MW of load) */
+var de0143 = norm('delmarva', [[0, [F({ FeederID: 'DE0143', Substation: 'WEST 12KV', Allowable_PV_kW: 3893.02, Transformer_Large_Gen_HC: 37319.13, Total_Pending_Gen_kW: 5.7 }, line(LAT, LNG, 9))]], [2, [F({ FEEDERID: 'DE0143', Substation: 'WEST 12KV SUB', Capacity_MW: 0 }, line(LAT, LNG, 9))]]]);
+eq(de0143[0].genKw, 3893); eq(de0143[0].loadKw, 0); eq(de0143[0].storageKw, 0, 'DE0143: no load-serving capacity, so no battery figure, with 3,893 kW of generation beside it');
+deq(HS.byKey('pepco').layers[0].ids, [0, 1], 'Pepco is PHI layers 0 and 1'); deq(HS.byKey('pepco').fallback.layers[0].ids, [0, 1]);
+ok(!HS.byKey('pepco').layers.some(function (l) { return /PHI_Restrictions/.test(l.url); }), 'PHI\'s restriction service carries no Pepco feeder: none is joined and none claimed');
+ok(/no restriction cap is applied/.test(HS.byKey('pepco').note), 'and the note says so');
+var dp = norm('delmarva', [[0, [F({ FeederID: 'DE0100', Substation: 'CHRISTIANA', Voltage: 12, State: 'DE', Allowable_PV_kW: 6655.934, Transformer_Large_Gen_HC: 26523.8, Total_Pending_Gen_kW: 0 }, line(LAT, LNG, 9))]]], { mode: 'export' });
+eq(dp[0].genKw, 6656, 'Christiana DE0100: 6,656 kW');
+var dpR = norm('delmarva', [[0, [F({ FeederID: 'DE2228', Substation: 'Kent', Allowable_PV_kW: 4100, Transformer_Large_Gen_HC: 20000, Total_Pending_Gen_kW: 0 }, line(LAT, LNG, 9))]],
+  [1, [F({ FEEDERID: 'DE2228', Restriction_kW: 500, Restriction_Category: 'E' }, line(LAT, LNG, 9))]]], { mode: 'export' });
+eq(dpR[0].publishedKw, 500, 'a Delmarva feeder restricted to 500 kW (DE2228, category E, as published) is 500 kW');
+ok(HS.byKey('delmarva').layers[1].required && HS.byKey('delmarva').fallback.layers[1].required, 'Delmarva\'s restriction layer is required in both publications');
+deq(HS.byKey('delmarva').layers[0].ids, [2, 3], 'Delmarva is PHI layers 2 and 3');
+/* 2026-12-09: PHI's own restrictions map reads PHI_Restrictions_10_23_26; the June service stays with the June publication */
+['ace', 'delmarva'].forEach(function (k) {
+  ok(/PHI_Restrictions_10_23_26\/FeatureServer$/.test(HS.byKey(k).layers[1].url), k + ' joins the restriction service PHI\'s own map uses');
+  ok(/PHI_Restrictions_Public\/FeatureServer$/.test(HS.byKey(k).fallback.layers[1].url), k + ': the June publication keeps the June restrictions');
+});
+['pepco', 'delmarva'].forEach(function (k) {
+  eq(HS.byKey(k).layers[0].resolve.webmap, HS.byKey('ace').layers[0].resolve.webmap, k + ' resolves the dated service through PHI\'s one web map');
+  eq(HS.byKey(k).queue, 'subtract'); eq(HS.byKey(k).status, 'verified'); eq(HS.byKey(k).verifiedAt, HS.PJM_VERIFIED_AT);
+});
+
+/* ── PJM second pass (2026-12-09): rows recorded from each utility's live answer at its test point ── */
+var CELL = ring(LAT, LNG, 150);
+/* FirstEnergy Ohio (Akron; Toledo): MW; each of the three maps names its own feeder, and only its own figure is read */
+var feO = HS.byKey('ohio-edison');
+['ohio-edison', 'cei', 'toledo-edison'].forEach(function (k) {
+  var e = HS.byKey(k);
+  ok(e.layers.every(function (l) { return /Hosting_Polygon_Map_WFL1\/FeatureServer$/.test(l.url); }), k + ' reads FirstEnergy\'s Ohio service');
+  deq(e.layers.map(function (l) { return l.ids[0]; }), [3, 4, 5], k + ': battery, generation, load');
+  deq(e.layers.map(function (l) { return l.for; }), [['storage'], ['export'], ['load']], k + ': each question is answered from its own map');
+  eq(e.queue, 'subtract'); eq(e.units, 'MW'); deq(e.publishes, { gen: true, load: true, storage: true }); deq(e.states, ['OH']);
+});
+var feB = norm('ohio-edison', [[0, [F({ FEEDER: 'AETNA # COLLEGE ', FEEDER_VOLTAGE: 23, LF_HOSTING_BATTERY: 0.16, LF_HOST_BATTERY_CAUSE: 'Thermal for Load', RATED_CAP_GEN: 0.61, INSERT_DATE: 1792501430000 }, CELL)]]]);
+eq(feB[0].id, 'AETNA # COLLEGE'); eq(feB[0].substation, 'AETNA'); eq(feB[0].name, 'COLLEGE'); eq(feB[0].storageKw, 160, 'Akron, the battery map: 0.16 MW'); eq(feB[0].basis, 'storage');
+eq(feB[0].genKw, null, 'the battery map gives no generation figure'); eq(feB[0].queuedKw, 610, '0.61 MW in queue'); eq(feB[0].queueNetted, false); eq(feB[0].kv, 23); eq(feB[0].refreshed, '2026-10-20');
+ok(feB[0].notes.indexOf('storage limited by Thermal for Load') >= 0);
+var feG = norm('ohio-edison', [[1, [F({ FEEDER: 'HIGH # MILL ', FEEDER_VOLTAGE: 4.16, LF_HOSTING_CAPACIT: 0.28, LF_HOST_CAP_CAUSE: 'Ground Fault Overvoltage 3V0', RATED_CAP_GEN: 0, INSERT_DATE: 1792501089000 }, CELL)]]], { mode: 'export' });
+eq(feG[0].id, 'HIGH # MILL'); eq(feG[0].publishedKw, 280, 'Akron, the generation map: 0.28 MW on a different feeder'); eq(feG[0].queuedKw, 0); eq(feG[0].kv, 4.16);
+var feL = norm('ohio-edison', [[2, [F({ FEEDER: 'CARROLL # BEACON JOURNAL ', FEEDER_VOLTAGE: 4.16, LF_LOAD_CAPACITY: 2.7800000000000002, LF_HOST_LOAD_CAUSE: 'Sub Thermal for Load', REQUESTED_SIZE_DX: 0, INSERT_DATE: 1792501212000 }, CELL)]]], { mode: 'load' });
+eq(feL[0].publishedKw, 2780, 'Akron, the load map: 2.78 MW'); eq(feL[0].basis, 'load'); eq(feL[0].substation, 'CARROLL');
+var feT = norm('toledo-edison', [[1, [F({ FEEDER: 'DETROIT AVENUE # 1257DT', FEEDER_VOLTAGE: 13.01, LF_HOSTING_CAPACIT: 1.66, LF_HOST_CAP_CAUSE: null, RATED_CAP_GEN: 0.01, INSERT_DATE: 1792501089000 }, CELL)]]], { mode: 'export' });
+eq(feT[0].publishedKw, 1660, 'Toledo 1257DT: 1.66 MW'); eq(feT[0].queuedKw, 10);
+eq(norm('ohio-edison', [[1, [F({ FEEDER: 'X # Y', FEEDER_VOLTAGE: 12.47, LF_HOSTING_CAPACIT: null, RATED_CAP_GEN: 0 }, CELL)]]], { mode: 'export' }).length, 0, 'a cell with no figure is no circuit');
+ok(feO.layers[0].outFields.indexOf('LF_HOSTING_CAPACIT') < 0 && feO.layers[1].outFields.indexOf('LF_HOSTING_BATTERY') < 0, 'a map\'s figure is never read off another map\'s layer');
+
+/* AEP Ohio (Gahanna) and I&M in Michigan (Benton Harbor): kW; 7,500 kW is the top of AEP's analysis */
+['aep-ohio', 'im'].forEach(function (k) {
+  var e = HS.byKey(k), st = k === 'im' ? 'MI' : 'OH';
+  ok(e.layers.every(function (l) { return /PROD_MI_HC_GRID\/FeatureServer$/.test(l.url) && l.where === "STATE_ABBR = '" + st + "'"; }), k + ' filters AEP\'s one grid to ' + st + ', as AEP\'s own map does');
+  deq(e.layers.map(function (l) { return l.ids[0]; }), [1, 0], k + ': layer 1 generation, layer 0 load'); eq(e.queue, 'context'); eq(e.units, 'kW');
+});
+var aep = norm('aep-ohio', [[0, [F({ SUBSTATION: 'BEXLEY', CIRCUITID: '0001009', CIRCUITVOLTAGE: '13.20 kV', PHASING: 'ABC', HCGEN: 1929.6000000000001, ICMAX_CON_GEN: 'Abnormal Voltages', DER_QUEUED_CAPACITY: 5.22, LAST_REFRESH_DATE: '05-27-2026-16:36' }, CELL)]],
+  [1, [F({ SUBSTATION: 'BEXLEY', CIRCUITID: '0001009', CIRCUITVOLTAGE: '13.20 kV', HCLOAD: 1985.8, ICMAX_CON_LOAD: 'Abnormal Voltages', LAST_REFRESH_DATE: '05-27-2026-16:36' }, CELL)]]]);
+eq(aep[0].id, '0001009'); eq(aep[0].substation, 'BEXLEY'); eq(aep[0].genKw, 1930, 'Bexley 0001009: 1,929.6 kW'); eq(aep[0].loadKw, 1986); eq(aep[0].storageKw, 1930, 'min(gen, load)');
+eq(aep[0].queuedKw, null, 'the circuit\'s queue is not taken from a cell\'s figure'); eq(aep[0].upstream.feederQueuedKw, 5); eq(aep[0].kv, 13.2); eq(aep[0].phase, 'ABC');
+eq(aep[0].refreshed, '2026-05-27', 'AEP writes its date month-day-year-time');
+var imx = norm('im', [[0, [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091422', CIRCUITVOLTAGE: '12.47 kV', PHASING: 'ABC', HCGEN: 7500, ICMAX_CON_GEN: 'No Limiting Constraint', DER_QUEUED_CAPACITY: 0, LAST_REFRESH_DATE: '06-01-2026-14:49' }, CELL)]]], { mode: 'export' });
+eq(imx[0].band.minKw, 7500); eq(imx[0].band.maxKw, null); ok(/7,500 kW or more/.test(imx[0].band.text), 'the top of AEP\'s analysis is a floor, never a measured limit');
+ok(!imx[0].notes.some(function (n) { return /No Limiting/.test(n); }), '"No Limiting Constraint" is not a limit'); eq(imx[0].refreshed, '2026-06-01');
+var imy = norm('im', [[0, [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', PHASING: 'ABC', HCGEN: 6763.2, ICMAX_CON_GEN: 'Abnormal Voltages', DER_QUEUED_CAPACITY: 0, LAST_REFRESH_DATE: '06-01-2026-14:49' }, CELL)]],
+  [1, [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', HCLOAD: 5843.6, ICMAX_CON_LOAD: 'Thermal Loading', LAST_REFRESH_DATE: '06-01-2026-14:49' }, CELL)]]]);
+eq(imy[0].genKw, 6763, 'Benton Harbor 4091421: 6,763.2 kW'); eq(imy[0].loadKw, 5844); eq(imy[0].storageKw, 5844); eq(imy[0].band, null);
+
+/* Duke Energy Ohio (Blue Ash): MW; a cell lists its circuits and carries the lowest and highest among them */
+var dkO = HS.byKey('duke-ohio');
+ok(/Ohio_Generation_Map_\w+\/FeatureServer$/.test(dkO.layers[0].url) && /Ohio_Load_Map_\w+\/FeatureServer$/.test(dkO.layers[1].url)); eq(dkO.layers[0].resolve.webmap, 'df06d31c5bf949e78ac515a4ba80ede3');
+eq(HS.resolveFromWebmap({ operationalLayers: [{ url: 'https://services3.arcgis.com/oX5r75R7mapdoI2F/arcgis/rest/services/Ohio_Generation_Map_February_2027/FeatureServer/0' }] }, dkO.layers[0].resolve.match),
+  'https://services3.arcgis.com/oX5r75R7mapdoI2F/arcgis/rest/services/Ohio_Generation_Map_February_2027/FeatureServer', 'a renamed quarter is found through Duke\'s own web map');
+var dko = norm('duke-ohio', [[0, [F({ circuit_ids_v: 'H5020260044, H5020260047', circuit_names_v: 'DEER PARK (26) 2644, DEER PARK (26) 2647', substation_names_v: 'DEER PARK', circuit_voltage_class_v: '15', min_generation_v: 5.4, max_generation_v: 6, gen_in_queue_v: 0, substation_bank_generation_ca_v: 22.4, create_dttm_v: '2026-11-11T13:36:52.405227' }, CELL)]],
+  [1, [F({ circuit_ids_v: 'H5020260044, H5020260047', circuit_names_v: 'DEER PARK (26) 2644, DEER PARK (26) 2647', substation_names_v: 'DEER PARK', circuit_voltage_class_v: '15', min_load_v: 0.9, max_load_v: 2.7, spot_load_v: 0, create_dttm_v: '2026-11-11T13:38:20.240148' }, CELL)]]]);
+eq(dko.length, 1); eq(dko[0].id, '', 'two circuits in the cell: neither is named as the site\'s'); eq(dko[0].name, '2 circuits in this grid cell'); eq(dko[0].substation, 'DEER PARK');
+eq(dko[0].genKw, 5400, 'the low end of 5.4 to 6 MW'); eq(dko[0].loadKw, 900, 'the low end of 0.9 to 2.7 MW'); eq(dko[0].storageKw, 900); eq(dko[0].upstream.bankKw, 22400); eq(dko[0].refreshed, '2026-11-11');
+eq(dko[0].queuedKw, null); ok(dko[0].notes.some(function (n) { return /holds 2 circuits/.test(n); }), 'and it is said');
+var dko1 = norm('duke-ohio', [[0, [F({ circuit_ids_v: 'H5020260044', circuit_names_v: 'DEER PARK (26) 2644', substation_names_v: 'DEER PARK', circuit_voltage_class_v: '15', min_generation_v: 5.4, max_generation_v: 5.4, gen_in_queue_v: 0.2, substation_bank_generation_ca_v: 22.4, create_dttm_v: '2026-11-11T13:36:52.405227' }, CELL)]]], { mode: 'export' });
+eq(dko1[0].id, 'H5020260044', 'one circuit in the cell is named'); eq(dko1[0].publishedKw, 5400); eq(dko1[0].band, null, 'one figure when the lowest and highest agree'); eq(dko1[0].upstream.feederQueuedKw, 200);
+
+/* Duke Energy Carolinas (Matthews) and Progress (Cary): kW, generation only */
+['duke-carolinas', 'duke-progress'].forEach(function (k) {
+  var e = HS.byKey(k);
+  ok(/Carolinas_Generation_Map_\w+\/FeatureServer$/.test(e.layers[0].url)); eq(e.layers[0].resolve.webmap, '649ec434ada548cbad738d966e9650b9'); eq(e.units, 'kW'); eq(e.queue, 'context');
+  deq(e.publishes, { gen: true, load: false, storage: false }); deq(e.states, ['NC']);
+});
+var dkc = norm('duke-carolinas', [[0, [F({ circuit_ids_v: '01102409, 01102412, 01212401', circuit_names: 'Matthews Ret 2409, Matthews Ret 2412, Morning Star Tie 2401', substation_names: 'MATTHEWS RET, MORNING STAR TIE', circuit_voltage_class: '25',
+  min_generation_v: 3600, max_generation_v: 9900, gen_in_queue: 1182, substation_bank_generation_capacity: 30000, create_dttm_v: '2026-11-11T17:42:48.954951' }, CELL)]]], { mode: 'export' });
+eq(dkc[0].publishedKw, 3600, 'Matthews: 3,600 to 9,900 kW, judged at 3,600'); eq(dkc[0].band.maxKw, 9900); eq(dkc[0].band.text, '3,600 kW to 9,900 kW across this grid cell'); eq(dkc[0].kv, 25);
+eq(dkc[0].queuedKw, null); eq(dkc[0].upstream.feederQueuedKw, 1182, 'the circuits\' queue rides beside the figure'); eq(dkc[0].upstream.bankKw, 30000); eq(dkc[0].loadKw, null, 'no load side is published');
+
+/* AES Ohio (Dayton): MW; the queue fields' unit is not established, so they are not asked for */
+var aesE = HS.byKey('aes-ohio');
+ok(aesE.layers.every(function (l) { return l.outFields.every(function (f) { return !/queue/i.test(f); }); }), 'AES Ohio: no queue field is read');
+var aes = norm('aes-ohio', [[0, [F({ si_circuit_id: 'AD1204', si_substation: 'EAKER', si_volt_class: 12.47, ic_max: 9.0066, ic_max_constr: 'No Limiting Constraint' }, CELL)]],
+  [1, [F({ si_circuit_id: 'AD1204', si_substation: 'EAKER', si_volt_class: 12.47, ic_max: 3.5894, ic_max_constr: 'Thermal Loading' }, CELL)]]]);
+eq(aes[0].id, 'AD1204'); eq(aes[0].substation, 'EAKER'); eq(aes[0].genKw, 9007, 'Eaker AD1204: 9.0066 MW of generation'); eq(aes[0].loadKw, 3589, '3.5894 MW of load'); eq(aes[0].storageKw, 3589);
+eq(aes[0].queuedKw, null); deq(aes[0].notes, ['load limited by Thermal Loading']);
+
+/* Consumers Energy (Grand Rapids): MW range per hexagon; one feeder in the cell is named from Consumers' own table */
+var cms = norm('consumers', [[0, [F({ min_constraint_value_for_gen: 0.47, min_constraint_for_gen: 'Thermal for Gen', max_constraint_value_for_gen: 2.9,
+  data: '[{"feederID":"152309","sub_name":"1523_TRF_2","sub_therm_val":31.82,"phases":"XYZ","basev":12470.0,"max_hc_val":2.9,"max_hc_con":"Thermal for Gen","min_hc_val":0.47,"min_hc_con":"Thermal for Gen","dg_conn_count":4,"dg_conn_kw":15.96,"dg_que_count":0,"dg_que_kw":0.0,"dg_new_count":0,"dg_new_kw":0.0}]',
+  last_edited_date: 1794528000000 }, CELL)]]], { mode: 'export' });
+eq(cms[0].id, '152309'); eq(cms[0].substation, '1523_TRF_2'); eq(cms[0].kv, 12.47, '12,470 V'); eq(cms[0].publishedKw, 470, 'the lower value, 0.47 MW'); eq(cms[0].band.maxKw, 2900); eq(cms[0].refreshed, '2026-11-13');
+eq(cms[0].queuedKw, null, 'no queue is read'); eq(cms[0].loadKw, null);
+var cmsBad = norm('consumers', [[0, [F({ min_constraint_value_for_gen: 0.2, min_constraint_for_gen: 'Thermal for Gen', max_constraint_value_for_gen: 8.6, data: '[{"feederID":"1","sub_name":"A"', last_edited_date: 1794528000000 }, CELL)]]], { mode: 'export' });
+eq(cmsBad[0].id, '', 'a feeder table that does not parse names no feeder'); eq(cmsBad[0].publishedKw, 200, 'and the cell\'s own range still stands'); eq(cmsBad[0].band.maxKw, 8600);
+var cms2 = norm('consumers', [[0, [F({ min_constraint_value_for_gen: 0.2, max_constraint_value_for_gen: 8.6, data: '[{"feederID":"1","sub_name":"A","basev":12470},{"feederID":"2","sub_name":"B","basev":8320}]' }, CELL)]]], { mode: 'export' });
+eq(cms2[0].id, '', 'two feeders in a cell: neither is named'); ok(cms2[0].notes.some(function (n) { return /holds 2 feeders/.test(n); }));
+
+/* DTE Electric (Livonia): kW; the map stops at 1 MW; the load side is its EV hosting map */
+var dte = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P_1: 0, Hosting__1: 1000, Date_of_La: 1791331200000 }, CELL)]],
+  [1, [F({ Circuit_De: 1739836, Voltage: 13.2, EV_Hosting: 0, Category_D: 'Constrained', Last_Updat: 1791331200000 }, CELL)]]]);
+eq(dte[0].id, '1739836'); eq(dte[0].genKw, 1000); eq(dte[0].loadKw, 0, 'Livonia 1739836: 0 kW of EV hosting, "Constrained"'); eq(dte[0].storageKw, 0); eq(dte[0].refreshed, '2026-10-07');
+ok(dte[0].notes.indexOf('DTE\'s charging category: Constrained') >= 0);
+var dteX = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P_1: 0, Hosting__1: 1000, Date_of_La: 1791331200000 }, CELL)]]], { mode: 'export' });
+eq(dteX[0].band.minKw, 1000); eq(dteX[0].band.maxKw, null); ok(/1,000 kW or more/.test(dteX[0].band.text), 'DTE maps under 1 MW: 1,000 kW is the top of the map, never a measured limit');
+var dte4 = norm('dte', [[0, [F({ Circuit__1: 1739836, Voltage__k: 13.2, DER_In_P_1: 35, Hosting__1: 400, Date_of_La: 1791331200000 }, CELL)]]], { mode: 'export' });
+eq(dte4[0].publishedKw, 400); eq(dte4[0].band, null); eq(dte4[0].queuedKw, null); eq(dte4[0].upstream.feederQueuedKw, 35, 'DER in progress rides beside the figure');
+
+/* ── BGE, PECO, Dominion (2026-12-10). The rows are MADE UP in each utility's own field names: none of their figures is in this file. ── */
+var bgeN = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000.4, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]],
+  [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]], [2, []]]);
+eq(bgeN.length, 1, 'BGE: one reading, the block'); eq(bgeN[0].id, ''); eq(bgeN[0].cell, 'T1'); eq(bgeN[0].name, 'BGE grid block T1');
+eq(bgeN[0].genKw, 4000, 'the low end of the block\'s generation range'); eq(bgeN[0].loadKw, 1500); eq(bgeN[0].storageKw, 1500); eq(bgeN[0].publishedKw, 1500, 'the battery figure is the smaller side, at its low end');
+eq(bgeN[0].basis, 'storage'); deq([bgeN[0].band.minKw, bgeN[0].band.maxKw], [1500, 6000], 'and its range rides with it'); eq(bgeN[0].queuedKw, null); eq(bgeN[0].refreshed, '2026-10-15');
+ok(bgeN[0].notes.some(function (x) { return /lowest and highest line segment in each grid block \(10 here\)/.test(x); }) && bgeN[0].notes.some(function (x) { return /EV load capacity map of March 2025/.test(x); }), bgeN[0].notes.join(' | '));
+var bgeX = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]], [1, []], [2, []]], { mode: 'export' });
+eq(bgeX[0].publishedKw, 4000); eq(bgeX[0].basis, 'gen'); deq([bgeX[0].band.minKw, bgeX[0].band.maxKw], [4000, 9000]);
+/* a restricted feeder passing the point caps the figure; of two, the tighter */
+var bgeR = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 3, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]],
+  [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]],
+  [2, [F({ Feeder: '99001', Substation: 'Test Sub', Rating: 1000 }), F({ Feeder: '99002', Substation: 'Other Sub', Rating: 250 })]]]);
+eq(bgeR[0].publishedKw, 250, 'the tighter restriction is the figure'); eq(bgeR[0].band, null, 'a cap is a figure, not a range');
+ok(bgeR[0].notes.some(function (x) { return /BGE restricts new generation on feeder 99002 \(Other Sub\) to 250 kW/.test(x) && /whether it serves the address is BGE's to say/.test(x); }), bgeR[0].notes.join(' | '));
+/* a spot with a load square and no generation block is still named, and is a load reading */
+var bgeL = norm('bge', [[0, []], [1, [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(LAT, LNG, 200))]], [2, []]]);
+eq(bgeL[0].name, 'BGE load square S1'); eq(bgeL[0].cell, 'EV-S1'); eq(bgeL[0].basis, 'load'); eq(bgeL[0].publishedKw, 1500); eq(bgeL[0].genKw, null);
+var bgeZ = norm('bge', [[0, [F({ Map_Name: 'T1', Count_: 3, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(LAT, LNG, 50))]], [1, []], [2, [F({ Feeder: '99003', Substation: 'S', Rating: 0 })]]]);
+eq(bgeZ[0].publishedKw, 0, '"Restricted to 0 kW" is 0');
+ok(norm('bge', [[0, [F({ Map_Name: 'T1', Min_Hosting_Capacity_Remaining_kW: null, Max_Hosting_Capacity_Remaining_kW: null }, ring(LAT, LNG, 50))]], [1, []], [2, []]]).length === 0, 'a block with no figure is no reading');
+/* PECO: load only, MVA read as kW; the major quad only as the fallback, and it says so */
+var pecoN = norm('peco', [[0, [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(LAT, LNG, 60)), F({ GRID_NAME: 'Q2', NET_AVAILABLE_CAPACITY: 9 }, ring(LAT + 150 / 111320, LNG, 60))]]]);
+eq(pecoN[0].cell, 'Q1'); eq(pecoN[0].name, 'PECO quad Q1'); eq(pecoN[0].publishedKw, 2500, 'the quad the point is in, 2.5 MVA as 2,500 kW'); eq(pecoN[0].basis, 'load');
+eq(pecoN[0].loadKw, 2500); eq(pecoN[0].genKw, null); eq(pecoN[0].storageKw, null, 'never a battery figure'); eq(pecoN[0].refreshed, '2025-04-29'); eq(pecoN[0].distanceM, 0);
+ok(pecoN[0].notes.some(function (x) { return /load capacity map of April 2025/.test(x) && /published in MVA/.test(x); }));
+var pecoNeg = norm('peco', [[0, [F({ GRID_NAME: 'Q3', NET_AVAILABLE_CAPACITY: -1.2 }, ring(LAT, LNG, 60))]]]);
+eq(pecoNeg[0].publishedKw, 0); ok(pecoNeg[0].notes.some(function (x) { return /negative figure/.test(x); }));
+eq(norm('peco', [[0, [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(LAT, LNG, 60))]]], { mode: 'export' })[0].publishedKw, null, 'PECO has no export figure to give');
+var pecoM = norm('peco', [[0, [F({ MAJOR: 'M1', NET_AVAILABLE_CAPACITY: 6 }, ring(LAT, LNG, 800))]]], { fallback: true });
+eq(pecoM[0].publishedKw, 6000); eq(pecoM[0].name, 'PECO major quad M1'); ok(pecoM[0].notes.some(function (x) { return /no minor quad is drawn at this point/.test(x); }));
+/* Dominion: ranges on lines read without their shape. The low end is the figure, the lowest range of several, never the top */
+var domN = norm('dominion', [[0, [F({ LIMIT_VAL: 24, Line_Voltage: 19920 }), F({ LIMIT_VAL: 8, Line_Voltage: 19920 })]]]);
+eq(domN.length, 1, 'Dominion: the lines at a point are one reading'); eq(domN[0].publishedKw, 4000, '"Up to 8 MW" is the range above "Up to 4 MW": 4,000 kW, never 8,000');
+deq(domN[0].band, { minKw: 4000, maxKw: 8000, text: 'Up to 8 MW' }); eq(domN[0].basis, 'gen'); eq(domN[0].loadKw, null); eq(domN[0].storageKw, null); eq(domN[0].kv, 19.92); eq(domN[0].distanceM, null, 'no distance is claimed');
+eq(domN[0].id, ''); eq(domN[0].cell, ''); eq(domN[0].refreshed, '2026-08-11');
+ok(domN[0].notes.some(function (x) { return /lines of 2 ranges pass this point \(Up to 8 MW, Up to 24 MW\) and the lowest is shown/.test(x); }), domN[0].notes.join(' | '));
+ok(domN[0].notes.some(function (x) { return /Dominion publishes ranges, not figures/.test(x) && /projects not yet connected are not in it/.test(x); }));
+[[1, 0, 1000], [4, 1000, 4000], [8, 4000, 8000], [16, 8000, 16000], [20, 16000, 20000], [24, 20000, 24000]].forEach(function (x) {
+  var d = norm('dominion', [[0, [F({ LIMIT_VAL: x[0], Line_Voltage: 13200 })]]])[0];
+  eq(d.publishedKw, x[1], 'Up to ' + x[0] + ' MW is judged at ' + x[1] + ' kW'); eq(d.band.maxKw, x[2]);
+});
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: 12, Line_Voltage: 13200 })]]])[0].publishedKw, 0, 'a range Dominion\'s legend does not list is judged at 0, never guessed');
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: null }), F({ LIMIT_VAL: 0 })]]]).length, 0);
+eq(norm('dominion', [[0, [F({ LIMIT_VAL: 8, Line_Voltage: 19920 })]]], { mode: 'load' })[0].publishedKw, null, 'Dominion has no load figure to give');
+
+/* ── PJM third pass (2026-12-09): SMECO, rows recorded from the live answer at Leonardtown and Hughesville ──
+   MW by line section; generation (solar) only; the section nearest the point is its feeder's reading */
+var sme = norm('smeco', [[0, [F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LAT, LNG, 10)),
+  F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5123', SectId: '124.1721910.1C19', MaxCapacity: 1.1 }, line(LAT, LNG, 64))]]], { mode: 'export' });
+eq(sme.length, 2); eq(sme[0].id, 'LEONARDTOWN 5122', 'the nearer feeder leads'); eq(sme[0].substation, 'LEONARDTOWN #2'); eq(sme[0].name, 'section 125.22320C18');
+eq(sme[0].publishedKw, 3500, 'Leonardtown 5122: 3.5 MW is 3,500 kW'); eq(sme[0].genKw, 3500); eq(sme[0].basis, 'gen'); eq(sme[0].band, null, 'a figure, as SMECO\'s popup prints it');
+eq(sme[0].loadKw, null, 'no load side is published'); eq(sme[0].storageKw, null); eq(sme[0].queuedKw, null, 'no queue is published'); eq(sme[0].queueNetted, false);
+eq(sme[0].kv, null, 'no voltage is a field, and none is invented'); eq(sme[0].refreshed, '2024-10-29', 'the dated service\'s own date: SMECO\'s October 2024 map'); eq(sme[0].distanceM, 10);
+eq(sme[1].id, 'LEONARDTOWN 5123'); eq(sme[1].publishedKw, 1100);
+/* a battery asks the same generation figure, and it is still said to be generation */
+var smeB = norm('smeco', [[0, [F({ SubId: 'LEONARDTOWN #2', FeederId: 'LEONARDTOWN 5122', SectId: '125.22320C18', MaxCapacity: 3.5 }, line(LAT, LNG, 10))]]]);
+eq(smeB[0].publishedKw, 3500); eq(smeB[0].basis, 'gen', 'never a storage figure'); eq(smeB[0].storageKw, null);
+/* one feeder, several sections: the NEAREST section's figure, never the feeder's best or worst */
+var smeS = norm('smeco', [[0, [F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.A', MaxCapacity: 0.7 }, line(LAT, LNG, 140)),
+  F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.14331C18', MaxCapacity: 9.8 }, line(LAT, LNG, 12)),
+  F({ SubId: 'HUGHESVILLE #1', FeederId: 'HUGHESVILLE 3013', SectId: '125.B', MaxCapacity: 10 }, line(LAT, LNG, 90))]]], { mode: 'export' });
+eq(smeS.length, 1); eq(smeS[0].publishedKw, 9800, 'the section 12 m away, not the 0.7 or the 10 further along the feeder'); eq(smeS[0].name, 'section 125.14331C18'); eq(smeS[0].distanceM, 12);
+deq(smeS[0].notes, ['SMECO\'s October 2024 map, on its system as of June 2024: solar connected since then is not in it'], 'the map\'s age rides with the reading, once'); deq(sme[0].notes, smeS[0].notes);
+/* 10 MW, the highest value on the map, is the figure SMECO prints: no "or more" is read into it; a zero is a real zero */
+var smeT = norm('smeco', [[0, [F({ SubId: 'HUGHESVILLE #2', FeederId: 'HUGHESVILLE 3024', SectId: '124.641159C19', MaxCapacity: 10 }, line(LAT, LNG, 26))]]], { mode: 'export' });
+eq(smeT[0].publishedKw, 10000); eq(smeT[0].band, null);
+var smeZ = norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: 0 }, line(LAT, LNG, 20))]]], { mode: 'export' });
+eq(smeZ[0].publishedKw, 0, 'a section at 0 reads 0');
+var smeN = norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: null }, line(LAT, LNG, 20))]]], { mode: 'export' });
+ok(!smeN.length || smeN[0].publishedKw == null, 'a section with no value is never a zero');
+eq(norm('smeco', [[0, [F({ SubId: 'X', FeederId: 'X 1', SectId: '1', MaxCapacity: 4.2 }, line(LAT, LNG, 20))]]], { mode: 'load' }).filter(function (c) { return c.loadKw != null; }).length, 0, 'no load figure is ever made of a solar figure');
 
 /* Rockland (Montvale): section MW; charge and discharge separate; New York rows dropped */
 var rc = norm('reco', [[0, [F({ CIRCUIT: '29-9-13', SUBSTATION: '29A', LOCAL_VOLTAGE: 13.2, PV_SECTION: 2.3, QUEUED_DER: 0, HC_REFESH_DATE: 1790899200000 }, line(LAT, LNG, 30))]],
@@ -732,12 +1091,61 @@ tests.push(function () {
     eq(HS.resolveFromWebmap({ operationalLayers: [{ url: 'https://evil.example.com/arcgis/rest/services/PHI_Hosting_Capacity9_9_2099/FeatureServer/4' }] }, HS.byKey('ace').layers[0].resolve.match), null, 'only an ArcGIS Online host is ever followed');
   });
 });
-/* outside the nine states, and outside every territory */
+/* Dallas (2026-10-28): the national layer names Oncor, TNMP and three co-op
+   polygons drawn over the metro (the live rows of 2026-10-28); no Texas
+   utility publishes a map and the PUCT's own boundary layers are licence-
+   blocked, so every candidate is listed, nothing is confident, and no
+   figure is invented. The smallest polygon (a co-op) leads the list — the
+   bill or the PUCT's viewer decides (docs/HOSTING-TEXAS.md). */
+var DALLAS_ROWS = [['18976', 'TRINITY VALLEY ELEC COOP INC', 'COOPERATIVE', 'TX', 88305, 2.0e10], ['8620', 'HILCO ELECTRIC COOPERATIVE, INC.', 'COOPERATIVE', 'TX', 35322, 1.68e10],
+  ['6182', 'FARMERS ELECTRIC COOP, INC - (TX)', 'COOPERATIVE', 'TX', 100359, 2.85e10], ['40051', 'TEXAS-NEW MEXICO POWER CO', 'INVESTOR OWNED', 'TX', null, 1.67e11],
+  ['44372', 'ONCOR ELECTRIC DELIVERY COMPANY LLC', 'INVESTOR OWNED', 'TX', null, 3.0e11]];
 tests.push(function () {
-  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['44372', 'ONCOR ELECTRIC DELIVERY COMPANY LLC', 'INVESTOR OWNED', 'TX', 4e6, 1e11]])]]);
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri(DALLAS_ROWS)], [/tigerweb/, Places(['Dallas'])]]);
   return H.run({ lat: 32.7767, lng: -96.797, unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.coverage, 'not-wired'); eq(r.utility.display, 'Oncor Electric Delivery Company LLC'); eq(r.verify.viewerUrl, HS.DOE_ATLAS); ok(/outside the utilities OMEGA has researched/.test(r.note));
-    ok(!n.calls.some(function (c) { return /tigerweb/.test(c.url); }), 'no place lookup outside the nine states');
+    eq(r.coverage, 'no-public-map'); eq(r.territory.confident, false, 'overlapping polygons with no authority layer: never confident');
+    eq(r.circuits.length, 0); eq(r.best, null); eq(r.body, null); eq(r.verdict.verdict.key, 'study', 'no figure is invented anywhere in Texas');
+    var keys = r.territory.candidates.map(function (c) { return c.registryKey; });
+    ok(keys.indexOf('oncor') >= 0 && keys.indexOf('tnmp') >= 0 && keys.indexOf('tx-coops') >= 0, 'Oncor, TNMP and the co-ops are all named: ' + keys);
+    var on = r.territory.candidates.filter(function (c) { return c.registryKey === 'oncor'; })[0];
+    eq(on.hosting.says, 'publishes no hosting capacity'); ok(/25\.211/.test(on.hosting.route), 'Oncor\'s route rides with it');
+    ok(/experience\.arcgis\.com/.test(on.hosting.check.url), 'and the PUCT\'s own boundary viewer');
+    ok(/confirm the utility with a bill/.test(r.note), r.note);
+    ok(!n.calls.some(function (c) { return /oncor\.com|N6Lzvtb46cpxThhu/.test(c.url); }), 'nothing is asked of a utility that publishes nothing, and never the PUCT\'s Platts-licensed layers');
+  });
+});
+/* Lewisville: the CoServ (Denton County EC) seam beside Oncor and TNMP —
+   a seam point lists both sides and never answers one with confidence */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4262', 'COOKE COUNTY ELEC COOP ASSN', 'COOPERATIVE', 'TX', 17997, 1.75e10], ['5078', 'DENTON COUNTY ELEC COOP, INC', 'COOPERATIVE', 'TX', 323783, 2.06e10],
+    ['19159', 'TRI-COUNTY ELECTRIC COOP, INC (TX)', 'COOPERATIVE', 'TX', 139316, 5.23e10], ['20948', 'WISE ELECTRIC COOP INC', 'COOPERATIVE', 'TX', 26734, 2.48e10],
+    ['40051', 'TEXAS-NEW MEXICO POWER CO', 'INVESTOR OWNED', 'TX', null, 1.67e11], ['44372', 'ONCOR ELECTRIC DELIVERY COMPANY LLC', 'INVESTOR OWNED', 'TX', null, 3.0e11]])],
+    [/tigerweb/, Places(['Lewisville'])]]);
+  return H.run({ lat: 33.0462, lng: -96.9942, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.territory.confident, false, 'the CoServ/Oncor seam is never answered with confidence');
+    var keys = r.territory.candidates.map(function (c) { return c.registryKey; });
+    ok(keys.indexOf('tx-coops') >= 0 && keys.indexOf('oncor') >= 0, 'both sides of the seam are listed');
+    ok(/confirm the utility with a bill/.test(r.note), r.note);
+  });
+});
+/* Beaumont: Entergy Texas alone on the layer — one strong candidate, so the
+   answer is confident, and it says plainly what Entergy offers instead */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['55937', 'ENTERGY TEXAS INC.', 'INVESTOR OWNED', 'TX', 519216, 8.36e10]])], [/tigerweb/, Places(['Beaumont'])]]);
+  return H.run({ lat: 30.0802, lng: -94.1266, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'no-public-map'); eq(r.utility.key, 'entergy-tx'); eq(r.utility.display, 'Entergy Texas'); eq(r.utility.eiaId, '55937');
+    eq(r.territory.confident, true, 'Entergy Texas is the one candidate at Beaumont');
+    eq(r.verdict.verdict.key, 'study'); ok(/IPODG/.test(r.note), r.note); ok(/entergytexas\.com/.test(r.verify.viewerUrl));
+    ok(!/ComEd/.test(JSON.stringify(r)), 'no ComEd wording in Texas');
+  });
+});
+/* outside the covered states, and outside every territory */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15466', 'PUBLIC SERVICE CO OF COLORADO', 'INVESTOR OWNED', 'CO', 1500000, 1e11]])]]);
+  return H.run({ lat: 39.7392, lng: -104.9903, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'not-wired'); eq(r.utility.display, 'Public Service CO of Colorado'); eq(r.verify.viewerUrl, HS.DOE_ATLAS); ok(/outside the utilities OMEGA has researched/.test(r.note));
+    ok(/IL, FL, GA, NJ, AZ, CA, CT, MA, RI, TX/.test(r.note), 'the note names the ten states off the registry, never a stale copy');
+    ok(!n.calls.some(function (c) { return /tigerweb/.test(c.url); }), 'no place lookup outside the covered states');
   }).then(function () {
     var o = net([[/Electricity_Rates_H3_Res5/, { features: [] }]]);
     return H.run({ lat: 25.0, lng: -70.0, unit: UNIT }, deps(o)).then(function (r) { eq(r.coverage, 'outside'); eq(r.utility, null); eq(r.verdict.verdict.key, 'study'); });
@@ -816,7 +1224,7 @@ var GLASS = [39.7029, -75.1118];
 function aceNet(cap) {
   return net([[/Electricity_Rates_H3_Res5/, Esri([['963', 'ATLANTIC CITY ELECTRIC CO', 'INVESTOR OWNED', 'NJ', 573000, 1e10]])], [/tigerweb/, Places(['Glassboro'])],
     [/mapsdep\.nj\.gov/, Njdep([[7, 'Atlantic City Electric', 'ACE', 'LDC']])],
-    [/PHI_Restrictions_Public\/FeatureServer\/0\/query/, cap],
+    [/PHI_Restrictions_(10_23_26|Public)\/FeatureServer\/0\/query/, cap],
     [/PHI_Hosting_Capacity(10_2_2026|_Public)\/FeatureServer\/[45]\/query/, { features: [F({ FeederID: 'NJ0748', Substation: 'Glassboro', Allowable_PV_kW: 3353.45, Transformer_Large_Gen_HC: 18904.41, Total_Pending_Gen_kW: 2448.07 }, line(GLASS[0], GLASS[1], 7))] }],
     [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: 'NJ0748', Capacity_MW: 5.86 }, line(GLASS[0], GLASS[1], 7))] }]]);
 }
@@ -923,8 +1331,10 @@ tests.push(function () {
   var n = net([[/Electricity_Rates_H3_Res5/, Esri([['5070', 'DELAWARE ELECTRIC COOPERATIVE', 'COOPERATIVE', 'DE', 106000, 8.5e9], ['5027', 'DELMARVA POWER', 'INVESTOR OWNED', 'DE', 540000, 2.4e10]])],
     [/tigerweb/, Places(['Felton'])], [/mapsdep\.nj\.gov/, { features: [] }]]);
   return H.run({ lat: 39.008, lng: -75.578, unit: UNIT }, deps(n)).then(function (r) {
-    eq(r.utility.display, 'Delaware Electric Cooperative'); eq(r.utility.key, null); eq(r.coverage, 'not-wired'); eq(r.verify.viewerUrl, HS.DOE_ATLAS);
-    eq(r.territory.candidates[0].registryKey, null); eq(r.territory.candidates[0].state, 'DE');
+    /* Since 2026-12-09 Delaware is researched: the co-op has its own entry, which says it publishes tiers and no figure, and hands its own page. */
+    eq(r.utility.display, 'Delaware Electric Cooperative'); eq(r.utility.key, 'dec-de'); eq(r.coverage, 'no-public-map');
+    eq(r.verify.viewerUrl, 'https://www.delaware.coop/energy-savings-programs/solar-interconnections');
+    eq(r.territory.candidates[0].registryKey, 'dec-de'); eq(r.territory.candidates[0].state, 'DE'); eq(r.territory.candidates[0].hosting.verifiedAt, HS.PJM_VERIFIED_AT);
     ok(!/Sussex|sussexrec|34\.5 kV/i.test(JSON.stringify(r)), 'never Sussex REC, its note or its link');
   });
 });
@@ -1027,6 +1437,267 @@ tests.push(function () {
     });
     var probe = 'var a = x.BESS_HC; b = y["Feeder_Q"]; c = { MAXGENMW_TXT: 1 };';
     ok(['BESS_HC', 'Feeder_Q', 'MAXGENMW_TXT'].every(function (t) { return new RegExp('[.\\[]\\s*[\'"]?' + t + '\\b|[\'"]' + t + '[\'"]\\s*[\\]:]|\\b' + t + '\\s*:').test(probe); }), 'and the check catches a read, a quoted key and an object key');
+  });
+});
+
+/* PJM (2026-12-09) — the real door on a fake network, with the figures read live that day */
+var ROCK = [39.084, -77.153], WILM = [39.7459, -75.5466], FRED = [39.4143, -77.4105];
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15270', 'POTOMAC ELECTRIC POWER CO', 'INVESTOR OWNED', 'DC', 949732, 1.7e9]])], [/tigerweb/, Places(['Rockville'])],
+    [/PHI_Hosting_Capacity(10_2_2026|_Public)\/FeatureServer\/[01]\/query/, { features: [F({ FeederID: '14860', Substation: 'Rockville', Voltage: 13.8, State: 'MD', Allowable_PV_kW: 12850.880122, Transformer_Large_Gen_HC: 57637.5, Total_Pending_Gen_kW: 27.26, Last_Updated: 1790702051000 }, line(ROCK[0], ROCK[1], 12))] }],
+    [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: '14860', Capacity_MW: 3.13 }, line(ROCK[0], ROCK[1], 12))] }]]);
+  return H.run({ lat: ROCK[0], lng: ROCK[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'pepco'); eq(r.coverage, 'read'); eq(r.circuits[0].genKw, 12851, 'Rockville 14860: 12,851 kW of generation'); eq(r.circuits[0].publishedKw, 3130, 'a battery is the smaller side: 3.13 MW of EV load'); eq(r.circuits[0].basis, 'storage'); eq(r.circuits[0].queuedKw, 27);
+    eq(r.verdict.verdict.key, 'fits', 'a 250 kW unit on 3,130 kW');
+    ok(!n.calls.some(function (c) { return /PHI_Restrictions/.test(c.url); }), 'no restriction is asked for Pepco: PHI publishes none for it');
+    ok(!n.calls.some(function (c) { return /FeatureServer\/[2-5]\/query/.test(c.url) && /PHI_Hosting/.test(c.url); }), 'only Pepco\'s own layers are read');
+  });
+});
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['5027', 'DELMARVA POWER', 'INVESTOR OWNED', 'DE', 554699, 2.4e10]])], [/tigerweb/, Places(['Wilmington'])], [/mapsdep\.nj\.gov/, { features: [] }],
+    [/PHI_Restrictions_(10_23_26|Public)\/FeatureServer\/0\/query/, { features: [F({ FEEDERID: 'DE0100', Restriction_kW: 0, Restriction_Category: 'A' }, line(WILM[0], WILM[1], 9))] }],
+    [/PHI_Hosting_Capacity(10_2_2026|_Public)\/FeatureServer\/[23]\/query/, { features: [F({ FeederID: 'DE0100', Substation: 'CHRISTIANA', Voltage: 12, State: 'DE', Allowable_PV_kW: 6655.934, Transformer_Large_Gen_HC: 26523.8, Total_Pending_Gen_kW: 0 }, line(WILM[0], WILM[1], 9))] }],
+    [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: 'DE0100', Capacity_MW: 2.9 }, line(WILM[0], WILM[1], 9))] }]]);
+  return H.run({ lat: WILM[0], lng: WILM[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'delmarva', 'Wilmington is inside New Jersey\'s padded box, and Delmarva by its EIA id');
+    eq(r.circuits[0].publishedKw, 0, 'a Delmarva feeder restricted to 0 kW reads 0, never 6,656'); ok(r.verdict.verdict.key !== 'fits');
+  });
+});
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15263', 'THE POTOMAC EDISON COMPANY', 'INVESTOR OWNED', 'PA', 448509, 1.9e10]])], [/tigerweb/, Places(['Frederick'])],
+    [/Hosting_Capacity_MD_WFL1\/FeatureServer\/1\/query/, { features: [F({ FEEDER: 'FREDERICK A # CARROLL STREET ', FEEDER_VOLTAGE: 12.47, LF_HOSTING_CAPACIT: 2.28, RATED_CAP_GEN: 0.03, IN_SERVICE_GEN: 0.117, LF_HOST_CAP_CAUSE: 'Ground Fault Overvoltage 3V0', INSERT_DATE: 1795440546000 },
+      { rings: [[[FRED[1] - 0.002, FRED[0] - 0.002], [FRED[1] + 0.002, FRED[0] - 0.002], [FRED[1] + 0.002, FRED[0] + 0.002], [FRED[1] - 0.002, FRED[0] + 0.002], [FRED[1] - 0.002, FRED[0] - 0.002]]] })] }]]);
+  return H.run({ lat: FRED[0], lng: FRED[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'potomac-edison', 'the national layer tags Potomac Edison "PA"; its EIA id still decides');
+    eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 2280, 'Carroll Street: 2.28 MW'); eq(r.circuits[0].queuedKw, 30); eq(r.circuits[0].substation, 'FREDERICK A');
+    ok(JSON.stringify(r.circuits[0]).indexOf('3V0') >= 0, 'the limiting factor rides with the figure'); eq(r.circuits[0].refreshed, '2026-11-23');
+  });
+});
+
+/* ── PJM second pass at the door (2026-12-09) ── */
+/* PSE&G, New Brunswick: both sides answer from the republished services; nothing is left half-read */
+tests.push(function () {
+  var NB = [40.4862, -74.4518];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['15477', 'PUBLIC SERVICE ELECTRIC & GAS CO', 'INVESTOR OWNED', 'NJ', 2300000, 1e10]])], [/tigerweb/, Places(['New Brunswick'])],
+    [/NM_HCM_GenerationCapacity\/FeatureServer\/1\/query/, { features: [F({ VVT_VOLTAGE: '13kV', circuittype: null, circuitavailability: 4572.5, stationavailability: 11439.21, TotalAvailabilitySymbol: 4572.5, PendingSolar: 54, Data_AsOf: 1796026329000 }, pt(NB[0], NB[1], 12))] }],
+    [/NM_HCM_LOAD_EVCapacity\/FeatureServer\/1\/query/, { features: [F({ voltage: '13kV', capacity_remaining: 1270, Data_AsOf: 1795616999000 }, pt(NB[0], NB[1], 12))] }]]);
+  return H.run({ lat: NB[0], lng: NB[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'pseg'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 1270, 'min(4,573 out, 1,270 in)'); eq(r.circuits[0].queueNetted, true);
+    ok(!r.sideUnanswered, 'no side is left unanswered'); ok(!n.calls.some(function (c) { return /NM_HCM_ServicePoints/.test(c.url); }), 'the closed service is never asked');
+  });
+});
+/* AEP Ohio, Gahanna: AEP's one grid, asked for Ohio's cells only */
+tests.push(function () {
+  var GA = [40.0192, -82.8793];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14006', 'OHIO POWER CO', 'INVESTOR OWNED', 'OH', 1500000, 6e10]])], [/tigerweb/, Places(['Gahanna'])],
+    [/PROD_MI_HC_GRID\/FeatureServer\/1\/query/, { features: [F({ SUBSTATION: 'BEXLEY', CIRCUITID: '0001009', CIRCUITVOLTAGE: '13.20 kV', PHASING: 'ABC', HCGEN: 1929.6000000000001, ICMAX_CON_GEN: 'Abnormal Voltages', DER_QUEUED_CAPACITY: 5.22, LAST_REFRESH_DATE: '05-27-2026-16:36' }, ring(GA[0], GA[1], 150))] }],
+    [/PROD_MI_HC_GRID\/FeatureServer\/0\/query/, { features: [F({ SUBSTATION: 'BEXLEY', CIRCUITID: '0001009', CIRCUITVOLTAGE: '13.20 kV', HCLOAD: 1985.8, ICMAX_CON_LOAD: 'Abnormal Voltages', LAST_REFRESH_DATE: '05-27-2026-16:36' }, ring(GA[0], GA[1], 150))] }]]);
+  return H.run({ lat: GA[0], lng: GA[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'aep-ohio'); eq(r.coverage, 'read'); eq(r.circuits[0].id, '0001009'); eq(r.circuits[0].publishedKw, 1930); eq(r.circuits[0].queuedKw, null);
+    var asked = n.calls.filter(function (c) { return /PROD_MI_HC_GRID/.test(c.url); });
+    ok(asked.length && asked.every(function (c) { return decodeURIComponent(c.url).indexOf("where=STATE_ABBR = 'OH'") >= 0; }), 'every read carries Ohio\'s filter');
+  });
+});
+/* I&M in Indiana: the same company, and only Michigan is mapped: no cell, never a zero */
+tests.push(function () {
+  var FW = [41.0793, -85.1394];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['9324', 'INDIANA MICHIGAN POWER CO', 'INVESTOR OWNED', 'IN', 600000, 2e10]])], [/tigerweb/, Places(['Fort Wayne'])]]);
+  return H.run({ lat: FW[0], lng: FW[1], unit: UNIT }, deps(n)).then(function (r) {
+    /* 2026-12-10: it read "no circuit within 150 m … unmapped sections read this way" after six empty queries */
+    eq(r.utility.key, 'im'); eq(r.coverage, 'no-public-map', 'Fort Wayne: I&M publishes nothing for Indiana'); eq(r.circuits.length, 0);
+    ok(/publishes hosting capacity for Michigan only/.test(r.note) && /no published figure for an Indiana site/.test(r.note), r.note);
+    eq(n.calls.filter(function (c) { return /PROD_MI_HC_GRID/.test(c.url); }).length, 0, 'Michigan\'s cells are not asked about an Indiana point');
+    ok(r.verify && /indianamichiganpower/.test(r.verify.viewerUrl), 'its own page is still the link');
+  });
+});
+/* I&M in Michigan: both national territory copies leave it out (read live
+   2026-12-10 at Benton Harbor: Midwest Energy Cooperative and the City of
+   Niles), so its map was never asked in the one state it covers */
+tests.push(function () {
+  var BH = [42.1167, -86.4542];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13604', 'CITY OF NILES - (MI)', 'MUNICIPAL', 'MI', 8000, 1e8], ['12377', 'MIDWEST ENERGY COOPERATIVE', 'COOPERATIVE', 'MI', 36000, 9e9]])], [/tigerweb/, Places(['Benton Harbor'])],
+    [/PROD_MI_HC_GRID\/FeatureServer\/1\/query/, { features: [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', PHASING: 'ABC', HCGEN: 6763.2, ICMAX_CON_GEN: 'Abnormal Voltages', DER_QUEUED_CAPACITY: 0, LAST_REFRESH_DATE: '06-01-2026-14:49' }, ring(BH[0], BH[1], 150))] }],
+    [/PROD_MI_HC_GRID\/FeatureServer\/0\/query/, { features: [F({ SUBSTATION: 'MAIN STREET', CIRCUITID: '4091421', CIRCUITVOLTAGE: '12.47 kV', HCLOAD: 5843.6, ICMAX_CON_LOAD: 'Thermal Loading', LAST_REFRESH_DATE: '06-01-2026-14:49' }, ring(BH[0], BH[1], 150))] }]]);
+  return H.run({ lat: BH[0], lng: BH[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'im', 'Benton Harbor is asked of I&M'); eq(r.coverage, 'read'); eq(r.circuits[0].id, '4091421'); eq(r.circuits[0].genKw, 6763); eq(r.circuits[0].loadKw, 5844); eq(r.circuits[0].publishedKw, 5844);
+    eq(r.territory.confident, false, 'the co-op the territory map names has no map to rule it out');
+    ok(/also name Midwest Energy Cooperative here; confirm the utility with a bill/.test(r.note), r.note);
+    ok(r.territory.candidates.some(function (c) { return c.registryKey === 'im' && /leaves Indiana Michigan Power out of Michigan/.test(c.why || ''); }), 'and the candidate says why it is there');
+  });
+});
+/* Wyandotte's national polygon covers downtown Detroit, Dearborn and Livonia (read live 2026-12-10): a stand-in, weak outside the city itself */
+tests.push(function () {
+  var rows = Esri([['21048', 'WYANDOTTE MUNICIPAL SERV COMM', 'MUNICIPAL', 'MI', 12000, 4e9], ['5109', 'DTE ELECTRIC COMPANY', 'INVESTOR OWNED', 'MI', 2200000, 2e10]]);
+  var det = net([[/Electricity_Rates_H3_Res5/, rows], [/tigerweb/, Places(['Detroit'])]]), wy = net([[/Electricity_Rates_H3_Res5/, rows], [/tigerweb/, Places(['Wyandotte'])]]);
+  return UT.at(42.3528, -83.0625, { fetchJson: det.fetchJson }).then(function (t) {
+    var w = t.candidates.filter(function (c) { return c.eiaId === '21048'; })[0];
+    ok(w && w.weak, 'in Detroit, Wyandotte\'s polygon names nobody'); eq(t.confident, true, 'so DTE is the utility'); eq(t.candidates[0].registryKey, 'dte');
+    return UT.at(42.2142, -83.1499, { fetchJson: wy.fetchJson });
+  }).then(function (t) {
+    var w = t.candidates.filter(function (c) { return c.eiaId === '21048'; })[0];
+    ok(w && !w.weak, 'inside Wyandotte it stays a candidate'); eq(t.confident, false);
+  });
+});
+/* West Virginia's two stand-ins (read live 2026-12-10): Black Diamond Power's county-sized polygon named it at Kanawha Boulevard in
+   Charleston and in Beckley, and Hagerstown's city utility was named in Martinsburg, another state */
+tests.push(function () {
+  var wv = Esri([['1764', 'BLACK DIAMOND POWER CO', 'INVESTOR OWNED', 'WV', 4000, 5e9], ['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'WV', 400000, 4e10]]);
+  var pan = Esri([['7908', 'HAGERSTOWN LIGHT DEPARTMENT', 'MUNICIPAL', 'MD', 17000, 3e9], ['15263', 'THE POTOMAC EDISON COMPANY', 'INVESTOR OWNED', 'WV', 150000, 2e10]]);
+  var ch = net([[/Electricity_Rates_H3_Res5/, wv], [/tigerweb/, Places(['Charleston'])]]), mb = net([[/Electricity_Rates_H3_Res5/, pan], [/tigerweb/, Places(['Martinsburg'])]]),
+    hg = net([[/Electricity_Rates_H3_Res5/, pan], [/tigerweb/, Places(['Hagerstown'])]]);
+  return UT.at(38.3498, -81.6326, { fetchJson: ch.fetchJson }).then(function (t) {
+    var b = t.candidates.filter(function (c) { return c.eiaId === '1764'; })[0];
+    ok(b && b.weak, 'in Charleston, Black Diamond\'s polygon names nobody'); eq(t.confident, true, 'so Appalachian Power is the utility'); eq(t.candidates[0].registryKey, 'appalachian');
+    return UT.at(39.4562, -77.9639, { fetchJson: mb.fetchJson });
+  }).then(function (t) {
+    var h = t.candidates.filter(function (c) { return c.eiaId === '7908'; })[0];
+    ok(h && h.weak, 'in Martinsburg, Hagerstown\'s polygon names nobody'); eq(t.candidates[0].eiaId, '15263', 'Potomac Edison is first');
+    return UT.at(39.6418, -77.7200, { fetchJson: hg.fetchJson });
+  }).then(function (t) {
+    var h = t.candidates.filter(function (c) { return c.eiaId === '7908'; })[0];
+    ok(h && !h.weak, 'inside Hagerstown it stays a candidate');
+  });
+});
+/* the gap is Michigan's corner only: an Ohio point, and a Michigan point outside the box, gain nothing */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4254', 'CONSUMERS ENERGY CO', 'INVESTOR OWNED', 'MI', 1800000, 9e10]])], [/tigerweb/, Places(['Lansing'])]]);
+  return UT.at(42.7325, -84.5555, { fetchJson: n.fetchJson }).then(function (t) {
+    ok(!t.candidates.some(function (c) { return c.registryKey === 'im'; }), 'Lansing does not gain I&M');
+    eq(UT.GAPS.length, 1); eq(UT.GAPS[0].utility.eiaId, '9324');
+  });
+});
+/* Duke Energy Carolinas, Matthews: a range, judged at its low end; generation only */
+tests.push(function () {
+  var MT = [35.1168, -80.7237];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['5416', 'DUKE ENERGY CAROLINAS, LLC', 'INVESTOR OWNED', 'NC', 2800000, 6e10]])], [/tigerweb/, Places(['Matthews'])],
+    [/Carolinas_Generation_Map_Nov_2026\/FeatureServer\/0\/query/, { features: [F({ circuit_ids_v: '01102409, 01102412, 01212401', circuit_names: 'Matthews Ret 2409, Matthews Ret 2412, Morning Star Tie 2401', substation_names: 'MATTHEWS RET, MORNING STAR TIE', circuit_voltage_class: '25',
+      min_generation_v: 3600, max_generation_v: 9900, gen_in_queue: 1182, substation_bank_generation_capacity: 30000, create_dttm_v: '2026-11-11T17:42:48.954951' }, ring(MT[0], MT[1], 150))] }]]);
+  return H.run({ lat: MT[0], lng: MT[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'duke-carolinas'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 3600); eq(r.circuits[0].band.maxKw, 9900);
+    ok(/generation \(export\) only/.test(r.note), r.note);
+  });
+});
+/* Dominion at the door: the range at the point, asked without geometry, kept under the point (no feeder is named) */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['19876', 'VIRGINIA ELECTRIC & POWER CO', 'INVESTOR OWNED', 'VA', 2700000, 8e10]])], [/tigerweb/, Places(['Richmond'])],
+    [/Primary_Hosting_Capacity_Available_EB\/FeatureServer\/6\/query/, { features: [F({ LIMIT_VAL: 16, Line_Voltage: 19920 }), F({ LIMIT_VAL: 4, Line_Voltage: 19920 })] }]]);
+  return H.run({ lat: 37.5407, lng: -77.4360, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'dominion'); eq(r.coverage, 'read'); eq(r.circuits.length, 1); eq(r.circuits[0].publishedKw, 1000, '"Up to 4 MW", the lower of the two ranges, at its low end');
+    eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].ledgerId, 'dominion:@37.541,-77.436', 'keyed by the point: every Dominion listing is not one circuit');
+    ok(/generation \(export\) only/.test(r.note), r.note); eq(r.source.addressResolved, false);
+    ok(r.circuits[0].notes.some(function (x) { return /a line passes within about 60 m of this point; its exact distance is not read/.test(x); }), r.circuits[0].notes.join(' | '));
+    var asked = n.calls.filter(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); });
+    eq(asked.length, 1, 'one point lookup'); ok(/returnGeometry=false/.test(asked[0].url), 'attributes only: ' + asked[0].url);
+  });
+});
+/* no line within any radius: not a zero */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['19876', 'VIRGINIA ELECTRIC & POWER CO', 'INVESTOR OWNED', 'VA', 2700000, 8e10]])], [/tigerweb/, Places(['Richmond'])]]);
+  return H.run({ lat: 37.5407, lng: -77.4360, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'dominion'); eq(r.coverage, 'none-here'); ok(/it is not a zero/.test(r.note), r.note);
+    eq(n.calls.filter(function (c) { return /DmE6Z8jKWf8lv84J/.test(c.url); }).length, 3, 'asked at 60, 150 and 400 m');
+  });
+});
+/* BGE at the door: the block's range, the load side beside it, the restricted feeders asked, keyed by BGE's own block name */
+tests.push(function () {
+  var B = [39.2904, -76.6122];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['1167', 'BALTIMORE GAS & ELECTRIC CO', 'INVESTOR OWNED', 'MD', 1300000, 6e9]])], [/tigerweb/, Places(['Baltimore'])],
+    [/BGE_HOSTING_CAPACITY_AGOL\/FeatureServer\/42\/query/, { features: [F({ Map_Name: 'T1', Count_: 10, Min_Hosting_Capacity_Remaining_kW: 4000, Max_Hosting_Capacity_Remaining_kW: 9000 }, ring(B[0], B[1], 50))] }],
+    [/BGE_EV_Load_Capacity\/FeatureServer\/1\/query/, { features: [F({ MAP_NAME: 'S1', Min_FEEDER_AVAIL_CAP_MW_MIN: 1.5, Max_FEEDER_AVAIL_CAP_MW_MIN: 6 }, ring(B[0], B[1], 200))] }]]);
+  return H.run({ lat: B[0], lng: B[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'bge'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 1500); eq(r.circuits[0].basis, 'storage'); eq(r.circuits[0].ledgerId, 'bge:T1', 'keyed by BGE\'s own block');
+    var rf = n.calls.filter(function (c) { return /BGE_Restricted_Feeders/.test(c.url); });
+    eq(rf.length, 1, 'the restricted feeders are asked'); ok(/returnGeometry=false/.test(rf[0].url));
+    ok(LCB.storable(r), 'kept'); var rd = LCB.reading(r, '2026-12-10T12:00:00.000Z');
+    eq(rd.circuit.name, 'BGE grid block T1'); deq(rd.circuit.band, { lo: 1500, hi: 6000, t: '1,500 kW to 6,000 kW across this grid cell' }, 'the reading keeps the block\'s name and its range');
+  });
+});
+/* PECO at the door: the minor quad; where none is drawn, the major quad, said to be one */
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/1\/query/, { features: [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(P[0], P[1], 60))] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'peco'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 2500); eq(r.circuits[0].basis, 'load'); eq(r.circuits[0].ledgerId, 'peco:Q1');
+    ok(/load \(charging\) only/.test(r.note), r.note);
+    ok(!n.calls.some(function (c) { return /PECO_Available_Distribution_Capacity_Map\/FeatureServer\/0\//.test(c.url); }), 'the major quad is not asked when the minor quad answers');
+  });
+});
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/0\/query/, { features: [F({ MAJOR: 'M1', NET_AVAILABLE_CAPACITY: 6 }, ring(P[0], P[1], 800))] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'peco'); eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 6000); eq(r.circuits[0].ledgerId, 'peco:M1');
+    ok(r.circuits[0].notes.some(function (x) { return /no minor quad is drawn at this point/.test(x); }));
+  });
+});
+/* Nashville (a TVA local power company) and Appalachian Power in West Virginia: said plainly, nothing asked */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['13216', 'NASHVILLE ELECTRIC SERVICE', 'MUNICIPAL', 'TN', 430000, 2e9]])], [/tigerweb/, Places(['Nashville-Davidson'])]]);
+  return H.run({ lat: 36.1627, lng: -86.7816, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'tn-lpcs'); eq(r.coverage, 'no-public-map'); ok(/local power compan/.test(r.note), r.note);
+  });
+});
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])]]);
+  return H.run({ lat: 38.3498, lng: -81.6326, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.utility.key, 'appalachian', 'the national layer tags Appalachian Power "VA"; in Charleston, West Virginia its EIA id still decides'); eq(r.coverage, 'no-public-map');
+  });
+});
+
+/* A TRANSMISSION STATION WHERE NO CIRCUIT MAP EXISTS (2026-12-10, Tommy: "i dont see the wv data yet ... if its not a direct
+   feed from the utility it needs to let us know"). AEP's public transmission service carries a load hosting limit per bus;
+   the door reads the nearest station BESIDE an answer that has no circuit figure. Made-up rows in AEP's field names. */
+var TX = /Transmission_Capacity_Data\/FeatureServer\/0\/query/;
+function bus(name, kv, mw, lat, lng, st, lt) { return { attributes: { Station_Name: name, Bus_KV: kv, Station_Load_Hosting_Limit__MW_: mw, Limit_Type: lt || 'Thermal', STATE: st || 'WV', Lat: lat, Long: lng } }; }
+tests.push(function () {
+  var S = HS.STATIONS['aep-tx'], P = [38.3498, -81.6326];
+  ok(S && /^https:\/\/services\.arcgis\.com\//.test(S.url) && S.termsNote && S.terms === 'review' && S.verifiedAt === '2026-12-10' && /^https:\/\//.test(S.viewerUrl));
+  HS.ENTRIES.forEach(function (e) { if (e.station) { ok(HS.STATIONS[e.station], e.key + ' names a station source the registry holds'); eq(e.holding, 'AEP', e.key + ': only AEP\'s companies read AEP\'s stations'); } });
+  deq(HS.ENTRIES.filter(function (e) { return e.station; }).map(function (e) { return e.key; }).sort(), ['appalachian', 'im', 'kentucky-power', 'kingsport-power', 'wheeling-power']);
+  ok(!HS.byKey('mon-power').station && !HS.byKey('aep-ohio').station, 'Mon Power is FirstEnergy\'s; AEP Ohio has its own circuit map');
+  var q = HS.stationQuery(S, P[0], P[1]);
+  ok(/geometry=-81\.6326%2C38\.3498/.test(q) && /distance=40&units=esriSRUnit_Kilometer/.test(q) && /returnGeometry=false/.test(q) && /outSR=4326/.test(q), 'one point lookup, the stations in reach, never the whole layer: ' + q);
+  /* buses are grouped by station; the nearest station answers; a row with no position or no figure is not a station */
+  var body = { features: [bus('FAR', 138, 300, 38.60, -81.63), bus('NEAR', 138, 81.44, 38.36, -81.63), bus('NEAR', 345, 81.44, 38.36, -81.63, 'WV', 'Low Voltage'), bus('NOWHERE', 138, 50, null, null), bus('NOFIG', 138, null, 38.35, -81.63)] };
+  var st = HS.stationsFrom(S, body, P[0], P[1]);
+  eq(st.name, 'NEAR'); deq(st.kv, [138, 345]); eq(st.loadMw, 81.4); eq(st.limitType, 'Thermal, Low Voltage'); eq(st.count, 2); eq(st.state, 'WV'); ok(st.km > 1 && st.km < 1.3, String(st.km)); eq(st.published, '2026-10-13');
+  eq(HS.stationsFrom(S, { features: [] }, P[0], P[1]), null); eq(HS.stationsFrom(S, null, P[0], P[1]), null);
+  eq(HS.stationsFrom(S, { features: [bus('BEYOND', 138, 10, 39.5, -81.63)] }, P[0], P[1]), null, 'past its reach is no station');
+  eq(HS.stationWords(S, st, 'Appalachian Power'), 'No circuit figure is published here. The nearest AEP transmission station is NEAR (138/345 kV), about 0.7 miles away: AEP publishes a load hosting limit of 81.4 MW there (2026-10-13). This is a transmission station, not the distribution circuit at this address; it is a load figure, not a battery or export figure; and nothing says this site is served from it. Verify with Appalachian Power.');
+  /* the door: Charleston, West Virginia */
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])], [TX, body]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'no-public-map', 'the answer is still "no circuit map": a station is never a circuit'); eq(r.circuits.length, 0); eq(r.best, null);
+    eq(r.station.name, 'NEAR'); eq(r.station.loadMw, 81.4); eq(r.station.utility, 'AEP'); eq(r.station.servingUtility, 'Appalachian Power'); ok(/^https:\/\//.test(r.station.viewerUrl));
+    ok(/Verify with Appalachian Power\.$/.test(r.station.note), r.station.note);
+    ok(r.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'station'; }), 'and the request log says it was asked');
+    eq(n.calls.filter(function (c) { return TX.test(c.url); }).length, 1, 'once');
+  });
+});
+/* the station service down, or nothing in reach: the answer stands without it and says what happened */
+tests.push(function () {
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])], [TX, { error: { code: 400, message: 'Cannot perform query.' } }]]);
+  return H.run({ lat: 38.3498, lng: -81.6326, unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'no-public-map'); eq(r.station, undefined); ok(r.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'service error'; }));
+    var n2 = net([[/Electricity_Rates_H3_Res5/, Esri([['733', 'APPALACHIAN POWER CO', 'INVESTOR OWNED', 'VA', 950000, 9e10]])], [/tigerweb/, Places(['Charleston'])]]);
+    return H.run({ lat: 38.3498, lng: -81.6326, unit: UNIT }, deps(n2)).then(function (r2) {
+      eq(r2.station, undefined); ok(r2.tried.some(function (t) { return t.source === 'aep-tx' && t.outcome === 'none in reach'; }));
+    });
+  });
+});
+/* never asked where a circuit figure was read (PECO), nor for a utility that is not AEP's (Nashville) */
+tests.push(function () {
+  var P = [39.9526, -75.1652];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['14940', 'PECO ENERGY CO', 'INVESTOR OWNED', 'PA', 1700000, 5e9]])], [/tigerweb/, Places(['Philadelphia'])],
+    [/PECO_Available_Distribution_Capacity_Map\/FeatureServer\/1\/query/, { features: [F({ GRID_NAME: 'Q1', NET_AVAILABLE_CAPACITY: 2.5 }, ring(P[0], P[1], 60))] }], [TX, { features: [bus('X', 138, 10, P[0], P[1])] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.station, undefined); ok(!n.calls.some(function (c) { return TX.test(c.url); }), 'a circuit was read: no station is asked');
+    var n2 = net([[/Electricity_Rates_H3_Res5/, Esri([['13216', 'NASHVILLE ELECTRIC SERVICE', 'MUNICIPAL', 'TN', 430000, 2e9]])], [/tigerweb/, Places(['Nashville-Davidson'])], [TX, { features: [bus('X', 138, 10, 36.1627, -86.7816, 'TN')] }]]);
+    return H.run({ lat: 36.1627, lng: -86.7816, unit: UNIT }, deps(n2)).then(function (r2) {
+      eq(r2.station, undefined); ok(!n2.calls.some(function (c) { return TX.test(c.url); }), 'Nashville is not AEP\'s: its stations are not asked');
+    });
   });
 });
 

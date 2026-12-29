@@ -73,8 +73,12 @@
       .replace(/\u03a6/g, '-ph');
   }
 
-  Paper.prototype.text = function (x, y, size, text, anchor, rgb) {
-    this.ops.push({ t: 'tx', x: x, y: y, size: size, text: latin(text), anchor: anchor || 'start', rgb: rgb || INK });
+  /* rot: true turns the text a quarter turn, reading bottom to top, as a
+     drawing's title block letters its tall cells. */
+  Paper.prototype.text = function (x, y, size, text, anchor, rgb, rot) {
+    var op = { t: 'tx', x: x, y: y, size: size, text: latin(text), anchor: anchor || 'start', rgb: rgb || INK };
+    if (rot) op.rot = 90;
+    this.ops.push(op);
   };
   Paper.prototype.image = function (x, y, w, h, img) {
     if (!img || !img.jpeg) return;
@@ -263,6 +267,7 @@
       if (e.type === 'line' || e.type === 'dim') {
         if (e.a && e.b) paper.line(X(e.a.x), Y(e.a.y), X(e.b.x), Y(e.b.y), 0.6, INK);
       } else if (e.type === 'rect' || e.type === 'equip' || e.type === 'parking') {
+        if (e.type === 'equip' && D.padRect && D.padRect(e)) poly(paper, G.rectCorners(D.padRect(e)), X, Y, true, 0.4, INK);
         ring = G.rectCorners(e);
         poly(paper, ring, X, Y, true, 0.7, INK);
       } else if (e.type === 'circle' && e.r > 0) {
@@ -718,11 +723,13 @@
     paper._sld = lay;
   }
 
-  function drawThree(paper, box, model) {
+  /* refs names the sheets the words point at; the permit set's by default. */
+  function drawThree(paper, box, model, refs) {
     var a = model.assumptions;
+    refs = refs || { sld: 'E-002', sched: 'E-004' };
     if (a.phases === 1) {
       paper.text(box.x, box.y + 0.2, 10, 'Single-phase service.', 'start', INK);
-      paper.text(box.x, box.y + 0.45, 8, 'A three-line diagram is not drawn. The project is marked single-phase. The single-line is E-002.', 'start', MUTED);
+      paper.text(box.x, box.y + 0.45, 8, 'A three-line diagram is not drawn. The project is marked single-phase. The single-line is ' + refs.sld + '.', 'start', MUTED);
       return;
     }
     paper.text(box.x, box.y + 0.14, 8, 'Service three-line. Branch circuits stay on the single-line. Phase rotation is not a field measurement.', 'start', MUTED);
@@ -744,7 +751,7 @@
     var spec = '';
     for (i = 0; i < model.circuits.length; i++) if (model.circuits[i].spec) { spec = model.circuits[i].label + ': ' + model.circuits[i].spec; break; }
     paper.text(box.x, y0 + 3.0, 8, a.voltage + ' V, 3-phase, 4-wire assumed where the project does not say otherwise.', 'start', INK);
-    paper.text(box.x, y0 + 3.22, 8, spec ? ('Example feeder: ' + spec + '. Every circuit is on E-004.') : 'Conductors are on E-004.', 'start', INK);
+    paper.text(box.x, y0 + 3.22, 8, spec ? ('Example feeder: ' + spec + '. Every circuit is on ' + refs.sched + '.') : ('Conductors are on ' + refs.sched + '.'), 'start', INK);
     paper.text(box.x, y0 + 3.5, 7.5, 'The breaker symbol is the overcurrent device. It is not a shop drawing of a cubicle.', 'start', MUTED);
   }
 
@@ -939,6 +946,14 @@
         var tx = o.x * 72;
         if (o.anchor === 'middle') tx -= tw / 2;
         else if (o.anchor === 'end') tx -= tw;
+        if (o.rot) {
+          /* a quarter turn: the text runs up the sheet from its start */
+          var ty = (pageH - o.y) * 72;
+          if (o.anchor === 'middle') ty -= tw / 2;
+          else if (o.anchor === 'end') ty -= tw;
+          cmd.push('BT /F1 ' + o.size.toFixed(2) + ' Tf 0 1 -1 0 ' + (o.x * 72).toFixed(2) + ' ' + ty.toFixed(2) + ' Tm (' + pdfEscape(o.text) + ') Tj ET');
+          continue;
+        }
         cmd.push('BT /F1 ' + o.size.toFixed(2) + ' Tf ' + tx.toFixed(2) + ' ' + Y(o.y).toFixed ? Y(o.y) : Y(o.y));
         cmd[cmd.length - 1] = 'BT /F1 ' + o.size.toFixed(2) + ' Tf ' + tx.toFixed(2) + ' ' + Y(o.y) + ' Td (' + pdfEscape(o.text) + ') Tj ET';
       }
@@ -1052,15 +1067,20 @@
         parts.push('<image href="data:image/jpeg;base64,' + String(o.b64).replace(/\s/g, '') + '" x="' + o.x.toFixed(3) + '" y="' + o.y.toFixed(3) + '" width="' + o.w.toFixed(3) + '" height="' + o.h.toFixed(3) + '" preserveAspectRatio="none"/>');
       } else if (o.t === 'tx') {
         var anchor = o.anchor === 'middle' ? 'middle' : (o.anchor === 'end' ? 'end' : 'start');
-        parts.push('<text x="' + o.x.toFixed(3) + '" y="' + o.y.toFixed(3) + '" font-family="Helvetica, Arial, sans-serif" font-size="' + (o.size / 72).toFixed(4) + '" text-anchor="' + anchor + '" fill="' + col(o.rgb) + '">' + xmlEscape(o.text) + '</text>');
+        parts.push('<text x="' + o.x.toFixed(3) + '" y="' + o.y.toFixed(3) + '" font-family="Helvetica, Arial, sans-serif" font-size="' + (o.size / 72).toFixed(4) + '" text-anchor="' + anchor + '" fill="' + col(o.rgb) + '"' + (o.rot ? ' transform="rotate(-90 ' + o.x.toFixed(3) + ' ' + o.y.toFixed(3) + ')"' : '') + '>' + xmlEscape(o.text) + '</text>');
       }
     }
     parts.push('</svg>');
     return parts.join('');
   }
 
+  /* ASCII DXF: anything outside ASCII goes out as the format's \U+XXXX */
   function dxfText(s) {
-    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 240);
+    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 240).replace(/[^\x20-\x7e]/g, function (c) {
+      var h = c.charCodeAt(0).toString(16).toUpperCase();
+      while (h.length < 4) h = '0' + h;
+      return '\\U+' + h;
+    });
   }
 
   function toDxf(built) {
@@ -1087,6 +1107,7 @@
           rows.push('0', 'CIRCLE', '8', layer, '10', n(ox + o.x), '20', n(y(o.y)), '30', '0', '40', n(o.r));
         } else if (o.t === 'tx' && o.text) {
           rows.push('0', 'TEXT', '8', layer, '10', n(ox + o.x), '20', n(y(o.y)), '30', '0', '40', n(o.size / 72), '1', dxfText(o.text));
+          if (o.rot) rows.push('50', '90');
         }
       }
     }
@@ -1107,6 +1128,15 @@
     toSvg: toSvg,
     toDxf: toDxf,
     pageText: pageText,
+    /* The pieces another sheet set is built from (the 10% design set,
+       omega-editor-v2-tenpct.js), so its single-line and three-line are
+       this file's and can never drift from the permit set's. */
+    kit: {
+      Paper: Paper, wrap: wrap, lineH: lineH, drawParagraph: drawParagraph,
+      boundsOfDoc: boundsOfDoc, strokeDoc: strokeDoc, poly: poly, tagFor: tagFor,
+      drawSld: drawSld, drawThree: drawThree, customerName: customerName,
+      INK: INK, MUTED: MUTED, HAIR: HAIR, NAVY: NAVY
+    },
     VERSION: 'editor-v2-sheets/1'
   };
   root.OmegaEditorV2Sheets = api;

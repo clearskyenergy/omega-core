@@ -269,7 +269,15 @@ async function entitled(req) {
   const org = snap.exists ? (snap.data() || {}) : null;
   if (!org || (org.status || 'active') !== 'active') throw A.httpError(403, 'tenant is not active');
   const bill = await A.billingOf(caller.orgId);
-  const access = await require('./_lib/package-access').withCaller(caller, 'plansets');
+  /* AI Render is Omega Plans'. Omega Maximus carries its own presentation
+     image (its 3D view's, 2026-12-29), so a package that holds Maximus and
+     not Plans is not refused the picture of its own drawing; a package with
+     neither still is. A legacy plan is unchanged. */
+  const PA = require('./_lib/package-access');
+  const access = await PA.withCaller(caller, 'plansets').then(null, function (e) {
+    if (!(e && e.status === 403)) throw e;
+    return PA.withCaller(caller, 'maximus').then(null, function () { throw e; });
+  });
   if (!access.packaged && bill && bill.toolOverrides && bill.toolOverrides.render === false)
     throw A.httpError(403, 'AI render is switched off for this organisation');
   return caller;

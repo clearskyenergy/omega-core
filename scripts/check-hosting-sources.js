@@ -142,9 +142,28 @@ function checkTerritory() {
   }, Promise.resolve());
 }
 
+/* The station sources (hosting-sources.js STATIONS: AEP's transmission capacity), at their test points: the fields the
+   reader takes are still there and a station is in reach. */
+function checkStations() {
+  var keys = Object.keys(HS.STATIONS || {}).filter(function (k) { return !only.length || only.indexOf(k) >= 0; });
+  return keys.reduce(function (p, k) {
+    return p.then(function () {
+      var src = HS.STATIONS[k], t0 = Date.now();
+      return H.liveFetchJson(HS.stationQuery(src, src.test[0], src.test[1]), { timeoutMs: 30000 }).then(function (j) {
+        if (!j || j.error) { console.log(pad(k, 28) + 'ERROR service error ' + ((j && j.error && j.error.code) || '')); failures++; return; }
+        var f = (j.features || [])[0], seen = f ? Object.keys(f.attributes || {}) : [], missing = src.outFields.filter(function (x) { return seen.indexOf(x) < 0; });
+        var st = HS.stationsFrom(src, j, src.test[0], src.test[1]);
+        if (!f || missing.length || !st) { console.log(pad(k, 28) + 'CHECK ' + (!f ? 'no station in reach of its test point' : missing.length ? 'fields gone: ' + missing.join(', ') : 'rows carry no station')); failures++; return; }
+        console.log(pad(k, 28) + 'ok    ' + (j.features || []).length + ' bus rows, ' + st.count + ' stations in reach, nearest ' + st.km + ' km · ' + (Date.now() - t0) + ' ms');
+      }, function (e) { console.log(pad(k, 28) + 'ERROR ' + ((e && e.message) || 'error')); failures++; });
+    });
+  }, Promise.resolve());
+}
+
 var list = HS.ENTRIES.filter(function (e) { return e.status === 'verified' && (!only.length || only.indexOf(e.key) >= 0); });
 console.log('hosting sources ' + HS.VERSION + ' · ' + list.length + ' verified entries at their test points\n');
 list.reduce(function (p, e) { return p.then(function () { return checkEntry(e); }); }, Promise.resolve())
+  .then(function () { return checkStations(); })
   .then(function () { return noTerritory || only.length ? null : checkTerritory().then(checkAreas); })
   .then(function () {
     console.log('\n' + (failures ? failures + ' source(s) need a look' : 'every source answered at its test point with the fields it reads'));

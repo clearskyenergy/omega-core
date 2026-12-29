@@ -42,6 +42,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 var U = require('../utility-rates');
+var ISO = require('../../../omega-iso-market.js');   /* the ONE market resolver */
 
 var VERSION = 1, KM_MI = 0.621371, FCC_DAILY_CAP = 90;
 var TIMEOUT = { grid: 45000, network: 40000, hosting: 25000 };
@@ -94,26 +95,88 @@ function fromNetwork(r) {
   var fcc = b.fcc || {}, st = String(fcc.status || ''), provs = Array.isArray(fcc.providers) ? fcc.providers : [];
   var read = st === 'ok' || st === 'empty', carriers = [];
   provs.forEach(function (p) { var n = str(p && p.name, 80); if (n && carriers.indexOf(n) < 0) carriers.push(n); });
-  var sym = read ? provs.some(function (p) { return num(p.down) >= 1000 && num(p.up) >= 1000; }) : null;
+  /* The keyless BDC road names carriers but carries no advertised speeds
+     (every down/up is null). 1 Gbps symmetric is then NOT READ — null,
+     never a false "no". A read with no fiber providers at all stays an
+     honest false: nothing is offered. */
+  var speedsRead = provs.some(function (p) { return num(p.down) != null || num(p.up) != null; });
+  var sym = !read ? null : provs.length === 0 ? false : speedsRead ? provs.some(function (p) { return num(p.down) >= 1000 && num(p.up) >= 1000; }) : null;
   var why = st === 'skipped' ? 'carrier names need the FCC key' : st === 'failed' ? 'carrier names not read: ' + String(fcc.note || 'the FCC lookup failed').replace(/^not checked\s*[—-]\s*/, '') : null;
   var fac = b.facilities || {}, hotel = fac.nearestMajor || null, lat = b.fiber && b.fiber.lateral;
+  /* the nearest MAPPED route from the published inventory (2026-11-11,
+     Chandler OK: a wholesale route 1 km from the pin never reached the
+     diligence report). routes[] is distance-sorted; proximity only —
+     never serviceability, and the words downstream say so. */
+  var pfb = b.publicFiber || {}, pr = (Array.isArray(pfb.routes) && pfb.routes[0]) || null;
   return { ok: true, fiber: {
+    route: pr ? { operator: str(pr.operator || pr.name, 80), mi: round(num(pr.mapped_distance_m) / 1609.344, 2), status: str(pr.operational_status, 60) } : null,
+    routesIn25km: pfb.counts_in_radius ? num(pfb.counts_in_radius.routes) : null,
     carriers: read ? carriers : [], carriersRead: read, carriersStatus: read ? 'read' : st === 'skipped' ? 'needs-key' : st === 'failed' ? 'failed' : 'unknown', carriersNote: why,
-    symmetric1g: read ? sym : null, symmetricCount: read ? provs.filter(function (p) { return num(p.down) >= 1000 && num(p.up) >= 1000; }).length : null,
+    symmetric1g: sym, symmetricCount: sym == null ? null : provs.filter(function (p) { return num(p.down) >= 1000 && num(p.up) >= 1000; }).length,
     lateralMi: lat ? num(lat.mi) : null, lateralTo: lat ? str(lat.to, 160) : null,
     carrierHotel: hotel ? str(hotel.name, 120) : null, carrierHotelMi: hotel ? round(num(hotel.mi), 1) : null,
     verdict: b.fiber && b.fiber.verdict ? str(b.fiber.verdict, 20) : null },
     sources: { fcc: read ? 'FCC broadband data (BDC)' : null, peeringdb: fac.status === 'ok' || hotel ? 'PeeringDB' : null } };
 }
+/* THE UTILITY'S ANSWER AT THE POINT. The door (api/hosting-capacity.js
+   compose) answers { coverage, utility, source, circuits[], best: <an INDEX
+   into circuits>, body, verdict, verify, note, territory }. Until 2026-12-10
+   this read `best` as the circuit itself, which only a test fixture ever
+   was: on the real door the figure was never taken, so a screened site
+   never carried its utility's hosting capacity into the assessment or the
+   report (Tommy, 2026-12-10: "i want to make sure this data all gets
+   reflected into the IRR tool for solela when we run reports and screening
+   ... this data is all very important").
+   Every side the utility publishes is kept (load, generation, storage), a
+   range as the utility's own range, its restrictions as notes, and whether
+   the figure is the utility's own feed at this point. Where no figure is
+   read the record says so and says to verify with the utility: a utility
+   named off a territory map is not a feed. Nothing is estimated. */
+function bestOf(b) {
+  if (b.best && typeof b.best === 'object') return b.best;
+  var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
+  return i != null && cc[i] && typeof cc[i] === 'object' ? cc[i] : null;
+}
 function fromHosting(r) {
   var b = r && r.body || {};
   if (!(r && r.status === 200)) return { ok: false, error: b.error ? str(b.error, 200) : 'the hosting check did not answer (' + (r ? r.status : 'no reply') + ')' };
-  var u = b.utility || null, best = b.best || null, read = b.coverage === 'read' && !!best && num(best.loadKw) != null;
+  var u = b.utility || null, c = bestOf(b), src = b.source || {}, t = b.territory || {}, vf = b.verify || null;
+  var loadKw = c ? num(c.loadKw) : null, genKw = c ? num(c.genKw) : null, storageKw = c ? num(c.storageKw) : null, pub = c ? num(c.publishedKw) : null;
+  /* a one-sided source says which side its figure is (basis) */
+  if (c && pub != null) {
+    if (loadKw == null && c.basis === 'load') loadKw = pub;
+    if (genKw == null && c.basis === 'gen') genKw = pub;
+    if (storageKw == null && c.basis === 'storage') storageKw = pub;
+  }
+  var read = b.coverage === 'read' && !!c && (loadKw != null || genKw != null || storageKw != null || pub != null);
+  var link = vf && /^https:\/\/[^\s"'<>]+$/i.test(String(vf.viewerUrl || '')) ? { url: String(vf.viewerUrl).slice(0, 300), label: str(vf.label, 120) } : null;
+  var confident = t.confident === true;
+  var others = (Array.isArray(t.candidates) ? t.candidates : []).filter(function (x) { return x && !x.weak && !x.unassigned && (x.display || x.name) && !(u && (x.display || x.name) === u.display); })
+    .map(function (x) { return str(x.display || x.name, 80); }).slice(0, 4);
+  var hosting;
+  if (read) {
+    var band = c.band && (num(c.band.minKw) != null || num(c.band.maxKw) != null) ? { loKw: num(c.band.minKw), hiKw: num(c.band.maxKw), text: str(c.band.text, 80) } : null;
+    hosting = { coverage: 'read', loadKw: loadKw, genKw: genKw, storageKw: storageKw, publishedKw: pub, side: str(c.basis, 20), queuedKw: num(c.queuedKw), queueNetted: c.queueNetted === true,
+      band: band, circuit: str(c.id || c.name, 80), substation: str(c.substation, 120), kv: num(c.kv), distanceM: num(src.distanceM != null ? src.distanceM : c.distanceM),
+      addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
+      notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
+      source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
+      /* the utility's own feed, but a figure is not a will-serve letter; where
+         the territory maps name more than one utility here the bill settles it */
+      verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };
+  } else {
+    var who = u && (u.display || u.key) ? str(u.display || u.key, 120) : null;
+    hosting = { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300), direct: false, confident: confident, others: others, link: link,
+      verify: 'Verify with ' + (who || 'the utility') + ': no hosting capacity figure was read from the utility’s own feed at this point.' };
+  }
   return { ok: true,
     utility: u && (u.display || u.key) ? { name: str(u.display || u.key, 120), key: str(u.key, 40), eiaId: str(u.eiaId, 12), basis: 'territory' } : null,
-    hosting: read ? { coverage: 'read', loadKw: num(best.loadKw), storageKw: num(best.storageKw), circuit: str(best.id || best.name, 80), substation: str(best.substation, 120), kv: num(best.kv),
-      basis: str(best.basis, 160), refreshed: str(best.refreshed, 40), source: b.source && b.source.label ? str(b.source.label, 160) : null } : { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300) } };
+    hosting: hosting };
 }
+/* A screen taken before 2026-12-10 kept no hosting figure even where the
+   utility publishes one (the reader above was wrong), so it is not fresh:
+   the next run reads it again. */
+function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || typeof h.direct === 'boolean'; }
 /* the utility by ZIP, only when the rate book truly knows the ZIP */
 function utilityByZip(zip) {
   var z = String(zip || '').replace(/\D/g, '').slice(0, 5);
@@ -130,6 +193,7 @@ function safe(fn, body) {
   });
 }
 function zipOf(site) { var a = site && site.address && typeof site.address === 'object' ? site.address : {}; return a.zip || (site && site.zip) || null; }
+function stateOf(site) { var a = site && site.address && typeof site.address === 'object' ? site.address : {}; return a.state || (site && site.state) || null; }
 
 /* ── one phase of one site (the door's job step) ───────────────────────────
    deps: { atlas(body), network(body), hosting(body) } → Promise<{status,
@@ -178,8 +242,14 @@ function step(site, prior, deps, opts) {
 function finish(s, site) {
   var sources = s.sources || {}, utility = s.utility || null;
   if (!utility) { utility = utilityByZip(zipOf(site)); if (utility) sources.utility = 'the rate book, by ZIP'; }
+  /* the wholesale market the site is in: the serving utility's membership
+     first, the state's default second, splits said — the ONE resolver
+     (omega-iso-market.js). The resolution is stored; the market's RULES
+     are derived at read time so they never age inside a record. */
+  var mkt = ISO.resolve({ state: stateOf(site), utility: utility && utility.name });
   return { v: VERSION, at: s.at || null, startedAt: s.startedAt || null, located: s.located || null, power: s.power || null,
     fiber: s.fiber || null, hosting: s.hosting || null, utility: utility,
+    market: mkt.iso ? { iso: mkt.iso, label: mkt.label, basis: mkt.basis, split: mkt.split, words: mkt.words } : null,
     sources: sources, notes: (s.notes || []).slice(0, 10), errors: (s.errors || []).slice(0, 10), fccSpent: s.fccSpent === true, complete: s.phase === 'done' };
 }
 /* run both phases (a single site, or a test): the door's job steps instead */
@@ -187,5 +257,5 @@ function run(site, deps, opts) {
   return step(site, null, deps, opts).then(function (a) { return a.done ? a.screen : step(site, a.screen, deps, opts).then(function (b) { return b.screen; }); });
 }
 
-module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting,
+module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingCurrent: hostingCurrent,
   utilityByZip: utilityByZip, step: step, run: run, finish: finish };

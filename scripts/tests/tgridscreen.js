@@ -9,6 +9,16 @@
 'use strict';
 var assert = require('assert'), fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..', '..');
+/* firebase-admin is intercepted at load, as thostingsources.js does: CI runs
+   this with no npm install (tests.yml), and api/_lib/admin.js requires it at
+   load. Nothing here reaches Firestore or Auth. */
+(function () {
+  var Module = require('module'), _load = Module._load;
+  function noFirebase() { throw new Error('firebase-admin is a stand-in in this test'); }
+  var FAKE_ADMIN = { apps: [], initializeApp: function () { FAKE_ADMIN.apps.push({}); }, credential: { cert: function (k) { return k; } }, firestore: noFirebase, auth: noFirebase };
+  Module._load = function (request) { return request === 'firebase-admin' ? FAKE_ADMIN : _load.apply(this, arguments); };
+  try { require('../../api/_lib/admin.js'); } finally { Module._load = _load; }
+}());
 var G = require('../../api/_lib/portfolio/grid-screen'), D = require('../../api/_lib/portfolio/diligence');
 var SRC = fs.readFileSync(path.join(ROOT, 'api/_lib/portfolio/grid-screen.js'), 'utf8');
 var NOW = '2026-10-25T15:00:00.000Z';
@@ -28,11 +38,14 @@ function networkSkipped() {
 function networkRead() {
   var n = networkSkipped();
   n.body.fcc = { status: 'ok', fiber: true, providers: [{ name: 'Lumen', down: 10000, up: 10000 }, { name: 'Comcast Business', down: 1000, up: 35 }, { name: 'Lumen', down: 1000, up: 1000 }], note: '2 fiber ISPs' };
+  n.body.publicFiber = { status: 'ok', routes: [{ operator: 'Uniti', name: 'Wholesale dark fiber', mapped_distance_m: 1006, operational_status: 'Unknown' }, { operator: 'Centranet', mapped_distance_m: 1800 }], counts_in_radius: { routes: 5 } };
   return n;
 }
 function hostingRead() {
   return { status: 200, body: { utility: { key: 'comed', display: 'ComEd', eiaId: '4110' }, coverage: 'read', source: { key: 'comed', label: 'ComEd hosting capacity (feeder)' },
-    best: { id: 'D553', name: 'D553', substation: 'TSS 55', kv: 12.5, genKw: 900, loadKw: 2400, storageKw: 1500, basis: 'published', refreshed: '2026-09' }, circuits: [] } };
+    /* the door's real shape: `best` is an INDEX into circuits (api/hosting-capacity.js compose) */
+    best: 0, circuits: [{ id: 'D553', name: 'D553', substation: 'TSS 55', kv: 12.5, genKw: 900, loadKw: 2400, storageKw: 1500, publishedKw: 2400, basis: 'load', refreshed: '2026-09', notes: [] }],
+    territory: { confident: true, candidates: [{ display: 'ComEd' }] }, verify: { viewerUrl: 'https://example.com/map', label: 'ComEd’s map' } } };
 }
 function stubs(over) {
   var calls = { atlas: [], network: [], hosting: [] };
@@ -74,8 +87,23 @@ test('G03 the network answer: carriers only from the FCC read at the address; th
   assert.equal(n.sources.fcc, null); assert.equal(n.sources.peeringdb, 'PeeringDB');
   var r = G.fromNetwork(networkRead());
   assert.deepEqual(r.fiber.carriers, ['Lumen', 'Comcast Business'], 'one name once'); assert.equal(r.fiber.symmetric1g, true); assert.equal(r.fiber.symmetricCount, 2); assert.equal(r.sources.fcc, 'FCC broadband data (BDC)');
+  /* the nearest MAPPED route reaches the record (Chandler OK, 2026-11-11:
+     a wholesale route 1 km out never reached the diligence report) */
+  assert.deepEqual(r.fiber.route, { operator: 'Uniti', mi: 0.63, status: 'Unknown' }, 'the nearest published route, in miles');
+  assert.equal(r.fiber.routesIn25km, 5);
+  var noPf = networkRead(); delete noPf.body.publicFiber;
+  assert.equal(G.fromNetwork(noPf).fiber.route, null, 'no inventory answer: null, never a zero');
   var noSym = networkRead(); noSym.body.fcc.providers = [{ name: 'Comcast Business', down: 1000, up: 35 }];
   assert.equal(G.fromNetwork(noSym).fiber.symmetric1g, false);
+  /* the keyless BDC road: carriers named, no advertised speeds — 1 Gbps
+     symmetric is NOT READ (null), never a false "no" (Williams Food) */
+  var keyless = networkRead(); keyless.body.fcc = { status: 'ok', fiber: true, basis: 'mass-market',
+    providers: [{ name: 'ImOn Communications LLC', down: null, up: null }, { name: 'AT&T Oklahoma', down: null, up: null }], note: '2 providers report fiber (keyless)' };
+  var kl = G.fromNetwork(keyless);
+  assert.deepEqual(kl.fiber.carriers, ['ImOn Communications LLC', 'AT&T Oklahoma'], 'keyless road still names the carriers');
+  assert.equal(kl.fiber.carriersRead, true);
+  assert.equal(kl.fiber.symmetric1g, null, 'no speeds on the road: symmetric is unread, not "no"');
+  assert.equal(kl.fiber.symmetricCount, null, 'and the count is unread too');
   var lim = networkSkipped(); lim.body.fcc = { status: 'failed', providers: [], note: 'not checked — FCC rate limit reached' };
   assert.equal(G.fromNetwork(lim).fiber.carriersNote, 'carrier names not read: FCC rate limit reached');
   assert.equal(G.fromNetwork({ status: 504, body: { error: 'timed out' } }).ok, false);
@@ -85,8 +113,22 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   var h = G.fromHosting(hostingRead());
   assert.deepEqual(h.utility, { name: 'ComEd', key: 'comed', eiaId: '4110', basis: 'territory' });
   assert.equal(h.hosting.coverage, 'read'); assert.equal(h.hosting.loadKw, 2400); assert.equal(h.hosting.circuit, 'D553'); assert.equal(h.hosting.source, 'ComEd hosting capacity (feeder)');
+  assert.equal(h.hosting.genKw, 900); assert.equal(h.hosting.storageKw, 1500); assert.equal(h.hosting.direct, true); assert.equal(h.hosting.verify, null); assert.equal(h.hosting.link.url, 'https://example.com/map');
   var none = G.fromHosting({ status: 200, body: { utility: { key: 'midamerican', display: 'MidAmerican Energy' }, coverage: 'none', note: 'not published' } });
   assert.equal(none.hosting.coverage, 'none'); assert.equal(none.hosting.loadKw, undefined); assert.equal(none.utility.name, 'MidAmerican Energy');
+  /* no figure from the utility's own feed: said, with the utility named, never a number */
+  assert.equal(none.hosting.direct, false); assert.ok(/^Verify with MidAmerican Energy: no hosting capacity figure was read from the utility’s own feed/.test(none.hosting.verify));
+  /* THE REAL DOOR: compose() answers `best` as an index, and the figure is taken (it never was before 2026-12-10) */
+  var HC = require('../../api/hosting-capacity.js')._helpers, HS = require('../../api/_lib/hosting-sources'), e = HS.byKey('pepco');
+  var ans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'pepco', display: e.display, eiaId: e.eiaIds[0] }, { registryKey: 'smeco', display: 'A second utility' }], states: ['MD'], confident: false, source: 't' },
+    [{ entry: e, r: { outcome: 'features', circuits: [{ id: '15001', name: '', substation: 'Sub 1', kv: 13, genKw: 700, loadKw: null, storageKw: null, basis: 'gen', publishedKw: 700, queuedKw: null, queueNetted: false, band: { minKw: 0, maxKw: 700, text: 'Up to 700 kW' }, upstream: {}, distanceM: 12, refreshed: '2026-10', notes: ['restricted feeder nearby'] }],
+      source: { key: 'pepco', label: 'Pepco hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 12 } } }], [], 38.9, -77);
+  assert.equal(typeof ans.best, 'number');
+  var real = G.fromHosting({ status: 200, body: ans }).hosting;
+  assert.equal(real.coverage, 'read'); assert.equal(real.genKw, 700); assert.equal(real.loadKw, null, 'a generation-only map gives no load figure, never a zero'); assert.equal(real.circuit, '15001');
+  assert.equal(real.band.text, 'Up to 700 kW'); assert.deepEqual(real.notes, ['restricted feeder nearby']); assert.equal(real.confident, false); assert.ok(/confirm the serving utility with a bill/.test(real.verify));
+  /* a screen kept before the fix is read again */
+  assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */
   assert.equal(G.utilityByZip('60601').key, 'comed'); assert.equal(G.utilityByZip('00000'), null); assert.equal(G.utilityByZip('90012'), null, 'a state default (PG&E for Los Angeles) is not the ZIP’s utility');
   assert.equal(G.utilityByZip('12'), null);
@@ -152,7 +194,9 @@ test('G08 it lands through the diligence\'s own rule, and it reads nothing it mu
   assert.deepEqual(r.diligence.gates.fiber.value.carriers, ['Lumen', 'Comcast Business']); assert.equal(r.diligence.gates.interconnection.value.utility, 'ComEd');
   var code = SRC.replace(/\/\*[\s\S]*?\*\//g, '');
   ['geodataviewer', 'fiber_verified', 'fiber_estimated', 'll_backbone', 'FIBER_VENDOR', 'FCC_BB_KEY', 'process.env', 'fetch(', 'require(\'https\')', 'require(\'http\')'].forEach(function (w) { assert.ok(code.indexOf(w) < 0, 'grid-screen reads ' + w); });
-  assert.deepEqual(code.match(/require\([^)]*\)/g), ["require('../utility-rates')"], 'the handlers are handed in; the library requires only the rate book');
+  assert.deepEqual(code.match(/require\([^)]*\)/g), ["require('../utility-rates')", "require('../../../omega-iso-market.js')"],
+    'the handlers are handed in; the library requires only the rate book and the pure, keyless market resolver');
+  assert.ok(whole.market && whole.market.iso === 'pjm' && whole.market.basis === 'utility', 'the screen resolves the market off the serving utility (ComEd → PJM)');
   assert.ok(SRC.indexOf('© 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.') > 0);
 });
 

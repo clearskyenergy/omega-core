@@ -11,7 +11,9 @@
   QUOTE DESK — the proposals you sent your own customers, and both ends of
   a Request for Quote, on one page.
 
-  CUSTOMER   the customer quotes this workspace made in Omega Prime and sent
+  CUSTOMER   the customer quotes this workspace made in Omega Prime, or from
+             a drawing in Omega Maximus (source 'design': opens in Maximus,
+             makes no Omega Logic order, so no hand-off is offered), and sent
              (customer_quotes, Admin SDK only): read through
              GET /api/customer-quote?list=1, which resolves the workspace off
              the caller's token — the claim, then the email domain — so a
@@ -157,7 +159,7 @@ textarea{width:100%;resize:vertical}
   </div>
 
   <div id="v-customer" class="hide">
-    <p class="sub">Proposals your workspace prepared in Omega Prime for its own customers: who opened them, what they
+    <p class="sub">Proposals your workspace prepared in Omega Prime or Omega Maximus for its own customers: who opened them, what they
       decided, and where an approved one stands in Omega Logic. The customer sees the proposal, never your cost or margin.</p>
     <div id="customer"><div class="empty">Loading…</div></div>
   </div>
@@ -409,7 +411,8 @@ function renderCustomer(){
   if(CQ_FAILED){ host.innerHTML='<div class="card"><div class="empty">'+esc(CQ_FAILED)+'</div></div>'; return; }
   if(!CQ.length){
     host.innerHTML='<div class="card"><div class="empty">No customer quotes yet. Screen a site in '
-      + '<a href="/omega-prime">Omega Prime</a>, price it and save the quote: it lands here, and you can '
+      + '<a href="/omega-prime">Omega Prime</a>, price it and save the quote, or open Client proposal under '
+      + 'Outputs on a drawing in <a href="/editor-v2">Omega Maximus</a>: it lands here, and you can '
       + 'send, print and track it from either place.</div></div>';
     return;
   }
@@ -426,8 +429,14 @@ function cqCard(q, i){
   if (q.decidedAt && (st==='approved'||st==='declined')) track.push((st==='declined'?'Declined ':'Approved ')+when(q.decidedAt));
   /* valid through the end of its (UTC) day; past it the customer can no longer approve */
   if (q.validUntil && cqOpen(q)) { var vu = untilMs(q.validUntil); track.push((vu && vu < nowMs() ? 'Expired ' : 'Valid until ')+untilText(q.validUntil)); }
-  /* Prime opens on THIS quote: its Proposal step, or Track once it is approved */
-  if (q.projectId) acts.push('<a class="btn ghost" href="'+esc('/omega-prime?id='+encodeURIComponent(q.projectId)+(q.id?'&step='+(st==='approved'?'track':'quote')+'&quote='+encodeURIComponent(q.id):''))+'">Open in Prime</a>');
+  /* A proposal has ONE of two sources (the door says which): Omega Prime's
+     drawing, or a drawing made in Omega Maximus (source 'design'). Each row
+     opens in the editor that made it. Prime opens on THIS quote (its
+     Proposal step, or Track once approved); Maximus opens the drawing, whose
+     Outputs panel holds the proposal. */
+  var design = q.source === 'design', madeIn = design ? 'Omega Maximus' : 'Omega Prime';
+  if (q.projectId && design) acts.push('<a class="btn ghost" href="'+esc('/editor-v2?id='+encodeURIComponent(q.projectId))+'">Open in Maximus</a>');
+  else if (q.projectId) acts.push('<a class="btn ghost" href="'+esc('/omega-prime?id='+encodeURIComponent(q.projectId)+(q.id?'&step='+(st==='approved'?'track':'quote')+'&quote='+encodeURIComponent(q.id):''))+'">Open in Prime</a>');
   acts.push('<button class="ghost" onclick="cqPrint('+i+')">Print</button>');
   acts.push('<button class="ghost" onclick="cqPrint('+i+',\'sitemap\')" title="The site map on its own page">Site map</button>');
   var sendable = st==='draft'||cqOpen(q)||st==='expired';
@@ -436,10 +445,13 @@ function cqCard(q, i){
   /* an approved quote whose order is not in Omega Logic — the hand-off failed,
      or was never recorded (the approval landed, the order did not) — is
      retried from here; the door makes the order once whatever happened */
+  /* a Maximus proposal makes NO Omega Logic order (the door answers 409 to
+     a hand-off for one): an approval is recorded and the office places the
+     order, so there is nothing to retry, open or offer here */
   var h = q.handoff || null, herr = h && h.error, logic = cqLogic(h);
-  var retry = st==='approved' && !(h && h.orderNo && !h.error);
-  var L = CQ_LOGIC, offer = st==='approved' && L && !L.on ? cqOffer(L) : null;
-  var openLogic = !L ? logic : st==='approved' && L.on ? (logic || cqLogicDoor(L)) : '';
+  var retry = !design && st==='approved' && !(h && h.orderNo && !h.error);
+  var L = CQ_LOGIC, offer = !design && st==='approved' && L && !L.on ? cqOffer(L) : null;
+  var openLogic = design ? '' : !L ? logic : st==='approved' && L.on ? (logic || cqLogicDoor(L)) : '';
   if (openLogic) acts.push('<a class="btn ghost" href="'+esc(openLogic)+'">Open in Omega Logic</a>');
   if (offer && offer.href) acts.push('<a class="btn" href="'+esc(offer.href)+'">Add Omega Logic</a>');
   if (retry) acts.push('<button onclick="cqRetry('+i+')">Retry hand-off</button>');
@@ -455,13 +467,15 @@ function cqCard(q, i){
     +   (stage&&stage.label?'<span class="stage'+(stage.key==='teleios'?' done':'')+'">'+esc(stage.label)+'</span>':'')
     + '</div>'
     + '<div class="acts">'+statusChip(st,'customer')
-    +   (stale?' <span class="chip stale" title="The design in Omega Prime changed after this quote was saved">Design changed</span>':'')
+    +   (stale?' <span class="chip stale" title="'+esc('The design in '+madeIn+' changed after this quote was saved')+'">Design changed</span>':'')
     +   acts.join('')+'</div>'
     + '</div>'
-    + (stale?'<p class="meta" style="margin-top:8px">The design in Omega Prime changed after this quote was saved. '
-      + 'Open it in Prime and save the quote again before you send it.</p>'
-      : staleWon?'<p class="meta" style="margin-top:8px">The design in Omega Prime changed after this quote was approved. '
-      + 'An approved quote stays as the customer approved it: a change is a new proposal, saved in Prime.</p>':'')
+    + (stale?'<p class="meta" style="margin-top:8px">'+esc('The design in '+madeIn+' changed after this quote was saved. '
+      + (design?'Open the drawing in Maximus, open Client proposal under Outputs and save it again before you send it.'
+               :'Open it in Prime and save the quote again before you send it.'))+'</p>'
+      : staleWon?'<p class="meta" style="margin-top:8px">'+esc('The design in '+madeIn+' changed after this quote was approved. '
+      + 'An approved quote stays as the customer approved it: a change is a new proposal, saved in '+(design?'Maximus':'Prime')+'.')+'</p>'
+      : design&&st==='approved'?'<p class="meta" style="margin-top:8px">Approved. No Omega Logic order is made from a Maximus proposal: your office places the order.</p>':'')
     + (retry?'<div class="quote" style="background:#FFF8EC;border-color:#F3D9B1"><div class="meta">'
       + (herr?'The order did not reach Omega Logic: '+esc(herr):'The order has not reached Omega Logic yet. Retry the hand-off to send it.')+'</div></div>':'')
     + (offer?'<p class="meta cq-logic" style="margin-top:8px">'+esc(offer.line)+'</p>':'')
@@ -592,7 +606,10 @@ function cqDetails(i){
 }
 function cqDetailHtml(j){
   var t=j.quote||{}, inn=t.internal||{}, cost=inn.cost||{}, acc=t.acceptance||{}, h=t.handoff||null, lad=j.ladder||null;
-  var L = j.logic && typeof j.logic==='object' && typeof j.logic.on==='boolean' ? j.logic : null, offer = t.status==='approved' && L && !L.on ? cqOffer(L) : null;
+  /* a Maximus proposal (source 'design') makes no Omega Logic order: the
+     server says so in its own words (fulfilment.note) and nothing is offered */
+  var design = t.source === 'design', ful = (t.fulfilment && t.fulfilment.note) || 'No Omega Logic order is made from a Maximus proposal: your office places the order.';
+  var L = j.logic && typeof j.logic==='object' && typeof j.logic.on==='boolean' ? j.logic : null, offer = !design && t.status==='approved' && L && !L.on ? cqOffer(L) : null;
   var link = L && !L.on ? '' : cqLogic(h);
   function kv(k,v){ return '<div><b>'+esc(k)+'</b>'+v+'</div>'; }
   var pct = function(v){ return v==null||v==='' ? '—' : esc(typeof v==='number' ? v+'%' : v); };
@@ -603,7 +620,7 @@ function cqDetailHtml(j){
     + kv('Margin', inn.margin!=null ? esc(cqMoney(inn.margin))+(inn.marginPct!=null?' · '+pct(inn.marginPct):'') : '—')
     + kv('Sent to', esc(acc.sentTo||'—'))
     + kv('Email', esc(cqMail(t.mailState)))
-    + kv('Omega Logic', (h ? (h.orderNo ? (link ? '<a href="'+esc(link)+'">Order '+esc(h.orderNo)+' · Open in Omega Logic</a>' : 'Order '+esc(h.orderNo))
+    + kv('Omega Logic', design ? '<span class="meta">'+esc(ful)+'</span>' : (h ? (h.orderNo ? (link ? '<a href="'+esc(link)+'">Order '+esc(h.orderNo)+' · Open in Omega Logic</a>' : 'Order '+esc(h.orderNo))
         + (h.procure && h.procure.mfr ? ' <span class="meta">(battery bought in from '+esc(h.procure.mfr)+')</span>' : '') : h.error ? 'Not handed off' : '—') : t.status==='approved' ? 'Not handed off yet' : '—')
         + (offer ? '<div class="meta">'+(offer.href ? esc(offer.line.replace(/ Add it .*$/,''))+' <a href="'+esc(offer.href)+'">Add Omega Logic</a> to fulfil approved proposals in your own office.' : esc(offer.line))+'</div>' : ''))
     + '</div>';

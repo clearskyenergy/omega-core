@@ -257,6 +257,36 @@ for (i = 0; i < grid.wires.length; i++) if (grid.wires[i].label === '69 kV') cro
 check(crossed, 'a transmission line that crosses the parcel is kept');
 check(grid.yard && grid.yard.x >= 0 && grid.yard.x <= 200 && grid.yard.y >= 0 && grid.yard.y <= 120, 'an off-site substation sits on the edge of the model');
 check(grid.yard.label.indexOf('RUPPERS') >= 0, 'the substation keeps its published name');
+/* The pointer to the substation (2026-12-29, Tommy, of a red line drawn
+   through a warehouse in 3D: "why is the line going through the building").
+   It starts at the gear, never under a building, goes round every building
+   between it and the substation, and is named as a direction. */
+var ptr = null;
+for (i = 0; i < grid.wires.length; i++) if (grid.wires[i].pointer) ptr = grid.wires[i];
+var poiObj = seen(builtScene.objects, 'e_poi2');
+check(ptr && Math.abs(ptr.pts[0].x - poiObj.x) < 1e-6 && Math.abs(ptr.pts[0].y - poiObj.y) < 1e-6, 'the substation pointer starts at the point of interconnection');
+check(ptr && ptr.label === 'To substation' && /not a conductor/.test(ptr.note) && /RUPPERS/.test(ptr.note), 'the pointer says it is a direction, not a conductor: ' + (ptr && ptr.note));
+var noPoi = { objects: [{ key: 'bess', label: 'BESS', x: 20, y: 20 }], prisms: [], bounds: { cx: 100, cy: 60 } };
+var fromBess = V.placeGrid([], far, noPoi, { minX: 0, minY: 0, maxX: 200, maxY: 120 }, built.anchor).wires[0];
+check(fromBess.pts[0].x === 20 && fromBess.pts[0].y === 20, 'with no point of interconnection the pointer starts at the placed gear, not the middle of the drawing');
+var shed = { kind: 'building', ring: [{ x: 60, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 80 }, { x: 60, y: 80 }] };
+var shedBox = { minX: 60, minY: 0, maxX: 120, maxY: 80 };
+function crossesShed(pts) { for (var q = 1; q < pts.length; q++) if (V.segEntersBox(pts[q - 1], pts[q], shedBox) >= 0) return true; return false; }
+check(crossesShed([{ x: 20, y: 40 }, { x: 180, y: 40 }]), 'the straight line does cross the building (the test can fail)');
+var round = V.pointerPath({ x: 20, y: 40 }, { x: 180, y: 40 }, [shed]);
+check(round.length > 2 && !crossesShed(round), 'the pointer goes round a building between the gear and the substation: ' + JSON.stringify(round));
+check(round[round.length - 1].x === 180 && round[round.length - 1].y === 40, 'and still ends at the substation mark');
+var under = V.pointerPath({ x: 90, y: 70 }, { x: 180, y: 10 }, [shed]);
+check(under.length > 2 && !crossesShed(under.slice(1)), 'a start under a building leaves by the nearest wall and then keeps off it: ' + JSON.stringify(under));
+check(V.pointerPath({ x: 0, y: 100 }, { x: 180, y: 100 }, [shed]).length === 2, 'a clear run stays one straight segment');
+
+/* A line near the site that does not cross it is named too. HIFLD writes an
+   unknown voltage as -999999, which read "-999999 kV" on a real site
+   (802 S 51st Ave, Phoenix, 2026-11-09): no figure is "Line", never a number. */
+var nearby = function (v) { return { geometry: { paths: [[ll(-400, 600), ll(900, 600)]] }, attributes: { VOLTAGE: v, SUB_1: 'WEST PHOENIX', SUB_2: 'LINCOLN STREET' } }; };
+var labelsOf = function (v) { return V.placeGrid([nearby(v)], null, builtScene, { minX: 0, minY: 0, maxX: 200, maxY: 120 }, built.anchor).wires.map(function (w) { return w.label; }); };
+check(labelsOf(230).join() === '230 kV', 'the nearest published line that does not cross the parcel carries its voltage: ' + labelsOf(230).join());
+check(labelsOf(-999999).join() === 'Line' && labelsOf(0).join() === 'Line' && labelsOf(undefined).join() === 'Line', 'an unknown voltage is a line with no figure, never "-999999 kV": ' + labelsOf(-999999).join());
 
 /* True vertical scale. A side-on 16.9% grade is 16.9% on screen, and
    doubling the picture does not double the slope the Run reads. */
@@ -371,5 +401,45 @@ check(V.pickMesh(pickScene, emptyCam, 1.2, 800, 640, emptyScr.x, emptyScr.y) ===
   check(e90.N.x > e90.S.x, 'from the east, north is on the right');
   check(n180.W.x > n180.E.x, 'from the north, west is on the right');
   check(w270.S.x > w270.N.x, 'from the west, south is on the right');
+})();
+/* The names over the 3D view never lie on one another. Each was once
+   counted 84 px wide whatever it said, so a long name covered its
+   neighbours and a site's conduit runs stacked into a column of pills. */
+(function () {
+  var placed = [], w = 1440, h = 690;
+  var long = 'Utility point of interconnection', halfLong = V.tagHalf(long), halfShort = V.tagHalf('BESS');
+  check(halfLong > 100 && halfShort < 30 && halfLong > halfShort * 3, 'a name is as wide as what it says');
+  var a = V.nudgeTag(700, 300, placed, w, h, halfLong);
+  var b = V.nudgeTag(790, 300, placed, w, h, halfShort);
+  check(a && a.y === 300, 'the first name is where its object is');
+  check(b && b.y === 277, 'a short name 90 px along is under the long one, so it is lifted a line');
+  var c = V.nudgeTag(700 + halfLong + halfShort + 6, 300, placed, w, h, halfShort);
+  check(c && c.y === 300, 'a name that clears the long one stays put');
+  var i, last = null, shown = 0;
+  for (i = 0; i < 12; i++) { last = V.nudgeTag(700, 300, placed, w, h, V.tagHalf('Conduit')); if (last) shown++; }
+  check(shown < 12 && last === null, 'a pile of names at one point is not stacked without end: the rest are left off');
+  var j, clash = 0;
+  for (i = 0; i < placed.length; i++) for (j = i + 1; j < placed.length; j++) {
+    if (Math.abs(placed[i].x - placed[j].x) < placed[i].half + placed[j].half && Math.abs(placed[i].y - placed[j].y) < 21) clash++;
+  }
+  check(clash === 0, 'and no two names that are shown share a place');
+  var order = V.markerOrder([
+    { id: 'c1', label: 'Conduit', rank: 3 }, { id: 'b1', label: 'BESS', rank: 0 }, { id: 'g1', label: 'Building', rank: 1 },
+    { id: 'c2', label: 'Conduit', rank: 3 }, { id: 't1', label: 'Transformer', rank: 0 }
+  ], 'c2').map(function (m) { return m.id; });
+  check(order.join(',') === 'c2,b1,t1,g1,c1', 'the selected name is placed first, then the gear, the buildings, the runs last, each in the drawing\'s order');
+  var edge = V.nudgeTag(3, 400, [], 390, 600, V.tagHalf('Transformer'));
+  check(edge && edge.x - V.tagHalf('Transformer') >= 4, 'a name at the edge of the view is kept whole on it');
+  var far = V.nudgeTag(388, 400, [], 390, 600, V.tagHalf('Transformer'));
+  check(far && far.x + V.tagHalf('Transformer') <= 386, 'at either edge');
+  /* an upright phone sees less of the site across: the opening view stands
+     back until it fits; a wide screen is left as it was */
+  function hostOf(w, h) { return { getBoundingClientRect: function () { return { width: w, height: h }; } }; }
+  check(V.standBack(hostOf(1440, 690)) === 1 && V.standBack(hostOf(1280, 510)) === 1, 'a wide screen opens at the distance it always did');
+  var phone = V.standBack(hostOf(390, 594));
+  check(phone > 2 && phone < 2.4, 'an upright phone stands back about twice as far (' + phone.toFixed(2) + ')');
+  /* at that distance the 45 degree lens shows the site's span and more across */
+  check(1.05 * phone * Math.tan(Math.PI / 8) * (390 / 594) * 2 >= 1.2, 'so the whole site is across the screen, not its middle');
+  check(V.standBack(hostOf(100, 4000)) === 3.2 && V.standBack(null) === 1 && V.standBack(hostOf(0, 0)) === 1, 'bounded, and a host with no size changes nothing');
 })();
 console.log('teditorv23d: ' + n + ' checks passed');

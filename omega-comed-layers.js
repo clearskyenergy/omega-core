@@ -37,8 +37,8 @@
   M.PROXY = "/comed-proxy";
   M.DATA_PROXY = "https://comed-proxy.clearsky-omega.workers.dev";
   M.DIRECT = "https://utility.arcgis.com/usrsvcs/servers/" +
-             "2ee23dc46a374272ac3fe1528a451819/rest/services/" +
-             "ComEd_BESS_Hosting_Capacity_SEP2026/FeatureServer";
+             "a4c420d9dff7498daedc34934944860d/rest/services/" +
+             "ComEd_BESS_Hosting_Capacity_DEC2026/FeatureServer";
   /* Same origin first, then the shared tools host. */
   /* Same-origin only. The legacy host (tools.csebuilders.com) was a separate
      Vercel project, so a fallback to it silently served the old data bundles

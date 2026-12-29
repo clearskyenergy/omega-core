@@ -1004,11 +1004,12 @@ function renderTable() {
   let filtered = allProjects.filter(p => {
     if (!q) return true;
     const owner = ((p.ownerName||'') + ' ' + ownerEmailOf(p)).toLowerCase();
-    const pq = primeOf(p) && primeOf(p).quote;
+    const pq = primeOf(p) && primeOf(p).quote, mq = maximusQuoteOf(p);
     return (p.name||'').toLowerCase().includes(q)
         || (p.address||'').toLowerCase().includes(q)
         || owner.includes(q)
-        || !!(pq && String(pq.quoteNo||'').toLowerCase().includes(q));
+        || !!(pq && String(pq.quoteNo||'').toLowerCase().includes(q))
+        || !!(mq && String(mq.quoteNo||'').toLowerCase().includes(q));
   });
   if (sort === 'mine') filtered = filtered.filter(p => ownerEmailOf(p) === myEmail);
   if (sort === 'prime') filtered = filtered.filter(p => !!primeOf(p));
@@ -1087,9 +1088,25 @@ function ownerCell(p) {
 const QUOTE_WORD = { draft:'Proposal draft', sent:'Proposal sent', viewed:'Proposal viewed', approved:'Proposal approved',
   declined:'Proposal declined', expired:'Proposal expired', withdrawn:'Proposal withdrawn' };
 function primeOf(p) { return p && p.prime && typeof p.prime === 'object' ? p.prime : null; }
+/* A proposal made from an Omega Maximus drawing: the server mirrors its
+   standing onto projects/{id}.maximusQuote (saved, sent, viewed, approved,
+   declined). The chip opens the Quote Desk on that proposal; the row itself
+   opens the drawing in Maximus. No Omega Logic chip: an approval of a
+   Maximus proposal is recorded and the office places the order. */
+function maximusQuoteOf(p) { return p && p.maximusQuote && typeof p.maximusQuote === 'object' && p.maximusQuote.id ? p.maximusQuote : null; }
+function maximusCell(p) {
+  const q = maximusQuoteOf(p);
+  if (!q) return '';
+  const st = String(q.status || '').replace(/[^a-z]/g, '');
+  const when = (st === 'approved' || st === 'declined') ? q.decidedAt : q.sentAt;
+  const d = when ? new Date(when) : null;
+  const day = d && !isNaN(d.getTime()) ? ' · ' + d.toLocaleDateString() : '';
+  const tip = [q.quoteNo, q.rev != null ? 'rev ' + q.rev : ''].filter(Boolean).join(' ') + ' · made in Omega Maximus · open it in the Quote Desk';
+  return `<div class="pt-prime"><a class="pt-chip q ${st}" href="/rfq.html#customer-${encodeURIComponent(q.id)}" onclick="event.stopPropagation()" title="${esc(tip)}">${esc((QUOTE_WORD[st] || 'Proposal') + day)}</a></div>`;
+}
 function primeCell(p) {
   const pr = primeOf(p);
-  if (!pr) return '';
+  if (!pr) return maximusCell(p);
   const id = encodeURIComponent(p.id);
   const out = [`<a class="pt-chip prime" href="/omega-prime?id=${id}" onclick="event.stopPropagation()" title="Reopen what was built in Omega Prime">Omega Prime</a>`];
   const q = pr.quote && typeof pr.quote === 'object' && pr.quote.id ? pr.quote : null;

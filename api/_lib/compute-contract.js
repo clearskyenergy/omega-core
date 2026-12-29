@@ -70,6 +70,26 @@ var PARTNER = {
   feePct: 10,
   termMonths: 72,
   stated: { returnPct: [25, 30, 55], conservativeReturnPct: 30, paybackMonths: 24, cardsLeadWeeks: 36, collateralLtcPct: 80 },
+  /* What they showed for ONE MEGAWATT of compute (2026-11-09, Tommy: "for
+     1mW of compute its a 35m investement and … it would genreate about 26m
+     a year and cost 4m in utility"), as STATED and UNVERIFIED like the rest
+     of this record. The hardware behind the $35M is the compute-lease
+     notes' container: 7 GPU racks at $5M, 504 GB200s. The revenue is a
+     figure, not a contract: the offtake is not confirmed. The utility
+     figure is theirs for their case; a site's own is its energy at its own
+     rate (the site assessment reads the rate book for the ZIP), and both
+     are shown. Read only by a workspace whose settings ask for the
+     partner's basis (portfolio/assess.js); nothing else prices on it. */
+  reference: { perMw: { capexUsd: 35000000, revenueUsdYear: 26000000, utilityUsdYear: 4000000, gpus: 504, racks: 7, chipset: 'gb200' } },
+  /* THE WRITTEN BRIEF (2026-11-21: the partner's Q4 2026 brief, their first figures on paper). It is their
+     confidential document, so only what the space analysis reads is kept here: the unit's footprint and what the
+     site has to provide. Its commercial figures are NOT recorded in the code, and the pricing above is not moved
+     onto it. Read by portfolio/assess-space.js. */
+  brief: {
+    dated: '2026-11', standing: 'As stated by the partner: modeled, not an offer',
+    unit: { container: 'a 40 ft container', sitePowerKw: 1000 },
+    site: { footprintFt: { w: 50, d: 60 }, footprintFor: 'the container and its coolers', internet: '1 Gb/s symmetric', space: 'secure, access-controlled, on a yard, lot or dock' }
+  },
   verified: false
 };
 var ROUTES = ['own', 'buy', 'lease', 'takeover'];
@@ -77,7 +97,7 @@ var RC = OC.RATE_CARD;
 var LIMITS = {
   units: [1, 3000], availableKw: [1, 200000],
   unitCostUsd: CM.LIMITS.capexCustom, termMonths: CM.LIMITS.termMonths, pricePerGpuHour: CM.LIMITS.customGpuHour,
-  takeOrPayPct: [0, 100], escalatorPct: [-10, 10], feePct: [0, 50],
+  takeOrPayPct: [0, 100], escalatorPct: [-30, 10], feePct: [0, 50],   /* a price that FALLS each contract year is a contract too (a GPU vintage's: −15% a year) */
   purchasePriceUsd: [1, 100000000], rentEscalatorPct: [0, RC.entered.maxEscalatorPct], revenueSharePct: [0, 60],
   rentPerKwMonth: [RC.entered.minMonthly / RC.computeKwPerSkid, RC.entered.maxMonthly / RC.computeKwPerSkid],
   residualPct: [0, CM.LIMITS.residualPct[1] * 100], landResidualPct: [0, 200],

@@ -23,9 +23,11 @@
 
 var CENSUS = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress';
 var BENCHMARK = 'Public_AR_Current';
-/* Cook County and its neighbours. Anything the geocoder puts outside this box
-   matched the wrong "Chicago Ave" somewhere else and is refused. */
-var BOX = { w: -89, e: -87, s: 41, n: 43 };
+/* Illinois, edge to edge (it was Cook County and its neighbours until the
+   catalogue went statewide, which left Peoria, Springfield and everything
+   south of them unplaced). Anything the geocoder puts outside this box
+   matched the wrong "Main St" in another state and is refused. */
+var BOX = { w: -91.6, e: -87.0, s: 36.9, n: 42.6 };
 
 function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
