@@ -1,0 +1,267 @@
+<!doctype html>
+<!-- © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Site Host Agreement</title>
+<!-- ═══════════════════════════════════════════════════════════════════════
+     agreement.html — a signer's copy of a Site Host Agreement.
+
+     Opened from the link a developer's workspace mailed to ONE signer:
+     /agreement?id=<agreementId>&key=<key>. The key is the credential and
+     nothing else is asked for. The page reads GET /api/site-host-agreement
+     (which records the first view), draws the agreement with
+     omega-sha-doc.js, and posts exactly two things back: sign and decline.
+
+     No tenant runtime, no Firebase, no sign-in and no third-party request:
+     a link in a signer's mailbox must open in any browser, and the key in
+     the address never leaves in a Referer header.
+
+     What signing here is, said on the page in plain words: the name, title
+     and signature a person typed, their consent to sign electronically, the
+     time, the link used and the fingerprint of the document they were shown.
+     It is not a notarisation. Bank details (Exhibit C) are never asked for
+     here.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:#E9EBEF;color:#1B2430;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  .bar{position:sticky;top:0;z-index:5;background:#1B2430;color:#fff;display:flex;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}
+  .bar .who{font-weight:700;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#33404f;color:#fff;white-space:nowrap}
+  .chip.ok{background:#1f7a4d}.chip.warn{background:#9E7B3B}.chip.bad{background:#a3352b}
+  button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #C9CED6;background:#fff;color:#1B2430;padding:9px 14px;font-weight:600}
+  button.primary{background:#1B2430;border-color:#1B2430;color:#fff}
+  button.gold{background:#9E7B3B;border-color:#9E7B3B;color:#fff}
+  button.quiet{border-color:transparent;background:transparent;color:#5A6470;text-decoration:underline;padding:9px 6px}
+  button[disabled]{opacity:.55;cursor:default}
+  .bar button{padding:6px 12px;background:transparent;color:#fff;border-color:#5A6470}
+  main{max-width:8.9in;margin:0 auto;padding:16px 12px 120px}
+  .card{background:#fff;border:1px solid #D5D9E0;border-radius:12px;padding:16px 18px;margin:0 0 14px}
+  .card h2{margin:0 0 8px;font-size:17px}
+  .card p{margin:0 0 8px}
+  .notice{border-left:4px solid #9E7B3B}
+  .notice.bad{border-left-color:#a3352b}
+  .notice.ok{border-left-color:#1f7a4d}
+  .parties{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .party{border:1px solid #E1E4E9;border-radius:10px;padding:10px 12px;min-width:0}
+  .party .r{font-size:12px;font-weight:700;color:#5A6470;text-transform:uppercase;letter-spacing:.04em}
+  .party .n{font-weight:700;overflow-wrap:anywhere}
+  .party .s{font-size:13px;color:#5A6470;overflow-wrap:anywhere}
+  .party .st{font-size:13px;font-weight:700;margin-top:4px}
+  .party .st.done{color:#1f7a4d}.party .st.wait{color:#9E7B3B}
+  #doc{background:#fff;border:1px solid #D5D9E0;border-radius:4px;margin:0 0 14px;box-shadow:0 2px 10px rgba(27,36,48,.08);overflow:hidden}
+  label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+  input[type=text],textarea{width:100%;font:inherit;padding:10px 11px;border:1px solid #B9C0CA;border-radius:8px;background:#fff;color:#1B2430}
+  textarea{min-height:84px;resize:vertical}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  .sigprev{min-height:54px;border-bottom:1.5px solid #1B2430;padding:6px 4px 2px;font-family:"Segoe Script","Brush Script MT","Lucida Handwriting","Apple Chancery","Snell Roundhand",cursive;font-size:28px;line-height:1.2;color:#10224A;overflow-wrap:anywhere}
+  .consent{display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-weight:600}
+  .consent input{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  .err{color:#a3352b;font-weight:600;margin-top:10px}
+  .fp{font-family:Consolas,"Courier New",monospace;font-size:12px;word-break:break-all;color:#5A6470}
+  .small{font-size:13px;color:#5A6470}
+  ul.plain{margin:0;padding-left:18px}
+  ul.plain li{margin:0 0 5px}
+  .jump{position:fixed;right:14px;bottom:14px;z-index:6;box-shadow:0 6px 18px rgba(27,36,48,.3)}
+  .foot{text-align:center;font-size:12px;color:#5A6470;margin-top:18px}
+  [hidden]{display:none!important}
+  @media (max-width:640px){.parties,.two{grid-template-columns:1fr}main{padding:10px 8px 120px}.card{padding:14px}}
+  @media print{.bar,.card,.jump,.foot{display:none!important}body{background:#fff}main{max-width:none;padding:0}#doc{border:0;box-shadow:none;margin:0}}
+  @page{size:letter;margin:.85in}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span class="who" id="seller">Site Host Agreement</span>
+  <span class="chip" id="chip" hidden></span>
+  <button type="button" id="print" hidden>Print</button>
+</div>
+<main>
+  <div class="card notice" id="state" role="status" aria-live="polite">Opening the agreement&hellip;</div>
+
+  <section class="card" id="who" hidden>
+    <h2>Who signs</h2>
+    <div class="parties" id="parties"></div>
+    <p class="small" style="margin-top:10px">Document fingerprint (SHA-256): <span class="fp" id="fp"></span></p>
+  </section>
+
+  <div id="doc" hidden></div>
+
+  <section class="card" id="panel" hidden>
+    <h2 id="panel-title">Sign this agreement</h2>
+    <p id="panel-lead" class="small"></p>
+    <div id="sign-form">
+      <div class="two">
+        <div><label for="s-name">Your full name</label><input type="text" id="s-name" maxlength="120" autocomplete="name"></div>
+        <div><label for="s-title">Your title</label><input type="text" id="s-title" maxlength="120" autocomplete="organization-title" placeholder="An individual owner writes Owner"></div>
+      </div>
+      <label for="s-sig">Type your signature</label>
+      <input type="text" id="s-sig" maxlength="120" autocomplete="off" placeholder="Type your name as you sign it">
+      <div class="sigprev" id="s-prev" aria-hidden="true"></div>
+      <label class="consent" for="s-consent"><input type="checkbox" id="s-consent"><span>I agree to sign this agreement electronically, and I have read it.</span></label>
+      <div class="actions">
+        <button type="button" class="primary" id="s-go">Sign</button>
+        <button type="button" class="quiet" id="s-decline-open">Decline to sign</button>
+      </div>
+    </div>
+    <div id="decline-form" hidden>
+      <label for="d-reason">Why are you declining? The sender is told.</label>
+      <textarea id="d-reason" maxlength="600"></textarea>
+      <div class="actions">
+        <button type="button" class="gold" id="d-go">Decline to sign</button>
+        <button type="button" class="quiet" id="d-back">Go back to signing</button>
+      </div>
+    </div>
+    <div class="err" id="panel-err" role="alert" hidden></div>
+  </section>
+
+  <section class="card" id="about" hidden>
+    <h2>What signing here means</h2>
+    <ul class="plain">
+      <li>You sign by typing your name, title and signature and ticking the box. That is an electronic signature.</li>
+      <li>The page records what you typed, the time, the link you used (it was mailed to you alone) and the fingerprint of the exact document shown above, so a later change cannot pass as what you signed.</li>
+      <li>It is not a notarisation, and nobody checks an identity document. If the agreement must be notarised or recorded, that is done separately.</li>
+      <li>Exhibit C (bank details for payment) is <b>not</b> filled in here. Complete it by hand on your signed copy and give it to the developer directly. This page never asks for a bank account.</li>
+      <li>Exhibit D (a recordable utility and access easement), where a utility requires one, is signed separately.</li>
+      <li>Read the whole agreement before you sign, and take advice if you want it. You can print it first.</li>
+    </ul>
+  </section>
+
+  <div class="foot" id="foot"></div>
+</main>
+<button type="button" class="primary jump" id="jump" hidden>Go to sign</button>
+
+<script src="/omega-sha-doc.js"></script>
+<script>
+(function () {
+  'use strict';
+  var DOOR = '/api/site-host-agreement';
+  var ID = /^sha-[a-f0-9]{16}$/, KEY = /^[a-f0-9]{48}$/;
+  var view = null, busy = false;
+  function $(id) { return document.getElementById(id); }
+  function qp(name) {
+    var m = new RegExp('[?&]' + name + '=([^&#]*)').exec(location.search || '');
+    try { return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e) { return ''; }
+  }
+  var id = qp('id'), key = qp('key');
+  function show(el, on) { if (on) el.removeAttribute('hidden'); else el.setAttribute('hidden', ''); }
+  function text(el, s) { el.textContent = s == null ? '' : String(s); }
+  function state(msg, kind) { var el = $('state'); el.className = 'card notice' + (kind ? ' ' + kind : ''); text(el, msg); show(el, !!msg); }
+  function panelErr(msg) { text($('panel-err'), msg || ''); show($('panel-err'), !!msg); }
+  function when(ms) { return window.OmegaShaDoc ? window.OmegaShaDoc.stamp(ms) : ''; }
+
+  function call(method, body) {
+    var url = DOOR + (method === 'GET' ? '?id=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) : '');
+    var opts = { method: method, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: {} };
+    if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    return fetch(url, opts).then(function (r) {
+      return r.json().then(function (j) { return { status: r.status, body: j || {} }; }, function () { return { status: r.status, body: {} }; });
+    });
+  }
+
+  function chip(a) {
+    var el = $('chip'), word = { out: 'For signature', executed: 'Signed by both parties', declined: 'Declined', voided: 'Void', draft: 'Draft' }[a.status] || a.status;
+    el.className = 'chip' + (a.status === 'executed' ? ' ok' : a.status === 'declined' ? ' bad' : ' warn');
+    text(el, word); show(el, true);
+  }
+  function parties(a) {
+    var box = $('parties'), i, p, d, st;
+    box.innerHTML = '';
+    for (i = 0; i < a.parties.length; i++) {
+      p = a.parties[i];
+      d = document.createElement('div'); d.className = 'party'; d.setAttribute('data-role', p.role);
+      st = p.signedAt ? 'Signed ' + when(p.signedAt) : 'Not signed yet';
+      d.innerHTML = '<div class="r"></div><div class="n"></div><div class="s"></div><div class="st"></div>';
+      text(d.children[0], p.roleLabel + (p.role === a.you.role ? ' \u00b7 you' : ''));
+      text(d.children[1], p.party || '\u2014');
+      text(d.children[2], [p.signer.name, p.signer.title].filter(Boolean).join(', '));
+      text(d.children[3], st); d.children[3].className = 'st ' + (p.signedAt ? 'done' : 'wait');
+      box.appendChild(d);
+    }
+  }
+  function render(a, note) {
+    view = a;
+    text($('seller'), (a.seller && a.seller.name ? a.seller.name + ' \u00b7 ' : '') + 'Site Host Agreement');
+    document.title = 'Site Host Agreement' + (a.seller && a.seller.name ? ' \u2014 ' + a.seller.name : '');
+    chip(a);
+    parties(a); text($('fp'), a.fingerprint || ''); show($('who'), true);
+    if (a.document && window.OmegaShaDoc) {
+      $('doc').innerHTML = '<style>' + window.OmegaShaDoc.css() + '</style>' + window.OmegaShaDoc.body(a);
+      show($('doc'), true); show($('print'), true);
+    } else { show($('doc'), false); show($('print'), false); }
+    show($('about'), true);
+    text($('foot'), (a.seller && a.seller.attribution) || '');
+    var can = !!(a.you && a.you.canSign);
+    show($('panel'), can); show($('jump'), can);
+    if (can) {
+      text($('panel-lead'), 'You are signing for the ' + a.you.roleLabel + '. Check your name and title, type your signature, and tick the box.');
+      if (!$('s-name').value) $('s-name').value = a.you.name || '';
+      if (!$('s-title').value) $('s-title').value = a.you.title || '';
+    }
+    if (note) state(note.text, note.kind);
+    else if (a.status === 'executed') state('Both parties have signed. This is the executed copy, with its signature certificate at the end. Print or save it for your records.', 'ok');
+    else if (a.status === 'declined') state('This agreement was declined' + (a.declined && a.declined.roleLabel ? ' by the ' + a.declined.roleLabel : '') + '. Nothing more can be signed on it; the sender may send a revised agreement.', 'bad');
+    else if (a.you && a.you.signed) state('You have signed. The other party has not signed yet; you will be emailed a link to the signed copy when they do.', 'ok');
+    else if (can) state('Please read the agreement below. When you are ready, sign at the end of the page, or decline.', '');
+    else state('This link opens the agreement to read. It cannot be signed from here.', '');
+  }
+
+  function load() {
+    if (!ID.test(id) || !KEY.test(key)) { state('This link is not complete. Open the link from your email again, or ask the sender for a new one.', 'bad'); return; }
+    call('GET').then(function (r) {
+      if (r.status === 200 && r.body && r.body.agreement) render(r.body.agreement);
+      else state((r.body && r.body.error) || 'This agreement could not be opened. Try again in a minute.', 'bad');
+    }, function () { state('This agreement could not be opened. Check your connection and reload the page.', 'bad'); });
+  }
+  function lock(on) { busy = on; $('s-go').disabled = on; $('d-go').disabled = on; }
+  function sign() {
+    if (busy || !view) return;
+    var name = $('s-name').value.replace(/^\s+|\s+$/g, ''), title = $('s-title').value.replace(/^\s+|\s+$/g, ''), sig = $('s-sig').value.replace(/^\s+|\s+$/g, '');
+    if (!name) { panelErr('Type your full name.'); $('s-name').focus(); return; }
+    if (!title) { panelErr('Type your title. An individual owner writes Owner.'); $('s-title').focus(); return; }
+    if (!sig) { panelErr('Type your signature.'); $('s-sig').focus(); return; }
+    if (!$('s-consent').checked) { panelErr('Tick the box to agree to sign electronically.'); $('s-consent').focus(); return; }
+    panelErr(''); lock(true); text($('s-go'), 'Signing\u2026');
+    call('POST', { action: 'sign', id: id, key: key, name: name, title: title, signature: sig, consent: true, contentHash: view.fingerprint }).then(function (r) {
+      lock(false); text($('s-go'), 'Sign');
+      if (r.status === 200 && r.body && r.body.agreement) { render(r.body.agreement); window.scrollTo(0, 0); }
+      else panelErr((r.body && r.body.error) || 'Your signature could not be recorded. Nothing was signed; try again.');
+    }, function () { lock(false); text($('s-go'), 'Sign'); panelErr('Your signature could not be recorded. Check your connection and try again; nothing was signed.'); });
+  }
+  function decline() {
+    if (busy || !view) return;
+    var reason = $('d-reason').value.replace(/^\s+|\s+$/g, '');
+    if (reason.length < 3) { panelErr('Say in a few words why you are declining, so the sender can put it right.'); $('d-reason').focus(); return; }
+    panelErr(''); lock(true);
+    call('POST', { action: 'decline', id: id, key: key, reason: reason }).then(function (r) {
+      lock(false);
+      if (r.status === 200 && r.body && r.body.agreement) { render(r.body.agreement); window.scrollTo(0, 0); }
+      else panelErr((r.body && r.body.error) || 'That could not be recorded. Try again.');
+    }, function () { lock(false); panelErr('That could not be recorded. Check your connection and try again.'); });
+  }
+
+  $('s-sig').addEventListener('input', function () { text($('s-prev'), $('s-sig').value); });
+  $('s-go').addEventListener('click', sign);
+  $('d-go').addEventListener('click', decline);
+  $('s-decline-open').addEventListener('click', function () { panelErr(''); show($('sign-form'), false); show($('decline-form'), true); text($('panel-title'), 'Decline to sign'); $('d-reason').focus(); });
+  $('d-back').addEventListener('click', function () { panelErr(''); show($('decline-form'), false); show($('sign-form'), true); text($('panel-title'), 'Sign this agreement'); });
+  $('jump').addEventListener('click', function () { var p = $('panel'); if (p.scrollIntoView) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('print').addEventListener('click', function () { if (view && window.OmegaShaDoc) window.OmegaShaDoc.print(view); });
+  /* the Go to sign button steps aside once the panel is on screen */
+  window.addEventListener('scroll', function () {
+    var p = $('panel'), j = $('jump');
+    if (p.hasAttribute('hidden')) return;
+    var r = p.getBoundingClientRect();
+    j.style.visibility = r.top < (window.innerHeight || 0) - 80 ? 'hidden' : 'visible';
+  });
+  load();
+})();
+</script>
+</body>
+</html>

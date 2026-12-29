@@ -93,6 +93,16 @@ var server = http.createServer(function(req,res) {
     await page.waitForFunction(function(){return OmegaEditorV2View3D.debug().triangles > 0;});
     var first = await page.evaluate(function(){return OmegaEditorV2View3D.debug();});
     assert(first.triangles > 0);
+    /* the names over the view never lie on one another: a name with no
+       clear place is left off, the gear before the conduit runs */
+    var tags3d = await page.evaluate(function(){
+      var t=[].slice.call(document.querySelectorAll('.v3d-tag')),vis=[],i,j,r,pairs=[];
+      for(i=0;i<t.length;i++){ if(t[i].style.display==='none') continue; r=t[i].getBoundingClientRect(); vis.push({l:r.left,r:r.right,t:r.top,b:r.bottom,s:t[i].textContent}); }
+      for(i=0;i<vis.length;i++) for(j=i+1;j<vis.length;j++) if(vis[i].l<vis[j].r-1&&vis[j].l<vis[i].r-1&&vis[i].t<vis[j].b-1&&vis[j].t<vis[i].b-1) pairs.push(vis[i].s+' / '+vis[j].s);
+      return {all:t.length,shown:vis.length,pairs:pairs,names:vis.map(function(v){return v.s;})};
+    });
+    assert(tags3d.shown>0&&tags3d.names.indexOf('BESS')>=0,'the 3D view names the gear: '+JSON.stringify(tags3d.names));
+    assert.deepStrictEqual(tags3d.pairs,[],'no two names over the 3D view share a place');
     await page.getByText('BESS',{exact:true}).last().click();
     await page.waitForFunction(function(){return document.body.innerText.indexOf('Screening cost: $430,500')>=0;});
     await page.screenshot({path:path.join(out,'3d.png')});
@@ -372,8 +382,8 @@ var server = http.createServer(function(req,res) {
     /* Omega Maximus is a module: a signed-in workspace that has not bought it
        sees the price and Opt in; one that has sees the editor. The sign-in
        is stood in for before the page's scripts run. */
-    async function lockPage(answer){
-      var p2=await browser.newPage({viewport:{width:1280,height:800}}), errs=[];
+    async function lockPage(answer,vp){
+      var p2=await browser.newPage(vp||{viewport:{width:1280,height:800}}), errs=[];
       p2.on('pageerror',function(e){errs.push(e.message);});
       await p2.addInitScript(function(){var held;Object.defineProperty(window,'OmegaEditorV2Auth',{configurable:true,get:function(){return held;},set:function(v){if(v)v.idToken=function(){return Promise.resolve('lock-test-token');};held=v;}});});
       await p2.route('**/*',function(route){var url=route.request().url();
@@ -393,6 +403,14 @@ var server = http.createServer(function(req,res) {
     assert(/Omega Maximus is \$1,299\/month\./.test(lockText)&&/not on this workspace's plan/.test(lockText),'a workspace without it sees the price and why: '+lockText);
     assert.strictEqual(await locked.page.getAttribute('#maximus-lock-optin','href'),'/workspace#module-maximus','Opt in goes to the module on the Modules page');
     await locked.page.screenshot({path:path.join(out,'lock.png')});
+    /* the card is the page: the editor behind it takes no key and no Tab
+       (Ctrl+A and Delete once emptied the drawing under the card) */
+    var lockN=await locked.page.evaluate(function(){return OmegaEditorV2App.debug().entities;});
+    await locked.page.keyboard.press('Control+a'); await locked.page.keyboard.press('Delete'); await locked.page.waitForTimeout(100);
+    assert.strictEqual(await locked.page.evaluate(function(){return OmegaEditorV2App.debug().entities;}),lockN,'locked, a key does nothing to the drawing behind the card');
+    assert(await locked.page.evaluate(function(){return document.getElementById('app').hasAttribute('inert')&&!document.getElementById('maximus-lock').hasAttribute('inert');}),'locked, the page behind the card is inert and the card is not');
+    await locked.page.keyboard.press('Tab');
+    assert(await locked.page.evaluate(function(){return !!document.activeElement.closest('#maximus-lock');}),'Tab stays on the card');
     assert.deepStrictEqual(locked.errs,[]); await locked.page.close();
     var open=await lockPage({held:true});
     assert(await open.page.evaluate(function(){return document.getElementById('maximus-lock').hidden;}),'a workspace that holds it sees the editor');
@@ -513,6 +531,185 @@ var server = http.createServer(function(req,res) {
     await type('#buildable-setback','0');
     assert.strictEqual((await rows())[2],'Setback, none drawn','a setback of zero takes it off');
     assert.deepStrictEqual(prot.errs,[]); await pp.close();
+    /* ── The hands-on pass (2026-12-29: "functional and working pristine").
+       Each of these was a defect a person hit on the page; each is driven
+       through the page's own controls, on a fresh page. */
+    var qa=await lockPage({held:true}), qp=qa.page, popups=[];
+    qp.on('dialog',function(d){popups.push(d.message());d.dismiss();});
+    var qs=function(){return qp.evaluate(function(){var d=OmegaEditorV2App.debug();return {n:d.entities,sel:d.selection,names:d.selected,u:d.units.filter(function(x){return x.key==='bess';})[0],units:d.units.length,said:document.getElementById('status').textContent};});};
+    var qat=function(q){return qp.evaluate(function(a){var v=OmegaEditorV2App.debug().view,r=document.getElementById('cv').getBoundingClientRect();return {x:r.left+v.w/2+(a.x-v.cx)*v.pxPerFt,y:r.top+v.h/2-(a.y-v.cy)*v.pxPerFt};},q);};
+    var qtype=async function(label,v){var f=qp.locator('#props label.field',{hasText:label}).locator('input').first();await f.fill(v);await f.press('Enter');await qp.waitForTimeout(120);};
+    var qfield=function(label){return qp.locator('#props label.field',{hasText:label}).locator('input').first().inputValue();};
+    /* nothing to align is not an edit: it says so and leaves no undo step */
+    await qp.click('[data-act="align-left"]'); var q1=await qs();
+    assert(/Select at least two objects to align/.test(q1.said),'Align with nothing selected says what it needs: '+q1.said);
+    await qp.click('[data-act="dist-x"]');
+    assert(/Select at least three objects/.test((await qs()).said),'so does Distribute');
+    await qp.click('[data-act="undo"]');
+    assert.strictEqual((await qs()).said,'Nothing to undo.','and neither left an undo step behind');
+    /* a unit's size: an impossible figure is refused and the field goes back */
+    var qb=(await qs()).u, qpt=await qat({x:qb.x+qb.w/2-3,y:qb.y+qb.h/2-2});
+    await qp.mouse.click(qpt.x,qpt.y); await qp.waitForSelector('#props-title');
+    assert.strictEqual(await qp.textContent('#props-title'),'BESS');
+    await qtype('Width (ft)','-5');
+    var q2=await qs();
+    assert(/Width needs a size from 0\.1 to 2,000 ft/.test(q2.said)&&q2.u.w===qb.w&&await qfield('Width (ft)')===String(qb.w),'a width of -5 ft is refused and the field shows the real width: '+JSON.stringify([q2.said,q2.u.w]));
+    await qtype('kW','-10');
+    assert(/kW needs a figure from 0/.test((await qs()).said),'a negative kW is refused');
+    await qtype('Width (ft)','14');
+    assert.strictEqual((await qs()).u.w,14,'a real width is taken');
+    /* Undo keeps the unit selected, with its Properties on the value that came back */
+    await qp.evaluate(function(){if(document.activeElement)document.activeElement.blur();});
+    await qp.click('[data-act="undo"]'); await qp.waitForTimeout(120);
+    var q3=await qs();
+    assert(q3.sel===1&&q3.names[0]==='BESS'&&q3.u.w===qb.w&&await qfield('Width (ft)')===String(qb.w),'Undo keeps the selection and its Properties: '+JSON.stringify([q3.sel,q3.names,q3.u.w]));
+    await qp.click('[data-act="redo"]'); await qp.waitForTimeout(120);
+    assert(await qfield('Width (ft)')==='14'&&(await qs()).sel===1,'and so does Redo');
+    await qp.click('[data-act="undo"]');
+    /* a drag and a selection box each say what they did */
+    await qp.keyboard.press('Escape');
+    await qp.mouse.move(qpt.x,qpt.y); await qp.mouse.down(); await qp.mouse.move(qpt.x+40,qpt.y-30,{steps:5}); await qp.mouse.up(); await qp.waitForTimeout(120);
+    assert.strictEqual((await qs()).said,'Moved 1 object. Undo puts it back.','a dragged unit says it moved');
+    await qp.click('[data-act="undo"]'); await qp.keyboard.press('Escape');
+    var w1=await qat({x:-12,y:-12}), w2=await qat({x:100,y:44});
+    await qp.mouse.move(w1.x,w1.y); await qp.mouse.down(); await qp.mouse.move(w2.x,w2.y,{steps:5}); await qp.mouse.up(); await qp.waitForTimeout(120);
+    var qw=await qs();
+    assert(qw.sel===6&&qw.said==='6 selected. Esc clears the selection.','a window says how many it picked: '+JSON.stringify([qw.sel,qw.said]));
+    await qp.keyboard.press('Escape');
+    /* the sample is a drawing a person would make: no unit stands on a table */
+    var onTables=await qp.evaluate(function(){
+      var d=OmegaEditorV2App.debug(), rows=[[15,27],[45,57],[75,87],[105,117],[135,147],[165,177],[195,207],[225,237]];
+      return d.units.filter(function(u){return u.x+u.w/2>15&&u.x-u.w/2<405&&rows.some(function(r){return u.y+u.h/2>r[0]&&u.y-u.h/2<r[1];});}).map(function(u){return u.key;});
+    });
+    assert.deepStrictEqual(onTables,[],'the sample gear stands clear of the array rows');
+    /* the array's Properties follow what is typed: the note under them was
+       left on the old count, and a setback of -4 ft was taken */
+    var qtab=await qat({x:200,y:111});
+    await qp.mouse.click(qtab.x,qtab.y); await qp.waitForSelector('#array-mount');
+    assert.strictEqual(await qp.textContent('#props-title'),'Solar array');
+    var note0=await qp.textContent('#array-note');
+    assert(/^124 tables/.test(note0),'the sample array: '+note0);
+    await qtype('Setback (ft)','-4');
+    assert(/Setback needs a distance from 0 to 2,000 ft/.test((await qs()).said)&&await qp.textContent('#array-note')===note0,'a setback that is not a distance is refused: '+(await qs()).said);
+    await qtype('Setback (ft)','60');
+    var note1=await qp.textContent('#array-note');
+    assert(note1!==note0&&/ tables /.test(note1)&&(await qs()).said===note1+'.','the note and the status follow the new setback: '+note1);
+    await qtype('Setback (ft)','150');
+    assert(/^No tables fit\./.test(await qp.textContent('#array-note')),'and say so when nothing fits: '+await qp.textContent('#array-note'));
+    await qp.evaluate(function(){if(document.activeElement)document.activeElement.blur();});
+    await qp.click('[data-act="undo"]'); await qp.click('[data-act="undo"]'); await qp.waitForTimeout(120);
+    assert.strictEqual(await qp.textContent('#array-note'),note0,'Undo puts the array and its note back');
+    /* the Setback tool as its prompt reads: click the shape, type the distance */
+    await qp.keyboard.press('Escape');
+    await qp.click('#tools [data-tool="offset"]');
+    var qlot=await qat({x:200,y:36}), q4=await qs();
+    await qp.mouse.click(qlot.x,qlot.y); await qp.waitForTimeout(120);
+    assert(/Shape picked\. Type the setback distance/.test((await qs()).said),'a click picks the closed shape: '+(await qs()).said);
+    await qp.keyboard.type('10'); await qp.keyboard.press('Enter'); await qp.waitForTimeout(120);
+    var q5=await qs();
+    assert(q5.n===q4.n+1&&q5.said==='Setback of 10 ft added.','typed after the click, the distance draws the setback (keys go to the command line): '+JSON.stringify([q4.n,q5.n,q5.said]));
+    await qp.click('#tools [data-tool="select"]');
+    /* a locked layer holds what is on it against Delete too */
+    await qp.locator('#layers button[data-layer="equipment"]').nth(1).click(); await qp.waitForTimeout(120);
+    assert(/^Equipment locked\./.test((await qs()).said),'locking a layer says so: '+(await qs()).said);
+    await qp.evaluate(function(){if(document.activeElement)document.activeElement.blur();});
+    await qp.keyboard.press('Control+a'); await qp.keyboard.press('Delete'); await qp.waitForTimeout(120);
+    var q6=await qs();
+    assert(q6.units===5&&/5 on a locked layer stayed\./.test(q6.said),'Delete leaves what is on a locked layer: '+JSON.stringify([q6.units,q6.said]));
+    await qp.click('[data-act="undo"]'); await qp.waitForTimeout(100);
+    assert.strictEqual((await qs()).n,q5.n,'and Undo brings the rest back');
+    /* Feedback is asked on the page, never in a browser prompt */
+    await qp.click('#btn-feedback');
+    await qp.waitForSelector('#dlg-feedback[open]',{timeout:5000});
+    await qp.click('#feedback-send');
+    assert.strictEqual(await qp.textContent('#feedback-error'),'Type a few words first.','an empty note is not sent');
+    await qp.click('#feedback-cancel'); await qp.waitForTimeout(100);
+    assert(!(await qp.$('#dlg-feedback')),'Cancel closes it');
+    assert.deepStrictEqual(popups,[],'no browser popup is raised');
+    /* the project file opens again: a dash and a middle dot in it once made
+       the saved JSON unreadable; the DXF stays ASCII */
+    await qp.fill('#project-name','Mesa \u2014 phase 1 \u00b7 north'); await qp.press('#project-name','Enter'); await qp.waitForTimeout(100);
+    await qp.click('#stages [data-stage="outputs"]'); await qp.waitForSelector('#out-json');
+    var grab=async function(sel){var w=qp.waitForEvent('download',{timeout:8000});await qp.click(sel);var d=await w;return fs.readFileSync(await d.path());};
+    var jsonBytes=await grab('#out-json'), jsonDoc=JSON.parse(jsonBytes.toString('utf8'));
+    assert.strictEqual(jsonDoc.name,'Mesa \u2014 phase 1 \u00b7 north','the project file is UTF-8 text, as typed');
+    var dxfBytes=await grab('#out-dxf'), dxfBad=0, bi;
+    for(bi=0;bi<dxfBytes.length;bi++) if(dxfBytes[bi]>126) dxfBad++;
+    assert(dxfBad===0&&dxfBytes.toString('latin1').indexOf('\\U+00B7')>0,'the DXF is ASCII: the middle dot in the array note goes out as its \\U+ escape');
+    var pdfBytes=await grab('#out-pdf');
+    assert(pdfBytes.slice(0,5).toString('latin1')==='%PDF-'&&/startxref\s+\d+\s+%%EOF\s*$/.test(pdfBytes.slice(-40).toString('latin1')),'the drawing PDF is whole');
+    var jsonFile=path.join(out,'roundtrip.json'); fs.writeFileSync(jsonFile,jsonBytes);
+    var nSaved=(await qs()).n;
+    await qp.click('#btn-new'); await qp.waitForTimeout(150);
+    if(await qp.locator('#dlg-confirm[open]').count()) await qp.locator('#dlg-confirm button',{hasText:/Don.t save/}).click();
+    await qp.waitForFunction(function(){return OmegaEditorV2App.debug().entities===0;},null,{timeout:5000});
+    await qp.click('[data-act="zoom-ext"]'); await qp.waitForTimeout(80);
+    assert.strictEqual((await qs()).said,'Nothing is drawn yet. This is the empty sheet.','Fit on an empty sheet does not say it zoomed to a drawing');
+    await qp.setInputFiles('#file-import',jsonFile);
+    await qp.waitForFunction(function(n){return OmegaEditorV2App.debug().entities===n;},nSaved,{timeout:5000});
+    assert(/^Opened /.test((await qs()).said)&&await qp.inputValue('#project-name')==='Mesa \u2014 phase 1 \u00b7 north','the exported project opens again, whole: '+(await qs()).said);
+    assert.deepStrictEqual(qa.errs,[]); await qp.close();
+    /* ── A phone (390 x 844) and a tablet upright (768): every control can
+       be reached. The header's buttons once ran off the right edge with the
+       Details drawer among them, the next-step button lay over Outputs and
+       Funding, and the status line was written over the command line. */
+    var narrow=async function(w,h){
+      var ph=await lockPage({held:true},{viewport:{width:w,height:h},hasTouch:true,isMobile:w<600}), p3=ph.page;
+      var lay=await p3.evaluate(function(){
+        function box(id){var r=document.getElementById(id).getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom,w:r.width};}
+        function onTop(el){var r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return hit===el||el.contains(hit);}
+        var acts=document.querySelector('.head-actions').getBoundingClientRect(), out={w:innerWidth,page:document.documentElement.scrollWidth,covered:[],lost:[]};
+        [].forEach.call(document.querySelectorAll('#stages button'),function(b){if(!onTop(b))out.covered.push(b.textContent);});
+        /* a header control is on the screen, or in the row that scrolls to it */
+        [].forEach.call(document.querySelectorAll('header button, header input'),function(b){
+          var r=b.getBoundingClientRect(); if(getComputedStyle(b).display==='none'||!r.width) return;
+          var inRow=!!b.closest('.head-actions')&&getComputedStyle(b).position!=='absolute';
+          if(inRow){ if(r.top<acts.top-1||r.bottom>acts.bottom+1) out.lost.push(b.id); }
+          else if(r.left<0||r.right>innerWidth+0.5||!onTop(b)) out.lost.push(b.id);
+        });
+        out.rowScrolls=document.querySelector('.head-actions').scrollWidth<=document.querySelector('.head-actions').clientWidth||getComputedStyle(document.querySelector('.head-actions')).overflowX==='auto';
+        out.name=box('project-name'); out.side=box('btn-side'); out.cmd=box('cmd'); out.status=box('status');
+        return out;
+      });
+      assert(lay.page<=lay.w,'at '+w+' px the page does not scroll sideways: '+lay.page);
+      assert.deepStrictEqual(lay.covered,[],'at '+w+' px no stage tab is covered');
+      assert.deepStrictEqual(lay.lost,[],'at '+w+' px every header control is on the screen or in the row that scrolls');
+      assert(lay.rowScrolls,'the actions row scrolls when it is wider than the screen');
+      assert(lay.name.w>=120,'the project name can be read and typed: '+lay.name.w+' px');
+      assert(lay.cmd.r<=lay.status.l+0.5&&lay.cmd.w>=120,'the status line is beside the command line, not over it: '+JSON.stringify([lay.cmd,lay.status]));
+      await p3.locator('#btn-feedback').scrollIntoViewIfNeeded();
+      assert(await p3.evaluate(function(){var b=document.getElementById('btn-feedback'),r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.left>=0&&r.right<=innerWidth&&(hit===b||b.contains(hit));}),'Feedback is reached by scrolling the row');
+      await p3.tap('#btn-side'); await p3.waitForTimeout(250);
+      var drawer=await p3.evaluate(function(){var s=document.getElementById('side'),r=s.getBoundingClientRect();return {open:s.classList.contains('open'),l:r.left,r:r.right};});
+      assert(drawer.open&&drawer.l>=0&&drawer.r<=w+0.5,'Details opens Properties, Layers and the Takeoff: '+JSON.stringify(drawer));
+      await p3.screenshot({path:path.join(out,'narrow-'+w+'.png')});
+      await p3.tap('#btn-side');
+      await p3.tap('#stages [data-stage="outputs"]'); await p3.waitForTimeout(200);
+      assert.strictEqual(await p3.getAttribute('#stages [data-stage="outputs"]','aria-pressed'),'true','Outputs can be tapped');
+      await p3.tap('#stages [data-stage="funding"]'); await p3.waitForTimeout(200);
+      assert.strictEqual(await p3.getAttribute('#stages [data-stage="funding"]','aria-pressed'),'true','and so can Funding');
+      /* 3D on an upright screen opens on the whole site, not the middle of
+         the array: every unit is in the view, named, and no name is cut by
+         the edge or lies on another */
+      await p3.tap('#stages [data-stage="design"]'); await p3.waitForTimeout(150);
+      if(await p3.evaluate(function(){return document.getElementById('side').classList.contains('open');})){ await p3.tap('#btn-side'); await p3.waitForTimeout(250); }
+      await p3.tap('#btn-3d');
+      await p3.waitForFunction(function(){return OmegaEditorV2View3D.isOpen()&&OmegaEditorV2View3D.debug().triangles>0;});
+      await p3.waitForTimeout(2600);
+      var tags=await p3.evaluate(function(){
+        var t=[].slice.call(document.querySelectorAll('.v3d-tag')),vis=[],i,j,r,pairs=[],cut=[];
+        for(i=0;i<t.length;i++){ if(t[i].style.display==='none') continue; r=t[i].getBoundingClientRect(); vis.push({l:r.left,r:r.right,t:r.top,b:r.bottom,s:t[i].textContent}); if(r.left<-0.5||r.right>innerWidth+0.5) cut.push(t[i].textContent); }
+        for(i=0;i<vis.length;i++) for(j=i+1;j<vis.length;j++) if(vis[i].l<vis[j].r-1&&vis[j].l<vis[i].r-1&&vis[i].t<vis[j].b-1&&vis[j].t<vis[i].b-1) pairs.push(vis[i].s+' / '+vis[j].s);
+        return {names:vis.map(function(v){return v.s;}),pairs:pairs,cut:cut};
+      });
+      ['BESS','PCS','Transformer','Meter','POI','Array','Existing building'].forEach(function(nm){assert(tags.names.indexOf(nm)>=0,'at '+w+' px the 3D view opens with '+nm+' in it: '+JSON.stringify(tags.names));});
+      assert.deepStrictEqual(tags.pairs,[],'at '+w+' px no two 3D names share a place');
+      assert.deepStrictEqual(tags.cut,[],'at '+w+' px no 3D name is cut by the edge of the screen');
+      await p3.screenshot({path:path.join(out,'narrow-'+w+'-3d.png')});
+      await p3.evaluate(function(){OmegaEditorV2View3D.close();});
+      assert.deepStrictEqual(ph.errs,[]); await p3.close();
+    };
+    await narrow(390,844); await narrow(768,1024);
     console.log(JSON.stringify({passed:true,mode:first.mode,triangles:first.triangles,shots:out,externalServices:'offline: fallback verified'}));
   } finally {if(browser) await browser.close(); server.close();}
 })().catch(function(e){console.error(e);process.exitCode=1;});

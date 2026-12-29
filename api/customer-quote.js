@@ -49,6 +49,28 @@
    A total in a body is never read; the rep chooses a markup or types the
    customer's total, and api/_lib/customer-quote.js does the arithmetic.
 
+   ── A SECOND SOURCE: AN OMEGA MAXIMUS DRAWING (2026-12-29) ──────────────
+   A project the CAD editor saved (editor 'v2', its document in editorV2) is
+   quoted from that drawing (api/_lib/design-quote.js): preview and save
+   restore the SAVED document, take off its quantities with the editor's own
+   Run (omega-editor-v2-run.js quantities) and price them in-process with the
+   cost engine /api/cost-rollup runs (editor-cost.js rollup), the project's
+   workspace as vendorOrg. The body never carries a drawing, a quantity or a
+   price; `source: 'design'` is only a choice of source, for a project that
+   Prime made and Maximus then drew (without it such a project stays Prime's).
+   What differs from a Prime quote, each on the record's own source:
+     the gate      package-access withModuleAnyPlan(caller, 'maximus'), the
+                   rule every Maximus door runs, in place of price-site's
+     stale         the drawing as saved now hashes differently from the one
+                   priced (the takeoff's signature, the system, the plan)
+     the mirror    projects/{id}.maximusQuote, never prime.quote: the project
+                   must not read as made in Omega Prime
+     approval      recorded, the rep mailed and notified; NO Omega Logic order
+                   is made (prime-order.js orders one battery from one maker;
+                   a drawing is many things). The tenant view says so
+                   (fulfilment), handoff stays null, POST handoff answers 409
+                   and the ladder is the proposal's four steps.
+
    ── SENDING: THE HELIOS INTAKE DOOR'S RULES ─────────────────────────────
    The project's own workspace (or staff), a workspace on record that is not
    pending, suspended or cancelled, not a personal email domain, not a
@@ -67,6 +89,8 @@
 var A = require('./_lib/admin'), Q = require('./_lib/customer-quote'), PO = require('./_lib/prime-order'), T = require('./_lib/teleios');
 var DECK = require('./_lib/deck-brand'), MAIL = require('./_lib/mail'), WL = require('./_lib/whitelabel'), KIT = require('./_lib/kit'), E = require('./_lib/embed');
 var PUBLIC_DOMAINS = require('./_lib/public-domains'), X = require('./_lib/logic-access');
+/* an Omega Maximus drawing as the source, and the module gate its doors run */
+var DQ = require('./_lib/design-quote'), PA = require('./_lib/package-access');
 var PRICE = require('./price-site')._helpers;
 /* the ONE Run input (a browser file, CommonJS-exported); the ONE battery
    list is Q.unitsFor (the same list prime-order checks the order line on) */
@@ -75,7 +99,7 @@ var PP = require('../omega-prime-project.js');
 var CLOSED = ['pending', 'suspended', 'cancelled'], STALE_MS = 10 * 60 * 1000;
 var TENANT_ACTIONS = ['preview', 'save', 'send', 'withdraw', 'handoff'], PUBLIC_ACTIONS = ['approve', 'decline', 'question'];
 var FIELDS = {
-  preview: ['action', 'projectId', 'id', 'customer', 'pricing', 'terms'], save: ['action', 'projectId', 'id', 'customer', 'pricing', 'terms'],
+  preview: ['action', 'projectId', 'id', 'customer', 'pricing', 'terms', 'source'], save: ['action', 'projectId', 'id', 'customer', 'pricing', 'terms', 'source'],
   send: ['action', 'id', 'sendId', 'deliver', 'message'], withdraw: ['action', 'id'], handoff: ['action', 'id'],
   approve: ['action', 'id', 'key', 'name', 'title', 'email', 'agree', 'snapshot'], decline: ['action', 'id', 'key', 'reason'], question: ['action', 'id', 'key', 'message', 'email']
 };
@@ -97,7 +121,9 @@ function notify(tx, db, org, kind, text, r) {
 async function mirror(db, r) {
   try {
     var pref = db.collection('projects').doc(String(r.projectId)), s = await pref.get();
-    if (s.exists) await pref.update({ 'prime.quote': Q.mirror(r) });
+    /* a design's standing rides beside the drawing, never under prime: the
+       project is not one Omega Prime made */
+    if (s.exists) await pref.update(Q.isDesign(r) ? { maximusQuote: Q.mirror(r) } : { 'prime.quote': Q.mirror(r) });
   } catch (e) { console.error('[customer-quote] project mirror', e && e.message); }
 }
 
@@ -239,6 +265,34 @@ async function priced(db, caller, P, now) {
   var answer = PRICE.finish(caller, P.org, input, await PRICE.orgPricing(P.org, input));
   return { unit: unit, layout: layout, input: input, cost: Q.costOf(answer, input), orgRec: orgRec };
 }
+/* ── the other source: an Omega Maximus drawing ───────────────────────── */
+/* Which source prices this project. A quote keeps the source it was made
+   from. A new one follows the page's choice (body.source: which record to
+   read, never a figure), else the project: a Maximus drawing with no Prime
+   layout is a design; anything Prime made stays Prime's unless asked. */
+function sourceOf(project, asked, prior) {
+  if (asked != null && asked !== '' && asked !== 'design' && asked !== 'prime') fail(400, 'source must be design or prime');
+  var was = prior ? (Q.isDesign(prior) ? 'design' : 'prime') : null;
+  if (was && asked && asked !== was) fail(409, 'This proposal was priced from ' + (was === 'design' ? 'an Omega Maximus drawing' : 'an Omega Prime site') + '; start a new proposal to price the other.');
+  if (was) return was;
+  if (asked) return asked;
+  var prime = project && project.prime && typeof project.prime === 'object' && project.prime.layout;
+  return DQ.isDesign(project) && !prime ? 'design' : 'prime';
+}
+/* project → the saved drawing, what is on it, its plan, the server's cost */
+async function pricedDesign(db, P, now) {
+  var d = DQ.read(P.project);
+  var orgRec = data(await db.collection('omega_orgs').doc(P.org).get());
+  return { doc: d.doc, system: d.system, plan: d.plan, hash: d.hash, cost: DQ.price(d.doc, P.org, now), orgRec: orgRec };
+}
+/* a design's ladder is the proposal's own four steps: nothing after an
+   approval is promised, because no order is made from it */
+function designLadder(l) {
+  var steps = ((l && l.steps) || []).filter(function (s) { return s.phase === 'proposal'; });
+  var approved = steps.some(function (s) { return s.key === 'approved' && s.state === 'done'; });
+  return { steps: steps, current: approved ? null : (l && l.current) || null, complete: false, off: (l && l.off) || null, need: null, source: 'design',
+    note: approved ? DQ.NO_ORDER_NOTE : null };
+}
 async function events(db, id) {
   try { var q = await coll(db).doc(id).collection('events').orderBy('at', 'desc').limit(20).get(); return q.docs.map(function (d) { return d.data(); }).reverse(); }
   catch (e) { return []; }
@@ -246,7 +300,17 @@ async function events(db, id) {
 /* stale: the map or battery moved since the quote was priced. Only a quote
    that can still be saved or sent can be (Q.changeable): an approved quote
    is final, and telling the rep to save it again would be a dead end. */
-function staleAgainst(r, p) { return Q.changeable(r.status) && (!p || sourceHash(p) !== r.layoutHash); }
+/* what the project hashes to NOW, by the quote's own source; memo keeps one
+   drawing's hash for a list of rows on the same project */
+function hashNow(r, p, memo) {
+  if (!Q.isDesign(r)) return sourceHash(p);
+  var k = String(r.projectId);
+  if (memo && Object.prototype.hasOwnProperty.call(memo, k)) return memo[k];
+  var h = DQ.hashFor(p);
+  if (memo) memo[k] = h;
+  return h;
+}
+function staleAgainst(r, p, memo) { return Q.changeable(r.status) && (!p || hashNow(r, p, memo) !== r.layoutHash); }
 async function stale(db, r) {
   if (!Q.changeable(r.status)) return false;
   try { return staleAgainst(r, data(await db.collection('projects').doc(String(r.projectId)).get())); } catch (e) { return false; }
@@ -279,13 +343,21 @@ async function compose(db, caller, input, now, write) {
   var P = await ownProject(db, caller, prior ? prior.projectId : input.projectId);
   var st = await standing(db, caller, P.org, write);
   if (prior && prior.status === 'approved') fail(409, 'An approved quote cannot be edited; start a new quote for a change.');
-  await PRICE.gate(caller, P.org);
+  var design = sourceOf(P.project, input.source, prior) === 'design';
+  /* the gate is the source's own: Omega Maximus's module for a drawing,
+     the pricing gate (/api/price-site's) for a Prime site */
+  if (design) await PA.withModuleAnyPlan(caller, 'maximus', { orgId: P.org });
+  else await PRICE.gate(caller, P.org);
   E.rateLimit('customer-quote:' + P.org, 60);
-  var pr = await priced(db, caller, P, now);
+  var pr = design ? await pricedDesign(db, P, now) : await priced(db, caller, P, now);
   var id = prior ? prior.id : (write ? Q.newId() : null);
-  var rec = Q.compose({ id: id, orgId: P.org, projectId: P.id, quoteNo: prior ? prior.quoteNo : (id ? Q.quoteNo(pr.orgRec, P.org, id, now) : 'DRAFT'), rev: prior ? (prior.rev || 1) + (write ? 1 : 0) : 1,
-    status: 'draft', customer: input.customer, pricing: input.pricing, terms: input.terms, unit: pr.unit, layout: pr.layout, layoutHash: sourceHash(P.project), site: siteOf(P.project),
-    cost: pr.cost, seller: await sellerOf(db, P.org, pr.orgRec, caller, st.member) }, now);
+  var head = { id: id, orgId: P.org, projectId: P.id, quoteNo: prior ? prior.quoteNo : (id ? Q.quoteNo(pr.orgRec, P.org, id, now) : 'DRAFT'), rev: prior ? (prior.rev || 1) + (write ? 1 : 0) : 1,
+    status: 'draft', customer: input.customer, pricing: input.pricing, terms: input.terms };
+  var rec = design
+    ? Q.compose(Object.assign(head, { source: 'design', design: { system: pr.system, plan: pr.plan }, layoutHash: pr.hash, site: DQ.siteOf(P.project, pr.doc),
+        cost: pr.cost, seller: await sellerOf(db, P.org, pr.orgRec, caller, st.member) }), now)
+    : Q.compose(Object.assign(head, { unit: pr.unit, layout: pr.layout, layoutHash: sourceHash(P.project), site: siteOf(P.project),
+        cost: pr.cost, seller: await sellerOf(db, P.org, pr.orgRec, caller, st.member) }), now);
   rec.createdAt = prior ? prior.createdAt : now; rec.createdBy = prior ? prior.createdBy : caller.email;
   rec.updatedAt = now; rec.updatedBy = caller.email; rec.acceptance = null; rec.snapshot = null; rec.mailState = null; rec.handoff = null;
   rec.history = prior ? prior.history || [] : [];
@@ -321,11 +393,15 @@ async function send(db, caller, input, now) {
   var deliver = input.deliver == null ? 'email' : input.deliver;
   if (deliver !== 'email' && deliver !== 'link') fail(400, 'deliver must be email or link');
   if (['draft', 'sent', 'viewed', 'expired'].indexOf(r.status) < 0) fail(409, 'A ' + r.status + ' quote cannot be sent' + (r.status === 'withdrawn' || r.status === 'declined' ? '; save it again to reopen it' : ''));
-  if (await stale(db, r)) fail(409, 'The site changed in Omega Prime since this quote was priced; save the quote again to re-price it, then send it.');
+  var design = Q.isDesign(r);
+  if (await stale(db, r)) fail(409, design ? 'The drawing changed in Omega Maximus since this proposal was priced; save the proposal again to re-price it, then send it.'
+    : 'The site changed in Omega Prime since this quote was priced; save the quote again to re-price it, then send it.');
   /* a proposal priced on a battery the list has since stopped offering
      never goes out: its approval could make no order (Q.offered, the rule
      the hand-off runs) */
-  if (!Q.offered((await listOf(db, org, orgRec)).list, r.unit)) fail(409, Q.notListed(r.unit, orgRec && orgRec.name) + ' any more, so this proposal cannot go out on it. Choose the unit to quote on Omega Prime’s Proposal step, save the proposal, then send it.');
+  if (!design) {
+    if (!Q.offered((await listOf(db, org, orgRec)).list, r.unit)) fail(409, Q.notListed(r.unit, orgRec && orgRec.name) + ' any more, so this proposal cannot go out on it. Choose the unit to quote on Omega Prime’s Proposal step, save the proposal, then send it.');
+  }
   var wl = orgRec && orgRec.whiteLabel, wlOn = WL.isOn(wl), mailFrom = wlOn ? Q.email(wl.embed && wl.embed.mailFrom) : '';
   if (deliver === 'email') {
     if (!r.customer || !r.customer.email) fail(400, 'Add the customer’s email address to the quote, or send it as a link.');
@@ -443,6 +519,8 @@ async function runHandoff(db, r, by, now) {
 async function handoff(db, caller, input, now) {
   var r = await ownQuote(db, caller, input.id);
   await standing(db, caller, r.orgId, true);
+  /* a drawing is many things from many makers: no order is made from it */
+  if (Q.isDesign(r)) fail(409, 'This proposal was priced from an Omega Maximus drawing, so no Omega Logic order is made from it. Its approval is on record; place the order from your office.');
   if (r.status !== 'approved') fail(409, 'Only an approved quote is handed to Omega Logic.');
   if (r.handoff && r.handoff.orderId && !r.handoff.error) return { ok: true, handoff: r.handoff, quote: Q.tenantView(r, { events: await events(db, r.id) }) };
   var h = await runHandoff(db, r, caller.email, now);
@@ -479,6 +557,7 @@ async function replacementsOf(db, org, units) {
 async function ladderFor(db, r, now, cache) {
   cache = cache || {};
   var h = r.handoff || {}, order = null, units = [], replacements = [], products = [];
+  if (Q.isDesign(r)) return designLadder(T.ladder({ quote: r, order: null, units: [], replacements: [], products: [], now: now, office: null, manufacturer: null }));
   if (h.orderId) {
     order = data(await db.collection('orders').doc(String(h.orderId)).get());
     if (order && (order.sourceQuoteId !== r.id || order.sourceOrgId !== r.orgId)) order = null;
@@ -504,11 +583,11 @@ async function ladderFor(db, r, now, cache) {
    Bounded: only a row with an order reads anything more, one plant_units
    query an order, the catalog once an org. */
 async function rows(db, list, now) {
-  var pids = {}, projects = {}, cache = {};
+  var pids = {}, projects = {}, cache = {}, hashes = {};
   list.forEach(function (r) { if (r.projectId) pids[r.projectId] = 1; });
   await Promise.all(Object.keys(pids).map(function (pid) { return db.collection('projects').doc(pid).get().then(function (s) { projects[pid] = data(s); }, function () { projects[pid] = null; }); }));
   return Promise.all(list.map(async function (r) {
-    return Q.summaryRow(r, { stale: staleAgainst(r, projects[r.projectId]), stage: T.stage(await ladderFor(db, r, now, cache)) });
+    return Q.summaryRow(r, { stale: staleAgainst(r, projects[r.projectId], hashes), stage: T.stage(await ladderFor(db, r, now, cache)) });
   }));
 }
 /* Is this workspace on Omega Logic — the SAME rule the hand-off runs
@@ -539,7 +618,10 @@ async function tenantGet(db, caller, q, now) {
     var sp = await standing(db, caller, P.org, false);
     var got = await Promise.all([coll(db).where('orgId', '==', P.org).where('projectId', '==', P.id).get(), listOf(db, P.org)]);
     var list = got[0].docs.map(function (d) { return d.data(); }).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
-    return { quotes: await rows(db, list, now), logic: await logicStanding(caller, P.org, sp.member, now), unit: unitStanding(P.project, got[1]) };
+    var out = { quotes: await rows(db, list, now), logic: await logicStanding(caller, P.org, sp.member, now), unit: unitStanding(P.project, got[1]) };
+    /* an Omega Maximus drawing: said, so its page asks for the design source */
+    if (DQ.isDesign(P.project)) out.source = 'design';
+    return out;
   }
   if (q.list) {
     var org = caller.staff && q.org ? A.safeOrg(q.org) : caller.orgId;
@@ -607,6 +689,7 @@ async function approve(db, req, b, now) {
     var next = Object.assign({}, cur, { status: 'approved', acceptance: acc, updatedAt: now, updatedBy: 'customer', history: history(cur, { at: now, by: 'customer', action: 'approved', name: name }) });
     tx.set(ref, next);
     event(tx, db, cur.id, 'customer', 'Approved by ' + name + (title ? ', ' + title : ''));
+    if (Q.isDesign(cur)) event(tx, db, cur.id, 'system', 'No Omega Logic order was made: a proposal priced from an Omega Maximus drawing is ordered by your office');
     notify(tx, db, cur.orgId, 'quote-approved', 'Quote ' + cur.quoteNo + ' was approved by ' + name + (cur.customer.company ? ' (' + cur.customer.company + ')' : '') + '.', cur);
     tx.create(db.collection('omega_audit').doc(), { action: 'customer-quote-approve', orgId: cur.orgId, quoteId: cur.id, projectId: cur.projectId, by: 'customer', name: name, at: new Date(now).toISOString(), rev: cur.rev, snapshot: b.snapshot });
     return next;
@@ -614,8 +697,14 @@ async function approve(db, req, b, now) {
   if (outcome === 'expired') { r.status = 'expired'; await mirror(db, r); fail(409, 'This quote expired on ' + new Date(r.acceptance.validUntil).toISOString().slice(0, 10) + '; ask for a new one.'); }
   if (outcome === 'already') {
     /* a retried approval makes no second order; a hand-off that never ran gets its run */
-    if (!r.handoff) r.handoff = await runHandoff(db, r, 'customer', now);
+    if (!Q.isDesign(r) && !r.handoff) r.handoff = await runHandoff(db, r, 'customer', now);
     return { ok: true, repeat: true, quote: Q.customerView(r) };
+  }
+  if (Q.isDesign(r)) {
+    /* a drawing's approval is recorded and the rep told; no order is made */
+    await mirror(db, r);
+    await tellRep(db, r, { decision: 'approved', approvedBy: name + (title ? ', ' + title : '') });
+    return { ok: true, quote: Q.customerView(r) };
   }
   r.handoff = await runHandoff(db, r, 'customer', now);
   await mirror(db, r);
@@ -696,4 +785,4 @@ module.exports = A.handler(async function (req, res) {
     case 'handoff': return handoff(db, caller, input, now);
   }
 });
-module.exports._helpers = { tenantCatalog: tenantCatalog, unitsFor: unitsFor, siteOf: siteOf, sourceHash: sourceHash, sellerOf: sellerOf };
+module.exports._helpers = { tenantCatalog: tenantCatalog, unitsFor: unitsFor, siteOf: siteOf, sourceHash: sourceHash, sellerOf: sellerOf, sourceOf: sourceOf, designLadder: designLadder };

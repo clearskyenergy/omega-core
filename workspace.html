@@ -671,9 +671,19 @@ function launch(t) {
    and accepted"). */
 var PRIME_QUOTE_WORD = { draft: 'Proposal draft', sent: 'Proposal sent', viewed: 'Proposal viewed', approved: 'Proposal approved',
   declined: 'Proposal declined', expired: 'Proposal expired', withdrawn: 'Proposal withdrawn' };
+/* A proposal made from an Omega Maximus drawing: its standing is the
+   server's mirror on projects/{id}.maximusQuote, and the link opens the
+   Quote Desk on it (the card itself opens the drawing in Maximus). */
+function maximusRow(p) {
+  var q = p && p.maximusQuote && typeof p.maximusQuote === 'object' && p.maximusQuote.id ? p.maximusQuote : null;
+  if (!q) return '';
+  var st = String(q.status || '').replace(/[^a-z]/g, '');
+  return '<div class="prime-row"><a class="prime-q ' + st + '" href="' + esc('/rfq.html#customer-' + encodeURIComponent(q.id)) + '">'
+    + esc(PRIME_QUOTE_WORD[st] || 'Proposal') + (q.quoteNo ? ' · ' + esc(q.quoteNo) : '') + '</a></div>';
+}
 function primeRow(id, p) {
   var pr = p && p.prime && typeof p.prime === 'object' ? p.prime : null;
-  if (!pr) return '';
+  if (!pr) return maximusRow(p);
   var q = pr.quote && typeof pr.quote === 'object' && pr.quote.id ? pr.quote : null;
   var st = q ? String(q.status || '').replace(/[^a-z]/g, '') : '';
   var href = '/omega-prime?id=' + encodeURIComponent(id) + (q ? '&step=track&quote=' + encodeURIComponent(q.id) : '');

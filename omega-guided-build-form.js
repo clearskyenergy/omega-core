@@ -35,11 +35,19 @@
       { key: 'mode', label: 'Arrangement', type: 'select', value: 'btm', options: [['btm', 'Behind the meter'], ['fom', 'Front of the meter'], ['solar', 'Solar + storage']] },
       { key: 'kw', label: 'Battery kW', type: 'number', value: 1000, min: 50, max: 20000, step: 50 },
       { key: 'hours', label: 'Hours', type: 'number', value: 2, min: 0.5, max: 8, step: 0.5 },
-      { key: 'solarKw', label: 'Solar kW-AC at the inverter', type: 'number', value: '', min: 0, max: 20000, step: 10, advanced: true }
+      { key: 'solarKw', label: 'Solar kW-AC at the inverter', type: 'number', value: '', min: 0, max: 20000, step: 10, advanced: true },
+      /* blank is the reference 20 ft enclosure (about 5,000 kWh, 20 x 8 ft);
+         the planner draws as many as the energy needs */
+      { key: 'unitKwh', label: 'kWh per enclosure', type: 'number', value: '', min: 10, max: 10000, step: 10, advanced: true },
+      { key: 'unitLengthFt', label: 'Enclosure length (ft)', type: 'number', value: '', min: 2, max: 60, step: 0.5, advanced: true },
+      { key: 'unitWidthFt', label: 'Enclosure width (ft)', type: 'number', value: '', min: 2, max: 20, step: 0.5, advanced: true }
     ],
     topology: [
       { key: 'kw', label: 'Battery kW', type: 'number', value: 1000, min: 50, max: 20000, step: 50 },
-      { key: 'hours', label: 'Hours', type: 'number', value: 2, min: 0.5, max: 8, step: 0.5 }
+      { key: 'hours', label: 'Hours', type: 'number', value: 2, min: 0.5, max: 8, step: 0.5 },
+      { key: 'unitKwh', label: 'kWh per enclosure', type: 'number', value: '', min: 10, max: 10000, step: 10, advanced: true },
+      { key: 'unitLengthFt', label: 'Enclosure length (ft)', type: 'number', value: '', min: 2, max: 60, step: 0.5, advanced: true },
+      { key: 'unitWidthFt', label: 'Enclosure width (ft)', type: 'number', value: '', min: 2, max: 20, step: 0.5, advanced: true }
     ],
     l2: [
       { key: 'stalls', label: 'Stalls', type: 'number', value: 8, min: 1, max: 40, step: 1 },

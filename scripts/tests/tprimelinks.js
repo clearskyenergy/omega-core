@@ -59,6 +59,20 @@ assert.match(ours, /<a class="pt-chip order" href="\/omega-logic\?org=sunwave\.e
 var theirs = P.primeCell({ id: 'p6', prime: { order: { org: 'cleancell.us', id: 'prime_x', orderNo: 'PRM-1' } } });
 assert.ok(/<span class="pt-chip order">Omega Logic · PRM-1<\/span>/.test(theirs) && theirs.indexOf('/omega-logic?') < 0, 'an order in another workspace is named, never linked'); count++;
 
+/* a proposal made from an Omega Maximus drawing: the server's mirror is
+   projects/{id}.maximusQuote; the chip opens the Quote Desk on it, there is
+   no Prime chip and no Omega Logic chip (no order is made from it) */
+var mx = P.primeCell({ id: 'p7', editor: 'v2', maximusQuote: { id: 'qt-fedcba9876543210', quoteNo: 'SUNWAV-Q-20261229-EAD5C', rev: 2, status: 'viewed', sentAt: '2026-12-29T15:00:00.000Z' } });
+assert.match(mx, /<a class="pt-chip q viewed" href="\/rfq\.html#customer-qt-fedcba9876543210" onclick="event\.stopPropagation\(\)"/, 'a Maximus proposal opens the Quote Desk on that proposal'); count++;
+assert.match(mx, />Proposal viewed · [^<]+<\/a>/); assert.match(mx, /title="SUNWAV-Q-20261229-EAD5C rev 2 · made in Omega Maximus · open it in the Quote Desk"/); count += 2;
+assert.ok(mx.indexOf('omega-prime') < 0 && mx.indexOf('pt-chip prime') < 0 && mx.indexOf('pt-chip order') < 0, 'no Prime chip and no order chip on it'); count++;
+assert.equal(P.primeCell({ id: 'p8', maximusQuote: { status: 'sent' } }), '', 'a mirror with no id carries nothing'); count++;
+var mxBad = P.primeCell({ id: 'p9', maximusQuote: { id: 'qt-"><img src=x>', quoteNo: '<b>x</b>', status: 'sent" onmouseover="x' } });
+assert.ok(mxBad.indexOf('<img') < 0 && mxBad.indexOf('<b>') < 0 && !/\sonmouseover=/.test(mxBad), 'every string of it escaped'); count++;
+var both = P.primeCell({ id: 'p10', prime: { v: 2 }, maximusQuote: { id: 'qt-1', status: 'sent' } });
+assert.ok(both.indexOf('pt-chip prime') > 0 && both.indexOf('rfq.html') < 0, 'a project Prime made keeps Prime\'s own cell'); count++;
+assert.match(pj, /\|\| !!\(mq && String\(mq\.quoteNo\|\|''\)\.toLowerCase\(\)\.includes\(q\)\)/, 'search finds a project by its Maximus proposal number'); count++;
+
 /* the list wires them in: the row, the search on the quote number, the filter */
 assert.match(pj, /<div class="pt-addr">\$\{esc\(p\.address\|\|'—'\)\}<\/div>\$\{primeCell\(p\)\}<\/div>/, 'every row carries its Prime cell'); count++;
 assert.match(pj, /<option value="prime">Made in Omega Prime<\/option>/); assert.match(pj, /if \(sort === 'prime'\) filtered = filtered\.filter\(p => !!primeOf\(p\)\);/); count += 2;
@@ -78,5 +92,8 @@ var card = W.primeRow('p 2', { prime: { quote: { id: 'qt-9', quoteNo: 'Q-9', sta
 assert.match(card, /<a class="ows-pill sm ghost" href="\/omega-prime\?id=p%202">Omega Prime<\/a>/); count++;
 assert.match(card, /<a class="prime-q viewed" href="\/omega-prime\?id=p%202&amp;step=track&amp;quote=qt-9">Proposal viewed · Q-9<\/a>/, 'the card says where the proposal stands and opens Track on it'); count++;
 assert.match(ws, /'<\/div>' \+ primeRow\(c\.id, p\) \+ '<\/article>'/, 'every project card carries the row'); count++;
+var mrow = W.primeRow('p3', { editor: 'v2', maximusQuote: { id: 'qt-77', quoteNo: 'Q-77', status: 'approved' } });
+assert.match(mrow, /^<div class="prime-row"><a class="prime-q approved" href="\/rfq\.html#customer-qt-77">Proposal approved · Q-77<\/a><\/div>$/, 'a Maximus proposal\'s standing on the card, opening the Quote Desk on it'); count++;
+assert.equal(W.primeRow('p4', { maximusQuote: { status: 'sent' } }), '', 'and nothing for a mirror with no id'); count++;
 
 console.log('tprimelinks: ' + count + ' assertions passed');

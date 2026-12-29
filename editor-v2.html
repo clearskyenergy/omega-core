@@ -67,7 +67,9 @@
     display: flex; gap: 8px; align-items: center; height: var(--banner); padding: 0 12px;
     background: #F3F7FC; border-bottom: 1px solid var(--line); flex: none; min-width: 0; overflow-x: auto;
   }
-  #stages { display: flex; gap: 2px; align-items: center; min-width: 0; }
+  /* the tabs keep their width and the banner scrolls: squeezed, they ran on
+     under the next-step button and Outputs and Funding could not be tapped */
+  #stages { display: flex; gap: 2px; align-items: center; flex: none; }
   #stages button {
     border: 1px solid transparent; background: transparent; border-radius: 6px;
     padding: 4px 10px; font-weight: 700; font-size: 13px; min-height: 28px;
@@ -250,7 +252,7 @@
   }
   footer label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #B7C3D1; min-width: 0; }
   #cmd {
-    flex: 1; background: #0F1620; color: white; border: 1px solid #314052; border-radius: 4px;
+    flex: 1; min-width: 0; background: #0F1620; color: white; border: 1px solid #314052; border-radius: 4px;
     padding: 5px 8px; font-family: var(--mono); font-size: 13px;
   }
   #status { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
@@ -304,6 +306,29 @@
     .side-toggle { display: inline-flex; }
     #help-list { columns: 1; }
     .party { grid-template-columns: 1fr 1fr; }
+    /* the narrow tool rail: Polyline and Setback were cut off at its edge */
+    #tools { padding: 8px 3px; }
+    #tools .tool { padding: 7px 2px; font-size: 11px; text-align: center; }
+  }
+  /* A phone or a tablet upright. The header's buttons ran off the right
+     edge (Feedback and the Details drawer could not be reached), the
+     project name was squeezed to nothing and the status line was written
+     over the command line. Two header rows: the name and Details, then the
+     actions, which scroll sideways when they are wider than the screen. */
+  @media (max-width: 900px) {
+    :root { --header: 92px; }
+    header { flex-wrap: wrap; align-content: center; row-gap: 4px; padding: 4px 8px; }
+    .brand { flex: none; }
+    #project-name { flex: 1 1 0; margin-right: 78px; }
+    .head-actions { flex: 0 0 100%; overflow-x: auto; scrollbar-width: none; }
+    .head-actions::-webkit-scrollbar { display: none; }
+    .head-actions > * { flex: none; }
+    .head-actions .btn, #customer-btn { min-height: 36px; white-space: nowrap; }
+    #customer-btn { max-width: 124px; }
+    #btn-side { position: absolute; top: 6px; right: 8px; background: var(--white); }
+    #stages button, #next-action { min-height: 32px; }
+    footer label { font-size: 0; gap: 0; }
+    #status { max-width: 50vw; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { scroll-behavior: auto !important; transition: none !important; }
@@ -590,13 +615,15 @@
       <li><b>F3</b> snaps &nbsp; <b>F7</b> grid &nbsp; <b>F8</b> ortho</li>
       <li><b>Ctrl+Z / Ctrl+Y</b> undo / redo</li>
       <li><b>Ctrl+C / Ctrl+V</b> copy / paste</li>
-      <li><b>Ctrl+G</b> group &nbsp; <b>Delete</b> erase</li>
+      <li><b>Ctrl+G</b> group &nbsp; <b>Ctrl+Shift+G</b> ungroup</li>
+      <li><b>Ctrl+D</b> duplicate &nbsp; <b>Ctrl+A</b> select all &nbsp; <b>Delete</b> erase</li>
+      <li>A guided build in hand: <b>R</b> turns it, <b>Enter</b> puts it down, <b>Esc</b> puts it away</li>
       <li><b>Outputs</b> permit set and single-line</li>
       <li>Drag left→right encloses. Right→left crosses.</li>
       <li>Wheel zooms at the cursor. Space pans.</li>
       <li><b>Build</b> on the left &nbsp; <b>Run</b> and <b>Outputs</b> on the right</li>
       <li><b>3D</b> the site in 3D &nbsp; <b>2D</b> back to the plan</li>
-      <li>This page does not write a workspace. Site Map at /editor.html is unchanged.</li>
+      <li><b>Save to workspace</b> (Ctrl+S) keeps the project on your account. <b>Save here</b> keeps a copy in this browser.</li>
     </ul>
     <div class="row-actions"><button type="button" class="btn" id="help-close">Close</button></div>
   </div>
@@ -712,6 +739,10 @@
 <script src="omega-editor-v2-buildings.js"></script>
 <script src="omega-editor-v2-parcels.js"></script>
 <script src="omega-editor-v2-buildable.js"></script>
+<script src="omega-quote-deck.js"></script>
+<script src="omega-editor-v2-proposal.js"></script>
+<script src="omega-sha-doc.js"></script>
+<script src="omega-editor-v2-agreement.js"></script>
 <script src="omega-editor-v2-app.js"></script>
 <script>OmegaEditorV2App.boot();</script>
 </body>

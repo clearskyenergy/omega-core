@@ -563,6 +563,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Site Host Agreements (Omega Maximus, 2026-12-29): the agreement as
+    // sent, each signer's link key as a sha256, the signatures and the
+    // history. Admin SDK only, through /api/site-host-agreement: a signer
+    // reads it through the key-checked door, the workspace through its
+    // projection. sends/ falls to the default deny.
+    match /site_host_agreements/{agreementId} {
+      allow read, write: if false;
+    }
+
     // Hosting-capacity cache (api/hosting-capacity.js): a utility's published
     // figures per ~11 m cell, the territory answer and resolved service
     // names. Admin SDK only; a browser that could write it could put a
@@ -2420,6 +2429,10 @@ service cloud.firestore {
        transaction. A browser that could write it would reset its own limit.
        Stated, like the lines above. */
     match /omega_orgs/{orgId}/quote_counters/{counterId} { allow read, write: if false; }
+    /* A workspace's site-host-agreement sends per day
+       (api/site-host-agreement.js), counted in a transaction. A browser that
+       could write it would reset its own limit. Stated, like the lines above. */
+    match /omega_orgs/{orgId}/agreement_counters/{counterId} { allow read, write: if false; }
     /* Packaged usage counters (Phase 7): one document per billing cycle,
        counted by the producing endpoints in a transaction and idempotent by
        client id (the events subcollection). A browser that could write it

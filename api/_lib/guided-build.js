@@ -150,13 +150,61 @@ function conduit(a, b, spec) {
     ]
   };
 }
+/* A run through the points given, in order; a point that repeats the one
+   before it is dropped, so a straight run stays two points. */
+function run(pts, spec) {
+  var out = [], i, p, q;
+  for (i = 0; i < pts.length; i++) {
+    p = { x: round1(pts[i].x), y: round1(pts[i].y) };
+    q = out[out.length - 1];
+    if (!q || q.x !== p.x || q.y !== p.y) out.push(p);
+  }
+  return { type: 'conduit', layer: 'conduit', spec: spec || 'RMC', pts: out };
+}
+function midY(e) { return e.y + e.h / 2; }
 function row(origin, items, gap) {
-  var x = origin.x, equipment = [], conduits = [], i, spec, ent, prev = null;
+  var x = origin.x, equipment = [], conduits = [], i, j, spec, ent, prev = null, blk, next, rowOf, busX;
   for (i = 0; i < items.length; i++) {
     spec = items[i];
+    if (spec.units && spec.units.qty > 1) {
+      /* a battery of several enclosures stands in the chain as one block:
+         fed from the piece before it and feeding the piece after it a row
+         at a time, on a run beside the block, never through an enclosure */
+      next = items[i + 1];
+      blk = block(spec, x, origin.y, 1, gap);
+      for (j = 0; j < blk.list.length; j++) equipment.push(blk.list[j]);
+      conduits = conduits.concat(blk.links(spec.spec || (next && next.spec)));
+      if (prev && spec.spec) {
+        busX = x - gap / 2;
+        for (j = 0; j < blk.rows.length; j++) {
+          rowOf = blk.rows[j];
+          conduits.push(run([
+            { x: prev.x + prev.w, y: midY(prev) }, { x: busX, y: midY(prev) },
+            { x: busX, y: midY(rowOf[0]) }, { x: rowOf[0].x, y: midY(rowOf[0]) }
+          ], spec.spec));
+        }
+      }
+      prev = blk;
+      x += blk.w + gap;
+      continue;
+    }
     ent = equip(spec, x, origin.y);
     equipment.push(ent);
-    if (prev && spec.spec) conduits.push(conduit(prev, ent, spec.spec));
+    if (prev && spec.spec) {
+      if (prev.rows) {
+        busX = prev.x + prev.w + gap / 2;
+        for (j = 0; j < prev.rows.length; j++) {
+          rowOf = prev.rows[j];
+          rowOf = rowOf[rowOf.length - 1];
+          conduits.push(run([
+            { x: rowOf.x + rowOf.w, y: midY(rowOf) }, { x: busX, y: midY(rowOf) },
+            { x: busX, y: midY(ent) }, { x: ent.x, y: midY(ent) }
+          ], spec.spec));
+        }
+      } else {
+        conduits.push(conduit(prev, ent, spec.spec));
+      }
+    }
     prev = ent;
     x += spec.w + gap;
   }
@@ -289,8 +337,85 @@ function autolayout(input) {
 }
 
 /* ── BESS ──────────────────────────────────────────────────────────── */
-function bessPad(kw, kwh) {
-  return { key: 'bess', label: 'BESS', w: 20, h: 8, kw: kw, kwh: kwh, spec: null };
+/* How many enclosures a battery is drawn as. Every size from 50 kW to
+   20 MW was ONE 20 x 8 ft box, so a 40 MWh battery stood on the ground of
+   one container (Tommy, 2026-12-29: "when I place a battery down ... it is
+   properly sized"). The REFERENCE is the current generation's 20 ft
+   liquid-cooled LFP enclosure: 6,058 x 2,438 mm (19.9 x 8.0 ft) carrying
+   about 5 MWh, the figure several makers' datasheets agree on. It is a
+   reference, never a product: the summary says so, and the form's "kWh per
+   enclosure" with the enclosure's own length and width replace it with the
+   product's figures. A battery under one enclosure's energy is one
+   enclosure, exactly as before. */
+var BESS_REF = { kwh: 5000, w: 20, h: 8, max: 48 };
+function bessUnits(input, kwh) {
+  var unit = optNum(input.unitKwh);
+  var own = !!(unit && unit > 0);
+  var each = own ? clamp(unit, 10, 10000, BESS_REF.kwh) : BESS_REF.kwh;
+  var len = optNum(input.unitLengthFt), wid = optNum(input.unitWidthFt);
+  return {
+    qty: Math.max(1, Math.ceil(kwh / each - 1e-9)),
+    each: each,
+    w: len && len > 0 ? clamp(len, 2, 60, BESS_REF.w) : BESS_REF.w,
+    h: wid && wid > 0 ? clamp(wid, 2, 20, BESS_REF.h) : BESS_REF.h,
+    reference: !own
+  };
+}
+function tooMany(id, u) {
+  return fail(id, 'That battery is ' + u.qty + ' enclosures at ' + u.each + ' kWh each, and one build places at most ' + BESS_REF.max + '. Raise the kWh per enclosure, or build it in parts.');
+}
+/* what the summary and the choices say about the enclosures */
+function unitsLine(u) {
+  if (u.qty === 1 && u.reference) return '';
+  /* short: the status bar carries this and then how to put the build down */
+  if (u.reference) {
+    return ' Drawn as ' + u.qty + ' reference 20 ft enclosures (up to ' + BESS_REF.kwh +
+      ' kWh each; set kWh per enclosure for your product).';
+  }
+  return ' Drawn as ' + u.qty + ' enclosure' + (u.qty === 1 ? '' : 's') + ' of ' + u.w + ' x ' + u.h + ' ft at up to ' + u.each + ' kWh each, as entered.';
+}
+function unitsChoice(u) {
+  return choice('Enclosures', u.qty + ' x ' + u.w + ' x ' + u.h + ' ft' + (u.reference ? ' (reference)' : ''));
+}
+/* the i-th of n equal shares of a whole number, the shares adding up to it */
+function share(total, n, i) {
+  var base = Math.floor(total / n), rem = total - base * n;
+  return i < rem ? base + 1 : base;
+}
+/* The enclosures as a block near square on the ground, long sides facing,
+   `gap` clear between them. dir +1 stacks the rows toward +y from y0, -1
+   toward -y. rows[r] is that row west to east. */
+function block(spec, x0, y0, dir, gap) {
+  var u = spec.units, w = u.w, h = u.h;
+  var nRows = Math.min(u.qty, Math.max(1, Math.ceil(Math.sqrt(u.qty * (w + gap) / (h + gap)))));
+  var nCols = Math.ceil(u.qty / nRows);
+  var list = [], rows = [], i, r, c, e;
+  for (i = 0; i < u.qty; i++) {
+    r = Math.floor(i / nCols); c = i % nCols;
+    e = equip({
+      key: spec.key, label: spec.label + ' ' + (i + 1), w: w, h: h,
+      kw: share(spec.kw || 0, u.qty, i), kwh: share(spec.kwh || 0, u.qty, i)
+    }, x0 + c * (w + gap), y0 + dir * r * (h + gap));
+    list.push(e);
+    if (!rows[r]) rows[r] = [];
+    rows[r].push(e);
+  }
+  return {
+    rows: rows, list: list, x: x0, y: dir > 0 ? y0 : y0 - (nRows - 1) * (h + gap),
+    w: nCols * w + (nCols - 1) * gap, h: nRows * h + (nRows - 1) * gap,
+    /* each enclosure to the next one east of it in its row */
+    links: function (specName) {
+      var out = [], a, b;
+      if (!specName) return out;
+      for (a = 0; a < rows.length; a++) for (b = 1; b < rows[a].length; b++) out.push(conduit(rows[a][b - 1], rows[a][b], specName));
+      return out;
+    }
+  };
+}
+function bessPad(kw, kwh, u) {
+  var pad = { key: 'bess', label: 'BESS', w: u ? u.w : BESS_REF.w, h: u ? u.h : BESS_REF.h, kw: kw, kwh: kwh, spec: null };
+  if (u) pad.units = u;
+  return pad;
 }
 function bess(input) {
   var mode = input.mode === 'fom' || input.mode === 'solar' ? input.mode : 'btm';
@@ -298,10 +423,12 @@ function bess(input) {
   var hours = clamp(input.hours, 0.5, 8, 2);
   var kwh = Math.round(kw * hours);
   var o = originOf(input);
-  if (mode === 'solar') return bessSolar(input, o, kw, kwh, hours);
+  var u = bessUnits(input, kwh);
+  if (u.qty > BESS_REF.max) return tooMany('bess', u);
+  if (mode === 'solar') return bessSolar(input, o, kw, kwh, hours, u);
   var chain = BESS_CHAIN[mode];
   var nodes = {
-    bess: bessPad(kw, kwh),
+    bess: bessPad(kw, kwh, u),
     xfmr: { key: 'transformer', label: 'Step-up transformer', w: 8, h: 6, spec: chain.legs.xfmr },
     disco: { key: 'disco', label: 'AC disconnect', w: 3, h: 2, spec: chain.legs.disco },
     panel: { key: 'panel', label: 'Switchgear', w: 10, h: 4, spec: chain.legs.panel },
@@ -312,20 +439,24 @@ function bess(input) {
   for (i = 0; i < chain.seq.length; i++) items.push(nodes[chain.seq[i]]);
   var laid = row(o, items, 6);
   return finish('bess', {
-    line: chain.label + ', ' + kw + ' kW / ' + kwh + ' kWh.',
-    mode: mode, kw: kw, kwh: kwh, hours: hours
+    line: chain.label + ', ' + kw + ' kW / ' + kwh + ' kWh.' + unitsLine(u),
+    mode: mode, kw: kw, kwh: kwh, hours: hours, enclosures: u.qty, enclosureKwh: u.each, enclosureReference: u.reference
   }, laid.equipment, laid.conduits, [
     choice('Arrangement', chain.label),
     choice('Battery', kw + ' kW / ' + kwh + ' kWh')
-  ]);
+  ].concat(u.qty > 1 || !u.reference ? [unitsChoice(u)] : []));
 }
-function bessSolar(input, o, kw, kwh, hours) {
+function bessSolar(input, o, kw, kwh, hours, u) {
   var solarKw = optNum(input.solarKw);
+  /* the battery stands clear of the chain, its first enclosure where the one
+     box always stood and the rest stacked away from the chain */
+  var blk = block({ key: 'bess', label: 'BESS AC block', kw: kw, kwh: kwh, units: u }, o.x + 28, o.y - 8 - u.h, -1, 6);
+  if (u.qty === 1) blk.list[0].label = 'BESS AC block';
   var nodes = {
     service: equip({ key: 'poi', label: 'Utility point of interconnection', w: 4, h: 4 }, o.x, o.y),
     utilxfmr: equip({ key: 'transformer', label: 'Utility service transformer', w: 8, h: 6 }, o.x + 12, o.y),
     mainswgr: equip({ key: 'panel', label: 'Main switchgear', w: 10, h: 4 }, o.x + 28, o.y),
-    acblock: equip({ key: 'bess', label: 'BESS AC block', w: 20, h: 8, kw: kw, kwh: kwh }, o.x + 28, o.y - 16),
+    acblock: blk.list[0],
     pvinv: equip({ key: 'pcs', label: 'Solar inverter', w: 8, h: 4, kw: solarKw || 0 }, o.x + 46, o.y),
     loads: equip({ key: 'panel', label: 'Building loads', w: 8, h: 4 }, o.x + 46, o.y + 12)
   };
@@ -342,13 +473,25 @@ function bessSolar(input, o, kw, kwh, hours) {
     a = nodes[link[0]]; b = nodes[link[1]];
     if (a && b) conduits.push(conduit(a, b, link[2]));
   }
+  /* the other enclosures follow the pieces the chain always had, so a
+     battery of one is the six pieces it was; each further row is tied to
+     the first on a run west of the block */
+  var first = blk.rows[0][0], busX = blk.x - 3, r;
+  for (i = 1; i < blk.list.length; i++) equipment.push(blk.list[i]);
+  conduits = conduits.concat(blk.links('EV-FEEDER'));
+  for (r = 1; r < blk.rows.length; r++) {
+    conduits.push(run([
+      { x: blk.rows[r][0].x, y: midY(blk.rows[r][0]) }, { x: busX, y: midY(blk.rows[r][0]) },
+      { x: busX, y: midY(first) }, { x: first.x, y: midY(first) }
+    ], 'EV-FEEDER'));
+  }
   return finish('bess', {
-    line: 'Solar + storage, ' + kw + ' kW / ' + kwh + ' kWh battery.',
-    mode: 'solar', kw: kw, kwh: kwh, hours: hours, solarKw: solarKw
+    line: 'Solar + storage, ' + kw + ' kW / ' + kwh + ' kWh battery.' + unitsLine(u),
+    mode: 'solar', kw: kw, kwh: kwh, hours: hours, solarKw: solarKw, enclosures: u.qty, enclosureKwh: u.each, enclosureReference: u.reference
   }, equipment, conduits, [
     choice('Arrangement', 'Solar + storage'),
     choice('Battery', kw + ' kW / ' + kwh + ' kWh')
-  ]);
+  ].concat(u.qty > 1 || !u.reference ? [unitsChoice(u)] : []));
 }
 
 /* ── full topology ─────────────────────────────────────────────────── */
@@ -356,9 +499,11 @@ function topology(input) {
   var kw = Math.round(clamp(input.kw, 50, 20000, 1000));
   var hours = clamp(input.hours, 0.5, 8, 2);
   var kwh = Math.round(kw * hours);
+  var u = bessUnits(input, kwh);
+  if (u.qty > BESS_REF.max) return tooMany('topology', u);
   var items = [
     { key: 'poi', label: 'Point of connection', w: 4, h: 4, spec: null },
-    { key: 'bess', label: 'BESS', w: 20, h: 8, kw: kw, kwh: kwh, spec: 'BAT-DC' },
+    { key: 'bess', label: 'BESS', w: u.w, h: u.h, kw: kw, kwh: kwh, spec: 'BAT-DC', units: u },
     { key: 'transformer', label: 'Transformer', w: 8, h: 6, spec: 'AC-FEED' },
     { key: 'meter', label: 'Meter', w: 2, h: 1.5, spec: 'EMT-BMS' },
     { key: 'panel', label: 'Panelboard', w: 8, h: 3, spec: 'AC-FEED' },
@@ -367,12 +512,12 @@ function topology(input) {
   ];
   var laid = row(originOf(input), items, 6);
   return finish('topology', {
-    line: 'Full topology, ' + kw + ' kW / ' + kwh + ' kWh.',
-    kw: kw, kwh: kwh, nodes: items.length
+    line: 'Full topology, ' + kw + ' kW / ' + kwh + ' kWh.' + unitsLine(u),
+    kw: kw, kwh: kwh, nodes: items.length, enclosures: u.qty, enclosureKwh: u.each, enclosureReference: u.reference
   }, laid.equipment, laid.conduits, [
     choice('Chain', 'Point of connection, battery, transformer, meter, panel, EMS, utility'),
     choice('Battery', kw + ' kW / ' + kwh + ' kWh')
-  ]);
+  ].concat(u.qty > 1 || !u.reference ? [unitsChoice(u)] : []));
 }
 
 /* ── Level 2 and DCFC ─────────────────────────────────────────────── */
@@ -448,6 +593,9 @@ function compute(input) {
     if (seq[i] === 'bess' && bessKw != null && bessHours != null && bessKw > 0 && bessHours > 0) {
       spec.kw = Math.round(bessKw);
       spec.kwh = Math.round(bessKw * bessHours);
+      /* a sized battery is the enclosures its energy needs (BESS_REF) */
+      spec.units = bessUnits({}, spec.kwh);
+      if (spec.units.qty > BESS_REF.max) return tooMany('compute', spec.units);
     }
     items.push(spec);
   }
@@ -467,9 +615,11 @@ function engineering(input) {
   var kw = Math.round(clamp(input.kw, 50, 20000, 1000));
   var hours = clamp(input.hours, 0.5, 8, 2);
   var kwh = Math.round(kw * hours);
+  /* no figure entered: the reference enclosure (BESS_REF), where it was one
+     container for any size up to 160 MWh */
   var unit = optNum(input.unitKwh);
-  var each = unit && unit > 0 ? unit : kwh;
-  var qty = Math.max(1, Math.min(24, Math.ceil(kwh / each)));
+  var each = unit && unit > 0 ? unit : BESS_REF.kwh;
+  var qty = Math.max(1, Math.min(24, Math.ceil(kwh / each - 1e-9)));
   var per = Math.round(kwh / qty);
   var items = [], i, step;
   for (i = 0; i < ENG_SEQ.length; i++) {

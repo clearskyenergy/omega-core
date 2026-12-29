@@ -402,4 +402,44 @@ check(V.pickMesh(pickScene, emptyCam, 1.2, 800, 640, emptyScr.x, emptyScr.y) ===
   check(n180.W.x > n180.E.x, 'from the north, west is on the right');
   check(w270.S.x > w270.N.x, 'from the west, south is on the right');
 })();
+/* The names over the 3D view never lie on one another. Each was once
+   counted 84 px wide whatever it said, so a long name covered its
+   neighbours and a site's conduit runs stacked into a column of pills. */
+(function () {
+  var placed = [], w = 1440, h = 690;
+  var long = 'Utility point of interconnection', halfLong = V.tagHalf(long), halfShort = V.tagHalf('BESS');
+  check(halfLong > 100 && halfShort < 30 && halfLong > halfShort * 3, 'a name is as wide as what it says');
+  var a = V.nudgeTag(700, 300, placed, w, h, halfLong);
+  var b = V.nudgeTag(790, 300, placed, w, h, halfShort);
+  check(a && a.y === 300, 'the first name is where its object is');
+  check(b && b.y === 277, 'a short name 90 px along is under the long one, so it is lifted a line');
+  var c = V.nudgeTag(700 + halfLong + halfShort + 6, 300, placed, w, h, halfShort);
+  check(c && c.y === 300, 'a name that clears the long one stays put');
+  var i, last = null, shown = 0;
+  for (i = 0; i < 12; i++) { last = V.nudgeTag(700, 300, placed, w, h, V.tagHalf('Conduit')); if (last) shown++; }
+  check(shown < 12 && last === null, 'a pile of names at one point is not stacked without end: the rest are left off');
+  var j, clash = 0;
+  for (i = 0; i < placed.length; i++) for (j = i + 1; j < placed.length; j++) {
+    if (Math.abs(placed[i].x - placed[j].x) < placed[i].half + placed[j].half && Math.abs(placed[i].y - placed[j].y) < 21) clash++;
+  }
+  check(clash === 0, 'and no two names that are shown share a place');
+  var order = V.markerOrder([
+    { id: 'c1', label: 'Conduit', rank: 3 }, { id: 'b1', label: 'BESS', rank: 0 }, { id: 'g1', label: 'Building', rank: 1 },
+    { id: 'c2', label: 'Conduit', rank: 3 }, { id: 't1', label: 'Transformer', rank: 0 }
+  ], 'c2').map(function (m) { return m.id; });
+  check(order.join(',') === 'c2,b1,t1,g1,c1', 'the selected name is placed first, then the gear, the buildings, the runs last, each in the drawing\'s order');
+  var edge = V.nudgeTag(3, 400, [], 390, 600, V.tagHalf('Transformer'));
+  check(edge && edge.x - V.tagHalf('Transformer') >= 4, 'a name at the edge of the view is kept whole on it');
+  var far = V.nudgeTag(388, 400, [], 390, 600, V.tagHalf('Transformer'));
+  check(far && far.x + V.tagHalf('Transformer') <= 386, 'at either edge');
+  /* an upright phone sees less of the site across: the opening view stands
+     back until it fits; a wide screen is left as it was */
+  function hostOf(w, h) { return { getBoundingClientRect: function () { return { width: w, height: h }; } }; }
+  check(V.standBack(hostOf(1440, 690)) === 1 && V.standBack(hostOf(1280, 510)) === 1, 'a wide screen opens at the distance it always did');
+  var phone = V.standBack(hostOf(390, 594));
+  check(phone > 2 && phone < 2.4, 'an upright phone stands back about twice as far (' + phone.toFixed(2) + ')');
+  /* at that distance the 45 degree lens shows the site's span and more across */
+  check(1.05 * phone * Math.tan(Math.PI / 8) * (390 / 594) * 2 >= 1.2, 'so the whole site is across the screen, not its middle');
+  check(V.standBack(hostOf(100, 4000)) === 3.2 && V.standBack(null) === 1 && V.standBack(hostOf(0, 0)) === 1, 'bounded, and a host with no size changes nothing');
+})();
 console.log('teditorv23d: ' + n + ' checks passed');

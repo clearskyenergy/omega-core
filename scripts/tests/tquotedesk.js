@@ -481,6 +481,29 @@ const made = cardFor(Object.assign({}, AQ, { stale: false, handoff: { orderNo: '
 ok(!/Retry hand-off/.test(made) && !/new proposal/.test(made), 'one whose order is made offers no retry, and one that did not move says nothing of it');
 ok(/chip stale/.test(cardFor(Object.assign({}, VQ, { status: 'declined', stale: true }), T0)), 'a declined quote that moved can still be saved, so it is flagged');
 ok(/Not handed off yet/.test(S.cqDetailHtml({ quote: { status: 'approved', handoff: null } })), 'Details says an approved quote is not handed off yet');
+/* a proposal made from an Omega Maximus drawing (the door marks it source
+   'design'): it opens in Maximus, never Prime; an approval makes no Omega
+   Logic order, so no retry, no order link and no offer; the stale words name
+   the editor that made it */
+const DQ0 = { id: 'qt-2222222222222222', quoteNo: 'NW-Q-20261229-DSGN1', rev: 1, status: 'sent', source: 'design', customer: { company: 'Drawn Co' }, sellTotal: '$2,148,298',
+  sentAt: T0, viewCount: 1, validUntil: '2027-01-28', projectId: 'p-max', stale: true, stage: null, handoff: null };
+S.CQ_LOGIC = { on: true, canAdd: false, url: '/omega-logic?org=northwind.example' };
+const dh = cardFor(DQ0, T0 + DAYMS);
+checkHtml(dh, 'a Maximus proposal\'s card balances');
+ok(/<a class="btn ghost" href="\/editor-v2\?id=p-max">Open in Maximus<\/a>/.test(dh) && !/omega-prime/.test(dh) && !/Open in Prime/.test(dh), 'a Maximus proposal opens in Maximus, never in Prime');
+ok(/title="The design in Omega Maximus changed after this quote was saved"/.test(dh) && /Open the drawing in Maximus, open Client proposal under Outputs and save it again before you send it\./.test(dh) && !/Omega Prime/.test(dh), 'its stale words name Maximus and where the proposal is');
+const da = cardFor(Object.assign({}, DQ0, { status: 'approved', stale: false, decidedAt: T0 + DAYMS }), T0 + 2 * DAYMS);
+checkHtml(da, 'an approved Maximus proposal\'s card balances');
+ok(!/Retry hand-off/.test(da) && !/cqRetry/.test(da) && !/Open in Omega Logic/.test(da) && !/has not reached Omega Logic/.test(da), 'approved, it offers no hand-off retry and no order link: no order is made from it');
+ok(/No Omega Logic order is made from a Maximus proposal: your office places the order\./.test(da), 'and says the office places the order');
+S.CQ_LOGIC = { on: false, canAdd: true, url: '/workspace#module-logic-office', module: 'logic-office' };
+ok(!/Add Omega Logic/.test(cardFor(Object.assign({}, DQ0, { status: 'approved', stale: false }), T0)), 'nor is Omega Logic offered on it');
+const das = cardFor(Object.assign({}, DQ0, { status: 'approved', stale: true }), T0);
+ok(/The design in Omega Maximus changed after this quote was approved\./.test(das) && /a change is a new proposal, saved in Maximus\./.test(das), 'an approved one whose drawing moved on says a change is a new proposal, in Maximus');
+const dd = S.cqDetailHtml({ quote: { status: 'approved', source: 'design', handoff: null, fulfilment: { automatic: false, note: 'An approval of this proposal is recorded and you are told.' } }, logic: { on: false, canAdd: true, url: '/workspace#module-logic-office' } });
+ok(/An approval of this proposal is recorded and you are told\./.test(dd) && !/Not handed off/.test(dd) && !/Add Omega Logic/.test(dd), 'Details says what an approval does in the server\'s words, and never "not handed off"');
+ok(/Open in Prime/.test(cardFor(Object.assign({}, DQ0, { source: 'prime' }), T0)) && /Open in Prime/.test(cardFor(VQ, T0)), 'any other quote still opens in Prime');
+S.CQ_LOGIC = null;
 /* Omega Logic as the door says on every read (logic {on, canAdd, url}):
    on, the order or else the workspace's office; off, the Modules card for an
    owner or administrator, and who to ask for anyone else (no purchase link) */
