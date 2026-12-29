@@ -4686,7 +4686,10 @@ const _CFG = {
      Google Maps Platform > Map Management > Create Map ID > Vector, then
      enable Tilt + Rotation). Without a vector Map ID, GPS Placement falls
      back to classic draggable Markers and 3D tilt is unavailable. */
-  googleMapsMapId: ""
+  /* 2026-12-29: the platform's own vector Map ID (Tilt + Rotation), in the
+     Maps key's project, so 3D Review works on every host that serves this
+     page without a per-browser setting. Settings > API Keys still wins. */
+  googleMapsMapId: "7fc4941eb4ace50c2cdcb087"
 };
 
 /* --- API KEY OVERRIDE ------------------------------------------------
