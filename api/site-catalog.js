@@ -234,7 +234,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
      brand is the workspace's own name as its page shows it: words on the caller's own document, never a lookup. */
   function text(v,n){return String(v==null?'':v).replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,n);}
   /* the photograph is the map's own tiles (feasibility.js mapFrame), fetched here so they sit inside the file */
-  var getImage=deps.image||function(url){return fetch(url,{signal:AbortSignal.timeout(9000)}).then(function(r){if(!r.ok||!/image\/jpe?g/i.test(r.headers.get('content-type')||''))throw new Error('no image');return r.arrayBuffer();}).then(function(a){var buf=Buffer.from(a);if(buf.length<300||buf.length>3000000||buf[0]!==0xFF||buf[1]!==0xD8)throw new Error('no image');return buf;});};
+  var getImage=deps.image||tileImage;
   var maps=study.maps||{},im=await Promise.all(['site','region'].map(function(k){
     var tl=maps[k]&&Array.isArray(maps[k].tiles)?maps[k].tiles:[];
     return Promise.all(tl.map(function(t){return quiet(function(){return getImage(t.url);}).then(function(x){return x.err||!x.v?null:{data:x.v,x:t.x,y:t.y,w:t.w,h:t.h};});})).then(function(a){a=a.filter(Boolean);return {v:a.length?{tiles:a}:null};});
@@ -243,6 +243,22 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var file=await require('./_lib/pptx').build(deck);
   var name='Feasibility 1 - '+(text(study.site.address,80).replace(/[^A-Za-z0-9 ,.-]/g,'').replace(/\s+/g,' ').trim()||'site')+'.pptx';
   return {study:study,deck:{name:name,slides:deck.slides.length,type:'application/vnd.openxmlformats-officedocument.presentationml.presentation',base64:file.toString('base64')}};
+}
+/* ONE TILE OF THE AERIAL, read here: a JPEG from the satellite map's own tile service and nothing else. */
+var TILE_URL=/^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d{1,2}\/\d{1,7}\/\d{1,7}$/;
+function tileImage(url){return fetch(url,{signal:AbortSignal.timeout(9000)}).then(function(r){if(!r.ok||!/image\/jpe?g/i.test(r.headers.get('content-type')||''))throw new Error('no image');return r.arrayBuffer();}).then(function(a){var buf=Buffer.from(a);if(buf.length<300||buf.length>3000000||buf[0]!==0xFF||buf[1]!==0xD8)throw new Error('no image');return buf;});}
+/* THE STUDY'S AERIAL, CARRIED IN THE PAGE (2026-12-29, Tommy, after the tiles were laid and the photograph still did
+   not show: "the aerial photo still isn't showing get it done"): the study's window is a document of its own, and a
+   photograph it has to fetch for itself is one more thing that can fail there. The page reads each tile where the
+   satellite map already loads them and writes it into the study; a tile the browser could not read is asked for
+   here. Only the study's own tile addresses are fetched (TILE_URL), sixty a call, and a tile that does not answer
+   is left out, never an error. */
+async function readAerial(b,deps){
+  var list=Array.isArray(b.tiles)?b.tiles:[],seen={},urls=[],i;
+  for(i=0;i<list.length&&urls.length<60;i++){var u=String(list[i]||'');if(TILE_URL.test(u)&&!seen[u]){seen[u]=1;urls.push(u);}}
+  var get=(deps&&deps.image)||tileImage,out={};
+  await Promise.all(urls.map(function(u){return get(u).then(function(buf){out[u]=buf.toString('base64');},function(){});}));
+  return {tiles:out};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
    less the queue ahead of it. Holds are the browser's ledger, not the server's. */
@@ -338,6 +354,7 @@ module.exports=A.handler(async function(req,res){
   if(b.action==='circuit')return readCircuit(A.db(),org,set,b,caller);
   if(b.action==='context')return readContext(A.db(),org,set,b,caller,req);
   if(b.action==='feasibility')return readFeasibility(A.db(),org,set,b,caller,req);
+  if(b.action==='aerial')return readAerial(b);
   if(b.action==='label'){
     if(!manages)throw A.httpError(403,'Only a workspace owner or administrator, or ClearSky staff, may name the listings');
     var word=typeof b.label==='string'?b.label.trim():null;
@@ -670,5 +687,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
 }
-module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,liveVicinity:liveVicinity,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,readAerial:readAerial,liveVicinity:liveVicinity,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};
