@@ -18,7 +18,7 @@ var server = http.createServer(function(req,res) {
     var page = await browser.newPage({viewport:{width:1440,height:1000}}), errors=[];
     var runServer = require('./_lib/editor-v2-server.js').create({zip:'85042'}), parcelPosts = 0, buildPosts = [];
     page.on('pageerror', function(e) { errors.push(e.message); });
-    var stored = {};
+    var stored = {}, solarDown = true;
     function decoded(v) { if(v.mapValue)return unpack(v.mapValue.fields);if(v.arrayValue)return(v.arrayValue.values||[]).map(decoded);if('nullValue'in v)return null;return v.stringValue!==undefined?v.stringValue:v.doubleValue!==undefined?v.doubleValue:v.booleanValue; }
     function unpack(v) {var o={};Object.keys(v).forEach(function(k){o[k]=decoded(v[k]);});return o;}
     await page.route('**/*', function(route) {
@@ -35,8 +35,10 @@ var server = http.createServer(function(req,res) {
       if(url.startsWith(base) && !url.includes('/api/')) return route.continue();
       if(url.includes('/api/editor-v2-component-cost')) return route.fulfill({json:require('../api/_lib/editor-v2-component-cost')(route.request().postDataJSON())});
       if(url.includes('/api/editor-v2-3d-config')) return route.fulfill({json:{photorealistic:false}});
-      /* Run: the real cost engine and the real value-stack handler */
-      if(url.includes('/api/cost-rollup')||url.includes('/api/value-stack')) return runServer.answer(url,route.request().postDataJSON()).then(function(r){return route.fulfill({status:r.status,json:r.json});});
+      /* Run: the real cost engine, the real value-stack handler and the real
+         solar design, which the first Run below finds down (solarDown) */
+      if(url.includes('/api/solar-design')&&solarDown) return route.abort();
+      if(url.includes('/api/cost-rollup')||url.includes('/api/value-stack')||url.includes('/api/solar-design')) return runServer.answer(url,route.request().postDataJSON()).then(function(r){return route.fulfill({status:r.status,json:r.json});});
       /* Parcel lines: no Regrid on this server; the parcel under a point is a
          100 ft lot around it, in /api/parcel's own shape */
       /* the eight guided builds: the REAL planner (api/_lib/guided-build.js) */
@@ -87,6 +89,29 @@ var server = http.createServer(function(req,res) {
     assert(/solar design did not answer/i.test(analyzed.body),'the solar run that could not answer says so');
     assert.deepStrictEqual(runServer.calls.map(function(c){return c.path;}),['/api/cost-rollup','/api/value-stack'],'Run asks the cost engine and the value stack once each');
     await page.screenshot({path:path.join(out,'run.png')});
+    /* The solar year is for the array AS DRAWN (2026-12-29: it was for a
+       second, denser layout of the outline, 998 kW-DC where 603 are drawn).
+       The real design, asked the page's own question, answers for the
+       kW-DC the drawing shows, and Analyze says so. */
+    solarDown = false;
+    runServer.calls.length = 0;
+    await page.click('#btn-run');
+    await page.waitForFunction(function(){var d=OmegaEditorV2App.debug().solar.design;return d&&d.basis==='drawing';},null,{timeout:60000});
+    await page.waitForFunction(function(){var h=document.getElementById('run-head');return h&&/^Run on /.test(h.textContent);},null,{timeout:30000});
+    var year=await page.evaluate(function(){var x=OmegaEditorV2App.debug().solar;return {shown:x.shown,arrays:x.arrays,sd:x.design,body:document.getElementById('analyze-body').innerText,stale:!!document.querySelector('#analyze-body .fold-body .run-stale')};});
+    var solarAsk=runServer.calls.filter(function(c){return c.path==='/api/solar-design';});
+    var stackAsk=runServer.calls.filter(function(c){return c.path==='/api/value-stack';})[0];
+    assert(year.shown>0&&year.sd.kwDc===year.shown&&year.sd.drawnKwDc===year.shown&&year.sd.asDrawn===true,'the solar year is for the '+year.shown+' kW-DC on the drawing (the run answered for '+year.sd.kwDc+')');
+    assert(solarAsk.length===1&&solarAsk[0].body.arrays&&solarAsk[0].body.arrays.length===year.arrays&&!solarAsk[0].body.boundary,'every array on the drawing was sent, as drawn');
+    assert(stackAsk&&stackAsk.body.solarKw===year.shown,'the value stack and the solar year read the same kW-DC');
+    assert(year.body.indexOf('For the '+year.shown+' kW-DC on the drawing, as drawn.')>=0&&!year.stale,'Analyze says the year is for the drawing, as drawn');
+    assert(year.body.indexOf('Year 1 '+Math.round(year.sd.acKwh).toLocaleString()+' kWh AC')>=0&&!/solar design did not answer/i.test(year.body),'with the year it came back with');
+    assert(Math.abs(year.sd.acKwh-year.sd.specificYield*year.shown)<0.06*year.shown+1,'year-one kWh is the yield times the drawn kW-DC');
+    console.log('  solar year: '+year.shown+' kW-DC drawn, '+Math.round(year.sd.acKwh).toLocaleString()+' kWh, '+year.sd.specificYield+' kWh/kW');
+    assert(year.body.indexOf('Year 1 '+Math.round(year.sd.acKwh).toLocaleString()+' kWh AC, from the solar design on the array as drawn.')>=0,'the summary carries the same year');
+    await page.evaluate(function(){var b=document.getElementById('btn-solar-report');if(b)b.scrollIntoView({block:'center'});});
+    await page.screenshot({path:path.join(out,'run-solar.png')});
+    await page.evaluate(function(){var h=document.getElementById('run-head');if(h)h.scrollIntoView({block:'start'});});
     await page.click('#stages [data-stage="design"]');
     await page.click('#btn-3d');
     await page.waitForFunction(function(){return OmegaEditorV2View3D.isOpen();});
@@ -318,8 +343,11 @@ var server = http.createServer(function(req,res) {
     /* View › Icons: each piece drawn as what it is, the switch remembered;
        off again, the plain boxes come back */
     var canvasSum=function(){var c=document.getElementById('cv'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,h=0;for(var i=0;i<d.length;i+=7)h=(h*31+d[i])>>>0;return h;};
+    /* the plan repaints a frame after a tab change (the Site tab shades the
+       buildable area), so read the canvas once it has stopped changing */
+    var settled=async function(){var a=await page.evaluate(canvasSum),b,i;for(i=0;i<25;i++){await page.waitForTimeout(80);b=await page.evaluate(canvasSum);if(a===b)return b;a=b;}return a;};
     await page.click('#stages [data-stage="site"]');
-    var plainSum=await page.evaluate(canvasSum);
+    var plainSum=await settled();
     await page.click('[data-act="icons"]');
     await page.waitForTimeout(150);
     var iconState=await page.evaluate(function(){return {on:OmegaEditorV2App.debug().icons,pressed:document.querySelector('[data-act="icons"]').getAttribute('aria-pressed'),kept:localStorage.getItem('omegaMaximusIcons')};});
@@ -327,7 +355,7 @@ var server = http.createServer(function(req,res) {
     assert.notStrictEqual(await page.evaluate(canvasSum),plainSum,'with Icons on the equipment is drawn differently');
     await page.click('[data-act="icons"]');
     await page.waitForTimeout(150);
-    assert.strictEqual(await page.evaluate(canvasSum),plainSum,'off again, the drawing is exactly as it was');
+    assert.strictEqual(await settled(),plainSum,'off again, the drawing is exactly as it was');
     /* A new project: Find on the map opens on the block around the point
        (it opened on one roof, 280 ft across), the photo is laid at that
        scale (past 24 tiles it used to go blank), the Site tab's own switch

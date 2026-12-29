@@ -10,6 +10,9 @@
  *                            sign-in and geocoding stood in for: the caller
  *                            is staff (the gate is tvalueapi's to test) and
  *                            a map point reverse-geocodes to `zip`
+ *   POST /api/solar-design → api/_lib/solar-design.js design(), the engine
+ *                            the route calls once the caller may have it
+ *                            (the gate is tmaximusaccess's to test)
  *
  * Nothing here reaches the network. answer(url, body) resolves
  * { status, json } and never rejects.
@@ -21,6 +24,7 @@ var ROOT = path.join(__dirname, '..', '..');
 var VT = require(path.join(ROOT, 'api/_lib/verify-token.js'));
 var GEO = require(path.join(ROOT, 'api/_lib/geocode.js'));
 var EC = require(path.join(ROOT, 'api/_lib/editor-cost.js'));
+var SD = require(path.join(ROOT, 'api/_lib/solar-design.js'));
 
 function create(opts) {
   opts = opts || {};
@@ -52,6 +56,7 @@ function create(opts) {
     calls.push({ path: p, body: body });
     if (p === '/api/cost-rollup') return Promise.resolve({ status: 200, json: EC.rollup(JSON.parse(JSON.stringify(body || {}))) });
     if (p === '/api/value-stack') return handler(VS, body);
+    if (p === '/api/solar-design') return Promise.resolve({ status: 200, json: SD.design(JSON.parse(JSON.stringify(body || {}))) });
     return Promise.resolve({ status: 404, json: { ok: false, error: 'Not stood in for this check: ' + p } });
   }
 

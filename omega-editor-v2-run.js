@@ -210,10 +210,14 @@
         });
       }).then(function () {
         var Solar = root.OmegaEditorV2Solar;
-        if (!(s.arrayCount > 0) || !Solar || !Solar.design) return null;
+        /* the year is for the solar the drawing shows: every array, and a
+           solar block placed as equipment */
+        if (!(s.solarKwDc > 0) || !Solar || !Solar.design) return null;
         return Solar.design(doc).then(function (r3) {
-          if (r3 && r3.ok) fields.solarDesign = r3.meta;
-          else notes.solar = (r3 && r3.error) || 'The solar design did not run.';
+          if (r3 && r3.ok) {
+            fields.solarDesign = r3.meta;
+            if (r3.note) notes.solar = r3.note;
+          } else notes.solar = (r3 && r3.error) || 'The solar design did not run.';
         });
       }).then(function () {
         fields.lastRun = { at: at, sig: sig, notes: notes };

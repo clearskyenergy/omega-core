@@ -2287,6 +2287,24 @@ working; only what a person reads says Omega Maximus.
   easement) is signed separately. `scripts/test-site-host-agreement.js`,
   `scripts/render-site-host-agreement.js`. Design and the not-built list for
   both documents: `docs/MAXIMUS-CLIENT-DOCUMENTS.md`.
+- **The solar year is for the array as drawn** (2026-12-29, Tommy: "fix the
+  solar production figure so it matches what's drawn"; it was for a second,
+  denser layout of the first array's outline, 998 kW-DC on the sample where
+  603 are drawn). ONE layout rule, `omega-editor-v2-geom.js layoutArray`:
+  the editor draws with it (`D.arrayLayout`) and `api/_lib/solar-design.js`
+  reads it by a literal `require`. The browser sends EVERY array as drawn
+  (`omega-editor-v2-solar.js payload`: outline, mount, setback, coverage,
+  table size, kW target, a kW typed by hand; each solar block with its kW;
+  the obstructions on a layer switched on) and the engine runs the year on
+  the kW-DC the drawing shows, at the 3D view's tilt (`G.arrayTilt`), rows
+  due south, never re-packed or re-aimed. The answer carries `drawnKwDc`
+  and `asDrawn`; another module on the same tables, or an array too small
+  to string (`left[]`), is said in words on the report and on Analyze,
+  never shown as the drawing's year. With nothing drawn the outline's
+  potential is answered and stored nowhere. The outline road (`boundary`
+  with no `arrays`) is unchanged for `solar-site-main.js`. A year kept from
+  before this reads in red on Analyze until it is run again.
+  `scripts/tests/tsolardrawn.js`; `docs/MAXIMUS-CLIENT-DOCUMENTS.md` §5.
 - **A download is text unless it is a PDF** (2026-12-29, the quality pass:
   `docs/MAXIMUS-CLIENT-DOCUMENTS.md` §4 lists what was fixed and what was
   found and left): `download()` once sent any string with a high character
