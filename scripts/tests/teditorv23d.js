@@ -257,6 +257,29 @@ for (i = 0; i < grid.wires.length; i++) if (grid.wires[i].label === '69 kV') cro
 check(crossed, 'a transmission line that crosses the parcel is kept');
 check(grid.yard && grid.yard.x >= 0 && grid.yard.x <= 200 && grid.yard.y >= 0 && grid.yard.y <= 120, 'an off-site substation sits on the edge of the model');
 check(grid.yard.label.indexOf('RUPPERS') >= 0, 'the substation keeps its published name');
+/* The pointer to the substation (2026-12-29, Tommy, of a red line drawn
+   through a warehouse in 3D: "why is the line going through the building").
+   It starts at the gear, never under a building, goes round every building
+   between it and the substation, and is named as a direction. */
+var ptr = null;
+for (i = 0; i < grid.wires.length; i++) if (grid.wires[i].pointer) ptr = grid.wires[i];
+var poiObj = seen(builtScene.objects, 'e_poi2');
+check(ptr && Math.abs(ptr.pts[0].x - poiObj.x) < 1e-6 && Math.abs(ptr.pts[0].y - poiObj.y) < 1e-6, 'the substation pointer starts at the point of interconnection');
+check(ptr && ptr.label === 'To substation' && /not a conductor/.test(ptr.note) && /RUPPERS/.test(ptr.note), 'the pointer says it is a direction, not a conductor: ' + (ptr && ptr.note));
+var noPoi = { objects: [{ key: 'bess', label: 'BESS', x: 20, y: 20 }], prisms: [], bounds: { cx: 100, cy: 60 } };
+var fromBess = V.placeGrid([], far, noPoi, { minX: 0, minY: 0, maxX: 200, maxY: 120 }, built.anchor).wires[0];
+check(fromBess.pts[0].x === 20 && fromBess.pts[0].y === 20, 'with no point of interconnection the pointer starts at the placed gear, not the middle of the drawing');
+var shed = { kind: 'building', ring: [{ x: 60, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 80 }, { x: 60, y: 80 }] };
+var shedBox = { minX: 60, minY: 0, maxX: 120, maxY: 80 };
+function crossesShed(pts) { for (var q = 1; q < pts.length; q++) if (V.segEntersBox(pts[q - 1], pts[q], shedBox) >= 0) return true; return false; }
+check(crossesShed([{ x: 20, y: 40 }, { x: 180, y: 40 }]), 'the straight line does cross the building (the test can fail)');
+var round = V.pointerPath({ x: 20, y: 40 }, { x: 180, y: 40 }, [shed]);
+check(round.length > 2 && !crossesShed(round), 'the pointer goes round a building between the gear and the substation: ' + JSON.stringify(round));
+check(round[round.length - 1].x === 180 && round[round.length - 1].y === 40, 'and still ends at the substation mark');
+var under = V.pointerPath({ x: 90, y: 70 }, { x: 180, y: 10 }, [shed]);
+check(under.length > 2 && !crossesShed(under.slice(1)), 'a start under a building leaves by the nearest wall and then keeps off it: ' + JSON.stringify(under));
+check(V.pointerPath({ x: 0, y: 100 }, { x: 180, y: 100 }, [shed]).length === 2, 'a clear run stays one straight segment');
+
 /* A line near the site that does not cross it is named too. HIFLD writes an
    unknown voltage as -999999, which read "-999999 kV" on a real site
    (802 S 51st Ave, Phoenix, 2026-11-09): no figure is "Line", never a number. */

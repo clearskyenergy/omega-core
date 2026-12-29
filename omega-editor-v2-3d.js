@@ -1004,9 +1004,15 @@
         meshId = 'grid-line-' + i;
         var w = opts.wires[i];
         var wc = hex(w.color || '#E8590C');
-        for (k = 1; k < w.pts.length; k++) {
-          a = w.pts[k - 1]; b = w.pts[k];
-          var ya = ground(a.x, a.y) + 14, yb = ground(b.x, b.y) + 14;
+        /* a published line hangs at 14 ft; the pointer to the substation is a
+           mark on the ground, dashed, so it never reads as a conductor */
+        var lift = w.pointer ? 1.5 : 14;
+        var bits = w.pointer ? dashes(w.pts, 14, 10) : null, parts = [];
+        if (bits) parts = bits;
+        else for (k = 1; k < w.pts.length; k++) parts.push([w.pts[k - 1], w.pts[k]]);
+        for (k = 0; k < parts.length; k++) {
+          a = parts[k][0]; b = parts[k][1];
+          var ya = ground(a.x, a.y) + lift, yb = ground(b.x, b.y) + lift;
           lines.push([[a.x, ya, a.y], [b.x, yb, b.y], wc]);
           var vx = b.x - a.x, vz = b.y - a.y, vl = Math.sqrt(vx * vx + vz * vz) || 1;
           var ox = -vz / vl * 1.2, oz = vx / vl * 1.2;
@@ -1536,7 +1542,7 @@
     if (hit.id.indexOf('grid-line-') === 0) {
       var idx = +hit.id.slice(10);
       var wire = view.wires && view.wires[idx];
-      showCard({ id: hit.id, kind: 'grid', key: 'line', label: wire && wire.label || 'Transmission line', note: wire && wire.note || '' });
+      showCard({ id: hit.id, kind: 'grid', key: 'line', label: wire && (wire.name || wire.label) || 'Transmission line', note: wire && wire.note || '' });
       return;
     }
     if (view.opts.onSelection && hit.id !== 'grid-sub') view.opts.onSelection(view.selection.slice());
@@ -1652,7 +1658,7 @@
     if (id.indexOf('grid-line-') === 0) {
       var idx = +id.slice(10);
       var wire = view.wires && view.wires[idx];
-      showCard({ id: id, kind: 'grid', key: 'line', label: wire && wire.label || 'Transmission line', note: wire && wire.note || '' });
+      showCard({ id: id, kind: 'grid', key: 'line', label: wire && (wire.name || wire.label) || 'Transmission line', note: wire && wire.note || '' });
       return;
     }
     view.selection = [id];
@@ -2298,6 +2304,7 @@
         added++;
       }
       view.perf.buildings = added;
+      if (added) reroutePointers();
       if (added) paintCredit();
       rebuild();
     }, function () {});
@@ -2409,6 +2416,127 @@
     t = Math.max(8, t - pull);
     return { x: from.x + dx * t, y: from.y + dy * t };
   }
+  /* ---- the pointer to the substation: where it starts, and round buildings ---- */
+  var POINTER_FROM = ['poi', 'meter', 'switchgear', 'transformer', 'pcs', 'bess', 'charger'];
+  function pointerOrigin(scene) {
+    var objs = scene.objects || [], i, k;
+    for (k = 0; k < POINTER_FROM.length; k++) {
+      for (i = 0; i < objs.length; i++) {
+        if (objs[i].key === POINTER_FROM[k] && finite(objs[i].x) && finite(objs[i].y)) {
+          return { x: objs[i].x, y: objs[i].y, label: objs[i].label || 'the ' + POINTER_FROM[k] };
+        }
+      }
+    }
+    return { x: scene.bounds.cx, y: scene.bounds.cy, label: '' };
+  }
+  function buildingBoxes(prisms) {
+    var out = [], i, k, r, bx, PAD = 6;
+    for (i = 0; i < (prisms || []).length; i++) {
+      r = prisms[i].ring;
+      if (prisms[i].kind !== 'building' || !r || r.length < 3) continue;
+      bx = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      for (k = 0; k < r.length; k++) {
+        if (r[k].x < bx.minX) bx.minX = r[k].x;
+        if (r[k].x > bx.maxX) bx.maxX = r[k].x;
+        if (r[k].y < bx.minY) bx.minY = r[k].y;
+        if (r[k].y > bx.maxY) bx.maxY = r[k].y;
+      }
+      bx.minX -= PAD; bx.minY -= PAD; bx.maxX += PAD; bx.maxY += PAD;
+      out.push(bx);
+    }
+    return out;
+  }
+  function inBox(p, bx) { return p.x > bx.minX + 0.01 && p.x < bx.maxX - 0.01 && p.y > bx.minY + 0.01 && p.y < bx.maxY - 0.01; }
+  /* where a segment enters the inside of a box (0..1), or -1: Liang-Barsky */
+  function segEntersBox(a, b, bx) {
+    var e = 0.01, t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y, i;
+    var p = [-dx, dx, -dy, dy];
+    var q = [a.x - (bx.minX + e), (bx.maxX - e) - a.x, a.y - (bx.minY + e), (bx.maxY - e) - a.y];
+    for (i = 0; i < 4; i++) {
+      if (Math.abs(p[i]) < 1e-12) { if (q[i] < 0) return -1; continue; }
+      var t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return -1; if (t > t0) t0 = t; }
+      else { if (t < t0) return -1; if (t < t1) t1 = t; }
+    }
+    return t1 - t0 > 1e-9 ? t0 : -1;
+  }
+  function dist2d(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+  function routeRound(a, b, boxes, depth) {
+    var i, first = null, firstT = 2, t;
+    for (i = 0; i < boxes.length; i++) {
+      if (inBox(a, boxes[i]) || inBox(b, boxes[i])) continue;
+      t = segEntersBox(a, b, boxes[i]);
+      if (t >= 0 && t < firstT) { firstT = t; first = boxes[i]; }
+    }
+    if (!first || depth <= 0) return [b];
+    var c = [
+      { x: first.minX, y: first.minY }, { x: first.maxX, y: first.minY },
+      { x: first.maxX, y: first.maxY }, { x: first.minX, y: first.maxY }
+    ];
+    var best = null, bestLen = Infinity, j, len, n;
+    function clear(p, q) { return segEntersBox(p, q, first) < 0; }
+    for (i = 0; i < 4; i++) {
+      if (clear(a, c[i]) && clear(c[i], b)) {
+        len = dist2d(a, c[i]) + dist2d(c[i], b);
+        if (len < bestLen) { bestLen = len; best = [c[i]]; }
+      }
+      for (n = 0; n < 2; n++) {
+        j = (i + (n ? 1 : 3)) % 4;
+        if (clear(a, c[i]) && clear(c[j], b)) {
+          len = dist2d(a, c[i]) + dist2d(c[i], c[j]) + dist2d(c[j], b);
+          if (len < bestLen) { bestLen = len; best = [c[i], c[j]]; }
+        }
+      }
+    }
+    if (!best) return [b];
+    var out = [], from = a;
+    for (i = 0; i < best.length; i++) { out = out.concat(routeRound(from, best[i], boxes, depth - 1)); from = best[i]; }
+    return out.concat(routeRound(from, b, boxes, depth - 1));
+  }
+  function pointerPath(from, to, prisms) {
+    var boxes = buildingBoxes(prisms), pts = [{ x: from.x, y: from.y }], start = pts[0], i, bx;
+    /* a start under a building leaves it by the nearest wall first */
+    for (i = 0; i < boxes.length; i++) {
+      bx = boxes[i];
+      if (!inBox(start, bx)) continue;
+      var exits = [
+        { x: bx.minX, y: start.y }, { x: bx.maxX, y: start.y },
+        { x: start.x, y: bx.minY }, { x: start.x, y: bx.maxY }
+      ];
+      exits.sort(function (p, q) { return dist2d(start, p) - dist2d(start, q); });
+      start = exits[0];
+      pts.push(start);
+      break;
+    }
+    return pts.concat(routeRound(start, { x: to.x, y: to.y }, boxes, 5));
+  }
+  function reroutePointers() {
+    var i, w;
+    for (i = 0; view && i < (view.wires || []).length; i++) {
+      w = view.wires[i];
+      if (w.pointer && w.from && w.to) w.pts = pointerPath(w.from, w.to, view.scene.prisms);
+    }
+  }
+  /* a path cut into dashes: [[a, b], ...] */
+  function dashes(pts, on, off) {
+    var out = [], k, a, b, len, t, carry = 0, draw = true;
+    for (k = 1; k < pts.length; k++) {
+      a = pts[k - 1]; b = pts[k];
+      len = dist2d(a, b);
+      if (len < 1e-6) continue;
+      t = 0;
+      while (t < len - 1e-6) {
+        var want = (draw ? on : off) - carry, step = Math.min(want, len - t);
+        if (draw) out.push([
+          { x: a.x + (b.x - a.x) * t / len, y: a.y + (b.y - a.y) * t / len },
+          { x: a.x + (b.x - a.x) * (t + step) / len, y: a.y + (b.y - a.y) * (t + step) / len }
+        ]);
+        t += step;
+        if (step >= want - 1e-9) { draw = !draw; carry = 0; } else carry += step;
+      }
+    }
+    return out;
+  }
   function placeGrid(feats, sub, scene, box, anchor) {
     var wires = [], crossed = 0, i, k, path, pts, clipped, kv, color, ends, note, local, piece;
     scene = scene || { objects: [], bounds: { cx: 0, cy: 0 } };
@@ -2468,10 +2596,19 @@
       var inside = sub.x >= box.minX && sub.x <= box.maxX && sub.y >= box.minY && sub.y <= box.maxY;
       var at = inside ? { x: sub.x, y: sub.y } : rimPoint({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, sub, box);
       yard = { x: at.x, y: at.y, label: (sub.name || 'Substation') + (sub.kv ? ' ' + Math.round(sub.kv) + ' kV' : '') };
-      var poi = null;
-      for (i = 0; i < (scene.objects || []).length; i++) if (scene.objects[i].key === 'poi') poi = scene.objects[i];
-      var origin = poi || { x: scene.bounds.cx, y: scene.bounds.cy };
-      wires.push({ pts: [origin, at], color: '#B3261E', label: '', note: '' });
+      /* The pointer to the substation. It starts at the point of
+         interconnection, else at the gear nearest the grid side, and only
+         with nothing placed at the middle of the drawing (which on a real
+         site was under the building). It goes round buildings, is dashed,
+         and says what it is: a direction, never a circuit path. */
+      var origin = pointerOrigin(scene);
+      var miles = sub.mi != null && isFinite(sub.mi) ? ', ' + (+sub.mi).toFixed(2) + ' mi' : '';
+      wires.push({
+        pointer: true, from: { x: origin.x, y: origin.y }, to: { x: at.x, y: at.y },
+        pts: pointerPath(origin, at, scene.prisms),
+        color: '#B3261E', label: 'To substation', name: 'Direction to substation',
+        note: 'The direction from ' + (origin.label || 'the drawing') + ' to the nearest published substation, ' + (sub.name || 'unnamed') + miles + '. A pointer, not a conductor, a circuit path or a route.'
+      });
     }
     return { wires: wires, yard: yard };
   }
@@ -2620,6 +2757,8 @@
     pickMesh: pickMesh,
     clipPath: clipPath,
     placeGrid: placeGrid,
+    pointerPath: pointerPath,
+    segEntersBox: segEntersBox,
     sync: sync,
     open: open,
     close: close,
