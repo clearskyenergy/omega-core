@@ -78,6 +78,10 @@ ok(!HA.FIELDS.some(function (f) { return /bank|routing|account number|ein|tax id
   var z = await JSZip.loadAsync(built.buffer), doc = await z.file('word/document.xml').async('string'), hdr = await z.file('word/header1.xml').async('string');
   ok(built.rebranded && /Host LLC/.test(doc) && /OTHER CAPITAL LLC/.test(hdr) && !/drawing/.test(hdr), 'the document is filled and on the tenant\u2019s paper, header included');
   eq(fs.readFileSync(tpl).toString('base64'), before, 'the template is never changed');
+  var own = await CLI.build(fs.readFileSync(tpl), { writtenFor: FROM, tenant: { name: 'Stand-In Developer Co', legalName: 'Stand-In Developer Co LLC', short: 'SDC' }, terms: { fom: true } });
+  var oz = await JSZip.loadAsync(own.buffer), od = await oz.file('word/document.xml').async('string'), oh = await oz.file('word/header1.xml').async('string');
+  ok(!own.rebranded && /drawing/.test(oh) && /STAND-IN DEVELOPER CO</.test(oh), 'a legal name longer than the trade name is the same party: its letterhead and mark stay');
+  ok(/by Stand-In Developer Co LLC, a/.test(od) && !/LLC LLC/.test(od) && !/Stand-In Developer Co(?! LLC)/.test(od), 'and the contract names the legal entity, once');
   var vals = path.join(dir, 'v.json'); fs.writeFileSync(vals, JSON.stringify({ writtenFor: FROM, tenant: { legalName: 'Stand-In Developer Co' }, site: { name: '1 Test St: Elgin/IL' }, terms: { fom: true } }));
   var out = JSON.parse(cp.execFileSync(process.execPath, [path.join(__dirname, '..', 'host-agreement.js'), '--template', tpl, '--values', vals, '--out', path.join(dir, 'out')], { encoding: 'utf8' }));
   ok(out.ok && !out.rebranded && /^DRAFT Site Host Agreement - 1 Test St Elgin IL\.docx$/.test(out.name) && fs.existsSync(out.file), 'the file is a DRAFT named for the site, with a safe name');
