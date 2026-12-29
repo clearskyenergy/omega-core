@@ -645,7 +645,8 @@
     }
     var nx = area.x + area.w - 0.45, ny = area.y + 0.15;
     paper.text(nx, ny + 0.12, 8, 'N', 'middle', NAVY);
-    paper.text(nx + 0.16, ny + 0.42, 6, 'TRUE NORTH', 'start', NAVY);
+    /* on the plan's side of the arrow: the notes column starts just past it */
+    paper.text(nx - 0.16, ny + 0.42, 6, 'TRUE NORTH', 'end', NAVY);
     paper.line(nx, ny + 0.16, nx, ny + 0.55, 1, NAVY);
     paper.line(nx, ny + 0.16, nx - 0.06, ny + 0.28, 0.8, NAVY);
     paper.line(nx, ny + 0.16, nx + 0.06, ny + 0.28, 0.8, NAVY);

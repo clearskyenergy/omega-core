@@ -2164,6 +2164,11 @@ working; only what a person reads says Omega Maximus.
   the spot it was offered (Enter) and the DCFC build moved by hand to the
   frontage, turned with R and clicked down, each asserted clear of the
   building and inside the lot line.
+  Since 2026-12-29 the building is the one FEMA brings with the lot line (a
+  planted strip is what is marked by hand), a DCFC build must come out at the
+  kW its form shows (a drawn battery's kW once filled the charger's box:
+  `omega-editor-v2-build.js carried`), 3D is reopened until the USGS ground is
+  in, and a page that runs over fails the build.
   It needs the network, so it is retaken by running it after an editor
   change, like the Site Map guide; the cover mark is
   `scripts/guides/assets/omega-glow.jpg`.
