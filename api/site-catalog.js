@@ -223,7 +223,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var pick=rr[1].err?null:F.circuitFor(rr[1].v,card.circuit&&card.circuit.id);
   var h=rr[1].err?{ok:false,error:rr[1].err}:G.fromHosting(pick.resp),hl=rr[7].err?{ok:false,error:rr[7].err}:G.fromHosting(rr[7].v);
   var readH=function(x){return x.ok&&x.hosting&&x.hosting.coverage==='read';};
-  if(!readH(h)&&readH(hl)){h=hl;pick=null;}   /* the storage side did not answer: the study stands on what the load side read, as it did before */
+  if(!readH(h)&&readH(hl)){pick=F.batteryCircuit(rr[7].v,card.circuit&&card.circuit.id);h=G.fromHosting(pick.resp);}   /* the storage side did not answer: the battery's circuit is found in what the load side read */
   if(h.ok){s.hosting=h.hosting;if(h.utility)s.utility=h.utility;}else s.errors.push({source:'hosting-capacity',message:h.error});
   if(!hl.ok&&h.ok&&h!==hl)s.errors.push({source:'hosting-capacity (load side)',message:hl.error});
   var fv=rr[3].v&&rr[3].v.value||null;

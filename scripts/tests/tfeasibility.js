@@ -175,7 +175,9 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   ok('compute alone stands on the circuit with the most load, named; the two together are counted on the battery\'s circuit', /Circuit Z13786 shows 950 kW of load free/.test(dec(kingAll, 'compute').reasons[0]) && /leaves 160 kW of the 560 kW of load free/.test(dec(kingAll, 'together').reasons.join(' ')), [dec(kingAll, 'compute').reasons, dec(kingAll, 'together').reasons]);
   var kdown = Object.assign({}, deps, { hosting: function (x) { return x.mode === 'storage' ? Promise.reject(new Error('timed out')) : kingDoor(x); } });
   var king5 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('Z13731') }, kc2, { headers: {} }, kdown)).study;
-  ok('the storage ask failing never fails the study: it stands on what the load ask read', king5.facts.circuit === 'Z13786' && king5.facts.loadKw === 950, king5.facts);
+  ok('the storage ask failing: the battery is still judged on the card\'s circuit, never on the one with the most load', king5.facts.circuit === 'Z13731' && king5.facts.storageKw === 560 && king5.recommendation.decision !== 'no-go', king5.facts);
+  var king6 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('') }, kc2, { headers: {} }, kdown)).study;
+  ok('and with no circuit on the card, on the one with the most for storage', king6.facts.circuit === 'Z13731' && king6.facts.storageKw === 560, king6.facts);
   var JSZip = require(path.join(ROOT, 'vendor/screening-jszip.min.js')), asked = [];
   var deps1 = Object.assign({}, deps, { parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]], apn: '010-1', acres: 2.5, county: 'Franklin', source: 'county' } }); },
     structures: function () { return Promise.resolve({ ok: true, list: [], source: 'test' }); },

@@ -88,6 +88,15 @@ function circuitFor(resp, id) {
   }
   return { resp: resp, count: cc.length, card: cc.length ? 'not-published' : '' };
 }
+/* the load side's answer read for a battery, when the storage side did not
+   answer: the card's circuit, else the one with the most for storage. Never
+   the door's own `best` there, which is the one with the most LOAD. */
+function batteryCircuit(resp, id) {
+  var p = circuitFor(resp, id), b = resp && resp.body, cc = b && Array.isArray(b.circuits) ? b.circuits : [], at = -1, i, k;
+  if (p.card === 'used' || !b || b.coverage !== 'read') return p;
+  for (i = 0; i < cc.length; i++) { k = cc[i] ? num(cc[i].storageKw) : null; if (k != null && (at < 0 || k > num(cc[at].storageKw))) at = i; }
+  return at < 0 ? p : { resp: { status: resp.status, body: Object.assign({}, b, { best: at }) }, count: p.count, card: p.card };
+}
 function powerOf(screen, card, extra) {
   var h = screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, c = card && card.circuit || {};
   var hl = extra && extra.hostingLoad && extra.hostingLoad.coverage === 'read' ? extra.hostingLoad : null;
@@ -624,4 +633,4 @@ function compose(inp) {
     disclaimer: 'A first screen from public data and the utility\'s published maps. It decides whether a site earns the next study; it confirms nothing. Capacity is confirmed by the utility, fiber by a carrier, zoning by the planning department, and every legal item by its owner.' };
 }
 
-module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, BESS: BESS, PROGRAM: PROGRAM, vicinityWords: vicinityWords, wordsFor: wordsFor, compose: compose, powerOf: powerOf, circuitFor: circuitFor, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };
+module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, BESS: BESS, PROGRAM: PROGRAM, vicinityWords: vicinityWords, wordsFor: wordsFor, compose: compose, powerOf: powerOf, circuitFor: circuitFor, batteryCircuit: batteryCircuit, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };
