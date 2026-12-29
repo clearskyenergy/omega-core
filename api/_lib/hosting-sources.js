@@ -252,7 +252,15 @@ function part(o) { o.upstream = o.upstream || {}; o.flags = o.flags || []; retur
 
 function readComEd(a) {
   a = (CS.legacy({ features: [{ attributes: a }] }), a);   /* ComEd's December 2026 names (FDR, FDR_N, FDR_Q) read as the ones below */
+  /* COMED NAMES A CIRCUIT AND ITS SUBSTATION TWICE (2026-12-29, Tommy, with ComEd's map beside the Site Finder for
+     480-484 W 16th St in Chicago Heights: "we show the subtation and the feeder etc we are not giving accurate
+     deatils"). Its popup prints Feeder (FDR: F575), Feeder Alias (FDR_N: F3563), Substation (SS: TDC457) and
+     Substation Alias (SS_N: S0589), and Battery Profile exists? (FDR_BP). `sub` stays the alias, which every
+     stored reading, ledger entry and saved site already keys on; the substation as ComEd names it rides beside
+     it (subName), with the feeder's alias and the battery profile, so no reader has to call the alias the
+     substation. */
   return part({ id: str(a.Feeder || a.Feeder_N, 40), name: a.Feeder_N ? 'queue report ' + str(a.Feeder_N, 20) : '',
+    alias: str(a.Feeder_N, 40), subName: str(a.SS, 40), profile: str(a.FDR_BP, 8),
     sub: str(a.SS_N, 40), gen: num(a.PV_HC_kW), load: num(a.EV_HC_kW), storage: num(a.BESS_HC),
     genQueue: num(a.Feeder_Q), refreshed: dateOf(a.Queue_RD) });
 }
@@ -780,7 +788,7 @@ function none(key, display, eiaIds, states, type, viewerUrl, note, extra) {
   return e;
 }
 
-var COMED_FIELDS = ['Feeder', 'Feeder_N', 'SS_N', 'BESS_HC', 'PV_HC_kW', 'EV_HC_kW', 'Feeder_Q', 'Queue_RD'];
+var COMED_FIELDS = ['Feeder', 'Feeder_N', 'SS', 'SS_N', 'BESS_HC', 'PV_HC_kW', 'EV_HC_kW', 'Feeder_Q', 'FDR_BP', 'Queue_RD'];
 var AMEREN = 'https://services5.arcgis.com/3jEEGnl6c1x9Sze7/arcgis/rest/services/';
 var PSEG = 'https://services.arcgis.com/yHb9HdkiNl1PZaOr/arcgis/rest/services/';
 var FIRSTENERGY = 'https://services9.arcgis.com/QhIvHlqYDjdoPWZG/arcgis/rest/services/';
@@ -1816,7 +1824,7 @@ function merge(group) {
   if (out.distanceM == null) out.distanceM = nearest.distanceM;
   /* each field from the nearest part that has it */
   var sorted = group.slice().sort(function (a, b) { var da = a.distanceM == null ? 1e9 : a.distanceM, db = b.distanceM == null ? 1e9 : b.distanceM; return da - db; });
-  ['name', 'sub', 'phase', 'refreshed', 'capNote', 'cell'].forEach(function (k) { for (var i = 0; i < sorted.length; i++) if (sorted[i][k]) { out[k] = sorted[i][k]; return; } });
+  ['name', 'sub', 'phase', 'refreshed', 'capNote', 'cell', 'alias', 'subName', 'profile'].forEach(function (k) { for (var i = 0; i < sorted.length; i++) if (sorted[i][k]) { out[k] = sorted[i][k]; return; } });
   function has(p, k) { return p[k] !== undefined && p[k] !== null; }
   ['kv'].concat(NUM_KEYS.filter(function (k) { return k !== 'gen' && k !== 'load'; })).forEach(function (k) {
     for (var i = 0; i < sorted.length; i++) if (has(sorted[i], k)) { out[k] = sorted[i][k]; return; }
@@ -1875,9 +1883,40 @@ function judgeable(m, mode) {
   else if (genKw != null) { basis = 'gen'; published = genKw; bandOut = gB; queued = m.genQueue; }
   else if (loadKw != null) { basis = 'load'; published = loadKw; bandOut = lB; queued = m.loadQueue; }
   else { basis = m.publishesLoadOnly ? 'load' : 'gen'; published = null; queued = null; }
+  function shown(b) { return b ? { minKw: round(b.minKw), maxKw: round(b.maxKw), text: b.text || '' } : null; }
   return { genKw: genKw, loadKw: loadKw, storageKw: storageKw, basis: basis, publishedKw: published, derived: derived && basis === 'storage',
-           band: bandOut ? { minKw: round(bandOut.minKw), maxKw: round(bandOut.maxKw), text: bandOut.text || '' } : null,
-           queuedKw: queued == null ? null : queued };
+           band: shown(bandOut),
+           queuedKw: queued == null ? null : queued,
+           /* each side's own range, whichever side set the figure, and whether the utility publishes ONE
+              battery figure of its own, both ways (ComEd's BESS_HC, FirstEnergy Ohio's battery map). Charge and
+              discharge are its two sides, not such a figure: the smaller of them is worked out here. For
+              `sides` below, never read by the judgement above */
+           genBand: shown(gB), loadBand: shown(lB), own: m.storage != null };
+}
+/* THE TWO SIDES, WHOLE, BESIDE THE ANSWER (2026-12-29, Tommy, told that a battery
+   in the Site Finder is sized on the load side on ComEd's wire and asked whether
+   to put the other utilities on the same rule: "Extend to others first"). The
+   answer above is one figure for the question asked: a battery question is
+   answered by the smaller side, with that side's range and the generation
+   queue. Whoever sizes a battery on the LOAD side needs that side for what it
+   is, which the one figure does not say where generation is the smaller side:
+   its own range (JCP&L's "Less than 100 kW AC", BGE's and Duke's lowest and
+   highest in a cell) and its own queue (FirstEnergy Ohio's and Duke Ohio's
+   load in queue, United Illuminating's queued charging), with the rule this
+   utility's queue follows. And the generation side as PUBLISHED, before any
+   queue or DER restriction is taken off it, with the restriction beside it.
+   Additive: no figure, range, queue or verdict above reads this block, and
+   nothing in it is worked out; a side that was not read at this circuit is
+   null, never zero. `own`: the storage figure is the utility's own. */
+function sidesOf(m, j, genPublished, qmode) {
+  function queue(q) { return q == null ? { queuedKw: null, queue: null } : { queuedKw: round(q), queue: qmode }; }
+  var lq = queue(m.loadQueue), gq = queue(m.genQueue);
+  return {
+    load: j.loadKw == null ? null : { kw: round(j.loadKw), band: j.loadBand, queuedKw: lq.queuedKw, queue: lq.queue },
+    gen: genPublished == null ? null : { kw: round(genPublished), band: j.genBand, queuedKw: gq.queuedKw, queue: gq.queue,
+      capKw: m.capKw == null ? null : round(m.capKw), capNote: m.capKw == null ? null : (m.capNote || null) },
+    own: !!j.own
+  };
 }
 function normalize(entry, spec, featuresByLayer, ctx) {
   ctx = ctx || {};
@@ -1897,6 +1936,8 @@ function normalize(entry, spec, featuresByLayer, ctx) {
     var m = merge(groups[k]);
     m.publishesLoadOnly = loadOnly;
     var j = judgeable(m, mode);
+    /* as published, before the restriction below lowers it: for `sides` */
+    var genPublished = j.genKw;
     var q = j.queuedKw, context = null, pub = j.publishedKw, band = j.band, queueNetted = netted && q != null;
     if (qmode === 'context') {
       context = q;
@@ -1937,7 +1978,7 @@ function normalize(entry, spec, featuresByLayer, ctx) {
         if (j.storageKw != null) j.storageKw = Math.min(j.storageKw, m.capKw);
       }
     }
-    return {
+    var circuit = {
       id: m.id ? (m.id.length > 40 ? m.id.slice(0, 40) : m.id) : '',
       name: m.name || '', cell: m.cell || '', substation: m.sub || '', kv: m.kv,
       genKw: round(j.genKw), loadKw: round(j.loadKw), storageKw: round(j.storageKw),
@@ -1947,8 +1988,15 @@ function normalize(entry, spec, featuresByLayer, ctx) {
                   feederQueuedKw: context == null ? null : round(context) },
       distanceM: m.distanceM == null ? null : Math.round(m.distanceM),
       refreshed: m.refreshed || null, phase: m.phase || '', notes: m.flags.slice(0, 6),
+      sides: sidesOf(m, j, genPublished, qmode),
       _net: net
     };
+    /* a second name for the circuit and for its substation, and whether a battery profile exists, where the
+       utility publishes them (ComEd): only then, so no other utility's answer changes shape */
+    if (m.alias) circuit.alias = m.alias;
+    if (m.subName) circuit.substationName = m.subName;
+    if (m.profile) circuit.batteryProfile = m.profile;
+    return circuit;
   });
   /* A two-sided source (generation and load, or charge and discharge): when
      some circuit at the point has both sides, one that has only one side

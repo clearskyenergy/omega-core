@@ -284,7 +284,9 @@ function slides(st, opts) {
   /* 15. buyers */
   s = light(ctx, 'Buyers, End Users and Customers', 'Who they would be, and why');
   rows = [[{ text: 'Asset', b: true, fill: C.blue, color: C.white }, { text: 'Buyer or customer', b: true, fill: C.blue, color: C.white }, { text: 'Why this site', b: true, fill: C.blue, color: C.white }, { text: 'Status', b: true, fill: C.blue, color: C.white }]];
-  var why = (F.utility ? 'On ' + F.utility + '\'s system' : 'On the serving utility\'s system') + (F.market ? ' in ' + F.market : '') + (F.storageKw != null ? ', with ' + kw(F.storageKw) + ' of published room' : '') + '.';
+  /* the battery's own figure: the side it is judged on (feasibility.js powerOf); a study written before that word carries the storage figure */
+  var battKw = F.batteryKw != null ? F.batteryKw : F.storageKw;
+  var why = (F.utility ? 'On ' + F.utility + '\'s system' : 'On the serving utility\'s system') + (F.market ? ' in ' + F.market : '') + (battKw != null ? ', with ' + kw(battKw) + (F.sizedOn === 'load' ? ' of published load capacity' : ' of published room') : '') + '.';
   [['Battery', 'The ' + st.program.name + ' program', 'The battery is enrolled as the program\'s asset. ' + why, 'The contract is the program\'s own; its terms are not restated here'],
     ['Battery', 'The site host', 'A battery behind the host\'s meter under the site host agreement: rent for the pad, and resilience where the design allows.', TODO + ': the host\'s answer to the draft agreement'],
     ['Compute', best ? best.who : 'No typology fits the published capacity', c.unitItKw ? 'Power that is already built: ' + n0(c.unitItKw) + ' kW of IT without a new substation' + (F.fiber && F.fiber.verdict === 'likely' ? ', with fiber likely.' : ', subject to fiber.') : c.words + '.', TODO + ': named offtakers and a letter of interest'],
@@ -315,7 +317,10 @@ function slides(st, opts) {
 
   /* 18. the grid */
   s = light(ctx, 'Power Story: What the Grid Shows', F.utility || '');
-  var kp = [['Free for storage', F.storageKw != null ? kw(F.storageKw) : 'Not read'], ['Free for new load', F.loadKw != null ? kw(F.loadKw) : 'Not read'], ['Nearest substation', F.substation ? (F.substation.kv != null ? F.substation.kv + ' kV · ' : '') + (F.substation.distanceMi != null ? F.substation.distanceMi + ' mi' : '') : 'Not read'], ['Wholesale market', F.market || 'Not read']];
+  var kpBatt = F.batteryKw != null ? F.batteryKw : F.storageKw;
+  /* a battery judged on the load side shares that side with new load, so the two tiles are the load side and the generation side */
+  var kp = [F.sizedOn === 'load' ? ['Load side: battery and new load', kpBatt != null ? kw(kpBatt) : 'Not read'] : ['Free for storage', kpBatt != null ? kw(kpBatt) : 'Not read'],
+    F.sizedOn === 'load' ? ['Generation side', F.genKw != null ? kw(F.genKw) : 'Not read'] : ['Free for new load', F.loadKw != null ? kw(F.loadKw) : 'Not read'], ['Nearest substation', F.substation ? (F.substation.kv != null ? F.substation.kv + ' kV · ' : '') + (F.substation.distanceMi != null ? F.substation.distanceMi + ' mi' : '') : 'Not read'], ['Wholesale market', F.market || 'Not read']];
   kp.forEach(function (k, i) { s.els.push({ t: 'text', x: 0.36 + i * 3.18, y: 1.2, w: 3.07, h: 0.95, fill: C.white, line: C.rule, inset: 0.14, valign: 'middle', paras: [{ text: k[0].toUpperCase(), size: 8, b: true, color: C.mute, after: 3 }, { text: k[1], size: 18, b: true, color: k[1] === 'Not read' ? C.faint : C.ink }] }); });
   var pw = st.infra[0];
   y = heading(s, 0.36, 2.32, 6.2, 'The reading'); block(s, 0.36, y, 6.2, pw.points, 9.5);
@@ -413,7 +418,7 @@ function slides(st, opts) {
   rows = [['Folder', 'In hand from this study', 'To collect'].map(function (h) { return { text: h, b: true, fill: C.blue, color: C.white }; })];
   function have(k, labels) { return labels.filter(function (l) { return val(st, k, l) !== 'Not read'; }).map(function (l) { return l + ': ' + val(st, k, l); }).join(' · ') || 'Nothing read'; }
   [['01 Site and parcel', have('parcel', ['Parcel number', 'Lot', 'Zoning on the parcel record', 'Owner of record']), 'ALTA survey, title commitment, the deed, site photographs'],
-    ['02 Power and utility', have('power', ['Serving utility', 'Circuit', 'Free for a battery (storage)', 'Free for new load']), 'LOA, pre-application report, meter photo, one-line, twelve months of bills, the interconnection application'],
+    ['02 Power and utility', have('power', ['Serving utility', 'Circuit', 'Free for a battery', 'Free for new load', 'Generation side']), 'LOA, pre-application report, meter photo, one-line, twelve months of bills, the interconnection application'],
     ['03 Fiber and telecom', have('fiber', ['Outlook', 'Carriers reporting fiber here', 'Nearest mapped route']), 'Carrier requests for information and written quotes'],
     ['04 Water and environmental', have('water', ['Water supplier', 'FEMA flood zone', 'Nearest waterway']), 'Phase I ESA, wetlands review, the FEMA map panel'],
     ['05 Zoning and permitting', have('ahj', ['Municipality', 'County', 'Zoning on the parcel record']), 'Zoning verification letter, the code sections, permit applications'],

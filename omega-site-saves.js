@@ -240,9 +240,22 @@
     return rec.estimate && typeof rec.estimate === "object" ? clean(rec.estimate) : undefined;
   }
 
-  /* Persist supplied capacity only; this module does not model headroom. */
+  /* Persist supplied capacity only; this module does not model headroom.
+     BOTH PUBLISHED SIDES, AND WHICH ONE THE SITE WAS SIZED ON (2026-12-29, after 480-484 W 16th St in Chicago
+     Heights was saved as a 0 kW circuit that ComEd publishes with 790 kW of net load capacity). A starred site
+     keeps: loadCapacityKw and generationCapacityKw, the utility's two figures as published, read off the utility's
+     own record on the row (a side it does not publish is left out, never written as 0); hostingCapacityKw, the
+     figure the page sized the battery on; and capacityBasis, which figure that is ("load", "both" or
+     "generation"), as the page that knows the rule says it. So a site says what it was judged on when the sheet
+     is opened months later, and a reading from before a rule change is told from one after it. */
   function capacityOf(rec, doc) {
-    ["nameplate", "queue", "hostingCapacityKw"].forEach(function (key) {
+    var pub = (rec.comed && typeof rec.comed === "object") ? rec.comed
+      : (rec.published && typeof rec.published === "object") ? rec.published : null;
+    if (pub) {
+      if (rec.loadCapacityKw == null && num(pub.EV_HC_kW) !== null && pub.EV_HC_kW !== "") doc.loadCapacityKw = num(pub.EV_HC_kW);
+      if (rec.generationCapacityKw == null && num(pub.PV_HC_kW) !== null && pub.PV_HC_kW !== "") doc.generationCapacityKw = num(pub.PV_HC_kW);
+    }
+    ["nameplate", "queue", "hostingCapacityKw", "loadCapacityKw", "generationCapacityKw"].forEach(function (key) {
       if (rec[key] != null && num(rec[key]) !== null) doc[key] = num(rec[key]);
     });
     if (rec.capacityBasis) doc.capacityBasis = str(rec.capacityBasis);
@@ -280,6 +293,9 @@
       doc.lat = num(rec.lat); doc.lon = num(rec.lon);
     }
     capacityOf(rec, doc);
+    /* the utility's own record rides with the site under one name: a listing starred on the phone carries it as
+       `published`, and saved without it the desktop card had no sides, no feeder alias and no substation to show */
+    if (rec.comed == null && rec.published && typeof rec.published === "object") doc.comed = rec.published;
     ["city", "state", "zip", "clsLabel", "cls", "yearBuilt", "assessedValue",
       "owner", "ownerOfRecord", "annualKwh", "photos", "comed", "comedCovering",
       "buffFt", "queueRefreshed", "geoSrc", "geoInterp", "geoStreet", "approx",
@@ -323,6 +339,7 @@
 
   var EDITABLE = ("address siteName ownerName ownerPhone feeder sub lat lon type subtype sqft lotAcres " +
     "county score band size phase market estimate nameplate queue hostingCapacityKw capacityBasis capacityAt " +
+    "loadCapacityKw generationCapacityKw " +
     "city state zip annualKwh status note").split(" ");
   function validate(rec, patch) {
     clean(rec);

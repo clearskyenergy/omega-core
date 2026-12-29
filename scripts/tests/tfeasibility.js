@@ -45,6 +45,52 @@ var m = F.compose({ card: { state: 'OH' }, screen: { hosting: { coverage: 'read'
 ok('400 kW of storage and 90 kW of load: a battery, no compute', dec(m, 'bess').decision === 'conditions' && dec(m, 'compute').decision === 'no-go');
 ok('the smallest compute unit needs about 98 kW at the meter', /98 kW/.test(dec(m, 'compute').reasons.join(' ')), dec(m, 'compute').reasons);
 
+/* 3b. ON COMED A BATTERY IS JUDGED ON THE LOAD SIDE (2026-12-29, Tommy, of H321 in Albany, 0 kW of net generation capacity
+   beside 2,810 kW of net load capacity: "Use net load"). The Site Finder sizes a ComEd battery on the load side
+   (listing-circuit.js LOAD_SIZED), so the study judges it there too, and says what the generation side has as a
+   condition. Every other utility is judged on its storage figure, as before. */
+function comedScreen(h) { return { utility: { name: 'ComEd', key: 'comed', basis: 'territory' }, hosting: Object.assign({ coverage: 'read', queueNetted: false, circuit: 'H321', substation: 'S0662' }, h), errors: [] }; }
+function powerRow(st, label) { return st.sections[0].rows.filter(function (x) { return x.label === label; })[0]; }
+var h3 = F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 2810, genKw: 0, storageKw: 0, queuedKw: 34 }) }), hb = dec(h3, 'bess');
+ok('H321: the battery is judged on its 2,810 kW of load capacity (it was a no-go at 0 kW)', hb.decision === 'conditions' && hb.freeKw === 2810 && hb.sizedOn === 'load', hb);
+ok('the reason says which side the figure is', hb.reasons[0] === 'The circuit shows 2,810 kW of load capacity free (the utility\'s published map, read for this study), over the 100 kW floor.', hb.reasons);
+ok('and what the generation side has', hb.reasons[1] === 'A battery here is judged on the load side, what it can charge at. The utility publishes no generation capacity on this circuit.', hb.reasons);
+ok('export is a condition, named, never a no-go', hb.conditions.indexOf('No generation capacity is free on this circuit: ask the utility what discharging to the grid would take before a design relies on export.') === 1, hb.conditions);
+ok('the facts carry both sides and which one the battery is judged on', h3.facts.batteryKw === 2810 && h3.facts.sizedOn === 'load' && h3.facts.genKw === 0 && h3.facts.loadKw === 2810 && h3.facts.storageKw === 0, h3.facts);
+ok('the power section says which figure the battery\'s is', powerRow(h3, 'Free for a battery').value === '2,810 kW' && powerRow(h3, 'Free for a battery').note === 'The load side: what a battery can charge at. From the utility\'s published map, read for this study.', powerRow(h3, 'Free for a battery'));
+ok('and has a row for the generation side, with its queue', powerRow(h3, 'Generation side').value === '0 kW' && powerRow(h3, 'Generation side').note === '34 kW of generation in the utility\'s queue', powerRow(h3, 'Generation side'));
+ok('the summary names it as a strength and the generation side as a challenge', /2,810 kW of load capacity free/.test(h3.summary.strengths[0]) && h3.summary.challenges[0] === 'No generation capacity is free on the circuit: the battery is judged on the load side, and export is the utility\'s answer.', h3.summary);
+ok('together: the battery and the unit share the load side', dec(h3, 'together').decision === 'conditions' && dec(h3, 'together').unitItKw === 1000 && dec(h3, 'together').batteryKw === 1510, dec(h3, 'together'));
+/* the same reading on another utility's wire: the storage figure decides, as it did */
+var ps = F.compose({ card: { state: 'NJ' }, screen: { utility: { name: 'PSE&G', key: 'pseg', basis: 'territory' }, hosting: { coverage: 'read', loadKw: 2810, genKw: 0, storageKw: 0, queuedKw: 34, queueNetted: true, circuit: 'X1' }, errors: [] } });
+ok('the same figures from PSE&G: still a no-go at 0 kW', dec(ps, 'bess').decision === 'no-go' && dec(ps, 'bess').freeKw === 0 && dec(ps, 'bess').sizedOn === '' && ps.facts.sizedOn === '' && ps.facts.batteryKw === 0, dec(ps, 'bess'));
+ok('and its row is called the storage figure', powerRow(ps, 'Free for a battery').value === '0 kW' && /^The storage figure\./.test(powerRow(ps, 'Free for a battery').note));
+ok('an everyday site is unchanged: the storage figure, no word about sides', dec(r, 'bess').sizedOn === '' && r.facts.sizedOn === '' && r.facts.batteryKw === 1200 && !/load side/.test(dec(r, 'bess').reasons.join(' ') + dec(r, 'bess').conditions.join(' ')));
+/* the generation side beside the load side: said only where it is under what the battery is judged on */
+var roomy = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 1200, genKw: 4000, storageKw: 1200, queuedKw: 500 }) }), 'bess');
+ok('generation with room: no export condition', roomy.freeKw === 1200 && !/discharg/.test(roomy.conditions.join(' ')) && /The generation side shows 4,000 kW, with 500 kW of generation in the utility's queue\.$/.test(roomy.reasons[1]), roomy);
+var thin = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 1200, genKw: 300, storageKw: 300, queuedKw: 0 }) }), 'bess');
+ok('generation under the load side: the gap is the utility\'s answer', thin.freeKw === 1200 && thin.conditions.indexOf('The generation side has 300 kW free, under the 1,200 kW the battery is judged on: discharging to the grid above that is the utility\'s answer.') === 1, thin.conditions);
+var qd = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 1500, genKw: 500, storageKw: 500, queuedKw: 600 }) }), 'bess');
+ok('a queue that takes the generation side takes nothing off the load side', qd.freeKw === 1500 && qd.conditions.indexOf('No generation capacity is free on this circuit (the utility\'s queue takes what is published): ask the utility what discharging to the grid would take before a design relies on export.') === 1, qd.conditions);
+var nog = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 900, storageKw: 900 }) }), 'bess');
+ok('a generation side that was not read is said as not read, never as none', nog.freeKw === 900 && /The generation side was not read\.$/.test(nog.reasons[1]) && nog.conditions.indexOf('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.') === 1, nog);
+var tiny = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 40, genKw: 900, storageKw: 40 }) }), 'bess');
+ok('40 kW of load capacity is a no-go, in those words', tiny.decision === 'no-go' && tiny.reasons[0] === 'The circuit shows 40 kW of load capacity free, under the 100 kW floor for a commercial battery.', tiny.reasons);
+var w9 = dec(F.compose({ card: { state: 'IL' }, screen: comedScreen({ loadKw: 0, genKw: 232, storageKw: 232 }) }), 'bess');
+ok('no load capacity is a no-go whatever the both-ways figure says (ComEd\'s W109)', w9.decision === 'no-go' && w9.freeKw === 0, w9);
+var blank = F.compose({ card: { state: 'IL' }, screen: comedScreen({ genKw: 400, storageKw: 400, queuedKw: 0 }) });
+ok('ComEd with no load side published: the storage figure, and nothing claimed about the load side', dec(blank, 'bess').freeKw === 400 && dec(blank, 'bess').sizedOn === '' && blank.facts.sizedOn === '', dec(blank, 'bess'));
+/* the utility's map did not answer for the study: the card's own word stands, and its figure is never read as a storage figure */
+var oc = F.compose({ card: { state: 'IL', circuit: { id: 'H321', freeKw: 2810, sizedOn: 'load', genKw: 0, queuedKw: 34 } } }), ocb = dec(oc, 'bess');
+ok('the card says its figure is the load side: judged there, from the card', ocb.freeKw === 2810 && ocb.sizedOn === 'load' && ocb.reasons[0] === 'The circuit shows 2,810 kW of load capacity free (the circuit reading on the site\'s card), over the 100 kW floor.' && oc.facts.storageKw == null && oc.facts.genKw === 0, ocb);
+ok('with the generation side the card carries', ocb.conditions.indexOf('No generation capacity is free on this circuit: ask the utility what discharging to the grid would take before a design relies on export.') === 1, ocb.conditions);
+var ocn = dec(F.compose({ card: { state: 'IL', circuit: { id: 'B1', freeKw: 600, sizedOn: 'load' } } }), 'bess');
+ok('a card that carries no generation side says it was not read', ocn.freeKw === 600 && ocn.conditions.indexOf('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.') === 1, ocn.conditions);
+var both = F.compose({ card: { state: 'IL', circuit: { freeKw: 0, sizedOn: '' } }, screen: comedScreen({ loadKw: 2810, genKw: 0, storageKw: 0, queuedKw: 34 }) });
+ok('the utility\'s own answer for the study wins over what the card held', dec(both, 'bess').freeKw === 2810 && dec(both, 'bess').sizedOn === 'load');
+ok('the judge is on its third version', F.VERSION === 3, F.VERSION);
+
 /* 4. conditions that matter are named */
 var fl = F.compose({ card: CARD, screen: SCREEN, water: Object.assign({}, WATER, { flood: { status: 'read', zone: 'AE', sfha: true, words: 'inside' } }), parcel: PARCEL });
 ok('a flood hazard zone is a condition on both', fl.decisions.slice(0, 2).every(function (d) { return /flood zone AE/.test(d.conditions.join(' ')); }));
@@ -97,6 +143,12 @@ ok('the load ramp: the battery, then the unit, against the published free load',
 ok('every duration is a planning assumption, said', has('planning assumption') && DK.PLAN.every(function (p) { return p.to > p.from; }));
 ok('the gas demand is the unit\'s at the printed heat rate', has('42.1 MMBtu a day') && has('9,000 Btu per kWh'));
 ok('the test fit carries the lot line and blocks to scale', deck.slides.some(function (sl) { return sl.els.some(function (x) { return x.t === 'poly' && x.pts.length === 4; }) && sl.els.some(function (x) { return /to scale, move me/.test(x.name || ''); }); }));
+/* the deck on a ComEd circuit: the battery's figure is the load side, and the generation side has its own tile */
+var deckLoad = JSON.stringify(DK.slides(F.compose({ level: 1, card: { state: 'IL', address: '939 Bunker Hill Rd, Albany, IL' }, screen: comedScreen({ loadKw: 2810, genKw: 0, storageKw: 0, queuedKw: 34 }) }), { brand: 'Test Capital' }));
+ok('the deck says the battery\'s figure is published load capacity', /2,810 kW of published load capacity/.test(deckLoad) && !/of published room/.test(deckLoad));
+ok('its key points name the load side and the generation side, never "Free for storage"', /LOAD SIDE: BATTERY AND NEW LOAD/.test(deckLoad) && /"GENERATION SIDE"/.test(deckLoad) && !/FREE FOR STORAGE/.test(deckLoad), deckLoad.slice(deckLoad.indexOf('What the Grid Shows'), deckLoad.indexOf('What the Grid Shows') + 900));
+ok('and it carries the export condition', /No generation capacity is free on this circuit/.test(deckLoad));
+ok('an everyday deck is unchanged', /FREE FOR STORAGE/.test(all) && /"FREE FOR NEW LOAD"/.test(all) && /of published room/.test(all) && !/LOAD SIDE: BATTERY AND NEW LOAD/.test(all));
 var nogo = DK.slides(F.compose({ level: 1, card: { state: 'OH', circuit: { freeKw: 50 } } }), {});
 ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && DK.slides(F.compose({ level: 1, card: {} }), {}).slides.length >= 20 && /No load ramp/.test(JSON.stringify(nogo)));
 

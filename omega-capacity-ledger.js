@@ -135,10 +135,16 @@
       f = FEEDERS[id];
       if (f.nameplate == null || f.pushed) continue;
       try {
+        var readAt = f.updatedAt || now();
         batch.set(DB.collection("circuitCapacity").doc(ORG + "__" + id), {
           orgId: ORG, feederId: id, sub: f.sub || "", county: f.county || "",
           nameplate: f.nameplate, queue: f.queue || 0,
-          readAt: f.updatedAt || now()
+          readAt: readAt,
+          /* Which published figure the nameplate is (L.setFeeder), and the read it was
+             written with. A page from before 2026-12-29 merges its own figure into this
+             document and leaves these two as they were, so the word counts only while
+             basisAt is still this document's readAt (sharedBasis, below). */
+          basis: f.basis || "", basisAt: readAt
         }, { merge: true });
         f.pushed = true;
         n++;
@@ -148,15 +154,32 @@
     if (n) { try { batch.commit(); } catch (e) {} }
   }
 
+  /* The basis a shared record may be trusted for: its own word, only while it
+     was written with the figure beside it (pushFeeders). */
+  function sharedBasis(v) {
+    return v && v.basis === "load" && v.basisAt != null && v.basisAt === v.readAt ? "load" : "";
+  }
+  L.sharedBasis = sharedBasis;
+
   /* Restore what this browser already knew, before anything asks. */
   loadFeeders();
 
+  /* WHICH PUBLISHED FIGURE A CIRCUIT'S NAMEPLATE IS (2026-12-29, Tommy: "Use net
+     load"). A battery was sized on the smaller of the two sides a utility
+     publishes, less its queue; on ComEd it is now sized on the net load capacity,
+     with nothing taken off. The two rules give different figures for the same
+     circuit (H321: 0 kW and 2,810 kW), and this registry outlives a page: it is
+     kept in the browser and shared with the team. So a figure says which it is.
+     `basis: 'load'` is the load side as published; anything else is a figure
+     nobody has vouched for as that, which a load-side read REPLACES and which
+     never replaces one. Setting a nameplate without the word clears it: the new
+     figure is the caller's, and the caller did not say. */
   L.setFeeder = function (id, o) {
     if (!id) return null;
     id = String(id);
     var f = FEEDERS[id] || { id: id, sub: "", nameplate: null, queue: 0, county: "" };
     if (o) {
-      if (o.nameplate != null) f.nameplate = num(o.nameplate);
+      if (o.nameplate != null) { f.nameplate = num(o.nameplate); f.basis = o.basis === "load" ? "load" : ""; }
       if (o.queue != null)     f.queue     = Math.max(0, num(o.queue) || 0);
       if (o.sub)               f.sub       = String(o.sub);
       if (o.county)            f.county    = String(o.county);
@@ -245,6 +268,8 @@
       feederId: feederId ? String(feederId) : null,
       sub: f ? f.sub : "",
       known: known,
+      /* 'load' where the nameplate is the utility's load side as published (L.setFeeder) */
+      basis: f && f.basis === "load" ? "load" : "",
       nameplate: nameplate,
       queue: queue,
       firm: firm,
@@ -271,8 +296,29 @@
       note: "No hosting-capacity record for this circuit yet." };
     if (st.oversubscribed) return { key: "over", label: "Oversubscribed", color: "#e0533d",
       note: "Commitments exceed the circuit by " + Math.round(st.overBy).toLocaleString() + " kW." };
-    if (st.sellable <= 0) return { key: "closed", label: "Circuit taken", color: "#e0533d",
-      note: "Nothing left to sell here. Existing claims consume the circuit." };
+    /* WHY NOTHING IS LEFT (2026-12-23). All three used to read "Circuit taken ·
+       Existing claims consume the circuit", which is true of the last one only:
+       a circuit the utility publishes at 0 kW has no claim on it at all, and a
+       rep reading "taken" goes looking for whoever took it. The key is the same
+       (the filters and the pin read it); the words say which it is. */
+    if (st.sellable <= 0) {
+      var q = st.queue || 0;
+      /* `why` (2026-12-29): which of the three it is, for the page that words the site's review state (the Site
+         Finder's capStop). A published zero is labelled as what it is, a published figure: a circuit that reads as
+         having nothing is verified with the utility before a site on it is ruled out, never called "No capacity".
+         The two that rest on the utility's published figures are amber, the colour of a thing to check; only our
+         own claims, which this ledger knows for itself, keep the red. */
+      if (!(st.nameplate > 0)) return { key: "closed", why: "none", label: "0 kW published", color: "#c98a2b",
+        note: (st.basis === "load"
+          ? "The utility publishes 0 kW of load capacity on this circuit, so a battery has nothing to charge from."
+          : "The utility's published figure for this circuit is 0 kW.") + " Nothing here was taken by a claim of ours." };
+      if (!(st.nameplate - q > 0)) return { key: "closed", why: "queue", label: "Taken by the queue", color: "#c98a2b",
+        note: "The utility publishes " + Math.round(st.nameplate).toLocaleString() + " kW here and " +
+              Math.round(q).toLocaleString() + " kW is already in its queue, so nothing is left to sell." };
+      /* something was left after the queue, so it is our own claims that took it */
+      return { key: "closed", why: "claims", label: "Circuit taken", color: "#e0533d",
+        note: "Nothing left to sell here. Existing claims consume the circuit." };
+    }
     if (st.firm > 0 || st.soft > 0) return { key: "partial", label: "Partly claimed", color: "#c98a2b",
       note: Math.round(st.sellable).toLocaleString() + " kW left after our existing claims." };
     if (st.queue > 0) return { key: "queued", label: "Queue ahead", color: "#8a5cd1",
@@ -522,11 +568,14 @@
           snap.forEach(function (d) {
             var v = d.data();
             if (!v || !v.feederId || v.nameplate == null) return;
-            var have = FEEDERS[String(v.feederId)];
+            var have = FEEDERS[String(v.feederId)], basis = sharedBasis(v);
+            /* A figure nobody vouched for as the load side never replaces one that is:
+               a page still open from before the rule keeps writing the old figure here. */
+            if (have && have.basis === "load" && basis !== "load") return;
             if (have && have.updatedAt && v.readAt && have.updatedAt >= v.readAt) return;
             FEEDERS[String(v.feederId)] = {
               id: String(v.feederId), sub: v.sub || "", county: v.county || "",
-              nameplate: v.nameplate, queue: v.queue || 0,
+              nameplate: v.nameplate, queue: v.queue || 0, basis: basis,
               updatedAt: v.readAt || now(), pushed: true
             };
             changed = true;

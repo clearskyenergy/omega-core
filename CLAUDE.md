@@ -1987,6 +1987,62 @@ its Capacity switch). The generation side as published, joins not
 applied: the picture is context, the card is the answer. Never a service or a
 field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
 says which utilities are in PJM.
+**ComEd publishes two sides, and a battery is sized on the load side**
+(2026-12-23, Tommy, with ComEd's own map beside the card for H321 in Albany:
+"make sure in the site finder that the information here is correct, we need to
+properly reflect the net load capcity for bess"; 2026-12-29, asked which figure
+a battery there should be sized on: "Use net load"). ComEd's map prints
+Estimated Net Generation Capacity (`PV_HC_kW`) and Estimated Net Load Capacity
+(`EV_HC_kW`) and colours the circuit by `BESS_HC`, the smaller of the two. The
+Site Finder headed `BESS_HC` "Estimated Net Load Capacity" and sized the
+battery on it less the queue, so a circuit with no generation capacity and
+2,810 kW of load capacity read 0 kW, "No capacity" and "the circuit is full".
+**The rule now, in the Site Finder, on ComEd's wire alone**: the battery's
+figure (the size, the ledger, a hold, the filters, the pin) is ComEd's net load
+capacity wherever ComEd publishes one; the queue is generation waiting to
+connect and is NOT taken off it (H321 reads 2,810 kW, as ComEd prints it) and
+is shown beside the generation side; with no load side published the figure is
+`BESS_HC` less the queue, and a circuit with no figure has no size, never 0 kW.
+ONE rule in three readers, held together by `tcomedsides.js`:
+`omega-comed-layers.js sizeOf` (the map the page reads; `FIELD.bess` is
+`EV_HC_kW`), `circuit-attribution.js sizeOf` (the listing pass, `circuit.sized`)
+and `listing-circuit.js applyTo` (ComEd through the national door; the
+allowlist is `LOAD_SIZED`, ComEd alone). The ledger keeps which figure a
+circuit's entry is (`basis`, and `basisAt` equal to `readAt` on the shared
+`circuitCapacity` record or it is not trusted): a load-side figure replaces one
+kept from before the rule, never the other way; a row sized before is sized
+again from the record it carries (`resizeRow`: a starred site, a listing not
+read again yet), and a stored national reading switches at read time. **The
+generation side is still said** (`genSide`): a battery that discharges to the
+grid uses that side too, so the card, the verdict's open item, the notes, the
+phone and the feasibility study (a condition, `feasibility.js` VERSION 3) say
+what it has, in amber where it is zero or taken by the queue, with whom to ask,
+never as a stop (2,580 of the 5,266 ComEd circuits with a figure have none
+left). The stop is NO LOAD CAPACITY ("No load capacity on W109 · 232 kW net
+generation capacity", pin "Gen 232 kW"); nothing on either side still reads
+"No capacity". `COMED_LABELS` / `COMED_ORDER` are ComEd's own headings in its
+popup's order: net load is `EV_HC_kW`, never `BESS_HC`, which reads "Estimated
+Hosting Capacity, both ways (map colour)". **Every other utility is as it
+was**: its battery figure is the smaller of its two sides, and `natSide` /
+`sideStop` name a zero on ONE side as that side's zero with what the other
+still has (amber, pin "Load 2,810 kW", `pinsOf` [13],[14]; "net" is ComEd's
+word and no other utility's); a listing's pin says its figure is the load side
+and what generation publishes in [15],[16]. NOT changed: the national door's
+own verdict (`hosting-capacity.js`, `hosting-sources.js`, `grid-verdict.js`:
+Omega Prime, Grid Check, the portfolio screen judge ComEd on `BESS_HC` less the
+queue; Grid Atlas prints the three figures side by side) and
+`comed-capacity.html`. A listing keeps both sides: `circuit-attribution.js`
+ladder 4 writes `row.published` (a blank is never a zero), the manifest's
+`circuitsDue` brings the scheduled worker back until every row an earlier
+ladder attributed is read again, a publish carries `published` only on a row a
+server pass attributed, and an opened card lays ComEd's live record
+(`verifyRecord`). The ledger's `closed` status says why nothing is left (No
+capacity · Taken by the queue · Circuit taken; one key). The estimator's
+packet carries `netGenerationKw`, `netLoadKw`, `batteryKw` and `sizedOn`
+(`packetCapacity` reads a packet written before). The page's reader takes
+ComEd's December 2026 names (`FDR_Q`, `Queue_RD`). `docs/HOSTING-PJM.md`
+seventh and eighth passes; `scripts/tests/tcomedsides.js`, `tsitefinderside.js`
+and `tfeasibility.js`.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly
@@ -2262,7 +2318,12 @@ first (the sizer's battery, then the largest unit on the load it leaves; no
 battery sized, the largest unit that leaves the battery its floor), and ONE
 recommendation (`recommend`). Never a plain Go: a Feasibility 0 goes to
 Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions; a no-go only
-on a figure that was read and is under `FLOOR`. It also answers the deck's
+on a figure that was read and is under `FLOOR`. Where the Site Finder sizes a
+battery on the load side (`listing-circuit.js LOAD_SIZED`, the ONE list: ComEd,
+2026-12-29) the battery is judged on that side too (`powerOf` `sizedOn`; the
+card's own word, `circuit.sizedOn`, stands only when the utility did not
+answer), and a generation side at zero or taken by the queue is a condition
+with whom to ask, never the no-go. It also answers the deck's
 words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
 aerials `maps` as Esri export frames with the lot line and marks placed by
 `mapFrame`); what a first study does not read (wetlands, topography, access,

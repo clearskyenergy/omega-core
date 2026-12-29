@@ -811,10 +811,23 @@ park.
    at the existing `target` stage. Existing county-PIN CRM rows are not merged
    speculatively into coordinate-keyed records.
 
-5. **Which hosting-capacity field is authoritative for a BESS claim?**
-   `BESS_HC` is used as nameplate. If load-side interconnection should net
-   against `PV_HC_kW` or the load figure instead, the `setFeeder` call in
-   `ingest()` is the single place to change it.
+5. **Resolved (2026-12-29): which hosting-capacity field a BESS claim rests
+   on.** ComEd's net load capacity, `EV_HC_kW`: the owner's call ("Use net
+   load"), asked after ComEd's H321 read 0 kW here beside 2,810 kW of net
+   load capacity on ComEd's own map. The queue is generation waiting to
+   connect and is not taken off the load side; where ComEd publishes no load
+   side the figure is `BESS_HC` less the queue, as it always was. Until that
+   day a claim rested on `BESS_HC`, the smaller of ComEd's net generation
+   capacity (`PV_HC_kW`) and its net load capacity. The card still says each
+   of the three figures under ComEd's own name (2026-12-23; it used to print
+   `BESS_HC` under "Estimated Net Load Capacity"), and what the generation
+   side has rides under the battery's figure, in amber where it is zero or
+   taken by the queue: a battery that discharges to the grid uses that side
+   too. A circuit with no load capacity is the stop, said as that. Every
+   other utility's battery figure is still the smaller of its two sides. See
+   `docs/HOSTING-PJM.md`, seventh and eighth passes; the eighth carries what
+   the rule moves (5,266 ComEd circuits with a figure where 2,651 had one,
+   2,580 of them with no generation capacity left).
 
 ## Known gaps
 

@@ -599,7 +599,7 @@ of kW on the other side. The zeros are the utility's.
 
 | | battery figure | queue |
 |---|---|---|
-| ComEd | its own `BESS_HC` | `Feeder_Q` subtracted |
+| ComEd | in the Site Finder since 2026-12-29, its net load capacity, `EV_HC_kW` (eighth pass); the national door's own verdict still reads `BESS_HC`, the smaller of its generation and load figures (seventh pass) | generation in queue: shown beside the generation side, not taken off the load side (eighth pass); `Feeder_Q` subtracted from `BESS_HC` by the national door |
 | FirstEnergy Ohio (Ohio Edison, CEI, Toledo Edison) | its own battery map | generation in queue subtracted |
 | Rockland | its own storage charge and discharge sections, the smaller | feeder queue shown, not subtracted |
 | Pepco, Delmarva, ACE | the smaller of generation and EV load | pending generation, off the generation side (below) |
@@ -845,6 +845,247 @@ listing with no figure is asked again and takes the corrected name.
 Black Diamond's real pockets (parts of Clay, Raleigh and Wyoming counties)
 now read Appalachian Power with Black Diamond listed to confirm: the public
 layers cannot draw them.
+
+## Seventh pass (2026-12-23): ComEd's two sides, and a zero on one of them
+
+The owner, of 939 Bunker Hill Rd in Albany, Illinois, with ComEd's own map
+beside the Site Finder's card: "make sure in the site finder that the
+information here is correct, we need to properly reflect the net load
+capcity for bess". ComEd's map said Estimated Net Generation Capacity 0 kW
+and Estimated Net Load Capacity 2,810 kW for circuit H321. The card said
+"No capacity", "Not this one — no capacity left on this circuit" and "the
+circuit is full".
+
+**What ComEd publishes.** Three figures a circuit, read live on 2026-12-23
+from its December 2026 service and from the web map behind its viewer:
+
+| ComEd's field | What ComEd's map calls it | What it is |
+|---|---|---|
+| `PV_HC_kW` | Estimated Net Generation Capacity | room for generation: solar, or a battery discharging |
+| `EV_HC_kW` | Estimated Net Load Capacity | room for new load: a charger, or a battery charging |
+| `BESS_HC` | not printed; the map is coloured by it | the smaller of the two |
+
+`BESS_HC` equals the smaller of the other two on 5,529 of the 5,530 circuits
+on the address-resolved layer (the one that does not, W109, publishes 232.2
+kW of generation, 0 kW of load and 232.2 kW as its battery figure). On 2,468
+circuits generation is 0 and load is not: 3,757,100 kW of net load capacity
+that read as "No capacity".
+
+**What was wrong.**
+
+1. *The heading.* The page printed `BESS_HC` under "Estimated Net Load
+   Capacity" (`COMED_LABELS` in `omega-comed-layers.js`), so the card's "net
+   load capacity" was the battery figure: 0 kW on H321 where ComEd says
+   2,810. The estimator's packet carried the same figure as `netLoadKw`.
+2. *A zero on one side read as no capacity at all.* The pill, the badge, the
+   verdict, the next step, the hold note and the ledger's status all spoke of
+   a full or taken circuit ("Circuit taken · Existing claims consume the
+   circuit" on a circuit nobody had claimed).
+3. *The queue went missing in the page's own reader.* ComEd renamed
+   `Feeder_Q` to `FDR_Q` in December 2026. The server and the same-origin
+   proxy translate it (`comed-service.js`); the page's `interpret` read the
+   old name alone, and never read `Queue_RD`, the queue report's date.
+4. *A listing kept the battery figure and nothing else.* The background pass
+   (`circuit-attribution.js`) wrote `nameplate` and `queue`, so a listing's
+   card could not say which side a zero was.
+5. Found on the same card and corrected: the utility was named twice
+   ("ComEd · ComEd · PJM"); the queue row showed what the ledger had taken
+   off the figure (0 kW on a circuit that publishes 0) in place of ComEd's
+   own 34 kW; the utility lookup's distance to the circuit was headed
+   "Buffer distance" (ComEd's buffer is 150 ft; the lookup's figure is 0 ft
+   on the circuit); and an address west of the page's rough ComEd box kept
+   the note "This point is outside ComEd's map" under ComEd's own answer.
+
+**What the card said from that day** (until 2026-12-29: the eighth pass
+sizes the battery on the load side, and H321's card reads 2,810 kW). For
+H321: an amber pill "No generation capacity
+on H321 · 2,810 kW net load capacity" (short: "No generation · 2,810 kW
+load"), the badge "No generation capacity", "Not for a battery that exports
+— no generation capacity on H321", and the next step "Ask ComEd what
+exporting on H321 would take. Its 2,810 kW of net load capacity still fits a
+load, or a battery that only charges." The report card prints the three
+figures in a row (Net generation capacity · discharging, Net load capacity ·
+charging, Battery, both ways · the smaller), ComEd's record in the order its
+own map prints it, and the meter reads "0 kW both ways … 2,810 kW load side"
+with no bar drawn on a 0 kW figure. The pin on the map is amber and reads
+"Load 2,810 kW" (it was a grey, struck-out "0 kW"); a listing's pin says the
+same from two more elements on the server's pin (`pinsOf` [13] which side
+still has capacity, [14] its kW; `circuit-attribution.js standing`). A
+circuit with nothing on EITHER side still reads "No capacity left" and keeps
+its struck-out pin. The same rule covers a utility whose load side is the
+zero (Delmarva DE0143: "Gen 3,893 kW"), in that utility's own words: "net"
+is ComEd's. The phone app says the same on its pill and its pin.
+
+**What did not change that day** (replaced on 2026-12-29: see the eighth
+pass). The figure a battery was sized, held and filtered on stayed ComEd's
+own two-way figure, less its queue: the smaller side set it (the rule of the
+fourth pass, and ComEd's own colour). A circuit with 2,810 kW of load
+capacity and no generation capacity was therefore still 0 kW for that
+battery; the card said why, and what the circuit did have. The owner was
+asked which figure a battery should be sized on.
+
+**How the two sides reach a card.**
+
+- A searched address inside the page's ComEd box: the page's own reader,
+  whose record carries all three figures (`recordFromLookup`).
+- A searched address outside that box, ComEd's included (Albany is west of
+  it): the national door, which lays the sides as `published` (`comedShape`).
+- A listing: `circuit-attribution.js` ladder 4 keeps `published` (`FEEDER`,
+  `SS_N`, `PV_HC_kW`, `EV_HC_kW`, `BESS_HC`, `Feeder_Q`; a figure ComEd
+  leaves blank is left off, never a zero). Rows an earlier ladder attributed
+  carry no sides and are asked again: the manifest counts the rows still
+  owed (`circuitsDue`), which brings the scheduled worker back until none is
+  left, however many calls that takes. A publish carries `published` only on
+  a row a server pass attributed, figures only; an upload cannot name it.
+  Until a row is read again its card gets ComEd's live record when it is
+  opened (`verifyRecord`), and then says the same thing.
+
+**Not settled that day** (the first two were settled on 2026-12-29: the
+eighth pass).
+
+- *ComEd's queue.* The figure was `BESS_HC − Feeder_Q`. Since `BESS_HC` is
+  the smaller of two sides and the queue is generation in queue, the rule
+  the fourth pass gave Pepco, Delmarva and ACE would be
+  `min(max(0, PV_HC_kW − Feeder_Q), EV_HC_kW)`. Measured on 2026-12-23 the
+  two differ on 100 circuits; 36 read 0 kW today where something would be
+  left; the territory's total goes from 1,498,938 to 1,586,571 kW. It moves
+  the size on those circuits in three places (the registry's ComEd reader,
+  `circuit-attribution.js pick`, `omega-comed-layers.js capacityOf`), so it
+  waited for the owner's word. The eighth pass sizes on the load side,
+  which no queue comes off, so the question no longer moves a figure in the
+  Site Finder; the national door's ComEd reader still subtracts it.
+- *A battery that only charges.* Nothing sized one on the load side. The
+  card named the load side's kW and stopped there.
+- *Settings › Circuit product* re-shaded the map by the generation or load
+  figure and did not re-size the cards.
+
+Held by `scripts/tests/tcomedsides.js`, `scripts/tests/tsitefinderside.js`,
+`tests/circuit-attribution.test.js`, `tests/site-catalog.test.js`, and in
+Chromium by `scripts/test-sitefinder-ui.js` (the real national door on a
+stand-in network, and the page's own reader through the proxy's shape) and
+`scripts/test-sitefinder-app.js`.
+
+## Eighth pass (2026-12-29): on ComEd a battery is sized on the net load capacity
+
+The owner, asked whether a battery on H321 should be sized on its 2,810 kW
+of net load capacity or stay at the two-way figure: "Use net load".
+
+**The rule.** On ComEd's wire the Site Finder's battery figure is ComEd's
+Estimated Net Load Capacity (`EV_HC_kW`), as ComEd's own map prints it.
+
+- *Wherever ComEd publishes a load side*, not only where the generation side
+  is zero: two circuits with the same load capacity read the same figure,
+  whatever their generation side says.
+- *The queue does not come off it.* `Feeder_Q` is "Feeder DER in Queue":
+  generation waiting to connect. H321 reads 2,810 kW, as ComEd prints it,
+  not 2,810 − 34. The queue is shown beside the generation side.
+- *A blank is not a zero.* Where ComEd leaves the load side blank the figure
+  is `BESS_HC` less the queue, as before, and the row says which figure it
+  carries (`sized`: `load` or `storage`). A circuit with no figure at all
+  has no size; it was read as 0 kW. No circuit is in either case today.
+- *The generation side is still said.* A battery that discharges to the grid
+  uses that side too. The card, the verdict, the notes, the study and the
+  phone each say what it has, in amber where it is zero or wholly taken by
+  the queue, with whom to ask. It is a fact about the circuit, never a stop.
+- *No load capacity is the stop.* A circuit with generation capacity and no
+  load capacity (W109: 232 kW beside 0 kW) reads "No load capacity on W109 ·
+  232 kW net generation capacity": a battery there has nothing to charge
+  from. Nothing on either side still reads "No capacity left".
+
+**What it moves**, measured on the address-resolved layer as read on
+2026-12-23 (5,530 circuits; every one publishes all three figures):
+
+| | before (`BESS_HC` − queue) | now (`EV_HC_kW`) |
+|---|---|---|
+| Circuits with a battery figure above 0 kW | 2,651 | 5,266 |
+| Circuits at 100 kW or more | 2,227 | 4,801 |
+| Sum across the territory | 1,498,938 kW | 7,683,970 kW |
+
+4,494 circuits read more, one reads less (W109, 232 kW to 0 kW) and 1,035
+are unchanged. 2,616 circuits that read 0 kW now carry a figure. 264 still
+read 0 kW: 182 with nothing on either side and 82 with generation capacity
+alone. **Of the 5,266 with a figure, 2,580 have no generation capacity left**
+(2,468 publish 0 kW; on 112 the queue takes all of it), 1,840 have less
+generation than load capacity and 846 have at least as much. The first group
+is the one the amber line is for: a battery there can charge and serve the
+building, and what discharging to the grid would take is ComEd's to say.
+
+**Where the rule lives.** Three readers size a ComEd battery, one rule:
+
+- `omega-comed-layers.js sizeOf` / `sizeOfRecord` / `capacityOf`: the map the
+  page reads itself, and a row sized again from the record it carries.
+- `api/_lib/circuit-attribution.js sizeOf`: the scheduled worker's listing
+  pass (`circuit.sized` on the row, kept by the publish sanitiser).
+- `api/_lib/listing-circuit.js applyTo`: ComEd answering through the
+  national door, as it does west of the page's ComEd box (Albany). The
+  allowlist is `LOAD_SIZED`, ComEd alone.
+
+`scripts/tests/tcomedsides.js` runs seven records through all three and
+fails if they part.
+
+**What the card says now.** For H321: the pill "2,810 kW of net load
+capacity on H321" (short: "2,810 kW free"), the battery sized on 2,810 kW,
+and under the figure, in amber, "Net generation capacity 0 kW · 34 kW in
+queue". The report card's rows read Net generation capacity · discharging,
+Net load capacity · charging · sizes the battery, Both ways · the smaller of
+the two, and the queue as "generation, not taken off the load side"; the
+meter reads "2,810 kW load side". The verdict carries one open item, "no net
+generation capacity on H321 — ask ComEd about export", and no blocker. The
+pin is the plain figure, and a listing's pin says which figure it is from two
+more elements on the server's pin (`pinsOf` [15] the figure is the load
+side, [16] what the generation side publishes). The phone app says the same,
+with one line under its pill. Settings › Circuit product: Battery and Large
+load now read the same column; Solar reads the generation side less the
+queue.
+
+**How a figure sized before the rule changes hands.**
+
+- *A reading the national door stored* (H321's listing) keeps the load side
+  it read, and `applyTo` lays it at read time: it switches when this is
+  deployed, with no re-read.
+- *A listing ComEd's own pass attributed* is read again by the scheduled
+  worker (ladder 4, which also brings the two sides; `circuitsDue` counts
+  what is owed). Until then the page sizes it again from the sides it
+  carries (`resizeRow`), or from ComEd's live record when its card is opened
+  (`verifyRecord`).
+- *A starred site* is sized again from the record it was saved with.
+- *The ledger.* A circuit's entry says which figure it holds (`basis`), in
+  this browser's cache and in the shared `circuitCapacity` record
+  (`basis`, with `basisAt` equal to `readAt` or it is not trusted). A
+  load-side figure replaces one nobody vouched for as that; a later
+  both-ways figure never replaces a load-side one. Holds and claims are
+  unchanged: what is sellable is the load side less the holds.
+
+**The study follows.** Feasibility 0 and 1 (and Dev Co's local run, which is
+the same judge) read a ComEd battery on the load side: "Free for a battery"
+is the load side, the reasons say so, and where the generation side is zero
+or taken by the queue the recommendation carries the condition to ask ComEd
+what discharging to the grid would take. `feasibility.js VERSION` 3.
+
+**What did not change.**
+
+- *Every other utility.* Its battery figure is still the smaller of its two
+  sides (fourth pass), and a zero on one side is still named as that side's
+  zero (seventh pass). Whether a utility that publishes a load side should
+  follow ComEd is the owner's call; `LOAD_SIZED` is where it would be said.
+- *The national door's verdict.* `hosting-capacity.js`, `hosting-sources.js`
+  and `grid-verdict.js` judge a ComEd battery on `BESS_HC` less the queue,
+  as before: Omega Prime's Circuit step, Site Map's Grid Check, Site Plan's
+  layer and the portfolio screen read that. Grid Atlas prints the three
+  figures as published, side by side.
+- *The ComEd Capacity Finder* (`comed-capacity.html`) is its own page with
+  its own reader and was not touched.
+- *The estimator's packet* still carries all three figures
+  (`netGenerationKw`, `netLoadKw`, `batteryKw`) and now says which one the
+  battery was sized on (`sizedOn`).
+
+Held by `scripts/tests/tcomedsides.js`, `scripts/tests/tsitefinderside.js`,
+`scripts/tests/tfeasibility.js`, `tests/circuit-attribution.test.js`,
+`tests/listing-circuit.test.js`, `tests/site-catalog.test.js`, and in
+Chromium by `scripts/test-sitefinder-ui.js` (H321 through the national door
+on a stand-in network and through the page's own reader; listings the server
+sized, one it has not read again, and one with no load capacity) and
+`scripts/test-sitefinder-app.js`.
 
 ## Terms
 

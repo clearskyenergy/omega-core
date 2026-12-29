@@ -111,6 +111,12 @@ amount of DG, not a megawatt that was dropped.
 capacity, feeder grain, `BESS_HC` / `PV_HC_kW` / `EV_HC_kW` / `Feeder_Q`
 on layer 75, Referer-gated `usrsvcs` gateway, name rotates monthly.
 See `api/_lib/comed-service.js` and `docs/GUIDED-SITE-FLOW.md`.
+ComEd's own map calls `PV_HC_kW` Estimated Net Generation Capacity and
+`EV_HC_kW` Estimated Net Load Capacity; `BESS_HC` is the smaller of the two
+and is what the map is coloured by (`docs/HOSTING-PJM.md`, seventh pass).
+The Site Finder sizes a ComEd battery on the net load capacity since
+2026-12-29 (eighth pass); the national door's verdict still reads `BESS_HC`
+less the queue.
 
 **Listed in a directory on 2026-10-17, not queried, not wired.**
 National Grid Rhode Island hosting layers under `RISDP`, and National

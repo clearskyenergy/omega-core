@@ -1,6 +1,6 @@
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential. */
 'use strict';
-var crypto=require('crypto'),same=require('util').isDeepStrictEqual,detail=require('./listing-detail');
+var crypto=require('crypto'),same=require('util').isDeepStrictEqual,detail=require('./listing-detail'),circuits=require('./circuit-attribution');
 /* Rows per page document. Was 100; a row that carries a captured listing page
    (detailText, up to 3,000 chars) is several times the size of a search-card
    row, and a page document has to stay well inside Firestore's 1 MB. */
@@ -57,9 +57,25 @@ function validate(data,org,opts){
          layer 75 is the circuit at the address; 71-74 are the best circuit in a block. */
       if(Number.isInteger(c.ladder)&&c.ladder>0&&c.ladder<100)out.circuit.ladder=c.ladder;
       if(st==='attributed'&&Number.isInteger(c.layer)&&c.layer>=0&&c.layer<1000){out.circuit.layer=c.layer;out.circuit.addressResolved=c.addressResolved===true;out.circuit.grain=String(c.grain||'').slice(0,80);}
+      /* Which published figure the row's nameplate is (circuit-attribution.js sizeOf, 2026-12-29): 'load', ComEd's
+         net load capacity with nothing taken off it; 'storage', the both-ways figure less the queue, where ComEd
+         leaves the load side blank. The pass's own word, carried like the circuit and never taken from an upload:
+         the card, the pin and the export read it to say what the figure is. */
+      if(st==='attributed'&&(c.sized==='load'||c.sized==='storage'))out.circuit.sized=c.sized;
       if(st==='attributed'){
         if(typeof r.feederId!=='string'||!r.feederId.trim()||r.feederId.length>24||typeof r.nameplate!=='number'||!isFinite(r.nameplate)||r.nameplate<0)throw Error('Invalid circuit attribution');
         out.feederId=r.feederId.trim();out.sub=String(r.sub||'').slice(0,40);out.nameplate=r.nameplate;out.queue=typeof r.queue==='number'&&isFinite(r.queue)&&r.queue>0?r.queue:0;
+        /* What the utility publishes for the circuit (api/_lib/circuit-attribution.js publishedOf): its generation
+           side, its load side, its battery figure and its queue, each a number or left out, never a zero for a
+           blank. A server pass's answer, carried like the circuit and never taken from an upload; the card reads
+           it to say which side a zero is (2026-12-23). */
+        if(r.published&&typeof r.published==='object'){
+          var pb={};['PV_HC_kW','EV_HC_kW','BESS_HC','Feeder_Q'].forEach(function(k){var v=r.published[k];if(typeof v==='number'&&isFinite(v)&&v>=0)pb[k]=v;});
+          if(pb.PV_HC_kW!=null||pb.EV_HC_kW!=null||pb.BESS_HC!=null){pb.FEEDER=out.feederId;pb.SS_N=out.sub;
+            /* ComEd's second names for the circuit and its substation, and its battery profile (2026-12-29): short strings, kept as published */
+            [['Feeder_N',40],['SS',40],['FDR_BP',8]].forEach(function(k){var v=r.published[k[0]];if(typeof v==='string'&&v.trim())pb[k[0]]=v.trim().slice(0,k[1]);});
+            out.published=pb;}
+        }
       }
     }
     /* The serving utility named for a row with no ComEd circuit (api/_lib/utility-attribution.js):
@@ -87,6 +103,11 @@ function validate(data,org,opts){
       circuitsBlock:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed'&&r.circuit.layer!=null&&r.circuit.addressResolved!==true);}).length,
       unmatched:rows.filter(function(r){return r.lat===null;}).length,
       circuits:rows.filter(function(r){return !!(r.circuit&&r.circuit.status==='attributed');}).length,
+      /* Rows ComEd's pass would still ask (circuit-attribution.js candidates), counted at EVERY publish. A new ladder
+         re-reads rows already tried (ladder 4: every attributed row, for its two sides), which is rarely one call's
+         work; every call publishes a fresh manifest without the done mark while each row still counts as tried, so
+         this is what brings the worker back until none is left. */
+      circuitsDue:circuits.candidates(rows).length,
       circuitsTried:rows.filter(function(r){return !!(r.circuit&&r.circuit.attempted);}).length,
       source:String(data.manifest.source||'Imported Crexi snapshot').slice(0,200),snapshot:true},named)};
 }
