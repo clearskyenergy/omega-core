@@ -27,6 +27,9 @@ async function renderStatus(expected) {
 async function main() {
   setup(['lite']); await renderStatus(403);
   setup(['lite', 'plansets']); await renderStatus(400); // Reaches image validation, no provider called.
+  setup(['lite', 'maximus']); await renderStatus(400);  // Omega Maximus carries its own presentation image (2026-12-29).
+  setup(['lite', 'estimate']); await renderStatus(403); // Neither Plans nor Maximus: still refused.
+  setup(['lite', 'plansets']);
   db.seed('omega_orgs/example.com/members/member', { role: 'viewer', status: 'active' }); await renderStatus(403);
   unavailable = true; await renderStatus(503); unavailable = false; // No degraded-mode free rendering.
   setup(['lite']); await refused(function () { return price(caller, 'example.com'); });

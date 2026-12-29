@@ -445,15 +445,15 @@
      else, and nobody here makes a password account for a new person, so a
      colleague who opened this page first (a bookmark, a link from the Site
      Finder) had no way in, though Solela's own front door lets the same
-     person in with Google. The three domains this tool allows all keep their
+     person in with Google. The three domains it allowed then all kept their
      mail with Google, so a work account is one click, its address is one
      Google has verified, and nobody types or forgets a password. Who may
      come in is unchanged: the same domains, checked the same way.
      ══════════════════════════════════════════════════════════════════ -->
 <div id="authWrap">
   <div id="authBox">
-    <div class="a-mark">S</div>
-    <div class="a-ti">Solela LLC</div>
+    <div class="a-mark" id="authMark">S</div>
+    <div class="a-ti" id="authName">Solela LLC</div>
     <div class="a-sub">ComEd Capacity Finder</div>
     <div class="a-f">
       <label for="authEmail">Work email</label>
@@ -467,7 +467,7 @@
     <button class="a-btn alt" id="authGoogle" type="button">Continue with Google</button>
     <div class="a-link" id="authForgot">Forgot password?</div>
     <div class="a-msg" id="authMsg" role="status" aria-live="polite"></div>
-    <div class="a-note">Access restricted to <b>@solelacapital.com</b> accounts.<br>New here? Continue with Google using your work account.</div>
+    <div class="a-note">Access restricted to <b id="authDomain">@solelacapital.com</b> accounts.<br>New here? Continue with Google using your work account.</div>
   </div>
 </div>
 
@@ -1670,7 +1670,7 @@ function crmPanelBlock(pin){
     h+='<option value="'+esc(e.repEmail)+'" selected>'+esc(e.rep||e.repEmail)+'</option>';
   }
   h+='<option value="__other">Someone else\u2026</option></select>'+
-     '<input class="acct-repother" style="display:none" maxlength="120" placeholder="their@solelacapital.com">';
+     '<input class="acct-repother" style="display:none" maxlength="120" placeholder="their@'+GATE.domain+'">';
 
   h+='<label class="acct-l">Add a note</label>'+
      '<textarea class="acct-note" rows="3" maxlength="600" placeholder="What happened on this call\u2026"></textarea>'+
@@ -6146,7 +6146,31 @@ document.getElementById("crmOn").onchange=function(){ drawCrm(this.checked); };
    signs in on solelacapital.com. chileasing.com stays allowed so the reps
    who already have accounts, and the records stamped with that org, are not
    locked out. csebuilders.com was retired as a staff domain on 2026-09-24. */
-var ALLOWED_DOMAINS=["solelacapital.com","chileasing.com","clearsky-usa.com"];
+var ALLOWED_DOMAINS=["solelacapital.com","chileasing.com","wolfindustrialpartners.com","clearsky-usa.com"];
+/* 2026-12-29: Wolf Industrial Partners' portal serves this same page through
+   its own host, so its people met a card that named Solela and refused them.
+   The card names the workspace whose HOST the page is on; the first row is
+   the default. This is only the words: who may come in is ALLOWED_DOMAINS,
+   on every host, and what they may read is the Firestore rules' to decide. */
+var GATES=[
+  { name:"Solela LLC", mark:"S", domain:"solelacapital.com", hosts:[] },
+  { name:"Wolf Industrial Partners", mark:"W", domain:"wolfindustrialpartners.com",
+    hosts:["wip.clearskyomega.com","wip-workspace-theta.vercel.app"] }
+];
+function gateFor(host){
+  var h=String(host||"").toLowerCase(), i;
+  for(i=1;i<GATES.length;i++) if(GATES[i].hosts.indexOf(h)>=0) return GATES[i];
+  return GATES[0];
+}
+/* People at these domains always work in their own workspace, whatever ?org=
+   a link carries. */
+var OWN_ORG_ONLY=["chileasing.com","wolfindustrialpartners.com"];
+var GATE=gateFor(typeof location==="undefined"?"":location.hostname);
+(function paintGate(){
+  function put(id,t){ var el=document.getElementById(id); if(el) el.textContent=t; }
+  put("authMark",GATE.mark); put("authName",GATE.name); put("authDomain","@"+GATE.domain);
+  var em=document.getElementById("authEmail"); if(em) em.placeholder="you@"+GATE.domain;
+})();
 function domainOf(e){ return String(e||"").split("@")[1]?String(e).split("@")[1].toLowerCase():""; }
 function domainAllowed(e){ return ALLOWED_DOMAINS.indexOf(domainOf(e))>=0; }
 
@@ -6179,9 +6203,8 @@ function fsInit(){
       fsUser=u;
       /* The org is the email domain, which is what the rules enforce.
          Any ?org= in the URL is ignored for anything that matters. */
-      ORG=domainOf(u.email)==="chileasing.com"?"chileasing.com":
+      ORG=OWN_ORG_ONLY.indexOf(domainOf(u.email))>=0?domainOf(u.email):
           (ORG||domainOf(u.email));
-      if(domainOf(u.email)!=="chileasing.com"&&!ORG) ORG=domainOf(u.email);
       FS_READY=true;
       hideAuth();
       repLoad(); paintChip();
@@ -6190,7 +6213,7 @@ function fsInit(){
       if(u&&!domainAllowed(u.email)){
         /* named, so somebody who picked a personal Google account sees which
            one was refused and which one to pick instead */
-        authMsg((u.email?u.email+" is":"That account is")+" not on this workspace. Use your @solelacapital.com account.");
+        authMsg((u.email?u.email+" is":"That account is")+" not on this workspace. Use your @"+GATE.domain+" account.");
         fsAuth.signOut();
       }
       fsUser=null; FS_READY=false; REP="";
@@ -6217,7 +6240,7 @@ function fsInit(){
     authMsg("");
     var e=(em.value||"").trim(), p=pw.value||"";
     if(!e||!p){ authMsg("Enter your email and password."); return; }
-    if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
+    if(!domainAllowed(e)){ authMsg("Use your @"+GATE.domain+" account."); return; }
     if(!ready()) return;
     btn.disabled=true; btn.textContent="Signing in\u2026";
     fsAuth.signInWithEmailAndPassword(e,p)["catch"](function(err){
@@ -6272,7 +6295,7 @@ function fsInit(){
   document.getElementById("authForgot").onclick=function(){
     var e=(em.value||"").trim();
     if(!e){ authMsg("Enter your email above first."); return; }
-    if(!domainAllowed(e)){ authMsg("Use your @solelacapital.com account."); return; }
+    if(!domainAllowed(e)){ authMsg("Use your @"+GATE.domain+" account."); return; }
     if(!ready()) return;
     /* The sign-in service answers "sent" whether or not the address has an
        account (it will not say which addresses exist), so "Reset email sent"

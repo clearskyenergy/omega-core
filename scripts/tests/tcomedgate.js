@@ -12,8 +12,8 @@
    What is held here, on the page's own markup and its own AUTH + BOOT block
    (cut out of the file, never copied), against the repository's Firebase
    stand-in:
-     - who may come in is unchanged: the same three domains, judged in the
-       same place, and an account outside them is named, refused and signed
+     - who may come in: four domains (Wolf Industrial Partners' since
+       2026-12-29), the same on every host, judged in one place, and an account outside them is named, refused and signed
        out, whichever way it signed in;
      - Google is a pop-up, never a redirect, and asks which account;
      - the page makes no password account (an address nobody proved would be
@@ -55,13 +55,13 @@ function page(cfg) {
   });
   els.authBtn.textContent = 'Sign in';
   var calls = { repLoad: 0, crmLoad: 0 };
-  var box = { console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Promise: Promise,
+  var box = { location: { hostname: (cfg && cfg.host) || 'silmarillion.clearskyomega.com' }, console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Promise: Promise,
     document: { getElementById: function (id) { return els[id] || null; } },
     repLoad: function () { calls.repLoad++; }, paintChip: function () {}, crmRefresh: function () {}, diag: function () {},
     crmLoad: function (fn) { calls.crmLoad++; if (fn) fn(); } };
   box.window = box;
   vm.createContext(box);
-  vm.runInContext('var fsDb=null, fsAuth=null, fsUser=null, fsUnsub=null, ORG="", FS_READY=false, REP="", CRM={data:{}};\n' + BLOCK +
+  vm.runInContext('var fsDb=null, fsAuth=null, fsUser=null, fsUnsub=null, ORG="", FS_READY=false, REP="", CRM={data:{}};\n'.replace('ORG=""', 'ORG=' + JSON.stringify((cfg && cfg.org) || '')) + BLOCK +
     '\nfsInit();\nthis.__t={ state:function(){ return { user: fsUser&&fsUser.email, ready: FS_READY, org: ORG }; }, allowed: domainAllowed, list: ALLOWED_DOMAINS };', box, { filename: 'comed-capacity.html (AUTH + BOOT)' });
   var P = { els: els, calls: calls, t: box.__t, auth: null,
     /* the SDK and /config.js arrive: fsInit's next look finds them */
@@ -91,10 +91,22 @@ var REP = { email: 'rep@chileasing.com', password: 'right-pass', providerId: 'pa
   ok('Google is never a redirect on this page (its auth helper is on another site, and the result would be lost)', !/signInWithRedirect/.test(src));
   ok('the old words are gone: a reset was never known to be sent', !/Reset email sent to/.test(src) && !/Could not send the reset email\./.test(src));
 
-  /* ── 2. who may come in is unchanged ─────────────────────────────────── */
+  /* ── 2. who may come in ───────────── ─────────────────────────────────── */
   var p = page();
-  ok('the three domains, and no other', JSON.stringify(Array.prototype.slice.call(p.t.list)) === JSON.stringify(['solelacapital.com', 'chileasing.com', 'clearsky-usa.com']), p.t.list);
+  ok('the four domains, and no other', JSON.stringify(Array.prototype.slice.call(p.t.list)) === JSON.stringify(['solelacapital.com', 'chileasing.com', 'wolfindustrialpartners.com', 'clearsky-usa.com']), p.t.list);
   ok('a domain is read whatever its case, and a look-alike is not let in', p.t.allowed('A@SolelaCapital.com') && !p.t.allowed('a@solelacapital.com.evil.io') && !p.t.allowed('a@notsolelacapital.com') && !p.t.allowed('solelacapital.com') && !p.t.allowed(''));
+
+  /* ── 2b. the card names the workspace whose host it is on ────────────── */
+  function card(q) { return [q.els.authMark.textContent, q.els.authName.textContent, q.els.authDomain.textContent, q.els.authEmail.placeholder]; }
+  var SOL = JSON.stringify(['S', 'Solela LLC', '@solelacapital.com', 'you@solelacapital.com']), WOLF = JSON.stringify(['W', 'Wolf Industrial Partners', '@wolfindustrialpartners.com', 'you@wolfindustrialpartners.com']);
+  ['silmarillion.clearskyomega.com', 'portal.solelacapital.com', 'wip.clearskyomega.com.evil.io'].forEach(function (h) { var q = page({ host: h }); ok(h + ' reads Solela', JSON.stringify(card(q)) === SOL, card(q)); });
+  ['wip.clearskyomega.com', 'WIP-workspace-theta.vercel.app'].forEach(function (h) { var q = page({ host: h }); ok(h + ' reads Wolf Industrial Partners', JSON.stringify(card(q)) === WOLF, card(q)); ok(h + ' admits the same domains as every host', JSON.stringify(q.t.list) === JSON.stringify(p.t.list)); });
+  var w = page({ host: 'wip.clearskyomega.com', org: 'solelacapital.com', popupUser: { email: 'new.person@wolfindustrialpartners.com', emailVerified: true } }); await w.load();
+  w.els.authGoogle.onclick(); await wait();
+  ok('a Wolf Industrial Partners account is in, in its own workspace whatever ?org= says', !w.open() && w.t.state().ready === true && w.t.state().org === 'wolfindustrialpartners.com', w.t.state());
+  w = page({ host: 'wip.clearskyomega.com', popupUser: { email: 'someone@gmail.com' } }); await w.load();
+  w.els.authGoogle.onclick(); await wait();
+  ok('there, an outside account is told which address to use', w.open() && w.msg() === 'someone@gmail.com is not on this workspace. Use your @wolfindustrialpartners.com account.', w.msg());
 
   /* ── 3. a click before Firebase has loaded says so and breaks nothing ── */
   var threw = null;

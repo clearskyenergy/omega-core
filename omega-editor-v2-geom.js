@@ -748,6 +748,7 @@
     signedArea: signedArea,
     bbox: bbox,
     pointInPoly: pointInPoly,
+    distToPolyEdges: distToPolyEdges,
     closestOnSegment: closestOnSegment,
     segmentsIntersect: segmentsIntersect,
     selfIntersects: selfIntersects,
