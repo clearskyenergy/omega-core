@@ -84,4 +84,4 @@ function main(argv, env, now) {
   return { code: 0, out: JSON.stringify(v) + '\n' };
 }
 module.exports = { main: main };
-if (require.main === module) { var r = main(process.argv.slice(2), process.env); process.stdout.write(r.out); process.exit(r.code); }
+if (require.main === module) { var r = main(process.argv.slice(2), process.env); process.exitCode = r.code; process.stdout.write(r.out); } /* never process.exit(): it cuts a piped answer off at the pipe buffer (131,072 bytes), and a book of 100 parcels is past it */

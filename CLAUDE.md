@@ -2884,6 +2884,38 @@ route, is said; no empty pipeline is drawn in its place.
   added (it had not been since September, so Omega Maximus and Omega Prime
   were missing); its area table has no "Other" left.
 
+**Landman works a tenant's own sites, and writes its site host agreement**
+(2026-12-29, Tommy: "select a tenant i.e solela or WIP and then pull the data
+from the individual site trackers ... filter them BTM or FOM etc and allow me
+to run studies and export leases and contracts ... input the terms on the
+agreement and payments etc. also when i am in the solela tenant or wip it
+should automatically put that as the details for the contract"). The picker
+above the Landman note is Battery programme (the land book, as it was) or a
+tenant. A tenant's tracker is the starred sites of its own Site Finder:
+`GET /api/land-sites?org=` (ClearSky staff only by `caller.staff`, read-only,
+built key by key; where a site stands is `omega-site-pipeline.js view`, and
+the row carries the form's starting values). Who the tenants are, each one's
+details and the agreement are FILES on the Mac
+(`inputs/land/agreement.json`, the .docx beside it), never the repository's:
+the source names no party and `thostagreement.js` fails if it does.
+`scripts/_lib/host-agreement.js` (pure) is the ONE list of the form's fields
+and the fill: a blank nobody typed stays as printed and is reported, no
+wording changes, the host's banking exhibit has no field, the one sum worked
+out (rent = rate × footprint) is said, and on another tenant's paper every
+detail of the party the document was written for is replaced, a detail not on
+file becoming a blank, with the first party's mark dropped from the header.
+`scripts/host-agreement.js` writes a NEW `DRAFT …docx`; the brain's
+`/land/tenants`, `/land/site` (the BTM / FOM / compute mark and the terms, a
+tenant in `data/land/agreements/<tenant>/sites.json`) and `/land/agreement`
+are its only callers, and nothing is mailed or signed. **One study an
+address** on Site studies (`devco_studies`: the newest run, `earlier`
+counted, a folder marked SUPERSEDED never listed), and a card says a verdict
+once. **A script's answer never goes through `process.exit()`**: a piped
+answer is cut at 131,072 bytes (the land book of 113 parcels read as "could
+not be read"); `land-book.js` sets `process.exitCode`, and the brain reads the
+book through a file. `scripts/tests/thostagreement.js`, `tlandsites.js`,
+jarvis `tests/test_office.py`, and the tenant pass of `check:sales`.
+
 **The runner is live from the jarvis folder**: launchd runs `bin/office
 tick` there every minute, so a change to the runner or a job note is in
 force on the next tick, committed or not; only the brain needs a restart.
