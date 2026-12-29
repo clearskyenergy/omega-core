@@ -22,6 +22,13 @@ the same endpoints as `clearsky-sitefinder.html`:
 | Saved | The team's saved sites with the last call | `omega-site-saves.js` |
 | Account | Workspace, install, the desktop tool, sign out | |
 
+**Every listing set.** A workspace holds its listings as sets (a state of a
+network each). The app reads all of them, as the desktop tool does: the map
+draws every listing as a dot (`pins`), a search, Near me and Search this map
+ask every set and read as one list, and a listing outside ComEd is read from
+its own utility when it opens (`circuit`). It once asked only for the first
+set, so it showed Cook County and nothing else.
+
 Nothing is copied from the desktop tool: every shared file loads from the
 root by absolute path. Holds and the cost estimator stay on the desktop.
 
