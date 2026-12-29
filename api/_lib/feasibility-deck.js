@@ -129,7 +129,17 @@ function mapPanel(slide, x, y, w, map, img, opt) {
   opt = opt || {};
   if (!map) { slide.els.push({ t: 'text', x: x, y: y, w: w, h: w * 0.75, fill: C.grey, valign: 'middle', paras: [{ text: 'No map: the site has no point on file.', size: 10, color: C.mute, align: 'center' }] }); return y + w * 0.75; }
   var h = w * map.h / map.w;
-  if (img) slide.els.push({ t: 'image', x: x, y: y, w: w, h: h, data: img, ext: 'jpg', name: 'Aerial' });
+  /* the photograph is the map's tiles, each cut to the frame; a tile that did not load leaves the grey panel showing */
+  var got = img && Array.isArray(img.tiles) ? img.tiles.filter(function (t) { return t && t.data && t.w > 0 && t.h > 0; }) : [];
+  if (got.length) {
+    slide.els.push({ t: 'rect', x: x, y: y, w: w, h: h, fill: C.grey, name: 'Aerial panel' });
+    got.forEach(function (t) {
+      var l = Math.max(0, -t.x) / t.w, tp = Math.max(0, -t.y) / t.h, r = Math.max(0, t.x + t.w - 1) / t.w, b = Math.max(0, t.y + t.h - 1) / t.h;
+      if (l + r >= 1 || tp + b >= 1) return;
+      slide.els.push({ t: 'image', x: x + Math.max(0, t.x) * w, y: y + Math.max(0, t.y) * h, w: t.w * (1 - l - r) * w, h: t.h * (1 - tp - b) * h, data: t.data, ext: 'jpg', crop: { l: l, t: tp, r: r, b: b }, name: 'Aerial' });
+    });
+  }
+  else if (img && (Buffer.isBuffer(img) || img.data)) slide.els.push({ t: 'image', x: x, y: y, w: w, h: h, data: Buffer.isBuffer(img) ? img : img.data, ext: 'jpg', name: 'Aerial' });
   else slide.els.push({ t: 'text', x: x, y: y, w: w, h: h, fill: C.grey, valign: 'bottom', paras: [{ text: 'The aerial photograph did not load when this deck was made. The outline and the marks are in their true places; paste a photograph behind them.', size: 8.5, i: true, color: C.mute }] });
   if (map.lot) slide.els.push({ t: 'poly', x: x, y: y, w: w, h: h, pts: map.lot, line: C.purple, lineW: 2.25, fill: C.purple, alpha: 0.12, name: 'Lot line (parcel record)' });
   (map.marks || []).forEach(function (m) {

@@ -154,7 +154,11 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var o1 = await H.readFeasibility(null, 'x.example', 0, { level: 1, lat: 40, lng: -83, brand: 'Test <b>Capital', card: { address: '1 Main St', state: 'OH', city: 'Columbus' } }, caller, { headers: {} }, deps1);
   ok('level 1 answers the study and a .pptx', o1.study.title === 'Feasibility 1 study' && o1.deck && /\.pptx$/.test(o1.deck.name) && o1.deck.slides >= 20 && o1.deck.base64.length > 20000, o1.deck && o1.deck.name);
   ok('the lot was measured while its outline was in hand', o1.study.maps.site.lot.length === 4 && /sq ft is clear/.test(o1.study.testfit.constraints[0]), o1.study.testfit.constraints);
-  ok('both aerials were asked for; one that fails never fails the deck', asked.length === 2);
+  ok('both aerials were asked for tile by tile; one that fails never fails the deck', asked.length === o1.study.maps.site.tiles.length + o1.study.maps.region.tiles.length && asked.every(function (u) { return /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/.test(u); }), asked.length);
+  var tl = o1.study.maps.site.tiles, cover = function (a, lo, hi) { return Math.min.apply(null, tl.map(function (t) { return t[a]; })) <= lo && Math.max.apply(null, tl.map(function (t) { return t[a] + t[a === 'x' ? 'w' : 'h']; })) >= hi; };
+  ok('the tiles cover the whole frame, and there are few of them', tl.length >= 4 && tl.length <= 30 && cover('x', 0, 1) && cover('y', 0, 1), tl.length);
+  var z19 = F.mapFrame(41.8781, -87.6298, 70).tiles[0].url.match(/tile\/(\d+)\/(\d+)\/(\d+)$/);
+  ok('a tile is named level / row / column, as the satellite map names it (Chicago at 19 is row 1948xx, column 1345xx)', z19[1] === '19' && /^1948\d\d$/.test(z19[2]) && /^1345\d\d$/.test(z19[3]), z19[0]);
   var zip = await JSZip.loadAsync(Buffer.from(o1.deck.base64, 'base64')), names = Object.keys(zip.files);
   ok('the file is a PowerPoint package: presentation, master, layout, theme, a slide part per slide', ['[Content_Types].xml', 'ppt/presentation.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/slideLayouts/slideLayout1.xml', 'ppt/theme/theme1.xml'].every(function (n) { return names.indexOf(n) >= 0; }) && names.filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); }).length === o1.deck.slides);
   ok('the aerial that loaded is inside the file', names.filter(function (n) { return /^ppt\/media\/image\d+\.jpg$/.test(n); }).length === 1);

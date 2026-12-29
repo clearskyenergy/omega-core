@@ -245,13 +245,20 @@ function atlasOf(a) {
 /* ── THE AERIALS (pure): one Web-Mercator frame around a point, so a pin, the lot's outline and a to-scale
    block land on the picture by one linear rule. The picture is Esri World Imagery's export, credited where
    it is shown; the lot's outline rides the answer to be drawn and is never stored. ── */
-var MAP = { w: 960, h: 720, credit: 'Imagery © Esri' };
+var MAP = { w: 960, h: 720, credit: 'Imagery © Esri', tile: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/', maxZoom: 19, maxTiles: 30 };
 function mercX(lon) { return 6378137 * lon * Math.PI / 180; }
 function mercY(lat) { return 6378137 * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); }
 function mapFrame(lat, lon, halfM) {
   var k = Math.cos(lat * Math.PI / 180) || 1, hw = halfM / k, hh = hw * MAP.h / MAP.w, cx = mercX(lon), cy = mercY(lat);
   var box = [cx - hw, cy - hh, cx + hw, cy + hh];
-  return { halfM: halfM, widthFt: Math.round(2 * halfM * 3.28084), w: MAP.w, h: MAP.h, credit: MAP.credit,
+  /* THE PICTURE IS THE MAP'S OWN TILES (2026-12-29, Tommy: "the aerial photo isn't showing on the feasibility study"):
+     the frame is laid from the same World Imagery tiles the Site Finder's satellite map draws, each placed by its
+     share of the frame (it may hang over an edge, and is clipped there), never the service's one-picture export. */
+  var O = 20037508.342789244, z = Math.max(0, Math.min(MAP.maxZoom, Math.floor(Math.log(1024 * 2 * O / 256 / (2 * hw)) / Math.LN2))), side = 2 * O / Math.pow(2, z), last = Math.pow(2, z) - 1, tiles = [];
+  var x0 = Math.floor((box[0] + O) / side), x1 = Math.floor((box[2] + O) / side), y0 = Math.floor((O - box[3]) / side), y1 = Math.floor((O - box[1]) / side), f5 = function (v) { return Math.round(v * 100000) / 100000; };
+  for (var ty = Math.max(0, y0); ty <= Math.min(last, y1) && tiles.length < MAP.maxTiles; ty++) for (var tx = Math.max(0, x0); tx <= Math.min(last, x1) && tiles.length < MAP.maxTiles; tx++)
+    tiles.push({ url: MAP.tile + z + '/' + ty + '/' + tx, x: f5((tx * side - O - box[0]) / (2 * hw)), y: f5((box[3] - (O - ty * side)) / (2 * hh)), w: f5(side / (2 * hw)), h: f5(side / (2 * hh)) });
+  return { halfM: halfM, tiles: tiles, widthFt: Math.round(2 * halfM * 3.28084), w: MAP.w, h: MAP.h, credit: MAP.credit,
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=' + box.map(function (v) { return v.toFixed(2); }).join(',') + '&bboxSR=3857&imageSR=3857&size=' + MAP.w + ',' + MAP.h + '&format=jpg&f=image',
     pt: function (la, lo) { return [(mercX(lo) - box[0]) / (2 * hw), (box[3] - mercY(la)) / (2 * hh)]; } };
 }
@@ -266,12 +273,12 @@ function mapsOf(lat, lon, ring, atlas, power) {
     var hx = (e - w) / 2 * 111320 * Math.cos(clat * Math.PI / 180), hy = (n - s) / 2 * 110540;
     half = Math.min(2500, Math.max(70, Math.max(hx, hy * MAP.w / MAP.h) * 1.35));
   } else okRing = null;
-  var sf = mapFrame(clat, clon, half), site = { url: sf.url, w: sf.w, h: sf.h, credit: sf.credit, widthFt: sf.widthFt, pin: r3(sf.pt(lat, lon)), lot: okRing ? okRing.map(function (p) { return r3(sf.pt(p[0], p[1])); }) : null };
+  var sf = mapFrame(clat, clon, half), site = { url: sf.url, tiles: sf.tiles, w: sf.w, h: sf.h, credit: sf.credit, widthFt: sf.widthFt, pin: r3(sf.pt(lat, lon)), lot: okRing ? okRing.map(function (p) { return r3(sf.pt(p[0], p[1])); }) : null };
   var subs = (atlas && Array.isArray(atlas.substations) ? atlas.substations : []).filter(function (x) { return x && num(x.lat) != null && num(x.lng != null ? x.lng : x.lon) != null && num(x.distanceKm) != null; }).slice(0, 4);
   var far = subs.length ? num(subs[0].distanceKm) * 1000 : (power && num(power.distanceMi) != null ? num(power.distanceMi) * 1609.344 : 1500);
   var rf = mapFrame(lat, lon, Math.min(20000, Math.max(1200, far * 1.5))), marks = [];
   subs.forEach(function (x) { var p = rf.pt(num(x.lat), num(x.lng != null ? x.lng : x.lon)); if (p[0] > 0.03 && p[0] < 0.97 && p[1] > 0.05 && p[1] < 0.95) marks.push({ at: r3(p), kind: 'substation', label: (num(x.voltageKv) ? num(x.voltageKv) + ' kV ' : '') + 'substation' + (x.name && !/^substation$/i.test(x.name) ? ' · ' + str(x.name, 40) : '') }); });
-  return { site: site, region: { url: rf.url, w: rf.w, h: rf.h, credit: rf.credit, widthMi: Math.round(rf.halfM * 2 / 1609.344 * 10) / 10, pin: r3(rf.pt(lat, lon)), marks: marks } };
+  return { site: site, region: { url: rf.url, tiles: rf.tiles, w: rf.w, h: rf.h, credit: rf.credit, widthMi: Math.round(rf.halfM * 2 / 1609.344 * 10) / 10, pin: r3(rf.pt(lat, lon)), marks: marks } };
 }
 /* the lot, from assess-space's measure (the door runs it while the outline is in hand) */
 function spaceWords(space) {

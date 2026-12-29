@@ -2323,8 +2323,9 @@ recommendation (`recommend`). Never a plain Go: a Feasibility 0 goes to
 Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions; a no-go only
 on a figure that was read and is under `FLOOR`. It also answers the deck's
 words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
-aerials `maps` as Esri export frames with the lot line and marks placed by
-`mapFrame`); what a first study does not read (wetlands, topography, access,
+aerials `maps`, each laid from the satellite map's own World Imagery tiles
+(never the service's one-picture export: 2026-12-29, Tommy: "the aerial photo
+isn't showing"), with the lot line and marks placed by `mapFrame`); what a first study does not read (wetlands, topography, access,
 the National Risk Index) says Not read. **Feasibility 0** is drawn by the page
 as 16:9 pages in a window opened on the click (cover on contour lines, notice,
 executive summary, go / no-go, site review, utilities, test fit, regional
