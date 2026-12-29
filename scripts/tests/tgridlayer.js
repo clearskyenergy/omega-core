@@ -231,6 +231,26 @@ vm.createContext(ctx);
 });
 var VG = ctx.OmegaEditorV2Grid;
 var BESS = { bessKw: 2508, bessKwh: 5015 };
+/* THE CARD'S CIRCUIT LINE, cut from the layer (2026-12-29: "Yes, use net load"). A battery judged on the load side
+   reads the load side first and the generation side after it; every other record reads as it did. The layer works
+   nothing out: it prints the record the shared client keeps. */
+var CIRCUIT_TEXT = (function () {
+  var src = fs.readFileSync(path.join(ROOT, 'omega-editor-v2-grid.js'), 'utf8');
+  function cutFn(name) { var i = src.indexOf('  function ' + name + '('), j = src.indexOf('\n  }\n', i); assert.ok(i > 0 && j > i, name + ' is in the layer'); return src.slice(i, j + 4); }
+  var one = src.slice(src.indexOf('  function kwText('), src.indexOf('\n', src.indexOf('  function kwText(')) + 1);
+  return new Function(one + cutFn('genText') + cutFn('circuitText') + '\nreturn circuitText;')();
+})();
+assert.equal(CIRCUIT_TEXT({ id: 'H321', sized: 'load', publishedKw: 2810, queuedKw: null, netKw: 2810, gen: { kw: 0, leftKw: 0, queuedKw: 34, queue: 'subtract', capKw: null, capBinds: false, band: null } }),
+  'Circuit H321 · 2,810 kW of load capacity published, which a battery is sized on · 2,810 kW of room on the load side · generation side: 0 kW published, 34 kW queued, 0 kW of room to export');
+assert.equal(CIRCUIT_TEXT({ id: 'NJ0748', sized: 'load', publishedKw: 5860, queuedKw: null, netKw: 5860, gen: { kw: 3353, leftKw: 50, queuedKw: 2448, queue: 'subtract', capKw: 50, capBinds: true, band: null } }),
+  'Circuit NJ0748 · 5,860 kW of load capacity published, which a battery is sized on · 5,860 kW of room on the load side · generation side: 3,353 kW published, 2,448 kW queued, held to 50 kW by the utility’s restriction on new DER, 50 kW of room to export');
+assert.equal(CIRCUIT_TEXT({ id: 'X1', sized: 'load', publishedKw: 900, band: { minKw: 900, maxKw: 2700, text: '900 kW to 2,700 kW' }, queuedKw: null, loadQueueBesideKw: 300, netKw: 900, gen: { kw: 5400, leftKw: 5400, queuedKw: 40, queue: 'context', capKw: null, capBinds: false, band: null } }),
+  'Circuit X1 · load side, which a battery is sized on, published as 900 kW to 2,700 kW, judged at its low end · 300 kW of load queued on the whole feeder, beside the figure · 900 kW of room on the load side · generation side: 5,400 kW published, 40 kW queued on the whole feeder, beside the figure, 5,400 kW of room to export');
+assert.equal(CIRCUIT_TEXT({ id: 'P1', sized: 'load', publishedKw: 3900, queuedKw: null, netKw: 3900, gen: null }),
+  'Circuit P1 · 3,900 kW of load capacity published, which a battery is sized on · 3,900 kW of room on the load side · generation side: no figure read at this circuit');
+assert.equal(CIRCUIT_TEXT({ id: 'P1', sized: 'load', publishedKw: 3900, queuedKw: null, netKw: 3900, gen: null, genUnanswered: true }),
+  'Circuit P1 · 3,900 kW of load capacity published, which a battery is sized on · 3,900 kW of room on the load side · generation side: did not answer this time, check again', 'a side that did not answer is never "no figure"');
+assert.equal(CIRCUIT_TEXT({ id: '15001', basis: 'gen', publishedKw: 700, queuedKw: 100, netKw: 600 }), 'Circuit 15001 · 700 kW published (generation only) · 100 kW queued · 600 kW net of the queue', 'a record not judged on the load side reads as it did');
 /* Omega Prime's own candidatesBlock (cut out of the page with its esc and
    safeHref, run on the same client): the list the card is held to, word
    for word, link for link */
@@ -267,7 +287,9 @@ function at(site) {
   });
 }
 VG.setEnabled(true, { anchor: SITES.chicago.anchor, address: SITES.chicago.address }, BESS);
-var COMED_SAY = 'Circuit F0297 has about 10,725 kW of room: 15,620 kW published, less 4,895 kW already queued. The 2.5 MW unit fits with 8,217 kW to spare.';
+/* ComEd through the door: a battery is judged on ComEd's net load capacity (16,100 kW), and the DER queue (4,895 kW)
+   is generation, taken off the generation side and never the load side (2026-12-29: "Yes, use net load") */
+var COMED_SAY = 'Circuit F0297 has about 16,100 kW of room on the load side, which a battery is sized on: 16,100 kW published. The 2.5 MW unit fits with 13,592 kW to spare. The generation side has about 10,725 kW of room (15,620 kW published, less 4,895 kW already queued), so the unit could also export at its full size.';
 wait(function () { return !!VG.record(); }).then(function () {
   /* ComEd, through the door: the same sentence the probe gave */
   var rec = VG.record(), text = VG.card().lines.map(function (r) { return r.text; }).join('\n'), p0 = posted[0];
@@ -276,9 +298,12 @@ wait(function () { return !!VG.record(); }).then(function () {
   check(p0.body.substation && p0.body.substation.name === 'Crawford' && p0.body.substation.kv === 138 && p0.body.substation.km > 0, 'and the feeding substation off the public layer');
   check(asked.filter(function (u) { return COMED_AT.test(u); }).length === 1, 'ComEd\'s map is read by the door, server-side');
   check(rec.verdict.key === 'fits' && rec.verdict.say === COMED_SAY, 'the ComEd sentence, byte for byte');
-  check(rec.circuit.utility === 'ComEd' && rec.circuit.netKw === 10725 && rec.circuit.coverage === 'read' && rec.utility.key === 'comed', 'the record is the one Prime and Site Map write');
+  check(rec.circuit.utility === 'ComEd' && rec.circuit.netKw === 16100 && rec.circuit.sized === 'load' && rec.circuit.exportKw === 10725 && rec.circuit.bothKw === 10725 && rec.circuit.coverage === 'read' && rec.utility.key === 'comed',
+    'the record is the one Prime and Site Map write: the load side is the room, the generation side rides beside it');
   check(text.indexOf('Serving utility: ComEd · hosting capacity') >= 0, 'ComEd named, from the answer');
-  check(text.indexOf('Circuit F0297 · 15,620 kW published · 4,895 kW queued · 10,725 kW net of the queue') >= 0, 'the net of the queue, as ComEd publishes it gross');
+  check(text.indexOf('Circuit F0297 · 16,100 kW of load capacity published, which a battery is sized on · 16,100 kW of room on the load side · generation side: 15,620 kW published, 4,895 kW queued, 10,725 kW of room to export') >= 0,
+    'the load side first, as the figure; then the generation side with the DER queue off it');
+  check(text.indexOf('net of the queue') < 0, 'the DER queue is never said to come off the battery\'s figure');
   check(VG.card().lines.some(function (r) { return r.href === CS.REFERER; }), 'ComEd\'s own map, to check it');
   check(/Source: ComEd's published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-09-30, resolved at the parcel\./.test(text), 'the source, in the answer\'s words');
   check(!/Feeder_Q|BESS_HC/.test(text), 'no upstream field name on the card');

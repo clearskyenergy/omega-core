@@ -863,7 +863,14 @@ tests.push(function () {
     deq(r.territory.candidates.map(function (c) { return c.hosting.says; }), ['publishes no hosting capacity', 'publishes hosting capacity'], 'every candidate says what its utility publishes');
     eq(r.territory.candidates[1].hosting.link.url, CS.REFERER, 'with its own page');
     eq(r.best, 0); eq(r.circuits[0].id, 'R6514'); eq(r.body.publishedKw, 420); eq(r.body.basis, 'storage'); eq(r.body.addressResolved, true);
-    eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.circuit.netKw, 420); eq(r.verdict.substation.name, 'TSS165');
+    /* A BATTERY IS JUDGED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"): ComEd's net load capacity, 4,910 kW,
+       is the room; the both-ways figure (420 kW, the smaller side) stays on the circuit and rides beside the verdict */
+    eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.circuit.netKw, 4910, 'judged on ComEd\'s net load capacity'); eq(r.verdict.substation.name, 'TSS165');
+    eq(r.body.sized, 'load'); deq(r.body.load, { kw: 4910, band: null, queuedKw: null, queue: null }); eq(r.body.gen.kw, 420); eq(r.verdict.circuit.sized, 'load');
+    eq(r.verdict.circuit.both.netKw, 420, 'the both-ways net, kept'); eq(r.verdict.circuit.exportKw, 420); eq(r.verdict.circuit['export'], 'full'); eq(r.verdict.verdict.caution, undefined, 'the 250 kW unit could export in full');
+    eq(r.circuits[0].publishedKw, 420, 'the circuit is as the registry answered it');
+    deq(r.battery, { sizedOn: 'load', kw: 4910, publishedKw: 4910, queuedKw: null, queue: null, exportKw: 420, genKw: 420, genQueuedKw: 0, genQueue: 'subtract', capKw: null }, 'and the door says how a battery is sized here');
+    ok(/^ComEd publishes hosting capacity; a battery is judged on its load side, and this is that figure for /.test(r.note), r.note);
     eq(r.source.key, 'comed'); eq(r.source.layer, /services\/([^/]+)\/FeatureServer/.exec(CS.SERVICE)[1] + ' layer 75'); eq(r.source.refreshed, '2026-08-31');
     eq(r.verify.viewerUrl, CS.REFERER);
     var cc = n.calls.filter(function (c) { return c.url.indexOf(CS.SERVICE) === 0; });
@@ -871,6 +878,25 @@ tests.push(function () {
     ok(r.tried.some(function (t) { return t.source === 'comed' && /^features/.test(t.outcome); }));
     ok(JSON.stringify(r).indexOf('usrsvcs') < 0 && JSON.stringify(r).indexOf('https://utility.arcgis') < 0, 'no upstream URL in the answer');
     eq(r.circuits[0].ledgerId, 'R6514', 'ComEd keeps its bare circuit ids for the ledger');
+  });
+});
+/* TWO CIRCUITS AT ONE ADDRESS (2026-12-29: "Yes, use net load"). The registry lists the one with the larger both-ways
+   figure first, as it always did. A battery sized on the load side is judged on the one with the most room on THAT
+   side, as the Site Finder's own ComEd pass picks it; an export question is answered as before. */
+tests.push(function () {
+  var TWO = { features: [F({ Feeder: 'R7001', Feeder_N: 'F7001', SS_N: 'S0700', BESS_HC: 420, PV_HC_kW: 420, EV_HC_kW: 1000, Feeder_Q: 0, Queue_RD: '08/31/2026' }),
+    F({ Feeder: 'R7002', Feeder_N: 'F7002', SS_N: 'S0700', BESS_HC: 0, PV_HC_kW: 0, EV_HC_kW: 4690, Feeder_Q: 0, Queue_RD: '08/31/2026' })] };
+  function two() { return net([[/Electricity_Rates_H3_Res5/, Esri([['4110', 'COMMONWEALTH EDISON CO', 'INVESTOR OWNED', 'IL', 4130749, 6.1e10]])], [/tigerweb/, Places(['Rockford'])], [new RegExp('^' + comedEsc + '/75/query\\?'), TWO]]); }
+  return H.run({ lat: 42.2711, lng: -89.094, unit: UNIT }, deps(two())).then(function (r) {
+    deq(r.circuits.map(function (c) { return c.id; }), ['R7001', 'R7002'], 'the circuits are listed as the registry always listed them');
+    eq(r.best, 1, 'the battery is judged on the circuit with the most load capacity'); eq(r.body.id, 'R7002'); eq(r.verdict.circuit.id, 'R7002');
+    eq(r.verdict.circuit.netKw, 4690); eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.verdict.caution, true, 'no generation capacity on it: a condition');
+    eq(r.battery.kw, 4690); eq(r.battery.exportKw, 0);
+    return H.run({ lat: 42.2711, lng: -89.094, unit: UNIT, mode: 'export' }, deps(two()));
+  }).then(function (r) {
+    eq(r.best, 0, 'an export question keeps the registry\'s own choice'); eq(r.body.id, 'R7001'); eq(r.body.sized, undefined); eq(r.verdict.circuit.sized, undefined); eq(r.verdict.circuit.netKw, 420);
+    ok(/^ComEd publishes hosting capacity; this is its figure for /.test(r.note), r.note);
+    eq(r.battery.sizedOn, 'load', 'how a battery is sized at the circuit answered is still said'); eq(r.battery.kw, 1000);
   });
 });
 /* Decatur: Shelby co-op beside Ameren; Ameren's grids answer */
@@ -1316,8 +1342,24 @@ function aceNet(cap) {
 tests.push(function () {
   var n = aceNet({ features: [F({ FEEDERID: 'NJ0748', Restriction_kW: 50, Restriction_Category: 'C' }, line(GLASS[0], GLASS[1], 7))] });
   return H.run({ lat: GLASS[0], lng: GLASS[1], unit: { kw: 50, kwh: 100, name: '50 kW' } }, deps(n)).then(function (r) {
-    eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 50); eq(r.circuits[0].queuedKw, 2448); eq(r.verdict.circuit.netKw, 50, 'min(3,353 − 2,448, 50) = 50');
-    eq(r.verdict.verdict.key, 'fits'); ok(/restricted to 50 kW of new DER/.test(JSON.stringify(r.circuits[0].notes)));
+    eq(r.coverage, 'read'); eq(r.circuits[0].publishedKw, 50); eq(r.circuits[0].queuedKw, 2448);
+    /* the both-ways figure is still min(3,353 − 2,448, 50) = 50. A battery is judged on the LOAD side (2026-12-29),
+       5,860 kW here, and the restriction on new DER is what the generation side is held to: said, as the export
+       condition, never dropped */
+    eq(r.verdict.circuit.both.netKw, 50, 'min(3,353 − 2,448, 50) = 50'); eq(r.verdict.circuit.netKw, 5860, 'the load side is the room');
+    deq(r.verdict.circuit.gen, { kw: 3353, leftKw: 50, queuedKw: 2448, queue: 'subtract', capKw: 50, capBinds: true, band: null }); eq(r.verdict.circuit.exportKw, 50);
+    eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.verdict.caution, undefined, 'a 50 kW unit could export in full inside the restriction');
+    ok(/The generation side has about 50 kW of room \(3,353 kW published, less 2,448 kW already queued, held to 50 kW by the utility's restriction on new DER\), so the unit could also export at its full size\.$/.test(r.verdict.verdict.say), r.verdict.verdict.say);
+    ok(/restricted to 50 kW of new DER/.test(JSON.stringify(r.circuits[0].notes)));
+    eq(r.battery.kw, 5860); eq(r.battery.exportKw, 50); eq(r.battery.capKw, 50);
+  });
+});
+/* the same circuit and a unit the restriction does not carry: it fits the load side WITH A CONDITION, and says the restriction */
+tests.push(function () {
+  var n = aceNet({ features: [F({ FEEDERID: 'NJ0748', Restriction_kW: 50, Restriction_Category: 'C' }, line(GLASS[0], GLASS[1], 7))] });
+  return H.run({ lat: GLASS[0], lng: GLASS[1], unit: { kw: 500, kwh: 1000, name: '500 kW' } }, deps(n)).then(function (r) {
+    eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.verdict.caution, true, 'a fit with a condition: shown amber'); eq(r.verdict.circuit['export'], 'limited');
+    ok(/held to 50 kW by the utility's restriction on new DER\): the unit could export up to that, and more needs the utility's study\. The restriction is the utility's on new DER on this circuit: ask it whether it also holds a battery that does not export\.$/.test(r.verdict.verdict.say), r.verdict.verdict.say);
   });
 });
 /* hosting:4 (c) — the restriction layer down: ACE's figure is never judged without it, and nothing is kept */
@@ -1352,6 +1394,26 @@ tests.push(function () {
   return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n, db)).then(function (r) {
     eq(r.coverage, 'read'); eq(r.circuits[0].basis, 'gen'); eq(r.circuits[0].publishedKw, 1600);
     ok(/its charging side did not, so ask again for the storage figure/.test(r.note), r.note); ok(!/the charging side is not published\./.test(r.note), 'a side that did not answer is never "not published"');
+    ok(r.tried.some(function (t) { return t.source === 'eversource-ct:fallback' && /\(partial\)$/.test(t.outcome); }));
+    ok(!db.writes.some(function (w) { return /eversource-ct__/.test(w); }), 'a partial reading is never kept');
+  });
+});
+/* hosting:4 (b2) — the OTHER side's layer failed (2026-12-29: "Yes, use net load"). The load side answered and the
+   generation layer did not: the battery is judged on the load side, and what it could send back is said not to have
+   answered, never "not published", in the sentence and on the battery block. Never kept. */
+tests.push(function () {
+  var db = fakeDb(), P = [41.7637, -72.6851];
+  var n = net([[/Electricity_Rates_H3_Res5/, Esri([['4176', 'CONNECTICUT LIGHT & POWER CO', 'INVESTOR OWNED', 'CT', 1290878, 2.3e10]])], [/tigerweb/, Places(['Hartford'])],
+    [/eversource-ct\.envelio\.com/, { __noContent: true }],
+    [/DG_Hosting_CT_Final\/MapServer\/0\/query/, err('error')],
+    [/EV_HC_Capacity_CT\/MapServer\/0\/query/, { features: [F({ CIRCUIT_NAME: '147', SBSTA_NM: 'SOUTH MEADOW', VOLTAGE: '22.8', FEEDER_CAPACITY_TO_MAP_MW: 4.2 }, line(P[0], P[1], 20))] }]]);
+  return H.run({ lat: P[0], lng: P[1], unit: UNIT }, deps(n, db)).then(function (r) {
+    eq(r.coverage, 'read'); eq(r.circuits[0].basis, 'load'); eq(r.circuits[0].publishedKw, 4200);
+    eq(r.body.sized, 'load'); eq(r.body.sideUnanswered, true, 'the generation layer is published and did not answer');
+    eq(r.verdict.circuit.netKw, 4200); eq(r.verdict.circuit['export'], 'unknown'); eq(r.verdict.circuit.exportKw, null); eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.verdict.caution, true);
+    ok(/The generation side did not answer this time, so what the circuit can take back is not known yet; ask again\.$/.test(r.verdict.circuit.say), r.verdict.circuit.say);
+    ok(!/No generation figure is published/.test(r.verdict.circuit.say), 'a side that did not answer is never "not published"');
+    deq(r.battery, { sizedOn: 'load', kw: 4200, publishedKw: 4200, queuedKw: null, queue: null, exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, capKw: null, genUnanswered: true });
     ok(r.tried.some(function (t) { return t.source === 'eversource-ct:fallback' && /\(partial\)$/.test(t.outcome); }));
     ok(!db.writes.some(function (w) { return /eversource-ct__/.test(w); }), 'a partial reading is never kept');
   });
@@ -1500,7 +1562,9 @@ tests.push(function () {
     var g = ctx.OmegaGridVerdict.fromHosting(a, 'T');
     deq(Object.keys(g).sort(), ['circuit', 'substation', 'verdict'], 'the same record fields() makes');
     deq(Object.keys(g.substation).sort(), ['chip', 'km', 'kv', 'miles', 'name', 'source', 'state']);
-    eq(g.circuit.utility, 'ComEd'); eq(g.circuit.id, 'R6514'); eq(g.circuit.netKw, 420); eq(g.circuit.basis, 'storage'); eq(g.circuit.coverage, 'read'); eq(g.circuit.eiaId, '4110');
+    eq(g.circuit.utility, 'ComEd'); eq(g.circuit.id, 'R6514'); eq(g.circuit.netKw, 4910, 'the record\'s room is the load side\'s'); eq(g.circuit.basis, 'storage'); eq(g.circuit.coverage, 'read'); eq(g.circuit.eiaId, '4110');
+    eq(g.circuit.sized, 'load'); eq(g.circuit.publishedKw, 4910); eq(g.circuit.bothKw, 420, 'the both-ways net a record held before'); eq(g.circuit.exportKw, 420); eq(g.circuit['export'], 'full');
+    deq(JSON.parse(JSON.stringify(g.circuit.gen)), { kw: 420, leftKw: 420, queuedKw: 0, queue: 'subtract', capKw: null, capBinds: false, band: null });
     ok(/^ComEd's published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-08-31$/.test(g.circuit.source), 'the source named from the answer');
     eq(g.verdict.key, 'fits'); eq(g.verdict.at, 'T'); eq(g.circuit.at, 'T');
     var s = ctx.OmegaGridVerdict.hostingSummary(a, 'T');
@@ -1545,7 +1609,14 @@ tests.push(function () {
     [/PHI_EV_Load_Serving_Capacity/, { features: [F({ FEEDERID: 'DE0100', Capacity_MW: 2.9 }, line(WILM[0], WILM[1], 9))] }]]);
   return H.run({ lat: WILM[0], lng: WILM[1], unit: UNIT }, deps(n)).then(function (r) {
     eq(r.utility.key, 'delmarva', 'Wilmington is inside New Jersey\'s padded box, and Delmarva by its EIA id');
-    eq(r.circuits[0].publishedKw, 0, 'a Delmarva feeder restricted to 0 kW reads 0, never 6,656'); ok(r.verdict.verdict.key !== 'fits');
+    eq(r.circuits[0].publishedKw, 0, 'a Delmarva feeder restricted to 0 kW reads 0, never 6,656');
+    /* A battery is judged on the load side (2026-12-29): 2,900 kW here. The restriction is never dropped: the
+       generation side is held to 0 kW by it and says so, the fit is a condition (amber, never a clean fit), and
+       the words ask the utility whether its restriction also holds a battery that does not export */
+    eq(r.verdict.circuit.netKw, 2900); eq(r.verdict.circuit.both.netKw, 0); eq(r.verdict.circuit.exportKw, 0); eq(r.verdict.circuit['export'], 'none');
+    eq(r.verdict.verdict.key, 'fits'); eq(r.verdict.verdict.caution, true, 'never a clean fit on a restricted feeder');
+    ok(/The generation side has no room \(6,656 kW published, none queued, held to 0 kW by the utility's restriction on new DER\)/.test(r.verdict.verdict.say) && /ask it whether it also holds a battery that does not export\.$/.test(r.verdict.verdict.say), r.verdict.verdict.say);
+    ok(/restricted to 0 kW of new DER/.test(JSON.stringify(r.circuits[0].notes)), JSON.stringify(r.circuits[0].notes));
   });
 });
 tests.push(function () {

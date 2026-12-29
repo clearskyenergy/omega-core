@@ -294,32 +294,75 @@ under ComEd's own headings, `f575-after-phone.png` the phone app.
   exports. The older `Substation` column still holds ComEd's alias, so a
   sheet joined on it keeps working; the new columns say which is which.
 
+**The national door judges a battery on the load side too** (2026-12-29;
+Thomas, asked whether Omega Prime, Grid Check and the portfolio screen
+should judge a battery on net load as the Site Finder does: "Yes, use net
+load").
+
+- **Who.** `api/hosting-capacity.js` asks `listing-circuit.js loadSized`,
+  the one list (`LOAD_SIZED`, the Site Finder's own). A storage question at
+  a circuit that carries a load side hands the verdict engine both sides
+  whole, as `hosting-sources.js sidesOf` gives them. Its readers are Omega
+  Prime's Circuit step, Site Map's Grid Check, Site Plan's layer, Grid
+  Atlas's pin and the portfolio screen and assessment.
+- **The rule** (`api/_lib/grid-verdict.js`, `grid-verdict-v2`). The room is
+  the load side's: the figure as published, a range at its low end, and a
+  queue of LOAD where the utility publishes one, by that utility's own rule.
+  The DER queue is generation waiting to connect and is never taken off it.
+  The states and thresholds are the ones the engine always had (Fits · Fits
+  only smaller · Needs a study).
+- **The generation side is said after the judgement, never as it**: what is
+  published, the queue by its rule, a restriction on new DER, and what is
+  left to send back. A fit the generation side does not carry in full is a
+  fit with a condition (`verdict.caution`), drawn amber. F575 with a 250 kW
+  unit: "Fits", amber, "Circuit F575 has about 790 kW of room on the load
+  side, which a battery is sized on: 790 kW published. The 250 kW unit fits
+  with 540 kW to spare. The generation side has no room (0 kW published,
+  none queued): a battery here does not export, or limits its export, and
+  sending power back to the grid needs the utility's study." It read "Needs
+  a study" before, on 0 kW.
+- **Two circuits at one address.** The circuit judged is still the nearest
+  with a published figure; between circuits the same distance away it is the
+  one with the most room on the load side, as the Site Finder's ComEd pass
+  picks it.
+- **The record.** `grid.circuit` keeps `sized: 'load'`, `gen`, `exportKw`,
+  `export` (none · limited · full · open · unknown) and `bothKw` (the
+  both-ways net, kept) only where the door judged on the load side; a
+  generation side whose map did not answer is marked `genUnanswered`, never
+  "not published". A project judged before keeps its verdict until its
+  circuit is checked again.
+- **The portfolio.** The door's answer carries `battery` (how a battery is
+  sized at the circuit answered, whatever was asked). The screen keeps it;
+  the assessment's flag reads "A battery here is sized on the load side. The
+  circuit's generation side has no room (F575), below the 600 kW sized here:
+  a battery that size does not export, or limits its export, unless the
+  utility's study allows more." A site screened before has both sides and no
+  block: the load side is the size and the generation side as published is
+  what may be sent back, until it is screened again. Only assessments with
+  both sides on the screen are run again.
+- **What it is not.** A load or an export question, a circuit with no load
+  side and a utility that publishes none are judged as before. FirstEnergy
+  Ohio publishes its load side on a map of its own, which the door's battery
+  answer does not read: there the door still judges on FirstEnergy's own
+  battery figure, and only the Site Finder asks the load map beside it.
+  "Needs a study" keeps its colour; under this rule it means the load side
+  is short. On a circuit its utility restricts for new DER (Atlantic City
+  Electric, Pepco, Delmarva) the restriction used to cap the battery's
+  figure; it is now the condition on export, with "ask it whether it also
+  holds a battery that does not export". That is a judgement call and
+  Thomas's to overrule.
+- **The names.** What the door's readers PRINT changed by one rule
+  (`omega-grid-verdict.js names`): Omega Prime's Circuit step, Site Map's
+  Grid Check, Site Plan's layer and the proposal a customer is sent read
+  "F575 (alias F3563)" and "substation TDC457 (alias S0589)", with "Battery
+  profile exists?" beside them. They printed ComEd's Substation Alias as the
+  substation, and its Feeder Alias under our own word for it ("queue report
+  F3563"). A project whose circuit was read before the names were carried
+  says "substation alias S0711" with no re-read; every other utility prints
+  as it did.
+
 **What is not changed.**
 
-- **The national door's judgement** (`api/hosting-capacity.js`,
-  `api/_lib/grid-verdict.js`: Omega Prime, Site Map's Grid Check, the Site
-  Plan layer, the portfolio screen). It still judges a battery on the
-  both-ways figure less the queue. Since 2026-12-29 its sentence also says
-  both sides wherever that figure is too small for the unit and the load
-  side is larger ("ComEd publishes 790 kW of load capacity and 0 kW of
-  generation capacity on this circuit: a battery that does not export, or
-  limits its export, could charge at up to 790 kW; export needs the
-  utility's study."), and the answer carries `loadKw`, `genKw` and
-  `nonExportKw`. No state, label or figure of the verdict moved. Whether
-  the door should judge a battery on net load too is Thomas's decision.
-  What the door's readers PRINT did change, by one rule
-  (`omega-grid-verdict.js names`): Omega Prime's Circuit step, Site Map's
-  Grid Check, Site Plan's layer and the proposal a customer is sent now
-  read "F575 (alias F3563)" and "substation TDC457 (alias S0589)", with
-  "Battery profile exists?" beside them. They printed ComEd's Substation
-  Alias as the substation, and its Feeder Alias under our own word for it
-  ("queue report F3563"). A project whose circuit was read before the
-  names were carried says "substation alias S0711" with no re-read; every
-  other utility prints as it did.
-  Grid Atlas, which reads the same door at a pin, now names each side (the
-  load side first) and its battery checklist no longer calls a circuit with
-  load capacity "no remaining capacity": that row is a risk only when
-  nothing is published on either side.
 - **The ComEd Capacity Finder's scans, reports and CSVs**
   (`comed-capacity.html`). Its point panel and deal header now read as
   above; a scan still ranks on the field its *Battery* option names
@@ -331,11 +374,16 @@ under ComEd's own headings, `f575-after-phone.png` the phone app.
 
 Tests: `tests/comed-service.test.js` (every field the popup prints is
 asked for), `tests/circuit-attribution.test.js` and
-`scripts/tests/tcomedsides.js` (the one sizing rule in three readers),
+`scripts/tests/tcomedsides.js` (the one sizing rule in the Site Finder's
+three readers and the national door, record by record),
 `scripts/tests/tsitefinderside.js` (the card, the stop and the storage
 verdict, with a sweep that no row says "No capacity"),
-`scripts/tests/thostingsources.js` (the door's sentence),
-`scripts/tests/tgridverdict.js`, `tgridlayer.js` and
+`scripts/tests/thostingsources.js` (the door's sentence, the two circuits
+at one address, a generation map that did not answer),
+`scripts/tests/tgridverdict.js` (the engine's load-side rule and Grid
+Check's rows), `tgridlayer.js`, `tgridatlashosting.js`, `tgridscreen.js`
+and `tassess.js` (each reader of the door), `scripts/render-grid-panel.js`
+and `scripts/render-omega-prime.js` (H321 in Chromium: Fits, in amber) and
 `scripts/test-customer-quote.js` (the names rule, with F575 on a proposal),
 `scripts/tests/tfeasibility.js` and `tbessqualification.js` (never a
 no-go from capacity), and the F575 walk in

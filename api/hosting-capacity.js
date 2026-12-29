@@ -15,6 +15,24 @@
         api/_lib/grid-verdict.js, in-process (the same one /api/grid-verdict
         runs; never a second copy).
 
+   A BATTERY IS JUDGED ON THE LOAD SIDE (2026-12-29, Tommy, asked whether
+   Omega Prime, Grid Check and the portfolio screen should judge a battery
+   on net load as the Site Finder does: "Yes, use net load"). Where the
+   utility's battery is sized on the load side (listing-circuit.js
+   LOAD_SIZED, the ONE list, the Site Finder's own) and the circuit carries
+   a load side, a storage question hands the engine that side and the
+   generation side whole: the room is the load side's, by its own queue
+   rule, and the generation side is said after it as what sending power back
+   has (a fit it does not carry is a fit with a condition, `caution`, never
+   a stop). Between circuits the same distance away the one with the most
+   room on the load side is the one judged, as the Site Finder's own pass
+   picks it. The answer also carries `battery` (any mode): how a battery is
+   sized at the circuit answered, for a reader that asked another question
+   (the portfolio screen asks about a load). A load or an export question, a
+   circuit with no load side, and a utility that publishes none are judged
+   as they always were. `circuits[]` are unchanged, so the cache and the
+   registry's version are too.
+
    Where nothing is published it says so in plain words and hands back the
    utility's own map or process to verify (coverage: none-here,
    no-public-map, account-required, not-wired, unreachable, outside).
@@ -49,6 +67,8 @@
    source is named by its registry key and an outcome word. */
 'use strict';
 var A = require('./_lib/admin'), GV = require('./_lib/grid-verdict'), HS = require('./_lib/hosting-sources'), UT = require('./_lib/utility-territory');
+/* whose battery is sized on the load side: the ONE list (2026-12-29), the Site Finder's own */
+var LC = require('./_lib/listing-circuit');
 
 var MODULES = ['gridatlas', 'siteintel', 'sitefinder', 'compute'];
 var VERSION = 'hosting-v1';
@@ -398,7 +418,8 @@ function noteFor(coverage, entry, util, ctx) {
   switch (coverage) {
     case 'read':
       var side = sideWords(entry, ctx);
-      return who + ' publishes hosting capacity; this is its figure for ' + (ctx.source ? ctx.source.grainWords : 'the nearest circuit') +
+      /* a battery judged on the load side (grid-verdict.js): the note says which figure the answer leads with */
+      return who + ' publishes hosting capacity; ' + (ctx.sized === 'load' ? 'a battery is judged on its load side, and this is that figure for ' : 'this is its figure for ') + (ctx.source ? ctx.source.grainWords : 'the nearest circuit') +
         (ctx.source && ctx.source.distanceM ? ', ' + ctx.source.distanceM + ' m from the point' : '') + '.' + side.words +
         (ctx.source && ctx.source.stale ? ' The utility\'s current service did not answer, so an older copy was read; check the date.' : '') +
         (ctx.partial && !side.partial ? ' Part of its map did not answer, so this reading may be incomplete and is not kept; ask again in a minute.' : '') +
@@ -527,6 +548,26 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   var best = null;
   for (i = 0; i < circuits.length; i++) if (circuits[i].publishedKw != null) { best = i; break; }
   if (best == null && circuits.length) best = 0;
+  /* A BATTERY IS JUDGED ON THE LOAD SIDE where its utility publishes one
+     (2026-12-29, Tommy: "Yes, use net load"; listing-circuit.js LOAD_SIZED is
+     the one list, the Site Finder's own). The circuit judged is still the
+     nearest with a published figure, in the registry's order. Between
+     circuits the same distance from the point (to 10 m: ComEd lists every
+     feeder at an address) the registry breaks the tie by the both-ways
+     figure; a battery sized on the load side is judged on the one with the
+     most room on THAT side, as the Site Finder's own ComEd pass picks it
+     (circuit-attribution.js pick). */
+  var sizeOnLoad = !!(wire && mode === 'storage' && LC.loadSized(entry.key));
+  if (sizeOnLoad && best != null && circuits[best].publishedKw != null) {
+    var tenM = function (x) { return x.distanceM == null ? 0 : Math.round(x.distanceM / 10); };
+    /* the room on the load side, by the engine's own rule (grid-verdict.js loadSide); a circuit with no load side does not compete */
+    var roomOf = function (x) { var l = x.sides ? GV.loadSide(x.sides.load) : null; return l ? l.roomKw : null; };
+    var d0 = tenM(circuits[best]), room0 = roomOf(circuits[best]), room;
+    for (i = best + 1; room0 != null && i < circuits.length && circuits[i].publishedKw != null && tenM(circuits[i]) === d0; i++) {
+      room = roomOf(circuits[i]);
+      if (room != null && room > room0) { best = i; room0 = room; }
+    }
+  }
   var c = best == null ? null : circuits[best];
   /* A reading with no feeder named (a grid block, a quad, a line drawn in
      ranges) is keyed by the publisher's own cell name, else by the point to
@@ -536,7 +577,20 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
     var own = x.id || x.cell || ('@' + Number(lat).toFixed(3) + ',' + Number(lng).toFixed(3));
     x.ledgerId = (entry.kind === 'comed' ? x.id : entry.key + ':' + own).slice(0, 40);
   });
-  var body = c ? HS.body(entry, src, c, mode) : null;
+  var body = c ? HS.body(entry, src, c, mode, { sizeOnLoad: sizeOnLoad }) : null;
+  /* HOW A BATTERY IS SIZED AT THE CIRCUIT ANSWERED, whatever the question asked (a load question from the
+     portfolio screen keeps it beside its own figures): the room on the load side and what the generation side has
+     left to send back, by the engine's own rule (grid-verdict.js loadSide, genSide). null where this utility's
+     battery is not sized on the load side or the circuit carries no load side. In a battery answer it is the
+     verdict's own room. */
+  var battery = null;
+  if (wire && c && c.publishedKw != null && c.sides && LC.loadSized(entry.key)) {
+    var bl = GV.loadSide(c.sides.load), bg = bl ? GV.genSide(c.sides.gen) : null;
+    if (bl) battery = { sizedOn: 'load', kw: Math.round(bl.roomKw), publishedKw: Math.round(bl.kw), queuedKw: bl.queuedKw == null ? null : Math.round(bl.queuedKw), queue: bl.queue || null,
+      exportKw: bg ? bg.leftKw : null, genKw: bg ? bg.kw : null, genQueuedKw: bg ? bg.queuedKw : null, genQueue: bg ? bg.queue || null : null, capKw: bg && bg.capBinds ? bg.capKw : null };
+    /* a generation side this utility publishes whose map did not answer this time is said so, never "not published" */
+    if (battery && !bg && wire.r.partial && entry.publishes && (entry.publishes.gen || entry.publishes.storage)) battery.genUnanswered = true;
+  }
   /* a one-sided figure because the other side's layer did not answer (not
      because the utility does not publish it): the verdict says so too */
   if (body && wire && wire.r.partial && sideWords(entry, { mode: mode, basis: c.basis, partial: true }).partial) body.sideUnanswered = true;
@@ -558,7 +612,8 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
   var verify = entry && entry.viewerUrl ? { viewerUrl: entry.viewerUrl, label: entry.viewerLabel || entry.display + '\'s map' }
     : (coverage === 'not-wired' && !entry ? { viewerUrl: HS.DOE_ATLAS, label: 'the DOE atlas of utility hosting capacity maps' } : null);
   var partial = !!(wire && wire.r.partial);
-  var note = noteFor(coverage, entry, util, { source: src, basis: c && c.basis, radiusM: src && src.radiusM, why: why, unassigned: !!(top && top.unassigned), mode: mode, partial: partial, unmapped: !wire && unmapped(entry, terr.states) });
+  var note = noteFor(coverage, entry, util, { source: src, basis: c && c.basis, radiusM: src && src.radiusM, why: why, unassigned: !!(top && top.unassigned), mode: mode, partial: partial, unmapped: !wire && unmapped(entry, terr.states),
+    sized: verdict && verdict.circuit && verdict.circuit.sized });
   /* the other strong candidates by name; the same utility under a second EIA id is not "another" */
   var others = [];
   strong.forEach(function (x) {
@@ -588,7 +643,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
     territory: { candidates: candidates, confident: confident, caution: terr.caution || null, source: terr.source, approximate: !!terr.approximate,
                  partial: !!terr.partial, evidence: wire ? 'hosting-layer' : (terr.candidates.length ? 'territory' : null) },
     utility: util, coverage: coverage, mode: mode, source: source,
-    circuits: circuits, best: best, body: body, verdict: verdict,
+    circuits: circuits, best: best, body: body, verdict: verdict, battery: battery,
     note: note, verify: verify, tried: tried
   };
 }

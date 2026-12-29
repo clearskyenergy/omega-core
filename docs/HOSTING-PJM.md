@@ -599,7 +599,7 @@ of kW on the other side. The zeros are the utility's.
 
 | | battery figure | queue |
 |---|---|---|
-| ComEd | in the Site Finder since 2026-12-29, its net load capacity, `EV_HC_kW` (eighth pass); the national door's own verdict still reads `BESS_HC`, the smaller of its generation and load figures (seventh pass) | generation in queue: shown beside the generation side, not taken off the load side (eighth pass); `Feeder_Q` subtracted from `BESS_HC` by the national door |
+| ComEd | since 2026-12-29 its net load capacity, `EV_HC_kW`: in the Site Finder (eighth pass) and at the national door (tenth pass). `BESS_HC`, the smaller of its generation and load figures, is kept beside it | generation in queue: off the generation side, shown beside it, never taken off the load side (eighth and tenth passes) |
 | FirstEnergy Ohio (Ohio Edison, CEI, Toledo Edison) | its own battery map | generation in queue subtracted |
 | Rockland | its own storage charge and discharge sections, the smaller | feeder queue shown, not subtracted |
 | Pepco, Delmarva, ACE | the smaller of generation and EV load | pending generation, off the generation side (below) |
@@ -1080,7 +1080,8 @@ what discharging to the grid would take. `feasibility.js VERSION` 3.
   as before: Omega Prime's Circuit step, Site Map's Grid Check, Site Plan's
   layer and the portfolio screen read that. Grid Atlas prints the three
   figures as published, side by side. *(Its words and its checklist's
-  hosting row were corrected in the ninth pass.)*
+  hosting row were corrected in the ninth pass. The door's own judgement
+  moved to the load side in the tenth: "Yes, use net load".)*
 - *The ComEd Capacity Finder* (`comed-capacity.html`) is its own page with
   its own reader and was not touched. *(Its point panel and deal header
   were, in the ninth pass.)*
@@ -1309,6 +1310,10 @@ carries `loadKw`, `genKw` and `nonExportKw`. Omega Prime's Circuit step, Site
 Map's Grid Check, Site Plan's layer and the portfolio screen draw that
 sentence; none of them moved a state. Whether the door should judge a
 battery on the load side too is the owner's decision and is not made here.
+*(Made the same day: "Yes, use net load". The tenth pass replaces this
+section: the door judges a battery on the load side, and this sentence is
+now only what an export or a load question, or a circuit with no load side,
+can still read.)*
 
 ### Grid Atlas
 
@@ -1406,6 +1411,162 @@ Held by `tests/comed-service.test.js`, `tests/circuit-attribution.test.js`,
 `scripts/tests/tbessqualification.js`, `scripts/tests/tsitetracker.js`,
 `scripts/tests/tstar.js`, and in Chromium by the F575 walk in
 `scripts/test-sitefinder-ui.js` and `scripts/test-sitefinder-app.js`.
+
+## Tenth pass (2026-12-29): the national door judges a battery on the load side
+
+Thomas, asked whether Omega Prime, Grid Check and the portfolio screen
+should judge a battery on net load as the Site Finder does: **"Yes, use net
+load"**.
+
+The ninth pass left two rules standing side by side: the Site Finder sized
+a battery on the load side, and the national door (Omega Prime's Circuit
+step, Site Map's Grid Check, Site Plan's layer, Grid Atlas's pin, the
+portfolio screen) still judged it on the both-ways figure less the queue.
+F575 was a Conditional Go on 790 kW in one tool and "Needs a study" on 0 kW
+in the next. There is one rule now.
+
+### The rule
+
+- **Who is judged on the load side.** `listing-circuit.js LOAD_SIZED`, the
+  list the ninth pass made (every verified utility the registry reads a
+  load side from). The door reads the same list (`loadSized`); nothing is
+  said twice. A storage question at a circuit that carries a load side is
+  judged there. A load or an export question, a circuit with no load side,
+  and the eight utilities that publish generation only are judged as they
+  always were.
+- **What the room is.** The load side as its utility publishes it
+  (`hosting-sources.js sidesOf`): the figure, a range at its low end, and a
+  queue of LOAD by that utility's own rule (subtracted, already netted, or
+  shown beside the figure). The DER queue is generation waiting to connect
+  and is not taken off the load side. ComEd's H321 is 2,810 kW of room; it
+  was 0.
+- **The generation side is said after the judgement, never as it.** What is
+  published, its queue by its own rule, a restriction on new DER, and what
+  that leaves to send back (`grid-verdict.js genSide`). The verdict's
+  circuit carries `export`: `none`, `limited` (less than the unit), `full`,
+  `open` (room, and no fitting unit to hold it against) or `unknown` (no
+  generation figure; `genUnanswered` where the side is published and its
+  map did not answer this time).
+- **A fit with a condition.** Where the unit fits the load side and could
+  not export at its full size, the verdict is still "Fits" and carries
+  `caution`. Omega Prime draws it amber (`verdict warn`), Grid Check amber
+  (`#D97706`), Grid Atlas amber. It is never green and never a stop.
+- **The states and thresholds did not move.** Fits · Fits only smaller ·
+  Needs a study, on 250 kW as the smallest unit offered and a 10% margin as
+  thin. "Needs a study" keeps its colour: under this rule it is the load
+  side that is short.
+- **Two circuits at one address.** The circuit judged is the nearest with a
+  published figure, as before. Between circuits the same distance away (to
+  10 m; ComEd lists every feeder at an address) it is the one with the most
+  room on the load side, as `circuit-attribution.js pick` chooses for a
+  listing. An export question keeps the registry's own order.
+
+The engine is `grid-verdict-v2`. `circuits[]` in the door's answer are
+unchanged, so nothing in `hosting_cache/` is stale and the registry's
+version did not move.
+
+### What each reader says now
+
+| | before | now |
+|---|---|---|
+| F575, 250 kW unit (790 kW load, 0 kW generation, nothing queued) | Needs a study: "about 0 kW of room" | Fits, amber: "about 790 kW of room on the load side, which a battery is sized on … The generation side has no room (0 kW published, none queued): a battery here does not export, or limits its export, and sending power back to the grid needs the utility's study." |
+| F575, 2.5 MW unit | Needs a study | Fits only smaller: "a unit up to about 790 kW would", and the same sentence on the generation side |
+| H321, 2.5 MW unit (2,810 kW load, 0 kW generation, 34 kW queued) | Needs a study | Fits, amber, 302 kW to spare; "The generation side has no room (0 kW published, less 34 kW already queued)" |
+| a circuit with 16,100 kW of load and 15,620 kW of generation less 4,895 kW queued | Fits on 10,725 kW | Fits on 16,100 kW; "The generation side has about 10,725 kW of room …, so the unit could also export at its full size." |
+
+- **Omega Prime** (`omega-prime.html`): the large figure is headed *Load
+  capacity*; the rows read the utility's published figure "(the load side,
+  which a battery is sized on)", a queue of load where there is one, *Room
+  left*, *Headroom*, then *Generation side (export) published*, *Queued DER
+  on the feeder*, *Restriction on new DER* where one binds, *Room to
+  export*.
+- **Grid Check** (`omega-grid-panel.js`): *Published load capacity*, then
+  the heading *Generation side · export* with the same four rows. "Where
+  this came from" says "Queue: a battery is judged on the load side, and
+  nothing is taken off it. The DER queued is generation waiting to connect,
+  listed with the generation side."
+- **Site Plan** (`omega-editor-v2-grid.js`): "Circuit F0297 · 16,100 kW of
+  load capacity published, which a battery is sized on · 16,100 kW of room
+  on the load side · generation side: 15,620 kW published, 4,895 kW queued,
+  10,725 kW of room to export".
+- **Grid Atlas** (`grid-atlas.html`, `grid-atlas-dd.js`): the pin's words
+  end "; a battery is sized on the load side, 790 kW", a row *A battery is
+  sized on · the load side*, and the battery checklist's hosting row reads
+  "A battery is sized on the load side: about 790 kW of room at this point.
+  The generation side has no room …". The checklist's figure is the room
+  the door judged, never the smaller side's zero.
+- **The portfolio** (`grid-screen.js`, `assess.js`,
+  `omega-portfolio-assess.js`): the door's answer carries `battery` (how a
+  battery is sized at the circuit answered, whatever was asked: the screen
+  asks about a load). The screen keeps it; the card reads "… · battery sized
+  on the load side: 790 kW, nothing to send back"; the flag reads "A battery
+  here is sized on the load side. The circuit's generation side has no room
+  (F575), below the 600 kW sized here: a battery that size does not export,
+  or limits its export, unless the utility's study allows more." It used to
+  call the smaller side "the circuit's published storage hosting figure (0
+  kW)".
+
+### One rule, held in four readers
+
+`scripts/tests/tcomedsides.js` runs seven ComEd records through the map's
+reader, the listing pass, ComEd through the utility lookup, and now the
+real door: the room the door judges a battery on is the figure the Site
+Finder sizes the row on, the door's `battery` block is the same figure, and
+what is left on the generation side is the row's. The engine's `loadSide`
+and `genSide` are held to the listing reader's arithmetic on nine pairs of
+sides (a subtracted queue, a netted one, one shown beside, a range, a
+restriction that binds and one that does not, no generation side at all).
+
+### Decisions in this pass that are the owner's to overrule
+
+- **A restricted circuit.** Atlantic City Electric, Pepco and Delmarva
+  restrict new DER on some circuits ("restricted to 50 kW of new DER"). The
+  restriction used to cap the battery's figure at the door (Glassboro's
+  NJ0748 read 50 kW). It is now a condition on export: the battery is
+  judged on 5,860 kW of load, in amber, and the sentence ends "The
+  restriction is the utility's on new DER on this circuit: ask it whether
+  it also holds a battery that does not export." Whether those utilities
+  hold a non-exporting battery to the restriction is theirs to say. If the
+  owner would rather a restricted circuit stay capped at the restriction,
+  that is a change to the engine's load-side rule (`grid-verdict.js`), not
+  to the registry.
+- **"Needs a study" is still red** in Omega Prime and Grid Check. It is not
+  a no-go word, and under this rule it is only reached where the load side
+  itself is short; the Site Finder's "never a no-go from hosting capacity
+  alone" rule (ninth pass) is unchanged.
+
+### What this pass did not do
+
+- **FirstEnergy Ohio** (Ohio Edison, CEI, Toledo Edison) publishes its load
+  side on a map of its own (`LOAD_APART`). The door's battery answer reads
+  only FirstEnergy's battery map, so Omega Prime and Grid Check still judge
+  a battery there on that figure; only the Site Finder asks the load map
+  beside it. Reading two maps in one door answer is a change to the
+  registry's reader and was not made.
+- **Records already judged keep their verdict.** A project's `grid.verdict`
+  written under `grid-verdict-v1` reads as it did until its circuit is
+  checked again ("Check again" in Prime and Grid Check). A proposal already
+  saved keeps its site line.
+- **Sites already screened are not screened again.** A screen taken before
+  has both sides and no `battery` block: the assessment sizes on the load
+  side and takes the generation side AS PUBLISHED for what may be sent back
+  (its queue is not on that record; the card says "the generation side as
+  published"). Those assessments read as stale and are run again from what
+  is on file; no site is sent back to the door and nothing metered is
+  spent.
+- **`/api/grid-verdict`** judges what it is handed. A caller that does not
+  hand it the two sides is judged as before.
+- The ComEd Capacity Finder's scans, `BULK`, SDG&E never stored, and the
+  registry's, the readings' and the assessment's versions are as they were.
+  Nothing is deployed.
+
+Held by `scripts/tests/tgridverdict.js` (the engine's cases and Grid
+Check's rows), `thostingsources.js` (the door: ComEd, Atlantic City
+Electric, Delmarva, two circuits at one address, a generation map that did
+not answer), `tcomedsides.js`, `tgridlayer.js`, `tgridatlashosting.js`,
+`tgridscreen.js`, `tassess.js`, and in Chromium by
+`scripts/render-grid-panel.js` and `scripts/render-omega-prime.js` (H321:
+Fits, in amber, with the record it writes).
 
 ## Terms
 

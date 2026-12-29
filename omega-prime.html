@@ -1057,7 +1057,7 @@ button{font:inherit;color:inherit}
     var g = S.grid || {}, c = h.circuit || null;
     return { restored: true, at: h.at, utility: h.utility, coverage: h.coverage, note: h.note, verify: h.verify, source: h.source, territory: null, tried: [],
       circuits: c ? [c] : [], best: c ? 0 : null,
-      verdict: g.verdict ? { verdict: { key: g.verdict.key, label: g.verdict.label, say: g.verdict.say }, circuit: g.circuit || {}, version: g.verdict.version } : null };
+      verdict: g.verdict ? { verdict: { key: g.verdict.key, label: g.verdict.label, say: g.verdict.say, caution: g.verdict.caution === true }, circuit: g.circuit || {}, version: g.verdict.version } : null };
   }
   function openCircuit() {
     if (!sfMap) {
@@ -1104,7 +1104,7 @@ button{font:inherit;color:inherit}
   var VCLASS = { fits: 'ok', smaller: 'warn', study: 'bad', unsized: 'warn' };
   var COVER = { read: 'hosting capacity', 'none-here': 'no circuit mapped at this point', 'no-public-map': 'publishes no hosting capacity', 'account-required': 'map behind an account',
     'not-wired': 'map not read by OMEGA yet', unreachable: 'map did not answer', outside: 'no utility on record' };
-  var BASIS = { storage: 'battery', gen: 'generation only', load: 'load only' };
+  var BASIS = { storage: 'battery', gen: 'generation only', load: 'load only', sized: 'the load side, which a battery is sized on' };
   function kw(v) { return v == null || !isFinite(v) ? '—' : fmt(v) + ' kW'; }
   function subBlock() {
     if (!S.sub) return '';
@@ -1157,6 +1157,24 @@ button{font:inherit;color:inherit}
     }
     return rows.length ? '<h6>Where the power comes from</h6><dl class="lkv">' + rows.join('') + '</dl>' : '';
   }
+  /* a battery judged on the load side: that side's own queue where its utility publishes one, and then what
+     the generation side has (as published, its queue by the utility's own rule, a restriction where one
+     binds, what is left to send back). The server's figures; nothing is worked out here. */
+  function loadQueueRow(vc) {
+    if (vc.queuedKw != null) return '<dt>Load queued on the feeder</dt><dd>' + esc(vc.queueNetted ? 'already net of it (' + kw(vc.queuedKw) + ')' : '− ' + kw(vc.queuedKw)) + '</dd>';
+    if (vc.loadQueueBesideKw != null) return '<dt>Load queued on the feeder</dt><dd>' + esc(kw(vc.loadQueueBesideKw) + ', shown beside the figure, not subtracted') + '</dd>';
+    return '';
+  }
+  function genRows(vc) {
+    var g = vc.gen;
+    if (!g) return '<dt>Generation side (export)</dt><dd>' + (vc.genUnanswered ? 'did not answer this time; check again' : 'no figure read at this circuit') + '</dd>';
+    var q = g.queuedKw == null ? 'not published' : (g.queue === 'netted' ? 'already net of the queue (' + kw(g.queuedKw) + ')'
+      : (g.queue === 'context' ? kw(g.queuedKw) + ' on the whole feeder, shown beside' : '− ' + kw(g.queuedKw)));
+    return '<dt>Generation side (export) published</dt><dd>' + (g.band && g.band.text ? esc(g.band.text) : kw(g.kw)) + '</dd>' +
+      '<dt>Queued DER on the feeder</dt><dd>' + esc(q) + '</dd>' +
+      (g.capBinds ? '<dt>Restriction on new DER</dt><dd>' + kw(g.capKw) + '</dd>' : '') +
+      '<dt>Room to export</dt><dd>' + kw(g.leftKw) + '</dd>';
+  }
   function verifyLink(res) {
     var u = res.verify && safeHref(res.verify.viewerUrl);
     return u ? '<a class="vlink" id="sf-verify" href="' + esc(u) + '" target="_blank" rel="noopener">Check it on ' + esc(res.verify.label || (utilOf(res) + '’s map')) + ' ↗</a>' : '';
@@ -1173,18 +1191,26 @@ button{font:inherit;color:inherit}
     $('#utilPill').textContent = who + ' · ' + (COVER[res.coverage] || res.coverage || '');
     var h;
     if (res.coverage === 'read' && c) {
-      var net = vc.netKw, basis = c.basis || vc.basis;
-      var queue = vc.queuedKw == null && c.queuedKw == null ? 'not published with this figure'
-        : (vc.queueNetted || c.queueNetted ? 'already net of the queue (' + kw(vc.queuedKw != null ? vc.queuedKw : c.queuedKw) + ')' : '− ' + kw(vc.queuedKw != null ? vc.queuedKw : c.queuedKw));
-      var band = c.band || vc.band;
+      /* A BATTERY JUDGED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"). The verdict's circuit says so
+         (sized) and its figure, range and queue are then that side's own; what the generation side has is
+         listed after it, and a fit the generation side does not carry is a fit with a condition (caution). */
+      var onLoad = vc.sized === 'load', net = vc.netKw, basis = onLoad ? 'sized' : (c.basis || vc.basis);
+      var qv = vc.queuedKw != null ? vc.queuedKw : (onLoad ? null : c.queuedKw);
+      var queue = qv == null ? 'not published with this figure'
+        : (vc.queueNetted || (!onLoad && c.queueNetted) ? 'already net of the queue (' + kw(qv) + ')' : '− ' + kw(qv));
+      var band = onLoad ? vc.band : (c.band || vc.band);
+      var pubKw = onLoad || vc.publishedKw != null ? vc.publishedKw : c.publishedKw;
+      var clean = !!vv && vv.key === 'fits' && !vv.caution;
       h = '<div class="hd"><h5>Circuit ' + esc(c.id || '(unnamed)') + '</h5><small>' + esc(who) + (namesOf(c, res).substation ? ' · substation ' + esc(namesOf(c, res).substation) : '') + ' · ' + (res.source && res.source.addressResolved ? 'resolved at the parcel' : 'the nearest published circuit') + '</small></div><div class="bd">' +
-        '<div class="big"><div><span>Net hosting</span><b style="color:' + (vv && vv.key === 'fits' ? '#2E7D5B' : '#B8791B') + '">' + (net == null ? '—' : fmt(net) + ' kW') + '</b></div><div><span>' + esc(UNIT.short) + '</span><b>' + fmt(UNIT.kw) + ' kW</b></div></div>' +
-        '<dl class="lkv"><dt>' + esc(who) + ' published (' + esc(BASIS[basis] || 'the figure') + ')</dt><dd>' + (band && band.text ? esc(band.text) : kw(vc.publishedKw != null ? vc.publishedKw : c.publishedKw)) + '</dd>' +
+        '<div class="big"><div><span>' + (onLoad ? 'Load capacity' : 'Net hosting') + '</span><b style="color:' + (clean ? '#2E7D5B' : '#B8791B') + '">' + (net == null ? '—' : fmt(net) + ' kW') + '</b></div><div><span>' + esc(UNIT.short) + '</span><b>' + fmt(UNIT.kw) + ' kW</b></div></div>' +
+        '<dl class="lkv"><dt>' + esc(who) + ' published (' + esc(BASIS[basis] || 'the figure') + ')</dt><dd>' + (band && band.text ? esc(band.text) : kw(pubKw)) + '</dd>' +
         (band && band.text ? '<dt>Band</dt><dd>judged at its low end</dd>' : '') +
-        '<dt>Queued DER on the feeder</dt><dd>' + esc(queue) + '</dd><dt class="tot">Room left</dt><dd class="tot">' + (net == null ? '—' : fmt(net) + ' kW') + '</dd>' +
-        (vc.headroomKw != null ? '<dt>Headroom after the ' + esc(UNIT.short) + '</dt><dd>' + (vc.headroomKw >= 0 ? '' : '− ') + fmt(Math.abs(vc.headroomKw)) + ' kW</dd>' : '') + '</dl>' +
-        (vv ? '<div class="verdict ' + (VCLASS[vv.key] || 'warn') + '"><b>' + esc(vv.label) + '.</b> ' + esc(vv.say) + ' ' + esc(who) + ' confirms in its review.</div>' : '') +
-        (res.circuits.length > 1 ? '<div class="prov">' + res.circuits.length + ' circuits answer at this point; the nearest with a published figure is judged.</div>' : '') +
+        (onLoad ? loadQueueRow(vc) : '<dt>Queued DER on the feeder</dt><dd>' + esc(queue) + '</dd>') +
+        '<dt class="tot">Room left</dt><dd class="tot">' + (net == null ? '—' : fmt(net) + ' kW') + '</dd>' +
+        (vc.headroomKw != null ? '<dt>Headroom after the ' + esc(UNIT.short) + '</dt><dd>' + (vc.headroomKw >= 0 ? '' : '− ') + fmt(Math.abs(vc.headroomKw)) + ' kW</dd>' : '') +
+        (onLoad ? genRows(vc) : '') + '</dl>' +
+        (vv ? '<div class="verdict ' + (vv.caution ? 'warn' : (VCLASS[vv.key] || 'warn')) + '"><b>' + esc(vv.label) + '.</b> ' + esc(vv.say) + ' ' + esc(who) + ' confirms in its review.</div>' : '') +
+        (res.circuits.length > 1 ? '<div class="prov">' + res.circuits.length + ' circuits answer at this point; the nearest with a published figure is judged' + (onLoad ? ', and between circuits the same distance away the one with the most room on the load side' : '') + '.</div>' : '') +
         candidatesBlock(res) + powerBlock(c) +
         '<div class="prov">Source: ' + esc([res.source && res.source.label, res.source && res.source.layer, res.source && res.source.refreshed ? 'refreshed ' + res.source.refreshed : ''].filter(Boolean).join(' · ')) + '. ' + esc(res.note || '') + (v.version ? ' Verdict: OMEGA grid verdict (' + esc(v.version) + ').' : '') + '</div>' +
         verifyLink(res) + when + logBlock(res) +
@@ -1574,7 +1600,7 @@ button{font:inherit;color:inherit}
     var u = servingUtility(), gv = S.grid && S.grid.verdict, gc = S.grid && S.grid.circuit;
     var h = '<div class="sec"><h6>Site</h6><table class="spec"><tr><td>Address</td><td>' + esc(S.addr) + '</td></tr>' +
       (u ? '<tr><td>Serving utility</td><td>' + esc(u.display) + '</td></tr>' : '') +
-      (gc && gc.id ? '<tr><td>Circuit</td><td>' + esc(gc.id) + '</td></tr><tr><td>Net hosting</td><td>' + (gc.netKw == null ? '—' : fmt(gc.netKw) + ' kW') + '</td></tr>' : '') +
+      (gc && gc.id ? '<tr><td>Circuit</td><td>' + esc(gc.id) + '</td></tr><tr><td>' + (gc.sized === 'load' ? 'Load capacity' : 'Net hosting') + '</td><td>' + (gc.netKw == null ? '—' : fmt(gc.netKw) + ' kW') + '</td></tr>' : '') +
       (gv ? '<tr><td>Grid verdict</td><td>' + esc(gv.label) + '</td></tr>' : '') +
       (S.load && S.load.demandRate != null ? '<tr><td>Demand rate</td><td>$' + S.load.demandRate.toFixed(2) + ' / kW-mo</td></tr>' : '') +
       (S.load && S.load.peakKw ? '<tr><td>Peak demand</td><td>' + fmt(S.load.peakKw) + ' kW</td></tr>' : '') +

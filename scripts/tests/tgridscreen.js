@@ -140,6 +140,23 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   assert.equal(c575.coverage, 'read'); assert.equal(c575.loadKw, 790); assert.equal(c575.genKw, 0); assert.equal(c575.storageKw, 0);
   assert.equal(c575.circuit, 'F575'); assert.equal(c575.circuitAlias, 'F3563'); assert.equal(c575.substation, 'S0589'); assert.equal(c575.substationName, 'TDC457'); assert.equal(c575.batteryProfile, 'Yes');
   assert.equal(real.circuitAlias, null, 'a utility with one name for its circuit carries no alias'); assert.equal(real.substationName, null); assert.equal(real.batteryProfile, null);
+  /* A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"). The door says how a battery is sized at the
+     circuit it answers with, and the screen keeps it: 790 kW of room on F575's load side, nothing to send back. The
+     screen asks a LOAD question (a compute unit) and the block rides on that answer too. A generation-only map carries
+     none. Nothing is worked out in the screen's own library. */
+  assert.deepEqual(c575.battery, { sizedOn: 'load', kw: 790, publishedKw: 790, queuedKw: null, queue: null, exportKw: 0, genKw: 0, genQueuedKw: 0, genQueue: 'subtract', capKw: null });
+  var f575load = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: { FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' }, geometry: null }] }], { lat: 41.5024, lng: -87.647, mode: 'load' });
+  var lans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: ce, r: { outcome: 'features', circuits: f575load, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0 } } }], [], 41.5024, -87.647);
+  assert.equal(lans.verdict.circuit.sized, undefined, 'a load question is judged as it always was');
+  assert.deepEqual(G.fromHosting({ status: 200, body: lans }).hosting.battery, c575.battery, 'the same block on the screen’s own load question');
+  assert.equal(real.battery, null, 'a generation-only map: no load side, no block'); assert.equal(h.hosting.battery, null, 'an answer that carries no block keeps none');
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: { sizedOn: 'load', kw: 'x' } }) }).hosting.battery, null, 'a block without a figure is no block');
+  /* a generation side whose map did not answer is kept as that, never as "not published"; a figure that was read never carries the mark */
+  var missed = Object.assign({}, cans.battery, { exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, genUnanswered: true });
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: missed }) }).hosting.battery.genUnanswered, true);
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: Object.assign({}, cans.battery, { genUnanswered: true }) }) }).hosting.battery.genUnanswered, undefined, 'a generation side that was read is not unanswered');
+  assert.equal(c575.battery.genUnanswered, undefined);
   /* a screen kept before the fix is read again */
   assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */

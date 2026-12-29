@@ -227,8 +227,29 @@
      a queue published beside a gross figure is subtracted; one the utility
      already netted is shown, not subtracted twice; one not published is
      said so, never read as 0. A one-sided figure says which side it is. */
+  /* A BATTERY JUDGED ON THE LOAD SIDE (2026-12-29, Tommy: "Yes, use net
+     load"): the record says so (sized), its figure and its queue are that
+     side's own, and what the generation side has follows it. The server's
+     figures (GV.fromHosting); nothing is worked out here. */
+  function genText(g, unanswered) {
+    if (!g) return unanswered ? 'generation side: did not answer this time, check again' : 'generation side: no figure read at this circuit';
+    var s = 'generation side: ' + (g.band && g.band.text ? 'published as ' + g.band.text + ', judged at its low end' : kwText(g.kw) + ' published');
+    if (g.queuedKw != null) s += ', ' + kwText(g.queuedKw) + (g.queue === 'netted' ? ' queued, already in the figure' : (g.queue === 'context' ? ' queued on the whole feeder, beside the figure' : ' queued'));
+    if (g.capBinds) s += ', held to ' + kwText(g.capKw) + ' by the utility’s restriction on new DER';
+    return s + ', ' + kwText(g.leftKw) + ' of room to export';
+  }
   function circuitText(c) {
     var bits = [], side = c.basis === 'gen' ? ' (generation only)' : (c.basis === 'load' ? ' (load only)' : '');
+    if (c.sized === 'load') {
+      if (c.id) bits.push('Circuit ' + c.id);
+      if (c.band && c.band.text) bits.push('load side, which a battery is sized on, published as ' + c.band.text + ', judged at its low end');
+      else if (c.publishedKw != null) bits.push(kwText(c.publishedKw) + ' of load capacity published, which a battery is sized on');
+      if (c.queuedKw != null) bits.push(kwText(c.queuedKw) + ' of load queued' + (c.queueNetted ? ', already in the figure' : ''));
+      else if (c.loadQueueBesideKw != null) bits.push(kwText(c.loadQueueBesideKw) + ' of load queued on the whole feeder, beside the figure');
+      if (c.netKw != null) bits.push(kwText(c.netKw) + ' of room on the load side');
+      bits.push(genText(c.gen, c.genUnanswered === true));
+      return bits.join(' · ');
+    }
     if (c.id) bits.push('Circuit ' + c.id);
     if (c.band && c.band.text) bits.push('published as ' + c.band.text + side + ', judged at its low end');
     else if (c.publishedKw != null) bits.push(kwText(c.publishedKw) + ' published' + side);
@@ -302,7 +323,7 @@
     if (c && (c.id || c.netKw != null || c.publishedKw != null)) {
       var said = circuitText(c);
       if (said) lines.push({ text: said });
-      if (rec.circuitCount > 1) lines.push({ text: rec.circuitCount + ' circuits answer at this point; the nearest with a published figure is judged.' });
+      if (rec.circuitCount > 1) lines.push({ text: rec.circuitCount + ' circuits answer at this point; the nearest with a published figure is judged' + (c.sized === 'load' ? ', and between circuits the same distance away the one with the most room on the load side' : '') + '.' });
     }
     if (rec && rec.note && rec.coverage !== 'read') lines.push({ text: rec.note });
     if (rec && rec.verdict && rec.verdict.label) {

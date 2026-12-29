@@ -187,6 +187,31 @@
     return out;
   }
 
+  /* A BATTERY JUDGED ON THE LOAD SIDE (2026-12-29, Tommy, asked whether Omega
+     Prime, Grid Check and the portfolio screen should judge a battery on net
+     load as the Site Finder does: "Yes, use net load"). Where the door's
+     verdict says so (its circuit's `sized: 'load'`), the record's
+     publishedKw, queuedKw, netKw, headroomKw and band ARE the load side's,
+     and it keeps what stands beside them: what the generation side has
+     (gen: as published, its queue and that queue's rule, a restriction where
+     one binds, what is left), what could be sent back (exportKw, export), a
+     queue of load its utility shows beside the figure, and the net of the
+     both-ways figure a record held before (bothKw). Only then, so no other
+     record changes shape. The server's figures; nothing is worked out here. */
+  function keepSized(out, c) {
+    if (!c || c.sized !== 'load') return out;
+    var g = c.gen || null;
+    out.sized = 'load';
+    out.gen = g ? { kw: g.kw, leftKw: g.leftKw, queuedKw: g.queuedKw == null ? null : g.queuedKw, queue: g.queue || '',
+                    capKw: g.capKw == null ? null : g.capKw, capBinds: g.capBinds === true, band: g.band || null } : null;
+    out.exportKw = c.exportKw == null ? null : c.exportKw;
+    out['export'] = c['export'] || null;
+    if (c.loadQueueBesideKw != null) out.loadQueueBesideKw = c.loadQueueBesideKw;
+    if (c.genUnanswered === true) out.genUnanswered = true;
+    out.bothKw = c.both && c.both.netKw != null ? c.both.netKw : null;
+    return out;
+  }
+
   /* The door's answer → the project's grid record (substation, circuit,
      verdict), with the source named from the answer, not assumed. */
   function fromHosting(res, at) {
@@ -197,18 +222,21 @@
     var words = src ? [src.label, src.layer, src.refreshed ? 'refreshed ' + src.refreshed : ''].filter(function (x) { return !!x; }).join(' · ') : '';
     return {
       substation: s ? { name: s.name, kv: s.kv, miles: s.miles, km: s.km, chip: s.chip, state: s.state, source: 'grid-atlas-service' } : null,
-      circuit: (c.publishedKw != null || c.id) ? keepNames({
+      circuit: (c.publishedKw != null || c.id) ? keepSized(keepNames({
         utility: c.utility || (u && u.display) || '', id: c.id || '', substation: c.substation || '',
         publishedKw: c.publishedKw, queuedKw: c.queuedKw == null ? null : c.queuedKw, netKw: c.netKw, headroomKw: c.headroomKw == null ? null : c.headroomKw,
         addressResolved: !!c.addressResolved, grain: c.grain || '', at: at, source: words,
         basis: c.basis || (best && best.basis) || null, queueNetted: !!c.queueNetted, band: c.band || null,
         utilityKey: (u && u.key) || null, eiaId: (u && u.eiaId) || null, coverage: res.coverage || null,
         ledgerId: (best && best.ledgerId) || null
-      }, best && (!c.id || best.id === c.id) ? best : null) : null,
-      verdict: { key: a.verdict.key, label: a.verdict.label, say: a.verdict.say,
-                 unitKw: a.unit && a.unit.kw, unitName: a.unit && a.unit.name, version: a.version, at: at }
+      }, best && (!c.id || best.id === c.id) ? best : null), c) : null,
+      verdict: cautioned({ key: a.verdict.key, label: a.verdict.label, say: a.verdict.say,
+                 unitKw: a.unit && a.unit.kw, unitName: a.unit && a.unit.name, version: a.version, at: at }, a.verdict)
     };
   }
+  /* a fit with a condition (the unit fits the load side; the generation side does not carry it, or is not
+     known): kept on the record only where the verdict says so */
+  function cautioned(out, v) { if (v && v.caution === true) out.caution = true; return out; }
 
   /* The C6 summary a project keeps beside its grid record (prime.hosting):
      who serves the point, what is published there, and where to verify. */

@@ -1740,7 +1740,10 @@ and the circuit at the parcel from the national door Omega Prime asks
 the unit and that substation; National hosting capacity, below), NET of the
 queue where the utility publishes one beside a gross figure, and the
 verdict — Fits / Fits only smaller / Needs a study, and the substation's
-chip — in the same answer from `api/_lib/grid-verdict.js` (gated as
+chip — in the same answer from `api/_lib/grid-verdict.js` (a battery is
+judged on the LOAD side where its utility publishes one, 2026-12-29: the
+room is that side's, the generation side is listed after it, and a fit it
+does not carry is amber; gated as
 `/api/grid-atlas` is; every threshold is server-side). Every coverage case
 is drawn as Prime draws it (the utility's name, who may serve the point
 wherever no figure is read or more than one utility is mapped, where the
@@ -2085,13 +2088,58 @@ a card a live check confirmed keeps that standing through a redraw
 `published_queue_kw`, `capacity_basis`, `feeder_alias`, `substation_name`,
 `substation_alias`, `battery_profile`. The older `Substation` column still
 holds the alias, so a sheet joined on it keeps working.
-**NOT changed, and the owner's to decide**: the national door's JUDGEMENT
-(`hosting-capacity.js`, `grid-verdict.js`: Omega Prime, Grid Check, Site
-Plan's layer and the portfolio screen still judge a battery on the both-ways
-figure less the queue). Since 2026-12-29 its sentence SAYS both sides where
-that figure is too small for the unit and the load side is larger, and the
-answer carries `loadKw`, `genKw` and `nonExportKw`; no state, label or figure
-of the verdict moved. The door's readers NAME the circuit by ONE rule,
+**The national door judges a battery on the load side too** (2026-12-29,
+Tommy, asked whether Omega Prime, Grid Check and the portfolio screen should
+judge a battery on net load as the Site Finder does: "Yes, use net load").
+`api/hosting-capacity.js compose` asks `listing-circuit.js loadSized(key)`,
+the ONE list (`LOAD_SIZED`, the Site Finder's own; never a second copy), and
+for a storage question at a circuit that carries a load side
+`hosting-sources.js body(…, { sizeOnLoad })` hands the engine both sides
+whole (`sized: 'load'`, `load`, `gen`, as `sidesOf` gives them).
+`grid-verdict.js` (`VERSION` `grid-verdict-v2`) judges the LOAD side: its
+figure, its own range at the low end and its own queue by its own rule
+(`loadSide`; the DER queue is generation and is never taken off it), on the
+states and thresholds it always had. The generation side is said AFTER the
+judgement, as what sending power back has (`genSide`: its queue by its rule,
+a restriction on new DER, what is left; `export` none · limited · full ·
+open · unknown, `exportKw`), and a fit the generation side does not carry in
+full is a fit WITH A CONDITION (`verdict.caution`): amber in Prime (`verdict
+warn`), Grid Check (`data-state="ok"`) and Grid Atlas, never green and never
+a stop. F575 with a 250 kW unit reads "Fits", amber: "Circuit F575 has about
+790 kW of room on the load side, which a battery is sized on: 790 kW
+published. … The generation side has no room (0 kW published, none queued):
+a battery here does not export, or limits its export, and sending power back
+to the grid needs the utility's study." A restriction on new DER that binds
+(ACE, Pepco, Delmarva) no longer caps the battery's figure: it is the
+condition on export, with "ask it whether it also holds a battery that does
+not export" (the owner may overrule this). Between circuits the same
+distance from the point the one with the most room on the load side is the
+one judged, as `circuit-attribution.js pick` does. The both-ways figure is
+kept (`circuit.both`; `bothKw` on the record), a generation side whose map
+did not answer is said so and never "not published" (`genUnanswered`), and a
+load or an export question, a circuit with no load side, a utility that
+publishes none, and FirstEnergy Ohio (`LOAD_APART`: its load side is a map
+of its own, which the door's battery answer does not read) are judged as
+they always were. The answer also carries `battery { sizedOn, kw,
+publishedKw, queuedKw, queue, exportKw, genKw, genQueuedKw, genQueue, capKw
+}` whatever the question asked: `grid-screen.js batteryOf` keeps it on the
+screen (that library still requires only the rate book and the market
+resolver), `assess.js batteryOf` reads it (a screen taken before has both
+sides and no block: the load side is the size and the generation side AS
+PUBLISHED is what may be sent back, `queueRead: false`), the flag reads "A
+battery here is sized on the load side. The circuit's generation side has no
+room (F575), below the 600 kW sized here: a battery that size does not
+export, or limits its export, unless the utility's study allows more.", and
+only an answer with both sides on its screen is run again (`'battery-on-load'`
+in the input hash; the assessment's `VERSION` did not move and no site is
+screened again for it). Grid Atlas's pin and checklist read the room off the
+door's own verdict (`hcSized`, `ckHosting`). `circuits[]`, the cache and the
+registry's `VERSION` are unchanged, and "Needs a study" keeps its colour: it
+is the load side that is short there. ONE rule, now in four readers:
+`tcomedsides.js` holds the door to the Site Finder's three record by record,
+and the engine's `loadSide` / `genSide` to the listing reader's; a project
+judged under `grid-verdict-v1` keeps its verdict until it is checked again.
+The door's readers NAME the circuit by ONE rule,
 `omega-grid-verdict.js names(c, utilityKey)`: Omega Prime's Circuit step, Site
 Map's Grid Check, Site Plan's layer and the proposal's site line
 (`api/customer-quote.js` requires the client) print "F575 (alias F3563)" and

@@ -60,6 +60,17 @@ together, and the page says so.
   figure and no public source carries it.
 - The utility's published hosting figure, where the screen read one, rides
   beside the site's own number and flags a size above it.
+- **A battery is sized on the load side** where the utility publishes one
+  (2026-12-29, Tommy: "Yes, use net load"). The hosting door says how a
+  battery is sized at the circuit it answered with (`battery`), the screen
+  keeps it, and the card reads "battery sized on the load side: 790 kW,
+  nothing to send back". A size the generation side does not carry is
+  flagged as what the battery sends back ("does not export, or limits its
+  export, unless the utility's study allows more"), never as the battery's
+  own figure. A site screened before then has both sides on file and no
+  block: the load side is the size and the generation side as published is
+  what may be sent back, said so on the card, until it is screened again.
+  Only those assessments are run again; no site is screened again for it.
 
 The register's **Power** cell prints the free kW, its basis, and the
 transformer's kVA (or "kVA not on file").

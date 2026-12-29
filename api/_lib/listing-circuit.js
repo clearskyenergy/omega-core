@@ -104,9 +104,23 @@ var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco'
    Grid, Rhode Island Energy) keeps the figure it publishes, and its card says
    "Generation side only".
 
-   The door's answer and the verdict engine are not changed by this list: the
-   door hands each circuit's two sides over whole, beside its answer
-   (hosting-sources.js sidesOf), and a reading keeps them (ls, gs, own). */
+   The door hands each circuit's two sides over whole, beside its answer
+   (hosting-sources.js sidesOf), and a reading keeps them (ls, gs, own).
+
+   THE DOOR READS THIS LIST TOO (2026-12-29, Tommy, asked whether Omega Prime,
+   Grid Check and the portfolio screen should judge a battery on net load as
+   the Site Finder does: "Yes, use net load"). For a utility on it the door's
+   battery VERDICT is judged on the load side as well (api/hosting-capacity.js
+   compose, grid-verdict.js), by the same rule: the figure as published, a
+   queue of load off it where the utility's rule subtracts one, the
+   generation side said beside it. The circuits it answers with are as they
+   were (the both-ways figure, the two sides whole), and so is a reading: the
+   door's own net of the both-ways figure now rides on its verdict as `both`,
+   which circuitOf reads. tests/listing-circuit.test.js holds a row's size to
+   the door's judged room, utility by utility. The three whose load side is a
+   map of its own (LOAD_APART) are the exception: the door answers a battery
+   there from the utility's own battery map, and only this file asks the load
+   map beside it. */
 var LOAD_SIZED = ['comed',
   /* Illinois */ 'ameren-il',
   /* New Jersey */ 'pseg', 'jcpl', 'ace', 'reco',
@@ -243,7 +257,9 @@ function circuitOf(a) {
   var s = a.source || {}, c = a.best != null && a.circuits ? a.circuits[a.best] : null, vc = (a.verdict && a.verdict.circuit) || {};
   var pub = c ? kw(c.publishedKw) : null;
   if (!(a.coverage === 'read' && c && pub != null)) return null;
-  var net = kw(vc.netKw);
+  /* the door's own net of the figure THIS CIRCUIT carries. Where the door judges a battery on the load side its
+     verdict's room is that side's, and the net of the both-ways figure rides beside it (both, 2026-12-29) */
+  var net = kw((vc.sized === 'load' ? (vc.both || {}) : vc).netKw);
   var out = {
     id: str(c.id, 40), ledgerId: str(c.ledgerId || c.id, 40), sub: str(c.substation, 80),
     publishedKw: pub, netKw: net == null ? pub : Math.max(0, Math.min(pub, net)),

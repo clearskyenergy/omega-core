@@ -1907,9 +1907,13 @@ function judgeable(m, mode) {
    load in queue, United Illuminating's queued charging), with the rule this
    utility's queue follows. And the generation side as PUBLISHED, before any
    queue or DER restriction is taken off it, with the restriction beside it.
-   Additive: no figure, range, queue or verdict above reads this block, and
-   nothing in it is worked out; a side that was not read at this circuit is
-   null, never zero. `own`: the storage figure is the utility's own. */
+   Additive: no figure, range or queue above reads this block, and nothing in
+   it is worked out; a side that was not read at this circuit is null, never
+   zero. `own`: the storage figure is the utility's own.
+   WHO READS IT: the Site Finder's listing reader (listing-circuit.js), and,
+   since 2026-12-29 ("Yes, use net load"), the door's own battery judgement:
+   body() below hands these two sides to the verdict engine where the
+   utility's battery is sized on the load side. */
 function sidesOf(m, j, genPublished, qmode) {
   function queue(q) { return q == null ? { queuedKw: null, queue: null } : { queuedKw: round(q), queue: qmode }; }
   var lq = queue(m.loadQueue), gq = queue(m.genQueue);
@@ -2026,18 +2030,33 @@ function normalize(entry, spec, featuresByLayer, ctx) {
   return circuits.slice(0, 12);
 }
 
-/* The circuit body POST /api/grid-verdict and the door's own GV.judge read. */
-function body(entry, source, c, mode) {
+/* The circuit body POST /api/grid-verdict and the door's own GV.judge read.
+   `opts.sizeOnLoad`: this utility's battery is sized on the load side (the
+   door says so from the ONE list, listing-circuit.js LOAD_SIZED, which this
+   file cannot read: that file reads this one). A battery question at a
+   circuit that carries a load side then hands the engine that side and the
+   generation side WHOLE, as sidesOf gives them (the figure, its own range,
+   its own queue and that queue's rule, a restriction on new DER), and says
+   `sized: 'load'`: the engine judges the load side and says the generation
+   side after it (grid-verdict.js A BATTERY IS JUDGED ON THE LOAD SIDE,
+   2026-12-29). The both-ways figure stays on the body as it was, for the
+   engine to keep beside the judgement. A circuit with no load side here, a
+   load or an export question, and a utility not on the list are unchanged. */
+function body(entry, source, c, mode, opts) {
   if (!c) return null;
   var b = { utility: entry.display, id: c.id, substation: c.substation, publishedKw: c.publishedKw, queuedKw: c.queuedKw,
     queueNetted: c.queueNetted, basis: c.basis, band: c.band, addressResolved: !!(source && source.addressResolved),
     grain: (source && source.grainWords) || entry.grain, source: source ? source.label : entry.display, mode: mode || 'storage' };
+  var sd = c.sides && typeof c.sides === 'object' ? c.sides : null;
+  if (opts && opts.sizeOnLoad && b.mode === 'storage' && c.publishedKw != null && sd && sd.load && typeof sd.load.kw === 'number') {
+    b.sized = 'load'; b.load = sd.load; b.gen = sd.gen || null;
+    return b;
+  }
   /* both published sides of a two-sided battery figure, so the verdict can say what the load side carries where
      the smaller side is short (grid-verdict.js BOTH SIDES SAID, 2026-12-29); only then, so no other body changes */
   if (c.basis === 'storage' && typeof c.loadKw === 'number' && typeof c.genKw === 'number') { b.loadKw = c.loadKw; b.genKw = c.genKw; }
   return b;
 }
-
 /* What a utility that may serve the point publishes, for the list the
    circuit step draws beside the answer: the status in words, the route it
    offers instead of a map, and the pages a person opens (its own page and,

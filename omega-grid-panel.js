@@ -171,10 +171,12 @@
   }
   function bestOf(res) { return res && res.circuits && res.best != null ? res.circuits[res.best] || null : null; }
 
+  /* a fit with a condition (the server's `caution`: the unit fits the side a battery is sized on, and the
+     generation side does not carry it or is not known) is shown as a condition, never as a clean fit */
   function verdictBox(a) {
-    var c = COL[a.verdict.key] || '#64748B';
-    return '<div style="margin-top:12px;padding:12px;border-radius:10px;background:' + c + '14;border:1px solid ' + c + '55">' +
-      chip(a.verdict.key, a.verdict.label) + '<div style="font-size:12.5px;line-height:1.55;margin-top:8px">' + esc(a.verdict.say) + '</div></div>';
+    var state = a.verdict.caution ? 'ok' : a.verdict.key, c = COL[state] || '#64748B';
+    return '<div data-gp="verdict" data-state="' + esc(state) + '" style="margin-top:12px;padding:12px;border-radius:10px;background:' + c + '14;border:1px solid ' + c + '55">' +
+      chip(state, a.verdict.label) + '<div style="font-size:12.5px;line-height:1.55;margin-top:8px">' + esc(a.verdict.say) + '</div></div>';
   }
 
   /* the server's judged substation (chip and why) when the door answered;
@@ -243,6 +245,22 @@
      already netted out of its figure is shown and never subtracted twice;
      one not published with the figure is said so, never read as 0. */
   function queueWords(vc) {
+    /* A BATTERY JUDGED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"): the figure is the load side as
+       published, and the queue beside it is a queue of LOAD where its utility publishes one. The DER queue is
+       generation waiting to connect and is listed with the generation side (genRows), never taken off this. */
+    if (vc.sized === 'load') {
+      if (vc.queuedKw != null && vc.queueNetted) return { net: 'room on the load side, net of the load queued as published', pub: 'the load side, which a battery is sized on; already net of its queue',
+        label: 'Load queued on the feeder', q: kw(vc.queuedKw), qSub: 'already in the published figure; not subtracted again',
+        why: 'Queue: a battery is judged on the load side; the utility publishes that figure net of the load queued, so it is shown and not subtracted again. The DER queued is generation, listed with the generation side.' };
+      if (vc.queuedKw != null) return { net: 'room on the load side, after the load queued', pub: 'the load side, which a battery is sized on',
+        label: 'Load queued on the feeder', q: '− ' + kw(vc.queuedKw), qSub: 'load waiting to connect, subtracted here',
+        why: 'Queue: a battery is judged on the load side; the load already queued is subtracted here. The DER queued is generation, listed with the generation side.' };
+      if (vc.loadQueueBesideKw != null) return { net: 'room on the load side, as published', pub: 'the load side, which a battery is sized on',
+        label: 'Load queued on the feeder', q: kw(vc.loadQueueBesideKw), qSub: 'shown beside the figure; not subtracted',
+        why: 'Queue: a battery is judged on the load side; the load queued on the whole feeder is shown beside the figure and not subtracted. The DER queued is generation, listed with the generation side.' };
+      return { net: 'room on the load side, as published', pub: 'the load side, which a battery is sized on', label: '', q: '', qSub: '',
+        why: 'Queue: a battery is judged on the load side, and nothing is taken off it. The DER queued is generation waiting to connect, listed with the generation side.' };
+    }
     if (vc.queuedKw == null) return { net: 'room as published (no queue is published with it)', pub: 'the utility’s figure; no queue is published with it',
       q: 'not published', qSub: 'nothing subtracted', why: 'Queue: none is published with this figure, so nothing was subtracted.' };
     if (vc.queueNetted) return { net: 'room left, net of the queue as published', pub: 'the utility’s figure, already net of its queue',
@@ -256,6 +274,24 @@
      own sentence carries the server's words for it). */
   var SIDE = { gen: { label: ' (generation only)', sub: 'the export side only; not a storage figure' },
                load: { label: ' (load only)', sub: 'the charging side only; not a storage figure' } };
+
+  /* what the generation side has, beside a battery judged on the load side: as published, its queue by the
+     utility's own rule, a restriction where one binds, and what is left to send back. The server's figures. */
+  function genRows(vc) {
+    var g = vc.gen;
+    if (!g) return heading('Generation side · export') + (vc.genUnanswered ? row('Published', 'did not answer this time', 'check again for what the circuit can take back')
+      : row('Published', 'no figure read at this circuit', 'sending power back to the grid is the utility’s study'));
+    var q = g.queuedKw == null ? ['not published', 'nothing subtracted'] : (g.queue === 'netted' ? [kw(g.queuedKw), 'already in the published figure; not subtracted again']
+      : (g.queue === 'context' ? [kw(g.queuedKw), 'on the whole feeder; shown beside the figure, not subtracted'] : ['− ' + kw(g.queuedKw), 'generation waiting to connect, subtracted here']));
+    return heading('Generation side · export') +
+      row('Published', g.band && g.band.text ? esc(g.band.text) : kw(g.kw), g.band ? 'a published band, judged at its low end' : '') +
+      row('Queued DER on the feeder', esc(q[0]), q[1]) +
+      (g.capBinds ? row('Restriction on new DER', kw(g.capKw), 'the utility’s own limit; it binds here') : '') +
+      /* no room because the utility restricts new DER here: whether that also holds a battery that never exports is
+         the utility's to say, so the row asks; no room on the figures alone does not hold such a battery */
+      row('Room to export', kw(g.leftKw), g.leftKw > 0 ? '' : (g.capBinds ? 'ask the utility whether its restriction also holds a battery that does not export'
+        : 'a battery that does not export, or limits its export, is not held by this'));
+  }
 
   /* where the power comes from: the circuit, its substation and voltage,
      and what the utility publishes upstream of it */
@@ -290,8 +326,11 @@
     if (res.coverage === 'read' && res.note) lines.push(res.note);
     if (c && c.notes && c.notes.length) lines.push('Notes: ' + c.notes.join('; ') + '.');
     if (res.circuits && res.circuits.length > 1) {
+      /* a battery judged on the load side: each circuit by the side it was judged on, as the door hands it over */
+      var onLoad = vc.sized === 'load';
       lines.push('Circuits read here: ' + res.circuits.map(function (x) {
-        return (x.id || 'unnamed') + ' · ' + (x.publishedKw == null ? 'no figure' : kw(x.publishedKw) + ' published') +
+        var ls = onLoad && x.publishedKw != null && x.sides && x.sides.load && x.sides.load.kw != null ? x.sides.load.kw : null;
+        return (x.id || 'unnamed') + ' · ' + (ls != null ? kw(ls) + ' of load capacity published' : (x.publishedKw == null ? 'no figure' : kw(x.publishedKw) + ' published')) +
           (x.distanceM != null ? ' · ' + Math.round(x.distanceM).toLocaleString('en-US') + ' m' : '');
       }).join('; ') + '.');
     }
@@ -307,17 +346,18 @@
   function circuitCard(res, a) {
     var c = bestOf(res), vc = (a && a.circuit) || {}, h = '';
     if (res.coverage === 'read' && c && vc.publishedKw != null) {
-      var q = queueWords(vc), side = SIDE[vc.basis] || null, band = vc.band || null;
+      var onLoad = vc.sized === 'load', q = queueWords(vc), side = onLoad ? null : (SIDE[vc.basis] || null), band = vc.band || null;
       h += '<div style="font-size:14px;font-weight:700">' + esc(vc.utility || who(res)) + ' ' + esc(vc.id ? 'circuit ' + vc.id : 'circuit') + '</div>' +
         (subOf(c, vc) ? '<div style="' + SUBTLE + '">out of ' + esc(subOf(c, vc)) + '</div>' : '') +
         '<div style="font-size:26px;font-weight:800;margin:8px 0 2px">' + kw(vc.netKw) + '</div>' +
         '<div style="' + SUBTLE + ';margin-bottom:6px">' + esc(q.net) + '</div>' +
-        row('Published hosting' + (side ? side.label : ''), band && band.text ? esc(band.text) : kw(vc.publishedKw),
+        row(onLoad ? 'Published load capacity' : 'Published hosting' + (side ? side.label : ''), band && band.text ? esc(band.text) : kw(vc.publishedKw),
             [band ? 'a published band, judged at its low end' : '', side ? side.sub : '', q.pub].filter(Boolean).join('; ')) +
-        row('Queued DER on the feeder', esc(q.q), q.qSub) +
+        (onLoad ? (q.label ? row(q.label, esc(q.q), q.qSub) : '') : row('Queued DER on the feeder', esc(q.q), q.qSub)) +
         row('Room left', kw(vc.netKw)) +
-        row('Headroom after this unit', vc.headroomKw == null ? '—' : (vc.headroomKw < 0 ? '− ' + kw(-vc.headroomKw) : kw(vc.headroomKw)));
-      if (res.circuits.length > 1) h += line(res.circuits.length + ' circuits answer at this point; the nearest with a published figure is judged.');
+        row('Headroom after this unit', vc.headroomKw == null ? '—' : (vc.headroomKw < 0 ? '− ' + kw(-vc.headroomKw) : kw(vc.headroomKw))) +
+        (onLoad ? genRows(vc) : '');
+      if (res.circuits.length > 1) h += line(res.circuits.length + ' circuits answer at this point; the nearest with a published figure is judged' + (onLoad ? ', and between circuits the same distance away the one with the most room on the load side' : '') + '.');
     } else if (res.coverage === 'read' && c) {
       h += '<div style="font-size:14px;font-weight:700">' + esc(who(res)) + ' ' + esc(c.id ? 'circuit ' + c.id : 'circuit') + '</div>' +
         line('No hosting figure is published for this circuit.');

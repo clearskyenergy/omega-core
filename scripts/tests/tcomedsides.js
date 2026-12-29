@@ -152,14 +152,15 @@ function viaDoor(a) {
   var laid = LC.applyTo({ id: 'crexi:1', lat: 41.77198, lon: -90.22748, state: 'IL' }, LC.reading(ans, '2026-12-29T10:00:00.000Z'));
   return laid.circuit && laid.circuit.status === 'attributed' ? { nameplate: laid.nameplate, queue: laid.queue, load: laid.circuit.sized === 'load' } : null;
 }
-[{ n: 'H321', a: { Feeder: 'H321', SS_N: 'S0662', PV_HC_kW: 0, EV_HC_kW: 2810, BESS_HC: 0, Feeder_Q: 34 }, want: { nameplate: 2810, queue: 0, load: true } },
+var CASES = [{ n: 'H321', a: { Feeder: 'H321', SS_N: 'S0662', PV_HC_kW: 0, EV_HC_kW: 2810, BESS_HC: 0, Feeder_Q: 34 }, want: { nameplate: 2810, queue: 0, load: true } },
   { n: 'W109', a: { Feeder: 'W109', SS_N: 'S1', PV_HC_kW: 232, EV_HC_kW: 0, BESS_HC: 232, Feeder_Q: 0 }, want: { nameplate: 0, queue: 0, load: true } },
   { n: 'generation is the smaller side', a: { Feeder: 'R6514', SS_N: 'S2', PV_HC_kW: 420, EV_HC_kW: 4910, BESS_HC: 420, Feeder_Q: 0 }, want: { nameplate: 4910, queue: 0, load: true } },
   { n: 'load is the smaller side, with a queue', a: { Feeder: 'C2', SS_N: 'S3', PV_HC_kW: 2000, EV_HC_kW: 900, BESS_HC: 900, Feeder_Q: 100 }, want: { nameplate: 900, queue: 0, load: true } },
   { n: 'a queue larger than the generation side', a: { Feeder: 'Q1', SS_N: 'S4', PV_HC_kW: 500, EV_HC_kW: 1500, BESS_HC: 500, Feeder_Q: 600 }, want: { nameplate: 1500, queue: 0, load: true } },
   { n: 'nothing on either side', a: { Feeder: 'D1', SS_N: 'S5', PV_HC_kW: 0, EV_HC_kW: 0, BESS_HC: 0, Feeder_Q: 0 }, want: { nameplate: 0, queue: 0, load: true } },
   { n: 'no load side published', a: { Feeder: 'B2', SS_N: 'S6', PV_HC_kW: 400, EV_HC_kW: null, BESS_HC: 400, Feeder_Q: 150 }, want: { nameplate: 400, queue: 150, load: false } }
-].forEach(function (c) {
+];
+CASES.forEach(function (c) {
   var b = LAY.sizeOfRecord(c.a, 'bess'), s = CA.sizeOf(c.a), d = viaDoor(c.a);
   assert.deepEqual({ nameplate: b.nameplate, queue: b.queue, load: b.sized === 'load' }, c.want, c.n + ': the map\'s reader');
   assert.deepEqual({ nameplate: s.nameplate, queue: s.queue, load: s.sized === 'load' }, c.want, c.n + ': the listing pass');
@@ -174,6 +175,65 @@ assert.deepEqual(plain(LC.LOAD_SIZED), ['comed', 'ameren-il', 'pseg', 'jcpl', 'a
 LC.LOAD_SIZED.forEach(function (k) { var e = HSR.byKey(k); assert.ok(e && e.status === 'verified' && e.publishes && e.publishes.load, k + ' is a verified utility that publishes a load side'); });
 ['potomac-edison', 'smeco', 'dominion', 'consumers', 'duke-carolinas', 'duke-progress', 'ngrid-ma', 'ri-energy'].forEach(function (k) {
   var e = HSR.byKey(k); assert.ok(e && LC.LOAD_SIZED.indexOf(k) < 0 && !LC.loadSized(k), k + ' publishes generation only: never sized on a load side it does not publish');
+});
+/* THE NATIONAL DOOR IS THE FOURTH PLACE (2026-12-29, Tommy, asked whether Omega Prime, Grid Check and the portfolio
+   screen should judge a battery on net load as the Site Finder does: "Yes, use net load"). The same record through
+   the registry's own reader and the REAL door: the room the door judges a battery on is the figure the Site Finder
+   sizes the row on, it says which side that is the same way, and the Site Finder laying the door's real answer on a
+   row reads what it always read. A circuit with room on the load side is never a stop because the generation side has
+   none: it fits, with the generation side said as a condition. */
+var HCD = require(path.join(ROOT, 'api/hosting-capacity.js'))._helpers, GVE = require(path.join(ROOT, 'api/_lib/grid-verdict')), CE = HSR.byKey('comed');
+function doorOf(a, mode) {
+  var rec = { FDR: a.Feeder, SS_N: a.SS_N, PV_HC_kW: a.PV_HC_kW, BESS_HC: a.BESS_HC, FDR_Q: a.Feeder_Q, Queue_RD: '11/24/2026' };
+  if (a.EV_HC_kW != null) rec.EV_HC_kW = a.EV_HC_kW;
+  var circuits = HSR.normalize(CE, CE, [{ layer: CE.layers[0], features: [{ attributes: rec, geometry: null }] }], { lat: 41.771977, lng: -90.227478, mode: mode || 'storage' });
+  return HCD.compose({ unit: { kw: 250, kwh: 1000, name: 'Battery' } }, mode || 'storage', { candidates: [{ registryKey: 'comed', display: CE.display, eiaId: CE.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: CE, r: { outcome: 'features', circuits: circuits, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 5, refreshed: '2026-11-24' } } }], [], 41.771977, -90.227478);
+}
+CASES.forEach(function (c) {
+  var ans = doorOf(c.a), vc = ans.verdict.circuit, vv = ans.verdict.verdict, room = c.want.nameplate - c.want.queue;
+  assert.equal(vc.netKw, room, c.n + ': the room the national door judges a battery on is the Site Finder\'s figure');
+  assert.equal(vc.sized === 'load', c.want.load, c.n + ': and it says which side that is');
+  var laid = LC.applyTo({ id: 'crexi:1', lat: 41.77198, lon: -90.22748, state: 'IL' }, LC.reading(ans, '2026-12-29T10:00:00.000Z'));
+  assert.deepEqual({ nameplate: laid.nameplate, queue: laid.queue, load: laid.circuit.sized === 'load' }, c.want, c.n + ': the Site Finder lays the door\'s real answer as it always did');
+  if (c.want.load) {
+    assert.equal(ans.battery.sizedOn, 'load'); assert.equal(ans.battery.kw, room, c.n + ': the door\'s battery block is the same figure');
+    /* what is left to send back is the Site Finder's own reading of the generation side */
+    assert.equal(ans.battery.exportKw, laid.circuit.gen ? laid.circuit.gen.leftKw : null, c.n + ': and what the generation side has left is the row\'s');
+    assert.equal(vc.exportKw, ans.battery.exportKw);
+    /* 250 kW asked: it fits wherever the load side carries it, and a generation side that cannot carry it is amber */
+    assert.equal(vv.key, room >= 250 ? 'fits' : 'study', c.n + ': ' + vv.key + ' / ' + vc.say);
+    assert.equal(vv.caution === true, room >= 250 && !(ans.battery.exportKw >= 250), c.n + ': a condition where the unit could not export at its full size');
+    assert.ok(room < 250 || !/No capacity|circuit is full|No-Go|no-go/i.test(vc.say + ' ' + vv.say), c.n + ': never a stop from the generation side: ' + vc.say);
+  } else {
+    assert.equal(ans.battery, null, c.n + ': no load side, no battery block'); assert.equal(vc.sized, undefined); assert.equal(vv.caution, undefined);
+  }
+});
+/* an export question at the same circuit is judged as it always was: the load-side rule is a battery's alone */
+var ex = doorOf(CASES[0].a, 'export');
+assert.equal(ex.verdict.circuit.sized, undefined); assert.equal(ex.verdict.circuit.netKw, 0); assert.equal(ex.verdict.verdict.key, 'study');
+/* ONE reading of each side: the engine's (what the door judges and Prime, Grid Check and Site Plan show) and the
+   Site Finder's (what a listing's row carries) give the same room and the same amount left to send back */
+[{ load: { kw: 5860 }, gen: { kw: 3363, queuedKw: 2438, queue: 'subtract', capKw: 50, capNote: 'restricted to 50 kW of new DER' } },
+  { load: { kw: 5030 }, gen: { kw: 3363, queuedKw: 2438, queue: 'subtract', capKw: 4000, capNote: 'restricted' } },
+  { load: { kw: 3130 }, gen: { kw: 500, queuedKw: 800, queue: 'subtract' } },
+  { load: { kw: 1270 }, gen: { kw: 4573, queuedKw: 54, queue: 'netted' } },
+  { load: { kw: 409 }, gen: { kw: 125, queuedKw: 4022, queue: 'context' } },
+  { load: { kw: 900, queuedKw: 300, queue: 'context', band: { minKw: 900, maxKw: 2700, text: '900 kW to 2,700 kW' } }, gen: { kw: 5400, queuedKw: 40, queue: 'context' } },
+  { load: { kw: 2000, queuedKw: 600, queue: 'subtract' }, gen: { kw: 0 } },
+  { load: { kw: 0, queuedKw: 150, queue: 'context' }, gen: { kw: 6297, queuedKw: 0, queue: 'context' } },
+  { load: { kw: 3900 }, gen: null }
+].forEach(function (sd, i) {
+  var l = Object.assign({ band: null, queuedKw: null, queue: null }, sd.load), gs = sd.gen ? Object.assign({ band: null, queuedKw: null, queue: null, capKw: null, capNote: null }, sd.gen) : null;
+  var a = { version: 't', point: { lat: 39.7, lng: -75.1 }, territory: { candidates: [{ display: 'Pepco', registryKey: 'pepco' }], confident: true }, utility: { key: 'pepco', display: 'Pepco' }, coverage: 'read', mode: 'storage',
+    source: { key: 'pepco', label: 'Pepco', grain: 'line-section', addressResolved: true, distanceM: 5, refreshed: '2026-12-18' },
+    circuits: [{ id: 'X' + i, ledgerId: 'pepco:X' + i, substation: '', publishedKw: 1, queuedKw: null, queueNetted: false, basis: 'storage', genKw: gs ? gs.kw : null, loadKw: l.kw, storageKw: 1, distanceM: 5, sides: { load: l, gen: gs, own: false } }], best: 0,
+    body: { grain: '' }, verdict: { verdict: { key: 'unsized' }, circuit: { netKw: 1 } } };
+  var row = LC.applyTo({ id: 'crexi:s' + i, lat: 39.7, lon: -75.1 }, LC.reading(a, '2026-12-29T10:00:00.000Z')), eL = GVE.loadSide(l), eG = GVE.genSide(gs);
+  assert.equal(row.circuit.sized, 'load', 'side case ' + i);
+  assert.equal(eL.roomKw, row.nameplate - row.queue, 'side case ' + i + ': the engine\'s room on the load side is the row\'s figure');
+  assert.equal(eG ? eG.leftKw : null, row.circuit.gen ? row.circuit.gen.leftKw : null, 'side case ' + i + ': and what the generation side has left is the row\'s');
+  assert.equal(!!(eG && eG.capBinds), !!(row.circuit.gen && row.circuit.gen.capBinds), 'side case ' + i + ': a restriction binds in both or in neither');
 });
 
 /* ── 3. the page ──────────────────────────────────────────────────────── */
