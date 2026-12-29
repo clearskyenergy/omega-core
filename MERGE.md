@@ -5134,9 +5134,10 @@ environments". Both editors were changed; nothing was ported between them.
   eight results. One call at a time, never retried on a timeout.
 - **`/api/render`'s gate:** a packaged workspace needed Omega Plans
   (`plansets`). It now passes with Omega Plans OR Omega Maximus, because the
-  button is on Maximus's own 3D view. Legacy plans are unchanged. This is a
-  commercial decision (who gets the AI render) and is one line in
-  `entitled()` to take back.
+  button is on Maximus's own 3D view. Legacy plans are unchanged. Who gets
+  the AI render is a commercial decision, and Tommy made it before the merge
+  (2026-12-29: "Keep the AI render in Maximus"). The rule is one place,
+  `entitled()`.
 
 Held by `scripts/tests/tsitemapsiting.js` (Site Map, the page's own code cut
 out of it), `scripts/tests/teditorv2protect.js`, `teditorv2render.js` (in

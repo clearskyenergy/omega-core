@@ -2187,8 +2187,8 @@ working; only what a person reads says Omega Maximus.
   pad, fence or building the drawing does not have), stamped ARTIST'S
   IMPRESSION, the session's last eight results kept. One call at a time,
   never retried on a timeout; no key in the browser. `/api/render` passes a
-  package holding Omega Plans OR Omega Maximus (it was Plans alone); a legacy
-  plan is unchanged.
+  package holding Omega Plans OR Omega Maximus (it was Plans alone; Tommy,
+  2026-12-29: "Keep the AI render in Maximus"); a legacy plan is unchanged.
 - Tests: `npm run test:editor-v2` (incl. `teditorv2run`, `teditorv2parcels`,
   `teditorv2place`, `teditorv2protect`, `teditorv2render`),
   `scripts/tests/tmaximusaccess.js`, `npm run
