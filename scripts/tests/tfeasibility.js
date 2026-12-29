@@ -147,6 +147,35 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var ol = await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', level: 1, lat: BF.LAT, lng: BF.LNG, card: BF.card() }, caller, { headers: {} }, Object.assign({}, bdeps, { image: function () { return Promise.reject(new Error('down')); } }));
   ok('the battery\'s own study is a Feasibility 0: a level 1 keeps all three cases', ol.study.scope === 'all' && ol.study.decisions.length === 3 && ol.study.title === 'Feasibility 1 study');
   /* 6. the same door at level 1 answers the PowerPoint file */
+  /* MANY CIRCUITS AT ONE POINT (2026-12-29, 6100 S King Dr: a No-Go printed beside a card showing 560 kW free). The figures are ComEd's own for that
+     address on the day: twelve circuits, the door ranking them for the side it is asked about. The battery is judged on ITS circuit, never on the
+     one with the most load. */
+  var KING = [['Z13786', 950, 0, 0], ['Z13765', 910, 0, 0], ['Z13731', 560, 1350, 560], ['Z13755', 550, 1185, 550], ['Z13747', 100, 788, 100]];
+  var kc1 = { uid: 'king1', email: 'k1@x.example', orgId: 'x.example' }, kc2 = { uid: 'king2', email: 'k2@x.example', orgId: 'x.example' };   /* the study is six a minute a person */
+  var kingAsked = [], kingDoor = function (x) {
+    kingAsked.push(x.mode);
+    var cc = KING.map(function (k) { return { id: k[0], substation: 'S0667', loadKw: k[1], genKw: k[2], storageKw: k[3], queuedKw: x.mode === 'storage' ? 0 : null, basis: x.mode }; });
+    cc.sort(function (a, b) { return x.mode === 'storage' ? b.storageKw - a.storageKw : b.loadKw - a.loadKw; });
+    return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, circuits: cc, best: 0 } });
+  };
+  var kd = Object.assign({}, deps, { hosting: kingDoor }), kcard = function (id) { return { address: '6100 S King Dr', state: 'IL', city: 'Chicago', circuit: { id: id, substation: 'S0667', freeKw: 560 } }; };
+  var king = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('Z13731') }, kc1, { headers: {} }, kd)).study, kcap = king.qualification.gates[0].checks[0];
+  ok('the door is asked for the battery\'s side and for the load side, apart', kingAsked.slice().sort().join() === 'load,storage', kingAsked.slice());
+  ok('the battery is judged on the card\'s circuit: 560 kW, never the 0 kW of the circuit with the most load', king.facts.circuit === 'Z13731' && king.facts.storageKw === 560 && king.recommendation.decision !== 'no-go' && kcap.status === 'pass' && /560 kW free for storage · circuit Z13731/.test(kcap.value) && /queue 0 kW/.test(kcap.value), [king.facts, king.recommendation.decision, kcap.value]);
+  ok('the load figure names the other circuit it was read on, and the count of circuits is said', king.facts.loadKw === 950 && king.facts.loadCircuit === 'Z13786' && king.facts.sharedLoadKw === 560 && /circuit Z13786[^.]*950 kW free for load/.test(JSON.stringify(king.summary)) && /publishes 5 circuits at this point; the battery is read on Z13731, the circuit on the site's card/.test(JSON.stringify(king.summary)));
+  ok('no sentence gives the battery\'s circuit the other circuit\'s load, or the other way round', !/Z13786 shows 0 kW free for storage and 950/.test(JSON.stringify(king)) && !/Z13731 shows 560 kW free for storage and 950/.test(JSON.stringify(king)));
+  ok('the county is named once ("Cook County County" was on a cover)', F.compose({ card: { state: 'IL', county: 'Cook County' } }).site.county === 'Cook');
+  var king2 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('') }, kc1, { headers: {} }, kd)).study;
+  ok('with no circuit on the card, the battery is read on the circuit with the most for storage', king2.facts.circuit === 'Z13731' && king2.facts.storageKw === 560 && /the one with the most free for storage/.test(JSON.stringify(king2.summary)));
+  var king3 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('Z13747') }, kc1, { headers: {} }, kd)).study;
+  ok('the card\'s circuit is the one judged, whatever the others show (Z13747: 100 kW, at the floor)', king3.facts.circuit === 'Z13747' && king3.facts.storageKw === 100, king3.facts);
+  var king4 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('Z99999') }, kc1, { headers: {} }, kd)).study;
+  ok('a card circuit the utility no longer publishes there is said, and the battery read on the best one', king4.facts.circuit === 'Z13731' && /The card names circuit Z99999, which the utility did not publish at this point/.test(JSON.stringify(king4)));
+  var kingAll = (await H.readFeasibility(null, 'x.example', 0, { lat: 41.78383, lng: -87.61579, card: Object.assign(kcard('Z13731'), { size: { kw: 400, kwh: 1600 } }) }, kc1, { headers: {} }, kd)).study;
+  ok('compute alone stands on the circuit with the most load, named; the two together are counted on the battery\'s circuit', /Circuit Z13786 shows 950 kW of load free/.test(dec(kingAll, 'compute').reasons[0]) && /leaves 160 kW of the 560 kW of load free/.test(dec(kingAll, 'together').reasons.join(' ')), [dec(kingAll, 'compute').reasons, dec(kingAll, 'together').reasons]);
+  var kdown = Object.assign({}, deps, { hosting: function (x) { return x.mode === 'storage' ? Promise.reject(new Error('timed out')) : kingDoor(x); } });
+  var king5 = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: 41.78383, lng: -87.61579, card: kcard('Z13731') }, kc2, { headers: {} }, kdown)).study;
+  ok('the storage ask failing never fails the study: it stands on what the load ask read', king5.facts.circuit === 'Z13786' && king5.facts.loadKw === 950, king5.facts);
   var JSZip = require(path.join(ROOT, 'vendor/screening-jszip.min.js')), asked = [];
   var deps1 = Object.assign({}, deps, { parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: [[40.0005, -83.0005], [40.0005, -82.9995], [39.9995, -82.9995], [39.9995, -83.0005]], apn: '010-1', acres: 2.5, county: 'Franklin', source: 'county' } }); },
     structures: function () { return Promise.resolve({ ok: true, list: [], source: 'test' }); },

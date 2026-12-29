@@ -174,6 +174,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   }
   require('./_lib/embed').rateLimit('feasibility:'+(caller.uid||caller.email||caller.orgId),6);
   function call(load,body,timeout){return G.invoke(load(),{method:'POST',headers:headers,body:body,query:{}},timeout);}
+  function askHosting(x){return (deps.hosting||function(y){return call(function(){return require('./hosting-capacity');},y,G.TIMEOUT.hosting);})(x);}
   function quiet(p){return Promise.resolve().then(p).then(function(v){return {v:v};},function(e){return {err:String(e&&e.message||e).slice(0,200)};});}
   var pt={lat:lat,lng:lng},ctx=id?{part:'',id:id,set:set}:{part:'',lat:lat,lng:lng},started=Date.now(),V=require('./_lib/site-vicinity');
   var state=String(row&&row.state||card.state||'').slice(0,2).toUpperCase(),zip=String(row&&row.zip||card.zip||'').slice(0,10);
@@ -188,12 +189,15 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   });
   var rr=await Promise.all([
     quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
-    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});}),
+    /* THE BATTERY'S CIRCUIT AND COMPUTE'S ARE ASKED FOR APART (2026-12-29; feasibility.js powerOf says why): the door ranks the circuits at a point for
+       the side it is asked about, and a battery judged on the circuit with the most LOAD read No-Go beside a card showing 560 kW. */
+    quiet(function(){return askHosting({lat:lat,lng:lng,mode:'storage'});}),
     parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
     quiet(function(){return (deps.vicinity||liveVicinity)(lat,lng,{ring:ringP,built:builtP},started+VICINITY_MS);}),
-    builtP]);
+    builtP,
+    quiet(function(){return askHosting({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});})]);
   var ring=ringOf(rr[2]),built=rr[6],vicinity=rr[5].err?null:rr[5].v||null,space=null,spaceStatute=null;
   if(ring){
     var SP=require('./_lib/portfolio/assess-space');
@@ -215,8 +219,13 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var now=new Date().toISOString(),s={v:G.VERSION,phase:'done',at:now,startedAt:now,notes:[],errors:[],sources:{}};
   var a=rr[0].err?{ok:false,error:rr[0].err}:G.fromAtlas(rr[0].v);
   if(a.ok){s.located=a.located;s.power=a.power;s.sources.substations=a.source;}else s.errors.push({source:'grid-atlas',message:a.error});
-  var h=rr[1].err?{ok:false,error:rr[1].err}:G.fromHosting(rr[1].v);
+  /* the battery on the card's own circuit where the utility still publishes it at the point, else on the one with the most for storage; compute alone on the one with the most load */
+  var pick=rr[1].err?null:F.circuitFor(rr[1].v,card.circuit&&card.circuit.id);
+  var h=rr[1].err?{ok:false,error:rr[1].err}:G.fromHosting(pick.resp),hl=rr[7].err?{ok:false,error:rr[7].err}:G.fromHosting(rr[7].v);
+  var readH=function(x){return x.ok&&x.hosting&&x.hosting.coverage==='read';};
+  if(!readH(h)&&readH(hl)){h=hl;pick=null;}   /* the storage side did not answer: the study stands on what the load side read, as it did before */
   if(h.ok){s.hosting=h.hosting;if(h.utility)s.utility=h.utility;}else s.errors.push({source:'hosting-capacity',message:h.error});
+  if(!hl.ok&&h.ok&&h!==hl)s.errors.push({source:'hosting-capacity (load side)',message:hl.error});
   var fv=rr[3].v&&rr[3].v.value||null;
   if(fv)s.fiber=fv;else s.errors.push({source:'fiber',message:rr[3].err||(rr[3].v&&rr[3].v.error)||'the fiber check did not answer'});
   var wv=rr[4].v&&rr[4].v.value||null;
@@ -224,7 +233,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   if(!vicinity)s.errors.push({source:'around the lot',message:rr[5].err||'the public record around the lot was not read'});
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
-  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,
+  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,hostingLoad:readH(hl)?hl.hosting:null,circuitsAt:pick?pick.count:null,cardCircuit:pick?pick.card:'',screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,
     atlas:rr[0].err?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
   if(level!==1)return {study:study};
