@@ -7895,7 +7895,9 @@
       /* the photograph is the satellite map's own tiles, each placed by its share of the frame (the server's figures) */
       var ph = (m.tiles && m.tiles.length ? m.tiles : []).map(function (t) { var src = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(t.data || '') ? t.data : /^https:\/\/server\.arcgisonline\.com\//.test(t.url) ? t.url : ''; return src ? '<img class="tl" src="' + esc(src) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()" style="left:' + (t.x * 100).toFixed(3) + '%;top:' + (t.y * 100).toFixed(3) + '%;width:' + (t.w * 100 + 0.06).toFixed(3) + '%;height:' + (t.h * 100 + 0.08).toFixed(3) + '%">' : ''; }).join('');
       if (!ph && m.url) ph = '<img src="' + esc(m.url) + '" alt="Aerial view" referrerpolicy="no-referrer" onerror="this.remove()">';
-      return '<div class="map"><span class="no">The aerial photograph did not load. The outline and the marks are in their true places.</span>' + ph + '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + sv + '</svg><span class="cr">' + esc(m.credit) + '</span></div>';
+      var lg = maps.photo, got = (m.tiles || []).filter(function (t) { return !!t.data; }).length, all = (m.tiles || []).length;
+      var said = lg && all && got < all ? ' (' + got + ' of ' + all + ' pieces read' + (lg.why ? ': ' + lg.why : '') + ')' : '';
+      return '<div class="map"><span class="no">The aerial photograph did not load' + esc(said) + '. The outline and the marks are in their true places.</span>' + ph + '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' + sv + '</svg><span class="cr">' + esc(m.credit) + '</span></div>';
     }
     var sm = st.summary, maps = st.maps || {}, tf = st.testfit, rg = st.regional;
     var cover = '<section class="sl dk">' + feasContours(addr || 'site') + '<div class="cv"><div class="lg">' + (logo ? '<img src="' + esc(logo) + '" alt="" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'">' : '') + '<b class="br">' + esc(brand) + '</b></div>' +
@@ -7989,23 +7991,29 @@
   function feasPhotos(st, org) {
     var tiles = [], maps = (st && st.maps) || {};
     ['site', 'region'].forEach(function (k) { ((maps[k] && maps[k].tiles) || []).forEach(function (t) { if (t && /^https:\/\/server\.arcgisonline\.com\//.test(t.url || '')) tiles.push(t); }); });
-    if (!tiles.length || !window.fetch || !window.FileReader) return Promise.resolve();
+    /* what happened to the photograph rides the study, so a blank one says why on its own page (never a silent grey box) */
+    var log = maps.photo = { asked: tiles.length, page: 0, door: 0, why: '' };
+    function why(s) { if (!log.why) log.why = String(s || '').replace(/[^\w .,:;()\/-]/g, ' ').slice(0, 140); }
+    if (!tiles.length) return Promise.resolve();
+    if (!window.fetch || !window.FileReader) { why('this browser cannot read a picture into the page'); return Promise.resolve(); }
     function within(p, ms) { return new Promise(function (ok) { var done = 0; function fin() { if (!done) { done = 1; ok(); } } setTimeout(fin, ms); p.then(fin, fin); }); }
     function one(t) {
-      return fetch(t.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (res) { if (!res.ok) throw new Error('no'); return res.blob(); }).then(function (bl) {
-        if (!/^image\/jpe?g/i.test(bl.type || '') || bl.size < 300 || bl.size > 3000000) throw new Error('no');
-        return new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { var s = String(fr.result || ''), i = s.indexOf(','); if (i < 0) return no(new Error('no')); t.data = 'data:image/jpeg;base64,' + s.slice(i + 1); ok(); }; fr.onerror = no; fr.readAsDataURL(bl); });
-      })['catch'](function () {});
+      return fetch(t.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (res) { if (!res.ok) throw new Error('the imagery service answered ' + res.status); return res.blob(); }).then(function (bl) {
+        if (!/^image\/jpe?g/i.test(bl.type || '') || bl.size < 300 || bl.size > 3000000) throw new Error('the imagery service sent ' + (bl.type || 'no type') + ', ' + bl.size + ' bytes');
+        return new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { var s = String(fr.result || ''), i = s.indexOf(','); if (i < 0) return no(new Error('no')); t.data = 'data:image/jpeg;base64,' + s.slice(i + 1); log.page++; ok(); }; fr.onerror = no; fr.readAsDataURL(bl); });
+      })['catch'](function (e) { why('this browser: ' + ((e && e.message) || 'the picture was not read')); });
     }
     return within(Promise.all(tiles.map(one)), 8000).then(function () {
       var miss = tiles.filter(function (t) { return !t.data; }), user = window.firebase && firebase.auth().currentUser;
-      if (!miss.length || !user) return;
+      if (!miss.length) return;
+      if (miss.length === tiles.length && !log.why) why('this browser: no picture answered in 8 seconds');
+      if (!user) return;
       return within(user.getIdToken().then(function (token) {
         return fetch('/api/site-catalog', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ orgId: org, action: 'aerial', tiles: miss.map(function (t) { return t.url; }) }) });
-      }).then(function (res) { return res.ok ? res.json() : {}; }).then(function (d) {
+      }).then(function (res) { if (!res.ok) log.why += (log.why ? '; ' : '') + 'the server answered ' + res.status; return res.ok ? res.json() : {}; }).then(function (d) {
         var got = (d && d.tiles) || {};
-        miss.forEach(function (t) { var b = got[t.url]; if (typeof b === 'string' && /^[A-Za-z0-9+\/=]+$/.test(b)) t.data = 'data:image/jpeg;base64,' + b; });
-      }), 14000);
+        miss.forEach(function (t) { var b = got[t.url]; if (typeof b === 'string' && /^[A-Za-z0-9+\/=]+$/.test(b)) { t.data = 'data:image/jpeg;base64,' + b; log.door++; } });
+      })['catch'](function (e) { log.why += (log.why ? '; ' : '') + 'the server: ' + String((e && e.message) || 'no answer').replace(/[^\w .,:;()\/-]/g, ' ').slice(0, 80); }), 14000);
     })['catch'](function () {});
   }
   function runFeasibility(r, level, scope) {
