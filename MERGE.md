@@ -5046,3 +5046,109 @@ off, the map note counts both and names the other utilities as the server
 does, and ComEd's "nothing here" is not said over a drawn map
 (`scripts/test-sitefinder-app.js`). Not done: BGE, PECO and Dominion stay
 unwired for the reasons in the doc.
+
+## Site Map and Omega Maximus: siting a battery, the ground it stands on, and the image of it (2026-12-29)
+
+Tommy: "make sure that our site map editor including the new version can keep
+up with [Glint Solar] ... when I place a battery down it needs to allow me to
+modify the size of the security perimeter like it used to etc and that it is
+properly sized ... the same for when I do a 3d model ... the parcel mapping
+and build able area needs to work perfectly"; "make sure the 3d imaging works
+perfectly when we render it"; "we need to be able to edit the concrete pad
+area under the BESS as we may not need it or it may not need to be that big";
+"there is the version 2 we were building make sure you update both
+environments". Both editors were changed; nothing was ported between them.
+
+**Site Map (`editor.html`).**
+
+- *The battery panel opened where nobody could see it.* `_asmPlacePanel`
+  measured every child of `#sc` as a toolbar above the panel; on a live map
+  the map layer and the element layer fill the canvas, so the panel's top was
+  put at the foot of the canvas with about 2 px of height. Layers are no
+  longer measured as chrome. That is why the fence and bollard controls
+  "disappeared".
+- *The concrete pad is the person's.* The panel has a Concrete pad section
+  (`_asmPadSection`): a switch (`_asmPadToggle`, `sh.noPad`), length and width
+  (`_asmPadSize`, `sh.padCustom`: `_asmReflowPad` then leaves it alone), a
+  margin (`_asmPadMargin`) and Fit to equipment (`_asmPadFit`). The place
+  dialog asks the same three things before the unit is placed (`#pad-conc`,
+  `#pad-conc-mg`, `#pad-fence-clr` → `opts.pad`, `opts.padMargin`,
+  `opts.fenceClear`). With no pad, the battery is the handle that moves the
+  whole assembly (the pad was).
+- *A grid of batteries is spaced by the yard that is drawn.*
+  `_doPlaceBesPadGrid` estimated a cell from the unit's length with the gear
+  in a row; the gear is drawn in a column, and the pad margin and a typed
+  fence clearance were not in it, so at a 20 ft clearance each yard stood
+  about 4 ft inside its neighbour's fence. One unit is placed, measured and
+  taken off again, the rest are spaced by that yard plus a 6 ft gutter,
+  centred on the click, as one history step.
+- *The panel follows undo and redo* (`_asmPanelSync`, called from the redo
+  module's `paint()`): it went on showing the pad size, pad switch and fence
+  clearance that had just been taken back.
+- *No slab is invented.* `_sPadDims` drew the structural pad detail at
+  26.5 × 16.5 ft when the unit had no pad; it is drawn to the equipment's own
+  extent and the sheet says no pad is drawn. The BOM's "Concrete pad (if not
+  integrated)" lot is now the drawn pads, counted, in square feet; no pad
+  drawn, no line; a job with no battery on the drawing keeps the allowance.
+- *Buildable Area.* The perimeter setback was the layout engine's 25 ft for
+  every parcel with nowhere to change it. It is typed on the panel and kept
+  on the traced boundary (`buildSetbackFt`; a shape field, so no change to
+  `saveProject()`'s allowlist or the rules). A battery's yard (to its fence,
+  else its bollards, else the equipment) is spent ground; a yard standing in
+  the setback or an exclusion is said. A lot under 10 acres reads in
+  hundredths of an acre and square feet. A battery inside a Design Site
+  compound stays the compound's ground.
+- *The parcel record is the site boundary.* View › Parcel Lines found the lot
+  and drew it, and the boundary still had to be traced over it by hand.
+  `OmegaParcels.useAsBoundary()` (`pcUseAsBoundary`; offered on the Buildable
+  panel when no boundary is traced) places the record's own corners through
+  the live map's projection as ONE polyline tagged the site boundary
+  (`OmegaSiteRoles.tag`), replaces the previous one, never carries the owner,
+  and says it is the county's record, not a survey.
+- *The render.* `siteFacts()` reads each battery's pad, fence and bollards off
+  the drawing, and the prompt never adds a pad or a fence the view does not
+  show. A second render no longer wipes the first: the dialog keeps the last
+  eight results of the session (`OmegaRender.results()`), each with its own
+  download.
+- Also: input font sizing only on coarse pointers; long scale bars
+  (1,000 / 2,000 / 5,000 ft); short labels on small parts.
+
+**Omega Maximus (`editor-v2.html`, `omega-editor-v2-*.js`).**
+
+- *Site protection on a unit* (`omega-editor-v2-doc.js` `PROTECT`, `padOf`,
+  `guard`, `syncGuards`, `protection`): a concrete pad (on or off, margin, or
+  a size by hand), a security fence at a typed clearance and bollards, on
+  Properties. They follow the unit when it moves, copies and pastes; they are
+  drawn in plan, on the DXF, the PDF and the sheets, and stand in 3D (slab,
+  7 ft fence, bollards). The takeoff counts them (`counts.pad`,
+  `counts.bollard`), which `/api/cost-rollup` already priced.
+- *Buildable area* (`omega-editor-v2-buildable.js`, the Site tab): the lot,
+  less the setback (typed, on the document), less the obstructions, less what
+  is placed, less ground steeper than a typed limit (USGS 3DEP, the grid the
+  3D view already reads), each on its own line with the net in acres and
+  square feet, and shaded on the plan.
+- *Presentation image* (`omega-editor-v2-render.js`; the 3D view's top bar):
+  the 3D view as it is framed becomes a photo-real image through
+  `/api/render`, from a prompt built from the scene (never a pad or fence the
+  drawing does not have), stamped ARTIST'S IMPRESSION, with the session's last
+  eight results. One call at a time, never retried on a timeout.
+- **`/api/render`'s gate:** a packaged workspace needed Omega Plans
+  (`plansets`). It now passes with Omega Plans OR Omega Maximus, because the
+  button is on Maximus's own 3D view. Legacy plans are unchanged. This is a
+  commercial decision (who gets the AI render) and is one line in
+  `entitled()` to take back.
+
+Held by `scripts/tests/tsitemapsiting.js` (Site Map, the page's own code cut
+out of it), `scripts/tests/teditorv2protect.js`, `teditorv2render.js` (in
+`test:editor-v2`), `scripts/test-package-admin-producers.js` (the render gate)
+and `npm run check:editor-v2` (the pad, fence, bollards, buildable card and
+presentation image in Chromium).
+
+Not done, said plainly: the AI image was exercised against a stand-in for the
+image service, never the real provider, from here; the county parcel services
+and Google's map are not reachable from the build machine, so Parcel Lines was
+exercised with a planted record on the map double; Site Map samples terrain
+and has the ISO 9613-2 noise model, but its Buildable Area does not take
+steep ground out (Omega Maximus's does, and has no noise model); a check of
+NFPA 855 separation between units and a cut-and-fill estimate are not built
+in either editor; the Site Map and Omega Maximus guides were not retaken.

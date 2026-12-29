@@ -170,7 +170,7 @@
   function sceneOf(doc) {
     if (!libs()) throw new Error('The drawing libraries did not load.');
     doc = doc || D.create();
-    var objects = [], tables = [], lines = [], prisms = [], i, e, lay, model, bb;
+    var objects = [], tables = [], lines = [], prisms = [], posts = [], i, e, lay, model, bb;
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function grow(x, y) {
       if (x < minX) minX = x;
@@ -224,7 +224,9 @@
           x: +e.x || 0, y: +e.y || 0,
           w: e.w > 0 ? +e.w : 4, d: e.h > 0 ? +e.h : 4, h: model.h,
           rot: +e.rot || 0, kw: +e.kw || 0, kwh: +e.kwh || 0,
-          color: model.color, cap: model.cap
+          color: model.color, cap: model.cap,
+          /* the concrete pad it stands on, when the drawing gives it one */
+          pad: D.padOf ? (function (p) { return p ? { w: p.w, d: p.h } : null; })(D.padOf(e)) : null
         });
         grow((+e.x || 0) - (e.w || 4) / 2, (+e.y || 0) - (e.h || 4) / 2);
         grow((+e.x || 0) + (e.w || 4) / 2, (+e.y || 0) + (e.h || 4) / 2);
@@ -249,8 +251,15 @@
         } else if (e.type === 'setback' && pts) {
           lines.push({ id: e.id, kind: 'setback', pts: e.closed ? pts.concat([pts[0]]) : pts, color: '#B45309' });
         } else if (e.type === 'fence' && pts) {
-          lines.push({ id: e.id, kind: 'fence', pts: pts, color: '#57534E', h: 6 });
-          objects.push({ id: e.id, kind: 'fence', key: 'fence', label: 'Fence', pts: pts, h: 6, color: '#57534E' });
+          /* a closed fence closes; a security fence round a unit is 7 ft
+             and brings the bollards it carries */
+          var fpts = e.closed && pts.length > 2 ? pts.concat([pts[0]]) : pts, fh = e.guard ? 7 : 6;
+          lines.push({ id: e.id, kind: 'fence', pts: fpts, color: '#57534E', h: fh });
+          objects.push({ id: e.id, kind: 'fence', key: 'fence', label: e.guard ? 'Security fence' : 'Fence', pts: fpts, h: fh, color: '#57534E' });
+          if (e.guard && D.guardBollards) {
+            var gb = D.guardBollards(doc, e), gi;
+            for (gi = 0; gi < gb.length; gi++) posts.push({ x: gb[gi].x, y: gb[gi].y, h: MODEL.bollard.h, color: '#D97706' });
+          }
         } else if ((e.type === 'conduit' || e.type === 'polyline' || e.type === 'line') && pts && pts.length > 1) {
           lines.push({ id: e.id, kind: e.type === 'conduit' ? 'conduit' : 'line', pts: pts, spec: e.spec || '', color: e.type === 'conduit' ? '#6D28D9' : '#1F4E79' });
           if (e.type === 'conduit') objects.push({ id: e.id, kind: 'conduit', key: 'conduit', label: 'Conduit', pts: pts, spec: e.spec || 'RMC', color: '#6D28D9' });
@@ -269,6 +278,7 @@
       objects: objects,
       tables: tables,
       lines: lines,
+      posts: posts,
       prisms: prisms
     };
   }
@@ -392,7 +402,7 @@
     scene = scene || { objects: [], lines: [], bounds: { cx: 0, cy: 0, w: 1, h: 1 } };
     for (i = 0; i < scene.objects.length; i++) {
       o = scene.objects[i];
-      if (o.kind === 'equip') addPad(o.id, o.label, o.key, { x: o.x, y: o.y, w: o.w, d: o.d });
+      if (o.kind === 'equip') addPad(o.id, o.label, o.key, { x: o.x, y: o.y, w: o.pad ? o.pad.w : o.w, d: o.pad ? o.pad.d : o.d });
       else if (o.kind === 'array' && o.w > 0) addPad(o.id, 'Array field', 'array', { x: o.x, y: o.y, w: o.w, d: o.d, mount: o.mount });
     }
     for (i = 0; i < (scene.prisms || []).length; i++) {
@@ -912,6 +922,11 @@
       if (o.kind !== 'equip') continue;
       meshId = o.id;
       var gy = ground(o.x, o.y);
+      if (o.pad) {
+        /* the slab, 6 in proud of grade, and the unit on top of it */
+        addBox(solid, o.x, gy + 0.3, o.y, o.pad.w, 0.5, o.pad.d, o.rot, hex('#C8C6C2'));
+        gy += 0.45;
+      }
       addBox(solid, o.x, gy + o.h / 2 + 0.15, o.y, o.w, o.h, o.d, o.rot, hex(o.color));
       if (o.cap && o.key === 'bess') addBox(solid, o.x + (o.w / 2 - 0.35) * Math.cos((o.rot || 0) * Math.PI / 180), gy + o.h / 2 + 0.2, o.y, 0.45, o.h * 0.72, o.d * 0.82, o.rot, hex(o.cap));
       if (o.key === 'charger') addBox(solid, o.x, gy + o.h + 0.5, o.y, Math.min(o.w, 1.4), 1.1, Math.min(o.d, 1.2), o.rot, hex(o.cap));
@@ -927,6 +942,11 @@
         [o.x - o.w / 2, gy + o.h, o.y + o.d / 2]
       ]);
     }
+    for (i = 0; i < (scene.posts || []).length; i++) {
+      var bp = scene.posts[i], by = ground(bp.x, bp.y);
+      meshId = '';
+      addBox(solid, bp.x, by + bp.h / 2, bp.y, 0.55, bp.h, 0.55, 0, hex(bp.color));
+    }
     for (i = 0; i < scene.lines.length; i++) {
       var ln = scene.lines[i];
       meshId = (ln.kind === 'conduit' || ln.kind === 'fence') ? ln.id : '';
@@ -936,8 +956,24 @@
         a = ln.pts[k - 1]; b = ln.pts[k];
         var ya = ground(a.x, a.y), yb = ground(b.x, b.y);
         if (ln.kind === 'fence') {
-          addBox(solid, (a.x + b.x) / 2, (ya + yb) / 2 + ln.h / 2, (a.y + b.y) / 2, Math.max(0.15, Math.abs(b.x - a.x)), 0.12, Math.max(0.15, Math.abs(b.y - a.y)), 0, col);
+          /* a fence that reads as one at any angle: posts no more than
+             10 ft apart, a top, a middle and a bottom rail between them */
+          var fdx = b.x - a.x, fdz = b.y - a.y, flen = Math.sqrt(fdx * fdx + fdz * fdz);
+          if (flen > 0.05) {
+            var fang = Math.atan2(fdz, fdx) * 180 / Math.PI, fmy = (ya + yb) / 2;
+            var fmx = (a.x + b.x) / 2, fmz = (a.y + b.y) / 2, fn = Math.max(1, Math.ceil(flen / 10)), fp, fx, fz;
+            addBox(solid, fmx, fmy + ln.h - 0.08, fmz, flen, 0.16, 0.16, fang, col);
+            addBox(solid, fmx, fmy + ln.h / 2, fmz, flen, 0.1, 0.1, fang, col);
+            addBox(solid, fmx, fmy + 0.35, fmz, flen, 0.1, 0.1, fang, col);
+            for (fp = 0; fp <= fn; fp++) {
+              if (fp === fn && k < ln.pts.length - 1) break;
+              fx = a.x + fdx * fp / fn; fz = a.y + fdz * fp / fn;
+              addBox(solid, fx, ground(fx, fz) + ln.h / 2, fz, 0.28, ln.h, 0.28, fang, col);
+            }
+          }
           lines.push([[a.x, ya + ln.h, a.y], [b.x, yb + ln.h, b.y], col]);
+          lines.push([[a.x, ya + ln.h * 0.75, a.y], [b.x, yb + ln.h * 0.75, b.y], col]);
+          lines.push([[a.x, ya + ln.h * 0.25, a.y], [b.x, yb + ln.h * 0.25, b.y], col]);
         } else if (ln.kind === 'conduit') {
           var mx = (b.x - a.x), mz = (b.y - a.y), ml = Math.sqrt(mx * mx + mz * mz) || 1;
           var px = -mz / ml * 1.6, pz = mx / ml * 1.6;
@@ -1637,6 +1673,16 @@
     back.addEventListener('click', function () { close(); });
     var top = el('div', 'v3d-top');
     top.appendChild(back);
+    /* the picture for a proposal is one click from the view, not folded
+       into the Site screen panel beside Save image */
+    if (root.OmegaEditorV2Render) {
+      var pres = el('button', 'v3d-btn', 'Presentation image');
+      pres.type = 'button';
+      pres.id = 'v3d-present';
+      pres.title = 'Turn this view into a picture for a proposal';
+      pres.addEventListener('click', presentation);
+      top.appendChild(pres);
+    }
     view.overlay.appendChild(top);
     view.hint = el('div', 'v3d-hint', 'Drag to look. Scroll to zoom.');
     view.overlay.appendChild(view.hint);
@@ -1843,6 +1889,15 @@
     shot.type = 'button';
     shot.addEventListener('click', snapshot);
     actions.appendChild(shot);
+    /* the picture for a proposal: this view, as the control image of an
+       image edit (omega-editor-v2-render.js; the key and the gate are the
+       server's), or graded here with nothing sent */
+    if (root.OmegaEditorV2Render) {
+      var pres = el('button', 'v3d-btn', 'Presentation image');
+      pres.type = 'button';
+      pres.addEventListener('click', presentation);
+      actions.appendChild(pres);
+    }
     if (view.cfg && view.cfg.photorealistic) {
       var photo = el('button', 'v3d-btn', 'Photorealistic');
       photo.type = 'button';
@@ -1953,6 +2008,11 @@
     view.caption.style.display = 'block';
   }
 
+  function presentation() {
+    if (!root.OmegaEditorV2Render || !view) return;
+    draw();
+    root.OmegaEditorV2Render.open({ canvas: view.canvas, scene: view.scene, when: view.when, imagery: !!(view.perf && view.perf.imagery) });
+  }
   function snapshot() {
     draw();
     var src = view.canvas;
@@ -1977,6 +2037,8 @@
 
   function onKey(ev) {
     if (!view || !view.open) return;
+    /* the presentation-image dialog is over the view and has the keys */
+    if (root.OmegaEditorV2Render && root.OmegaEditorV2Render.isOpen()) return;
     var t = ev.target;
     if (t && t.id === 'cmd') return;
     if (t && view.overlay.contains(t) && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;

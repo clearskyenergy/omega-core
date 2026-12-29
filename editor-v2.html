@@ -232,6 +232,12 @@
   .field input, .field select {
     border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--white); color: var(--ink);
   }
+  .check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
+  .check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--navy, #1F4E79); }
+  .props-sub { margin: 14px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .props-note { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+  #buildable-kv { margin: 12px 0 8px; }
+  #buildable-kv span { color: var(--muted); }
   .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
   .kv b { font-variant-numeric: tabular-nums; }
   .layer { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 6px; align-items: center; padding: 4px 0; font-size: 13px; }
@@ -480,6 +486,18 @@
             <button type="button" class="btn" id="site-buildings">Find buildings</button>
           </div>
         </div>
+        <div class="quiet-block" id="site-buildable-block">
+          <h3>Buildable area</h3>
+          <p>What is left of the lot after the setback, the buildings and obstructions, and ground too steep to build on.</p>
+          <label class="field">Setback from the lot line (ft) <input id="buildable-setback" inputmode="decimal" placeholder="0"></label>
+          <label class="field">Steepest ground to build on (%) <input id="buildable-slope" inputmode="decimal" value="5"></label>
+          <div class="row-actions">
+            <button type="button" class="btn" id="buildable-read">Read the ground slope</button>
+            <button type="button" class="btn" id="buildable-shade" aria-pressed="true">Shade it on the plan</button>
+          </div>
+          <div class="kv" id="buildable-kv"></div>
+          <p class="hint" id="buildable-note"></p>
+        </div>
         <div class="quiet-block">
           <h3>Does this site work?</h3>
           <p>Yes opens a guided build. No keeps the drawing and records why.</p>
@@ -675,6 +693,7 @@
 <script src="omega-grid-layers.js"></script>
 <script src="omega-grid-verdict.js"></script>
 <script src="omega-editor-v2-grid.js"></script>
+<script src="omega-editor-v2-render.js"></script>
 <script src="omega-editor-v2-3d.js"></script>
 <script src="omega-editor-v2-electrical.js"></script>
 <script src="omega-editor-v2-sld.js"></script>
@@ -691,6 +710,7 @@
 <script src="omega-editor-v2-icons.js"></script>
 <script src="omega-editor-v2-buildings.js"></script>
 <script src="omega-editor-v2-parcels.js"></script>
+<script src="omega-editor-v2-buildable.js"></script>
 <script src="omega-editor-v2-app.js"></script>
 <script>OmegaEditorV2App.boot();</script>
 </body>

@@ -2165,8 +2165,33 @@ working; only what a person reads says Omega Maximus.
   It needs the network, so it is retaken by running it after an editor
   change, like the Site Map guide; the cover mark is
   `scripts/guides/assets/omega-glow.jpg`.
+- **Site protection is the unit's** (2026-12-29, Tommy: "we need to be able
+  to edit the concrete pad area under the BESS as we may not need it or it
+  may not need to be that big"; "modify the size of the security perimeter"):
+  a unit's Properties carry a concrete pad (on or off, a margin, or a size by
+  hand), a security fence at a typed clearance and bollards
+  (`omega-editor-v2-doc.js` `PROTECT`, `padOf`, `guard`, `syncGuards`; the ONE
+  count is `protection(doc)`). They follow the unit when it moves, is copied
+  or pasted, are drawn in plan and on the DXF, PDF and sheets, stand in 3D,
+  and are counted on the Run (`counts.pad`, `counts.bollard`, which
+  `/api/cost-rollup` prices). Never a pad or a fence nobody switched on.
+- **Buildable area** (`omega-editor-v2-buildable.js`, the Site tab): the lot
+  less the setback (typed, kept on the document), the obstructions, what is
+  placed (a fenced unit's yard, else its footprint) and ground steeper than a
+  typed limit (USGS 3DEP, read when asked), each its own line, the net in
+  acres and square feet, shaded on the plan while the Site tab shows. Read
+  off the drawing, never estimated; no lot line, no figure.
+- **Presentation image** (`omega-editor-v2-render.js`, the 3D view's top
+  bar): the 3D view as framed becomes a photo-real image through
+  `/api/render`, the prompt built from the scene (`facts`, `prompt`: never a
+  pad, fence or building the drawing does not have), stamped ARTIST'S
+  IMPRESSION, the session's last eight results kept. One call at a time,
+  never retried on a timeout; no key in the browser. `/api/render` passes a
+  package holding Omega Plans OR Omega Maximus (it was Plans alone); a legacy
+  plan is unchanged.
 - Tests: `npm run test:editor-v2` (incl. `teditorv2run`, `teditorv2parcels`,
-  `teditorv2place`), `scripts/tests/tmaximusaccess.js`, `npm run
+  `teditorv2place`, `teditorv2protect`, `teditorv2render`),
+  `scripts/tests/tmaximusaccess.js`, `npm run
   check:editor-v2` (the drawing through every tab, Outputs, Run on the real
   engines, Find address, parcels, the lock, the framing after Find and Use as
   site boundary, the photo past the old tile cap, Send to funding's own
@@ -2914,6 +2939,27 @@ tenant. Treat it that way.
   `run()`. `npm run
   check:element-zoom` zooms the real editor on `scripts/_lib/gmaps-double.js`;
   `scripts/tests/telementzoom.js`.
+- **A battery's pad, fence and yard are the person's, in Site Map**
+  (2026-12-29, Tommy: "when I place a battery down it needs to allow me to
+  modify the size of the security perimeter like it used to … we need to be
+  able to edit the concrete pad area under the BESS as we may not need it").
+  The assembly panel (`#asm-panel`) sizes the fence clearance, the bollards
+  and the concrete pad (`_asmPadSection`: off is `sh.noPad`, a size typed is
+  `sh.padCustom`, which `_asmReflowPad` then leaves alone); the place dialog
+  asks the same before placing. The panel is placed by measuring CHROME over
+  the canvas, never a layer (`_asmPlacePanel`: the live map measured as a
+  toolbar put it off-screen), and is refilled after every undo and redo
+  (`_asmPanelSync`, from the redo module's `paint()`). With no pad the
+  battery is the handle that moves the whole assembly. A grid of units is
+  spaced by the yard that is DRAWN, measured on a throwaway unit
+  (`_doPlaceBesPadGrid`), never an estimate. Nothing downstream invents a
+  slab: the structural pad detail (`_sPadDims`), the BOM's pad line and the
+  render prompt (`siteFacts().bess`) read the drawn pads. Buildable Area's
+  setback is typed and kept on the traced boundary (`buildSetbackFt`), a
+  battery's yard is spent ground, and View › Parcel Lines' record can BE the
+  boundary (`OmegaParcels.useAsBoundary()`: one polyline through the live
+  map's projection, never the owner, never twice, "not a survey").
+  `scripts/tests/tsitemapsiting.js`.
 - Parcel layers: `omega-parcel-sources.js` is the ONE list of public county
   and state parcel services. The editor's View › Parcel Lines draws them on
   the map and `api/parcel.js` asks the same counties for a point; a county
