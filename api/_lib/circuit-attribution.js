@@ -61,6 +61,7 @@ function num(v) { v = Number(v); return isFinite(v) ? v : null; }
    no feeder (a block ComEd joined to nothing) is not a circuit. */
 function pick(features) {
   var best = null, bestAvail = -Infinity;
+  S.legacy({ features: features || [] });   /* a caller's own fetch: ComEd's renamed fields read as the ones below */
   (features || []).forEach(function (f) {
     var a = f && f.attributes; if (!a) return;
     var id = String(a.Feeder || a.Feeder_N || '').trim(); if (!id) return;

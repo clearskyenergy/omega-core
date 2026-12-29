@@ -127,6 +127,26 @@ var server = http.createServer(function(req,res) {
     await page.click('#out-permit-pdf');
     var pdf=await downloaded; var pdfPath=await pdf.path();
     assert(fs.readFileSync(pdfPath).subarray(0,4).toString()==='%PDF','permit output is a real PDF');
+    /* The 10% design set: its own row, its own details, a real PDF, and a
+       preview that opens on the cover. What was typed is what is printed. */
+    assert(await page.locator('#out-tenpct h3').textContent()==='10% design','Outputs offers the 10% design');
+    await page.getByText('10% design details',{exact:true}).click();
+    await page.getByLabel('Developer',{exact:true}).fill('Customer trial developer');
+    await page.getByRole('button',{name:'Apply 10% details',exact:true}).click();
+    await page.getByText('10% design details',{exact:true}).click();
+    assert.strictEqual(await page.getByLabel('Developer',{exact:true}).inputValue(),'Customer trial developer','the 10% details are kept on the drawing');
+    var tenDown=page.waitForEvent('download');
+    await page.click('#out-tenpct-pdf');
+    var ten=await tenDown; var tenBytes=fs.readFileSync(await ten.path());
+    assert(tenBytes.subarray(0,4).toString()==='%PDF','the 10% design is a real PDF');
+    assert(/-10pct-design-/.test(ten.suggestedFilename()),'and is named as the 10% design');
+    assert(tenBytes.toString('latin1').indexOf('(CUSTOMER TRIAL DEVELOPER)')>=0,'the developer typed is the developer printed');
+    await page.click('#btn-tenpct');
+    await page.waitForFunction(function(){return document.getElementById('dlg-outputs').open;});
+    assert(/CO 0\.0\s+COVER SHEET/.test(await page.locator('#out-body .out-bar strong').textContent()),'the 10% preview opens on its cover');
+    assert(await page.evaluate(function(){return document.querySelector('#out-body .out-preview svg text[transform]')!==null;}),'the title block is lettered up the sheet');
+    await page.screenshot({path:path.join(out,'outputs-10pct.png')});
+    await page.evaluate(function(){OmegaEditorV2Outputs.close();});
     await page.evaluate(function(){OmegaEditorV2Outputs.close();});
     /* A typed address is found on the FIRST click of Find address (the blur
        that saves the field used to rebuild the panel under the click), and
@@ -377,6 +397,122 @@ var server = http.createServer(function(req,res) {
     var open=await lockPage({held:true});
     assert(await open.page.evaluate(function(){return document.getElementById('maximus-lock').hidden;}),'a workspace that holds it sees the editor');
     assert.deepStrictEqual(open.errs,[]); await open.page.close();
+    /* ── Site protection and the buildable area (2026-12-29, Tommy: "when I
+       place a battery down it needs to allow me to modify the size of the
+       security perimeter"; "we need to be able to edit the concrete pad";
+       "the parcel mapping and buildable area needs to work perfectly").
+       Driven through the page's own controls, on a fresh page. The ground is
+       a stand-in for USGS 3DEP: flat, then rising 9% over the east third. */
+    var prot=await lockPage({held:true}), pp=prot.page;
+    await pp.route('**/elevation.nationalmap.gov/**',function(route){
+      var geo=JSON.parse(decodeURIComponent(/geometry=([^&]+)/.exec(route.request().postData())[1])), pts=geo.points, w=pts[0][0], e=pts[pts.length-1][0];
+      var widthFt=(e-w)*364000*Math.cos(pts[0][1]*Math.PI/180);
+      return route.fulfill({json:{samples:pts.map(function(q){var t=(q[0]-w)/(e-w);return {location:{x:q[0],y:q[1]},value:String(350+(t>0.66?(t-0.66)*widthFt*0.09:0)/3.28084)};}).reverse()}});
+    });
+    var cvb=await pp.locator('#cv').boundingBox();
+    var at=function(q){return pp.evaluate(function(a){var v=OmegaEditorV2App.debug().view;return {x:v.w/2+(a.x-v.cx)*v.pxPerFt,y:v.h/2-(a.y-v.cy)*v.pxPerFt};},q);};
+    var battery=function(){return pp.evaluate(function(){var d=OmegaEditorV2App.debug();return {u:d.units.filter(function(x){return x.key==='bess';})[0],prot:d.protection,n:d.selection,status:document.getElementById('status').textContent};});};
+    var type=async function(sel,v){await pp.fill(sel,v);await pp.keyboard.press('Tab');await pp.waitForTimeout(120);};
+    var b0=(await battery()).u, sp=await at({x:b0.x+b0.w/2-3,y:b0.y+b0.h/2-2});
+    assert(b0&&!b0.pad&&!b0.fence,'the sample battery starts with no pad and no fence');
+    await pp.mouse.click(cvb.x+sp.x,cvb.y+sp.y);
+    await pp.waitForSelector('#prot-pad');
+    await pp.check('#prot-pad'); await pp.waitForTimeout(120);
+    var b1=await battery();
+    assert.deepStrictEqual(b1.u.pad,{w:b0.w+4,h:b0.h+4,custom:false},'Concrete pad: the unit with 2 ft of margin');
+    assert.strictEqual(await pp.inputValue('#prot-pad-margin'),'2');
+    await type('#prot-pad-margin','1');
+    assert.deepStrictEqual((await battery()).u.pad,{w:b0.w+2,h:b0.h+2,custom:false},'the margin is typed');
+    await type('#prot-pad-w','40');
+    assert.deepStrictEqual((await battery()).u.pad,{w:40,h:b0.h+2,custom:true},'and so is its size');
+    assert(/sized by hand/.test(await pp.textContent('#prot-pad-note')),'the panel says the pad is sized by hand');
+    await pp.check('#prot-fence'); await pp.waitForTimeout(120);
+    var b2=await battery();
+    assert(b2.u.fence&&b2.u.fence.clearFt===10.5&&b2.n===1,'Security fence: 10.5 ft clear, and the battery is still selected');
+    await type('#prot-fence-clear','20');
+    var b3=await battery(), fx=b3.u.fence.pts.map(function(q){return q.x;}), fy=b3.u.fence.pts.map(function(q){return q.y;});
+    assert.deepStrictEqual([Math.min.apply(null,fx),Math.max.apply(null,fx),Math.min.apply(null,fy),Math.max.apply(null,fy)],[b0.x-20-20,b0.x+20+20,b0.y-(b0.h+2)/2-20,b0.y+(b0.h+2)/2+20],'the security perimeter is the size typed: 20 ft clear of the pad');
+    await type('#prot-fence-clear','-5');
+    assert(/needs a number from 0 to 200/.test((await battery()).status)&&(await battery()).u.fence.clearFt===20,'a clearance that is not a distance is refused and the fence stays');
+    await pp.check('#prot-bollards'); await pp.waitForTimeout(120);
+    assert((await battery()).prot.bollards>20,'Bollards go round the pad');
+    await pp.screenshot({path:path.join(out,'protect.png')});
+    /* the fence follows the battery, and a click inside the yard is not the fence */
+    await pp.mouse.move(cvb.x+sp.x,cvb.y+sp.y); await pp.mouse.down(); await pp.mouse.move(cvb.x+sp.x+66,cvb.y+sp.y-44,{steps:6}); await pp.mouse.up(); await pp.waitForTimeout(150);
+    var b4=await battery(), gx=b4.u.fence.pts.map(function(q){return q.x;}), gy=b4.u.fence.pts.map(function(q){return q.y;});
+    assert(b4.u.x!==b0.x&&Math.abs((Math.min.apply(null,gx)+Math.max.apply(null,gx))/2-b4.u.x)<0.11&&Math.abs((Math.min.apply(null,gy)+Math.max.apply(null,gy))/2-b4.u.y)<0.11,'dragged, the battery takes its fence with it');
+    var inYard=await at({x:b4.u.x+b4.u.pad.w/2+12,y:b4.u.y+b4.u.pad.h/2+12});
+    await pp.keyboard.press('Escape'); await pp.mouse.click(cvb.x+inYard.x,cvb.y+inYard.y); await pp.waitForTimeout(120);
+    assert.deepStrictEqual(await pp.evaluate(function(){return OmegaEditorV2App.debug().selected;}).then(function(l){return l.indexOf('BESS');}),-1,'a click in the yard does not pick the battery');
+    assert(!(await pp.$('#prot-fence-clear')),'nor the fence: a fence is picked by its line');
+    await pp.click('#btn-3d'); await pp.waitForFunction(function(){return OmegaEditorV2View3D.isOpen();}); await pp.waitForTimeout(900);
+    await pp.screenshot({path:path.join(out,'protect-3d.png')});
+    /* the presentation image (omega-editor-v2-render.js): this view goes to the
+       render service as the control image, with words read off the drawing;
+       the stand-in service hands the view back, as an image edit that changed
+       nothing would */
+    var renders=[], refuse=0;
+    await pp.route('**/api/render',function(route){
+      var rq=route.request(), q=JSON.parse(rq.postData()||'{}');
+      renders.push({auth:rq.headers().authorization||'',prompt:q.prompt,style:q.style,aspect:q.aspectRatio,image:String(q.image||'').slice(0,23),source:q.source});
+      if(refuse) return route.fulfill({status:refuse,json:{error:refuse===403?'This module is not in your package':'Sign in to render.'}});
+      return route.fulfill({json:{image:q.image,model:'stand-in'}});
+    });
+    await pp.click('#v3d-present'); await pp.waitForSelector('#v2r');
+    assert(/1 battery on a pad/.test(await pp.textContent('#v2r-facts'))&&/fenced/.test(await pp.textContent('#v2r-facts'))&&/bollards/.test(await pp.textContent('#v2r-facts')),'the dialog says what it read off the drawing: '+await pp.textContent('#v2r-facts'));
+    assert((await pp.evaluate(function(){return document.getElementById('v2r-src').naturalWidth;}))>300,'it shows the view that will be sent before anything is spent');
+    await pp.click('.v2r-go');
+    await pp.waitForFunction(function(){return document.querySelector('.v2r-msg').textContent==='Done.';},null,{timeout:15000});
+    assert.strictEqual(renders.length,1,'one call for one picture');
+    assert(renders[0].auth==='Bearer lock-test-token'&&renders[0].image==='data:image/jpeg;base64,'&&renders[0].source==='maximus','it is sent signed, as a JPEG of the view');
+    assert(/each on a low concrete pad exactly the size the view shows/.test(renders[0].prompt)&&/Security fencing/.test(renders[0].prompt)&&/bollards/.test(renders[0].prompt),'the words are the drawing\'s: pad, fence, bollards');
+    assert.strictEqual(await pp.getAttribute('#v2r-out-dl','download'),'sample-industrial-site-render.png','the picture is named for the site');
+    assert((await pp.getAttribute('#v2r-out-img','src')).indexOf('data:image/png;base64,')===0,'and is stamped into a PNG (ARTIST\'S IMPRESSION is in the picture)');
+    await pp.selectOption('#v2r-look','dusk'); await pp.click('.v2r-go');
+    await pp.waitForFunction(function(){return document.querySelectorAll('#v2r-history button').length===2;},null,{timeout:15000});
+    assert.strictEqual(await pp.getAttribute('#v2r-out-dl','download'),'sample-industrial-site-render-dusk.png');
+    await pp.click('#v2r-history button:nth-child(2)');
+    assert.strictEqual(await pp.getAttribute('#v2r-out-dl','download'),'sample-industrial-site-render.png','the first picture is still there to compare and download');
+    await pp.click('.v2r-alt');
+    await pp.waitForFunction(function(){return document.querySelectorAll('#v2r-history button').length===3;},null,{timeout:15000});
+    assert.strictEqual(renders.length,2,'Grade this view sends nothing');
+    await pp.evaluate(function(){document.querySelector('.v2r-card').scrollTop=9999;});
+    await pp.screenshot({path:path.join(out,'presentation.png')});
+    refuse=403; await pp.click('.v2r-go');
+    await pp.waitForFunction(function(){return document.querySelector('.v2r-msg').getAttribute('data-bad')==='1';});
+    assert(/Omega Maximus or Omega Plans/.test(await pp.textContent('.v2r-msg')),'a package without it is told what carries it');
+    assert.strictEqual(await pp.evaluate(function(){return document.querySelectorAll('#v2r-history button').length;}),3,'a refused call takes no picture away');
+    refuse=0;
+    await pp.keyboard.press('Escape'); await pp.waitForTimeout(120);
+    assert(await pp.evaluate(function(){return !document.getElementById('v2r')&&OmegaEditorV2View3D.isOpen();}),'Escape closes the dialog and leaves the 3D view open');
+    await pp.click('#v3d-present'); await pp.waitForSelector('#v2r-history');
+    assert.strictEqual(await pp.evaluate(function(){return document.querySelectorAll('#v2r-history button').length;}),3,'reopened, the session\'s pictures are still there');
+    await pp.keyboard.press('Escape');
+    await pp.evaluate(function(){OmegaEditorV2View3D.close();});
+    /* the buildable area, on the Site tab */
+    await pp.click('#stages button[data-stage="site"]'); await pp.waitForTimeout(150);
+    var rows=function(){return pp.evaluate(function(){return [].map.call(document.querySelectorAll('#buildable-kv > *'),function(x){return x.textContent;});});};
+    var r0=await rows();
+    assert(r0[0]==='Lot (2.70 ac)'&&r0[1]==='117,600 sq ft'&&r0[2]==='Setback, none drawn','the lot and that no setback is drawn: '+r0.join(' | '));
+    await type('#buildable-setback','25');
+    var r1=await rows();
+    assert(r1[2]==='Setback, 25 ft'&&r1[3]==='\u2212 32,500 sq ft','25 ft off a 420 x 280 lot is 32,500 sq ft: '+r1.join(' | '));
+    assert(r1[4]==='Obstruction'&&r1[5]==='\u2212 6,750 sq ft','the existing building is taken off');
+    assert.strictEqual(await pp.textContent('#buildable-net'),'78,350 sq ft','117,600 - 32,500 - 6,750');
+    assert(/Slope is not taken off until the ground is read/.test(await pp.textContent('#buildable-note')),'slope is never assumed');
+    await pp.click('#buildable-read');
+    await pp.waitForFunction(function(){return /USGS 3DEP/.test(document.getElementById('buildable-note').textContent);},null,{timeout:8000});
+    var r2=await rows(), steepAt=r2.indexOf('Ground over 5%');
+    assert(steepAt>0&&/^\u2212 [\d,]+ sq ft$/.test(r2[steepAt+1]),'ground over the limit is taken off once it is read: '+r2.join(' | '));
+    var net2=+(await pp.textContent('#buildable-net')).replace(/[^\d]/g,'');
+    assert(net2<78350&&net2>40000,'and the buildable area is smaller for it: '+net2);
+    await type('#buildable-slope','12');
+    assert.strictEqual(await pp.textContent('#buildable-net'),'78,350 sq ft','a 12% limit keeps 9% ground');
+    await type('#buildable-slope','5');
+    await pp.screenshot({path:path.join(out,'buildable.png')});
+    await type('#buildable-setback','0');
+    assert.strictEqual((await rows())[2],'Setback, none drawn','a setback of zero takes it off');
+    assert.deepStrictEqual(prot.errs,[]); await pp.close();
     console.log(JSON.stringify({passed:true,mode:first.mode,triangles:first.triangles,shots:out,externalServices:'offline: fallback verified'}));
   } finally {if(browser) await browser.close(); server.close();}
 })().catch(function(e){console.error(e);process.exitCode=1;});

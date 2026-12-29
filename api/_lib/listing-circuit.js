@@ -46,8 +46,25 @@
 'use strict';
 var HS = require('./hosting-sources');
 
-var KIND = 'sitefinder-circuit-reads', SHARDS = 8, MAX_PER_SHARD = 1800, VERSION = 1;
+/* SHARDS was 8 until 2026-12-09: 8 x 1,800 is 14,400 readings a set, and Ohio is 15,160
+   listings, so its read would have dropped its oldest readings and asked for them again
+   for ever. 16 holds 28,800. A reading kept under the old count stays where it is and is
+   still read (load reads every document and the newer copy wins). */
+/* MAX_PER_SHARD was 1,800 until 2026-12-10: 1,800 full readings are just over the 1 MiB a document holds. 16 x 1,500 is
+   24,000 readings a set, and with an even hash Ohio is about 950 a document. */
+var KIND = 'sitefinder-circuit-reads', SHARDS = 16, MAX_PER_SHARD = 1500, VERSION = 1;
+/* A Firestore document holds 1 MiB. A document is kept under this many bytes of readings whatever the count: a write past
+   the limit is refused whole, and one refused document would stop a set's pass for good. */
+var MAX_DOC_BYTES = 960000;
+/* The registry a reading was taken under, kept on it (`hs`): a "no published capacity"
+   answer is only as good as the registry that gave it. */
+var REG = String(HS.VERSION || '').replace(/^hosting-sources-/, '').slice(0, 16);
 var BULK = ['pepco', 'delmarva', 'potomac-edison', 'pseg', 'jcpl', 'ace', 'reco',
+  /* SMECO, switched on and put here on the owner's word the same day ("Yes, switch SMECO on"): solar only, its October 2024 map */ 'smeco',
+  /* BGE, PECO and Dominion, wired and put here on the owner's word the same day (2026-12-10, Tommy: "dont need permission
+     just do lookups ... get the data put it into the tool and basically just recreate it"). Each entry's termsNote
+     quotes the utility's own terms; legal sign-off is still owed. One point lookup per listing, as every utility here. */
+  'bge', 'peco', 'dominion',
   /* Ohio */ 'ohio-edison', 'cei', 'toledo-edison', 'aep-ohio', 'duke-ohio', 'aes-ohio',
   /* Michigan (and I&M's Indiana) */ 'im', 'consumers', 'dte',
   /* North Carolina */ 'duke-carolinas', 'duke-progress'], REFRESH_DAYS = 30, RETRY_DAYS = 1;
@@ -61,9 +78,18 @@ function missed(lat, lon, at) {
 }
 
 function docId(set, n) { return READS.docId(set, n); }
+/* THE HASH MUST BE EXACT (2026-12-10, Tommy: "i dont see the wv data yet"). This was
+   `(h * 16777619) >>> 0`: a product past 2^53 loses its low bits in a JavaScript number, so
+   the hash's low bits were mostly zero and `% 16` sent a third of every set to document 0, a
+   third to document 8 and most of the rest to 4 and 12. Ohio's 15,161 listings put 3,414 in
+   one document of 1,800: 4,832 readings were dropped as fast as they were kept, the set
+   never finished, and the pass, which walks the sets in order, never reached Pennsylvania,
+   Tennessee, Virginia or West Virginia. Math.imul is the 32-bit product. A reading kept
+   under the old hash stays where it is and is still read (load reads every document, the
+   newer copy wins); it moves to its own document the next time it is kept. */
 function shard(id) {
   var h = 2166136261, s = String(id), i;
-  for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+  for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h % SHARDS;
 }
 function str(v, n) { return v == null ? '' : String(v).slice(0, n); }
@@ -95,7 +121,15 @@ function bulkStates() {
 /* What a finished set was read FOR: the states the pass read when it marked the set. A set
    walked before its state was added (Ohio was marked "nothing to read" an hour before its
    utilities joined BULK) is walked again when this changes. */
-function signature() { return 'v' + VERSION + ':' + bulkStates().join(','); }
+function signature() { return 'v' + VERSION + ':' + REG + ':' + bulkStates().join(','); }
+/* The states where some utility's map is wired: there, an answer with no figure kept
+   under an older registry is asked again (SMECO was switched on an hour after 1,071
+   Maryland listings had been told their utility published nothing here). */
+function wiredStates() {
+  var o = {};
+  HS.ENTRIES.forEach(function (e) { if (e.status === 'verified' || e.station) (e.states || []).forEach(function (st) { o[st] = true; }); });
+  return o;
+}
 
 /* May this answer be kept? */
 function storable(answer) {
@@ -105,7 +139,11 @@ function storable(answer) {
   if (a.body && a.body.sideUnanswered) return false;
   var key = (a.source && a.source.key) || (a.utility && a.utility.key);
   var entry = key ? HS.byKey(key) : null;
-  return !(entry && entry.cache === false);
+  /* `cache: false` bars keeping what a utility's MAP said (SDG&E). An answer that only
+     names a utility whose map is not wired took nothing from that map, and is kept:
+     otherwise every listing it serves would read "not read yet" for ever and hold up
+     the listings behind it. */
+  return !(entry && entry.cache === false && (entry.status === 'verified' || a.coverage === 'read' || (a.circuits && a.circuits.length)));
 }
 
 /* The door's answer → the compact record a listing keeps. */
@@ -115,7 +153,7 @@ function reading(answer, at) {
   var named = (t.candidates || []).filter(function (x) { return x && !x.unassigned && (x.display || x.name); });
   var strong = named.filter(function (x) { return !x.weak; });
   var out = {
-    v: VERSION, at: at || new Date().toISOString(), lat: r4(p.lat), lon: r4(p.lng),
+    v: VERSION, hs: REG, at: at || new Date().toISOString(), lat: r4(p.lat), lon: r4(p.lng),
     coverage: str(a.coverage, 24), utility: u ? str(u.display || u.name, 80) : '', utilityKey: u ? str(u.key, 40) : '', eiaId: u && u.eiaId ? str(u.eiaId, 12) : '',
     confident: t.confident === true, others: Math.max(0, (strong.length || named.length) - 1), circuit: null
   };
@@ -130,6 +168,17 @@ function reading(answer, at) {
       grain: str((a.body && a.body.grain) || s.grain, 60), addressResolved: !!s.addressResolved,
       distanceM: kw(s.distanceM), refreshed: str(s.refreshed || c.refreshed, 20)
     };
+    /* what the figure is drawn from where no feeder is named (a grid block, a quad, a
+       line), and the utility's own range where it publishes one: only when there is one */
+    if (!c.id && c.name) out.circuit.name = str(c.name, 48);
+    if (c.band && (c.band.minKw != null || c.band.maxKw != null)) out.circuit.band = { lo: kw(c.band.minKw), hi: kw(c.band.maxKw), t: str(c.band.text, 60) };
+  }
+  /* no circuit figure, and the door read a transmission station beside the answer
+     (hosting-sources.js STATIONS): kept small, never a circuit */
+  var stn = a.station;
+  if (!out.circuit && stn && stn.name && typeof stn.loadMw === 'number' && isFinite(stn.loadMw) && typeof stn.km === 'number' && isFinite(stn.km)) {
+    out.station = { k: str(stn.key, 20), n: str(stn.name, 60), st: str(stn.state, 2), kv: (stn.kv || []).slice(0, 4).map(Number).filter(isFinite),
+      mw: Math.max(0, Math.round(stn.loadMw * 10) / 10), km: Math.round(stn.km * 10) / 10, on: str(stn.published, 12) };
   }
   return out;
 }
@@ -157,13 +206,18 @@ function fits(row, rd) {
    at this position newer than REFRESH_DAYS. */
 function due(rows, reads, nowMs, states) {
   states = states || bulkStates(); reads = reads || {};
-  var t = nowMs || Date.now(), cutoff = new Date(t - REFRESH_DAYS * 86400000).toISOString(), retry = new Date(t - RETRY_DAYS * 86400000).toISOString();
+  var t = nowMs || Date.now(), cutoff = new Date(t - REFRESH_DAYS * 86400000).toISOString(), retry = new Date(t - RETRY_DAYS * 86400000).toISOString(), wired = wiredStates();
   return rows.filter(function (r) {
     if (!r || r.lat == null || r.lon == null || !(r.geocode && r.geocode.status === 'matched')) return false;
-    if (states.indexOf(String(r.state || '').trim().toUpperCase()) < 0) return false;
+    var st = String(r.state || '').trim().toUpperCase();
+    if (states.indexOf(st) < 0) return false;
     if (r.circuit && r.circuit.status === 'attributed' && !r.circuit.national) return false;
     var rd = reads[r.id];
-    return !(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff));
+    if (!(rd && fits(r, rd) && rd.at >= (rd.coverage === MISSED ? retry : cutoff))) return true;
+    /* a figure worked out by a rule the registry has since corrected (HS.REREAD) */
+    if (rd.coverage === 'read' && HS.REREAD && HS.REREAD[rd.utilityKey] && String(rd.hs || '') < HS.REREAD[rd.utilityKey]) return true;
+    /* no figure, from an older registry, where maps are wired: a utility may have been wired since */
+    return rd.coverage !== 'read' && rd.coverage !== MISSED && rd.hs !== REG && !!wired[st];
   });
 }
 
@@ -207,12 +261,56 @@ function applyTo(row, rd) {
     base.service = base.source + (c.refreshed ? ' · refreshed ' + c.refreshed : '');
     base.basis = c.basis || ''; base.queuedKw = c.queuedKw == null ? null : c.queuedKw; base.queueNetted = !!c.queueNetted;
     base.distanceM = c.distanceM == null ? null : c.distanceM; base.refreshed = c.refreshed || '';
+    base.name = c.name || ''; base.band = c.band && typeof c.band === 'object' ? { lo: c.band.lo == null ? null : c.band.lo, hi: c.band.hi == null ? null : c.band.hi, t: str(c.band.t, 60) } : null;
     out.published = comedShape(c);
   } else {
     out.feederId = ''; out.sub = ''; out.nameplate = null; out.queue = 0; base.status = 'none';
+    var sn = rd.station, src = sn && HS.STATIONS ? HS.STATIONS[sn.k] : null;
+    if (sn && src && sn.n && typeof sn.mw === 'number') {
+      var sv = https(src.viewerUrl), stn = { key: src.key, name: sn.n, state: sn.st || '', kv: sn.kv || [], loadMw: sn.mw, km: sn.km, published: sn.on || src.published };
+      base.station = { utility: src.display, label: src.label, name: stn.name, state: stn.state, kv: stn.kv, loadMw: stn.loadMw, km: stn.km,
+        miles: Math.round(stn.km * 0.621371 * 10) / 10, published: stn.published, note: HS.stationWords(src, stn, rd.utility || ''),
+        viewerUrl: sv, viewerLabel: sv ? str(src.viewerLabel, 120) : '' };
+    }
   }
+  base.verify = verifyOf(rd, base);
   out.circuit = base;
   return out;
+}
+
+/* IS THE FIGURE CONFIRMED, OR TO VERIFY? (2026-12-10, Tommy: "if the sites are not confirmd it
+   should say verify for instance if its not a direct feed from the utility it needs to let us
+   know"). A figure is CONFIRMED only when the utility names a feeder, that feeder is
+   resolved at the address, the utility itself is not in doubt, and it is one figure from a
+   map not over a year old. Anything else carries the reasons, as codes the page words:
+     feeder   not resolved at the address, and the figure is an AREA's (a grid cell, a quad) or names nothing
+     address  not resolved at the address: the nearest circuit, transformer or line the utility publishes
+   A figure the utility ties to its own point AT the address is direct whether or not it names
+   a feeder there (PSE&G's service point within 75 m: 4,201 New Jersey listings read "Verify"
+   for want of a feeder name the day this shipped, 2026-12-10).
+     range    the utility publishes a range; the figure is its low end
+     utility  more than one utility may serve the point
+     old      the map is over a year old
+     station  no circuit figure at all: a transmission station's figure, beside the answer
+   [] is a direct, confirmed feed. One rule; the pins and the card read it. */
+var VERIFY_OLD_DAYS = 365;
+function verifyOf(rd, base) {
+  var out = [], c = rd && rd.circuit;
+  if (c) {
+    if (!c.addressResolved) out.push(!c.id || /grid|cell|quad|block/i.test(String(c.grain || '')) ? 'feeder' : 'address');
+    if (c.band) out.push('range');
+    if (!rd.confident) out.push('utility');
+    var on = Date.parse(c.refreshed || ''), at = Date.parse(rd.at || '');
+    if (isFinite(on) && isFinite(at) && at - on > VERIFY_OLD_DAYS * 86400000) out.push('old');
+  } else if (base && base.station) out.push('station');
+  return out;
+}
+
+/* The reasons in a few words, for the export's "Capacity read" column. */
+var VERIFY_TEXT = { feeder: 'a grid cell or line section, not a feeder confirmed at the address', address: 'the nearest the utility publishes, not resolved at the address', range: 'the low end of a published range',
+  utility: 'the serving utility is not certain', old: 'the map is over a year old', station: 'a transmission station\'s figure, not a circuit' };
+function verifyText(codes) {
+  return (codes || []).map(function (c) { return VERIFY_TEXT[c] || ''; }).filter(Boolean).join('; ');
 }
 
 /* Rows with the readings laid over them. Rows without one are the same objects. */
@@ -234,6 +332,19 @@ function root(db, org) { return db.collection('toolData').doc(org).collection('t
    people opening two listings, or a person and the background pass, never
    lose one another's; past the cap the oldest go. `merge(old, new)` joins a
    record written a part at a time. */
+/* A record is kept as { at, j: its JSON }: two indexed leaves, not its twenty-six. Firestore
+   indexes every leaf of a map and allows a document 40,000 index entries, so a document of
+   whole readings was full at about 770 of them, well under the 1,800 the cap allows (Ohio is
+   948 a document). A record kept whole before this is still read. */
+function pack(rd) { return { at: String(rd.at || ''), j: JSON.stringify(rd) }; }
+function unpack(x) {
+  if (x && typeof x.j === 'string') { try { return JSON.parse(x.j); } catch (e) { return null; } }
+  return x;
+}
+/* About what one kept record costs its document. */
+function sizeOf(id, x) {
+  return String(id).length + 24 + (x && typeof x.j === 'string' ? x.j.length + String(x.at || '').length : JSON.stringify(x || null).length);
+}
 function storeOf(spec) {
   function did(set, n) { return (set ? spec.prefix + '__' + set : spec.prefix) + '_' + n; }
   function mine(m, org, set) { return m && m.kind === spec.kind && m.orgId === org && (m.set || '') === set && m.reads && typeof m.reads === 'object'; }
@@ -244,7 +355,14 @@ function storeOf(spec) {
     docs.forEach(function (d) {
       var m = d.exists ? d.data() : null;
       if (!mine(m, org, set)) return;
-      Object.keys(m.reads).forEach(function (id) { if (spec.valid(m.reads[id])) out[id] = m.reads[id]; });
+      Object.keys(m.reads).forEach(function (id) {
+        var x = unpack(m.reads[id]), had = out[id];
+        if (!spec.valid(x)) return;
+        /* two copies (one kept before the store had more documents): the newer, or the two parts joined */
+        if (!had) out[id] = x;
+        else if (spec.merge) out[id] = String(x.at || '') >= String(had.at || '') ? spec.merge(had, x) : spec.merge(x, had);
+        else if (String(x.at || '') > String(had.at || '')) out[id] = x;
+      });
     });
     return out;
   }
@@ -265,13 +383,16 @@ function storeOf(spec) {
           var snap = await tx.get(ref), m = snap.exists ? snap.data() : null, latest = '';
           var reads = mine(m, org, set) ? m.reads : {};
           Object.keys(add).forEach(function (id) {
-            reads[id] = spec.merge && spec.valid(reads[id]) ? spec.merge(reads[id], add[id]) : add[id];
+            var old = unpack(reads[id]);
+            reads[id] = pack(spec.merge && spec.valid(old) ? spec.merge(old, add[id]) : add[id]);
             if (add[id].at > latest) latest = add[id].at;
           });
-          var ids = Object.keys(reads);
-          if (ids.length > spec.max) {
+          var ids = Object.keys(reads), bytes = 0, drop = Math.max(0, ids.length - spec.max);
+          ids.forEach(function (k) { bytes += sizeOf(k, reads[k]); });
+          if (drop || bytes > MAX_DOC_BYTES) {
             ids.sort(function (x, y) { var p = String((reads[x] || {}).at || ''), q = String((reads[y] || {}).at || ''); return p < q ? -1 : p > q ? 1 : 0; });
-            ids.slice(0, ids.length - spec.max).forEach(function (k) { delete reads[k]; });
+            /* the oldest go: past the count, and until the document fits */
+            for (var d = 0; d < ids.length - 1 && (d < drop || bytes > MAX_DOC_BYTES); d++) { bytes -= sizeOf(ids[d], reads[ids[d]]); delete reads[ids[d]]; }
           }
           tx.set(ref, { kind: spec.kind, orgId: org, set: set, reads: reads, updatedAt: latest });
         });
@@ -285,5 +406,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, due: due, saveMany: saveMany, docId: docId, shard: shard,
-  storeOf: storeOf, storable: storable, reading: reading, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, MAX_DOC_BYTES: MAX_DOC_BYTES, VERSION: VERSION, BULK: BULK, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
+  storeOf: storeOf, pack: pack, unpack: unpack, storable: storable, reading: reading, verifyOf: verifyOf, verifyText: verifyText, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

@@ -170,6 +170,8 @@ var REG = require('./_lib/portfolio/register'), BR = require('./_lib/portfolio/s
 var DG = require('./_lib/portfolio/diligence-door');
 /* the site assessment: what the free power carries and what each use returns */
 var ASD = require('./_lib/portfolio/assess-door');
+/* a portfolio site, sent to the CRM (the Site Finder's starred list) */
+var CRML = require('./_lib/portfolio/crm-link');
 var PARTNERS = require('./_lib/partners'), mail = require('./_lib/mail');
 var PARTNER_DAILY_CAP = 25;
 
@@ -359,6 +361,8 @@ function siteView(id, s) {
     serviceCapacityKw: s.serviceCapacityKw == null ? null : Number(s.serviceCapacityKw),
     transformerKva: s.transformerKva == null ? null : Number(s.transformerKva),
     portfolioPartner: s.portfolioPartner || null,
+    /* the site's record in the CRM, once sent or approved (crm-link.js) */
+    crmSiteId: s.crmLink && s.crmLink.siteId ? String(s.crmLink.siteId) : null,
     existingPeakKw: s.existingPeakKw == null ? null : Number(s.existingPeakKw),
     powerPricePerKwh: s.powerPricePerKwh == null ? null : Number(s.powerPricePerKwh),
     ppaRatePerKwh: s.ppaRatePerKwh == null ? null : Number(s.ppaRatePerKwh),
@@ -497,6 +501,11 @@ var handler = A.handler(async function (req, res) {
   if (req.method === 'POST' && DG.owns(action)) return DG.post({ db: db, org: org, root: root, caller: caller, by: by, b: b, site: b.site ? C.recordId(b.site, 'Site') : null, canEdit: who.edit, req: req });
   /* the assessment's own actions: an editor's (the write access above) */
   if (req.method === 'POST' && ASD.owns(action)) return ASD.post({ db: db, org: org, root: root, caller: caller, by: by, b: b, site: b.site ? C.recordId(b.site, 'Site') : null, canEdit: who.edit, req: req });
+  /* send to the CRM: an editor's; one CRM record a site, made once */
+  if (req.method === 'POST' && CRML.owns(action)) {
+    if (!who.edit) throw A.httpError(403, 'Your role in this workspace can read the portfolio but not send sites to the CRM');
+    return CRML.make({ A: A, now: function () { return Date.now(); } }).post({ db: db, org: org, root: root, caller: caller, by: by, b: b, site: b.site ? C.recordId(b.site, 'Site') : null });
+  }
   var BULK = BULK_ACTIONS.indexOf(action) >= 0;
   if (!b.site && action !== 'site-save' && action !== 'site-import' && !BULK) throw A.httpError(400, 'Which site?');
   var sid = b.site ? C.recordId(b.site, 'Site') : null;

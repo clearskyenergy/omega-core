@@ -178,7 +178,7 @@ function make(deps) {
       var snap = await c.root.collection('sites').doc(ids[i]).get();
       if (!snap.exists) throw fail(404, 'Not in this workspace’s register: ' + ids[i]);
       var sc = snap.data() && snap.data().diligence && snap.data().diligence.screen;
-      if (sc && sc.complete && sc.located && sc.at && sc.at > cutoff && c.b.force !== true) { fresh.push(ids[i]); continue; }
+      if (sc && sc.complete && sc.located && sc.at && sc.at > cutoff && G.hostingCurrent(sc) && c.b.force !== true) { fresh.push(ids[i]); continue; }
       items[ids[i]] = { status: 'pending' };
     }
     var jid = 'dscr_' + day(deps.now()).replace(/-/g, '') + '_' + hash(Object.keys(items).sort().join(',') + '|' + c.by), jref = c.root.collection('site_jobs').doc(jid), ex = await jref.get();

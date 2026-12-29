@@ -16,6 +16,14 @@ test('the proxied URL names the current service, keeps the caller\'s query, drop
 test('a point query asks the attribution layer within the 46 m rule for the capacity fields',function(){
   var u=S.pointQueryUrl(42.04,-87.78);
   assert.ok(u.indexOf(S.SERVICE+'/75/query?')===0);assert.ok(/geometry=-87\.78%2C42\.04/.test(u));assert.ok(/distance=46/.test(u));assert.ok(/units=esriSRUnit_Meter/.test(u));
-  assert.ok(/outFields=Feeder%2CFeeder_N%2CSS_N%2CBESS_HC/.test(u));assert.ok(/returnGeometry=false/.test(u));
-  var h=S.headers();assert.ok(/exelonutilities\.maps\.arcgis\.com/.test(h.Referer));assert.equal(h.Origin,'https://exelonutilities.maps.arcgis.com');
+  assert.ok(/outFields=FDR%2CFDR_N%2CSS_N%2CBESS_HC%2CPV_HC_kW%2CEV_HC_kW%2CFDR_Q(&|$)/.test(u),'asked under the names ComEd publishes now');assert.ok(/returnGeometry=false/.test(u));
+  var h=S.headers();assert.ok(/^https:\/\/experience\.arcgis\.com\/experience\/[0-9a-f]{32}$/.test(h.Referer),'the Referer is ComEd\'s own map app');assert.equal(h.Origin,'https://experience.arcgis.com');
+});
+test('ComEd\'s renamed fields (December 2026): a query goes out under the new names and a reply reads under the old',function(){
+  var u=S.url('75/query',{where:"Feeder='W650' AND Feeder_Q>0",outFields:'OBJECTID,Feeder,SS_N,Feeder_Q',orderByFields:'Feeder_N',geometry:'Feeder'});
+  assert.ok(/where=FDR%3D'W650'%20AND%20FDR_Q%3E0/.test(u));assert.ok(/outFields=OBJECTID%2CFDR%2CSS_N%2CFDR_Q/.test(u));assert.ok(/orderByFields=FDR_N/.test(u));assert.ok(/geometry=Feeder/.test(u),'only the field parameters are rewritten');
+  var j=S.legacy({features:[{attributes:{FDR:'W650',FDR_N:'F2023',FDR_Q:160,BESS_HC:1014.47}},{attributes:{Feeder:'OLD',FDR:'NEW'}},{attributes:{FDR_Q:0}}]});
+  assert.deepEqual([j.features[0].attributes.Feeder,j.features[0].attributes.Feeder_N,j.features[0].attributes.Feeder_Q],['W650','F2023',160]);
+  assert.equal(j.features[1].attributes.Feeder,'OLD','a name already there is kept');assert.equal(j.features[2].attributes.Feeder_Q,0,'a zero queue stays zero');assert.equal(j.features[2].attributes.Feeder,undefined);
+  assert.deepEqual(S.legacy({error:{code:403}}),{error:{code:403}});assert.equal(S.legacy(null),null);
 });

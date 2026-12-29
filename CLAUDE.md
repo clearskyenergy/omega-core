@@ -1952,6 +1952,21 @@ stand-in copy read after the primary failed; never an error, a timeout or a
 partial reading (a layer, join or season that did not answer); SDG&E is
 never cached.
 `scripts/tests/thostingsources.js`; `npm run check:hosting` is the live check.
+**The figure reaches the screen, the assessment and Grid Atlas** (2026-12-10, Tommy:
+"make sure this data all gets reflected into the IRR tool for solela when we
+run reports and screening and also when we use the grid atlas"): the door
+answers `best` as an INDEX into `circuits[]`, and `grid-screen.js fromHosting`
+reads that shape (it once read `best` as the circuit, so no screened site ever
+kept a figure; `tgridscreen.js` G04 runs the real `compose` into it). A screen
+keeps every side the utility publishes, its range, queue and restrictions,
+`direct` and `verify`; with no figure from the utility's own feed it says
+"Verify with <utility>", never a number (`assess.js` `power.hosting` /
+`power.hostingVerify`, the card and the report's `hostingWords`). Grid Atlas
+asks the door once a pin (`hcEnsure`, `hcBlock`; `grid-atlas-dd.js ckHosting`
+is conditional on a published figure, never a pass; `tgridatlashosting.js`).
+The Site Finder is internal to Solela and, since 2026-12-29, Wolf Industrial
+Partners, never a paid product; a listing with no
+utility feed shows the nearest substation from federal data, said to be so.
 **A Site Finder listing carries its own utility's answer** (2026-12-09, Tommy:
 "the software needs to take the information and merge it together like it did
 for the other sites"): `api/site-catalog.js` `action: 'circuit'` asks this door
@@ -1962,6 +1977,17 @@ catalogue (`sitefinderReads…`) and are laid over its rows at read time, in the
 shape ComEd's pass writes; never a map that did not answer, a guessed utility,
 a half read or SDG&E. A utility joins `BULK` only after its `termsNote` is
 read (Ameren is never on it). `tests/listing-circuit.test.js`.
+**The maps are drawn outside ComEd too** (2026-12-10, Tommy: "the hosting
+capacity maps for the other states and utilities that are not ComEd are not
+showing up"): `GET /api/hosting-layer` (`api/_lib/hosting-layer.js`, the
+national door's gate) answers a map view with the shapes each `BULK` utility
+publishes and the kW the registry's own reader takes from each, and
+`omega-hosting-layers.js` draws them under the Site Finder's pins from the
+same checkbox as ComEd's layer (the phone app `portals/sitefinder-app` from
+its Capacity switch). The generation side as published, joins not
+applied: the picture is context, the card is the answer. Never a service or a
+field in the browser. `tests/hosting-layer.test.js`; `docs/HOSTING-PJM.md`
+says which utilities are in PJM.
 The **hosting scout** (`.claude/agents/hosting-scout.md`, Tommy: "if you need
 to you can build a bot to do this") re-verifies the registry and the
 territory layers against each utility's live maps, finds a moved or newly
@@ -2140,13 +2166,254 @@ working; only what a person reads says Omega Maximus.
   It needs the network, so it is retaken by running it after an editor
   change, like the Site Map guide; the cover mark is
   `scripts/guides/assets/omega-glow.jpg`.
+- **Site protection is the unit's** (2026-12-29, Tommy: "we need to be able
+  to edit the concrete pad area under the BESS as we may not need it or it
+  may not need to be that big"; "modify the size of the security perimeter"):
+  a unit's Properties carry a concrete pad (on or off, a margin, or a size by
+  hand), a security fence at a typed clearance and bollards
+  (`omega-editor-v2-doc.js` `PROTECT`, `padOf`, `guard`, `syncGuards`; the ONE
+  count is `protection(doc)`). They follow the unit when it moves, is copied
+  or pasted, are drawn in plan and on the DXF, PDF and sheets, stand in 3D,
+  and are counted on the Run (`counts.pad`, `counts.bollard`, which
+  `/api/cost-rollup` prices). Never a pad or a fence nobody switched on.
+- **Buildable area** (`omega-editor-v2-buildable.js`, the Site tab): the lot
+  less the setback (typed, kept on the document), the obstructions, what is
+  placed (a fenced unit's yard, else its footprint) and ground steeper than a
+  typed limit (USGS 3DEP, read when asked), each its own line, the net in
+  acres and square feet, shaded on the plan while the Site tab shows. Read
+  off the drawing, never estimated; no lot line, no figure.
+- **Presentation image** (`omega-editor-v2-render.js`, the 3D view's top
+  bar): the 3D view as framed becomes a photo-real image through
+  `/api/render`, the prompt built from the scene (`facts`, `prompt`: never a
+  pad, fence or building the drawing does not have), stamped ARTIST'S
+  IMPRESSION, the session's last eight results kept. One call at a time,
+  never retried on a timeout; no key in the browser. `/api/render` passes a
+  package holding Omega Plans OR Omega Maximus (it was Plans alone; Tommy,
+  2026-12-29: "Keep the AI render in Maximus"); a legacy plan is unchanged.
+- **The 10% design set** (2026-12-29, Tommy: "when i do the output and
+  permit plot plan, there is an option in the editor deluxe to do a 10% and
+  it needs to generate exactly what you just made for that specific location
+  … it needs to be 100% accurate"): Outputs carries a **10% design** row
+  (Preview, PDF, DXF) under the permit set. `omega-editor-v2-tenpct.js`
+  builds seven sheets in the order an engineering firm issues the package
+  (CO 0.0 cover, GN 0.1 general notes, EE 1.0 site layout, EE 1.1 BESS
+  layout, EE 1.2 single-line, EE 1.3 three-line, DS 1.0 specifications) with
+  a drawing title block down the right edge, on the sheet engine's own
+  `Paper` (`Sheets.kit`; text can be turned a quarter turn, `rot`). Its ONE
+  rule: a value is read from the drawing or the project record, or it is
+  printed as "Not on the project"; the file supplies no utility, code
+  edition, make, model, weather or trip setting of its own, and an assumed
+  voltage, phase or power factor says so on the cover and in the basis of
+  design. The megawatts are the sum of the placed units, the ratings are
+  `OmegaEditorV2Electrical.analyze` and the single-line is
+  `OmegaEditorV2Sld` (the permit set's, never a second calculation), the
+  three-line is the permit set's `drawThree` with its own sheet names. What
+  only a person knows (developer, prepared by, EPC, approved by, parcel
+  owner, meter numbers, adopted IBC / IFC / NFPA 855, ASHRAE station and
+  extremes, risk category, wind, snow) is typed under **10% design details**
+  and kept on `doc.drawing.tenPct` (`TenPct.FIELDS`). Each photo (vicinity,
+  site, BESS) is read for the exact box its sheet draws
+  (`OmegaEditorV2Aerial.fetchBox`, USGS, public domain) and is used only on
+  that box (`photoFor`): a photo read for a drawing that has since changed is
+  left off and the sheet says there is none. It exports whenever something
+  is drawn (it is a preliminary, so an open check is named on the sheets,
+  never a hold) and prints no product or tenant name of its own.
+  `scripts/tests/teditorv2tenpct.js` (in `test:editor-v2-outputs`) fails on
+  any supplied value; `check:editor-v2` types a developer and reads it back
+  out of the PDF. Not built: a PowerPoint export, per-meter systems on the
+  single-line (the model has one service), and the manufacturer's datasheet
+  page (DS 1.0 lists what is on file and asks for the selected hardware's).
 - Tests: `npm run test:editor-v2` (incl. `teditorv2run`, `teditorv2parcels`,
-  `teditorv2place`), `scripts/tests/tmaximusaccess.js`, `npm run
+  `teditorv2place`, `teditorv2protect`, `teditorv2render`),
+  `scripts/tests/tmaximusaccess.js`, `npm run
   check:editor-v2` (the drawing through every tab, Outputs, Run on the real
   engines, Find address, parcels, the lock, the framing after Find and Use as
   site boundary, the photo past the old tile cap, Send to funding's own
   dialog), `scripts/render-pricebook.js` (in `check:pages`). The launch
   branch was `siteplan/launch` (PR #366, merged 2026-10-20).
+
+## Site Finder pipeline — the CRM on a starred site (2026-12-10)
+
+**A starred site is tracked from the first call to energizing** (Tommy: "for
+the starred sites we need to create more of a CRM function … put this all in
+the right order … assign a site to a user so if I'm working on a site it's
+mine but if someone else is they can help out but it logs what they did but
+that is independent of the project owner or rep"). `omega-site-pipeline.js`
+(ES5, pure) is the ONE list: stages Pre-development → Development →
+Interconnection → NTP → Construction → Energized, and thirteen steps in
+order (owner contacted, LOA sent to the utility, power confirmed, ESA
+received, draft site host agreement sent, battery size set, tax benefits
+model, 10% drawing, sent to our EPC, interconnection approved, NTP issued,
+enrolled in the Voltus program, energized). It lives on the saved site
+(`sites/{id}`): `crm.stage` (a person's move; the ticked steps only SUGGEST
+one), `crm.steps[key] {at, by, name}`, `assignedTo {email, name, at, by}`
+(whose site it is now — never `repEmail`, which is who found it and never
+moves) and `activity[]`. `OmegaSiteSaves.track()` is the ONE writer: one
+change and its log row in one transaction, under the name of whoever made
+it, assignee or not; a plain `patch` refuses those fields. "Battery size
+set" is the record's own `size` (the sizer's pick counts), never a second
+copy. The page (`clearsky-sitefinder.html`) draws the Pipeline section in
+the site panel, the stage / owner / next step on each starred card and the
+All · Mine · Unassigned and stage filter on the CRM tab (the starred
+sites' tab, renamed 2026-12-10; a site is still starred to enter it); it
+carries no list of its own. **The CRM tab has three views of the same
+sites** (Tommy: "look at these sites in a kanban or excel format view"):
+Cards, Board (a column a stage; dragging a card, or its select, moves the
+stage) and Table (a row a site, a column a step; stage, owner and each step
+edited in the cell), the choice kept per browser (`cs.crmView`). Every edit
+from either is the same `track()` write and log row; the battery size is
+set in the site's panel. A size picked in the sizer on a starred site is logged the
+same way (and clearing it). The export carries the pipeline last (stage,
+assignee, steps done, next step, battery, last activity, a dated column a
+step). **The person a site is assigned to is mailed** by `POST
+/api/site-assign { siteId }`: the assignment is read off the record, never
+the body; only the assigner may ask; a site taken by yourself mails nobody;
+nobody outside the workspace (its domain, or a `team_members` row) is ever
+mailed; once per assignment, claimed in a transaction (`assignNotice`), five
+a site a day. **The log is append-only in the rules** (`pipelineOk()` on
+`sites` update): a write leaves `activity[]` as it was or adds ONE row at
+the end under the writer's own address, and `crm` / `assignedTo` never
+change without that row; a write that touches none of them needs nothing.
+**A portfolio site is sent to the CRM** (2026-12-10, Tommy: "send sites from
+the irr and screeing area i.e the portfolio tool to the CRM and that it all
+gets tracked in the crm on sites we approve"): `api/_lib/portfolio/crm-link.js`
+makes ONE CRM record for a portfolio site, `sites/{org}__pf-{id}` in the
+saves module's shape, at Pre-development with a first log row, and leaves
+`crmLink` on the portfolio site; a second send or a later approval adds a
+row, never a second record, and never moves a stage a person set. `POST
+/api/site-crm` `send-to-crm` (an editor's; the register's Send to CRM) and
+the assessment's approval (`assess-approve`, after it commits; a withdrawal
+adds a row; a CRM failure never fails the approval) both go through it. The
+register links each such site to `/clearsky-sitefinder.html#crm=<siteId>`,
+which opens the CRM tab on it (`#crm` alone opens the tab).
+`scripts/tests/tcrmlink.js`. The map layers panel is dragged by its bar,
+folded, closed and reopened (kept per browser) and is never drawn over the
+CRM.
+**The Site Finder is the workspace the others open in** (2026-12-10, Tommy:
+"this site finder tool is the master workspace"): its tab bar carries
+Portfolio & IRR and Grid Atlas, each the tool's own page in a same-origin
+frame under the tabs (`openTool`; loaded when first asked for; Grid Atlas at
+the site that is open), never a second copy of either. A card with no
+photograph shows the place from the air (`aerialHtml`: one Esri World
+Imagery export, credited, drawn over the words or the illustration, which
+show again if it does not load; an approximate position says so and carries
+no pin). `dealOf(r)` is the ONE reading of For sale / For lease / Sale or
+lease and its price, on the card's third tile and the list's Table view
+(`listTableHtml`, the List tab's Cards / Table switch, `cs.listView`).
+**The Feasibility 0 study and the Feasibility 1 deck** (2026-12-10, Tommy: "a
+button i press on the property card that then prints out a pdf with the solela
+capital header on the top and a prepared for date … a section for bess and a
+section for compute"; split 2026-12-14, of a developer's Feasibility 0 deck: "I
+want it to look like this, I want the feasibility 0 study to be a go no go for
+battery or compute or battery and compute together but primarily is battery for
+the voltus contract … a second button to be the feasibility 1 study … very
+specific to this scope of work … produce a ppt file"). Both buttons post what
+the card holds to `/api/site-catalog` `feasibility` (`level` 0 or 1), which
+reads the engines at the site's point at once and in-process, each under its
+own gate (Grid Atlas with its lines and gas pipelines, the national hosting
+door, fiber and water through `readContext`, the parcel and, while its outline
+is in hand, the lot's clear ground by `assess-space.js`; a part that fails is
+said and never fails the study; nothing is stored, the outline included).
+`api/_lib/feasibility.js` (pure) judges THREE cases on the one circuit: the
+battery (the PRIMARY case, for the Voltus program, whose terms are the
+contract's and are never restated), compute, and the two together, the battery
+first (the sizer's battery, then the largest unit on the load it leaves; no
+battery sized, the largest unit that leaves the battery its floor), and ONE
+recommendation (`recommend`). Never a plain Go: a Feasibility 0 goes to
+Feasibility 1, a Feasibility 1 to Feasibility 2, with conditions; a no-go only
+on a figure that was read and is under `FLOOR`. It also answers the deck's
+words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
+aerials `maps` as Esri export frames with the lot line and marks placed by
+`mapFrame`); what a first study does not read (wetlands, topography, access,
+the National Risk Index) says Not read. **Feasibility 0** is drawn by the page
+as 16:9 pages in a window opened on the click (cover on contour lines, notice,
+executive summary, go / no-go, site review, utilities, test fit, regional
+view, data gaps, the two `grid-atlas-dd.js` checklists), under the workspace's
+own name (`brandName()`, never a literal, never another firm's mark) with an
+editable Prepared for; the browser's print makes the PDF. **Feasibility 1** is
+a PowerPoint file: `api/_lib/feasibility-deck.js` (pure) lays the same
+readings on the scope of work's slides (site evaluation and test fit with
+to-scale blocks to move, use case and typology, risks and data gaps, strategy,
+buyers, monetisation and off-ramps, the power story with natural gas and the
+load ramp, permitting and the path to power, tranches, the data room) and
+`api/_lib/pptx.js` writes it with the vendored JSZip (tables, shapes and
+pictures stay editable). The deck's rule: a figure is the study's or is said
+not read; what only people produce is marked "To develop in Feasibility 1";
+every duration is a planning assumption in ONE table (`PLAN`), every typology
+threshold this study's screening rule (`TYPOLOGY`); no revenue figure is
+stated. `scripts/tests/tfeasibility.js`.
+The rules engine refuses an empty slice, so a site's first row is its own
+case: `scripts/test-sites-rules.js` runs the client's own writes against
+the rule in the emulator (run it after any change to either; rules deploy
+by hand). Held by
+`scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
+pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
+
+**The battery study and the three gates** (2026-12-27, Tommy, of a
+developer's lead-qualification template: "I need the battery feasibility 0
+study to do this … go through all this qualifications … use all the APIs and
+data we have from grid atlas and from site finder and the parcel information
+… if there is missing data go find it"; "if we approve a site send it to
+Monday and track it and it would input all this data"). The card's *Battery
+Feasibility 0 (the three gates)* posts `feasibility` with `scope: 'bess'`:
+ONE case, the battery, and `qualification` from the ONE judge
+`api/_lib/bess-qualification.js` (pure): Gate 1's fifteen checks, Gate 2's
+two, the Final Gate's five, each Pass · Conditional · Fail · Evidence needed ·
+Not read by the honesty rule, a verdict that is never a plain Go
+(Conditional Go; No-Go only on a READ capacity under the floor or a lot read
+whole that fits no enclosure; On Hold only on a moratorium reported in the
+lot's OWN jurisdiction, matched by name AND kind of government), and the row
+for the board. The figures a check is judged against are the model fire code
+and the state's siting statute as published, in ONE table with source and
+read date (`CODE`, `STATUTES`: Illinois's 55 ILCS 5/5-12024 today,
+`REFERENCE`). **A developer's commercial terms are never core's**: no check
+restates a rent, a lease option, the programme's price or a per-site maximum,
+and the board's columns that carry one are a person's. What the gates needed
+and the study did not have is `api/_lib/site-vicinity.js`, one read of seven
+public sources at the lot (Census: who zones it; OpenStreetMap: hydrants,
+roads, corridors, streams, community places; FEMA's buildings; the wetlands
+inventory; the soil survey; USGS elevation; EPA's register), all national,
+each "not read" on its own, an empty map never believed.
+**OpenStreetMap's credit is ONE record**, `api/_lib/osm.js` (the copyright
+page as read 2026-12-27: credit OpenStreetMap, say the Open Database License,
+write the address out in print): it rides with the facts and only with them
+(the reading, the study's `credits`, under Gate 1 and on the closing page,
+the Feasibility 1 deck, the board's thread); a browser names it by key and
+the server prints its own words. **Approved, the site goes to the
+workspace's own Monday board**: `api/site-tracker.js` on
+`api/_lib/monday.js`, the workspace's own token pasted once by an owner or
+administrator (Settings › Monday board; `integrations/site_tracker/orgs/{org}`,
+closed to browsers, never returned), `BOARD` in the judge the ONE list of
+groups and columns, matched on the live board by TITLE; the browser's row is
+held to that list (`clean()`), ONE item a site, a later send never overwrites
+what a person changed and posts the reading on the item's thread; never a
+`window.confirm`, the dialog is the page's. The zoning tracker now names
+which subjects a state is on file for (`coverage`: ten PJM states, battery
+storage only). `scripts/tests/tbessqualification.js`, `tsitevicinity.js`
+(every parser on the services' REAL answers, `scripts/_lib/vicinity-samples.js`),
+`tsitetracker.js` (on `scripts/_lib/monday-double.js`) and the battery pass
+of `scripts/test-sitefinder-ui.js`. `docs/BESS-QUALIFICATION.md` carries the
+design and the honest list (Monday and the Overpass request were not run
+live from the build machine).
+
+**The ComEd Capacity Finder keeps its own sign-in gate** (2026-12-23, from
+the Support desk: a new colleague at an allowed domain who opened the page
+first had no way in). `comed-capacity.html` never sends a person to
+`/login`, so the gate carries both ways in itself: a password, and Continue
+with Google as a POP-UP (never a redirect: its auth helper is on
+clearsky-portal.firebaseapp.com and the result would be lost). Who may come
+in is unchanged and judged in one place (`ALLOWED_DOMAINS`, in
+`onAuthStateChanged`): an account outside it is named, refused and signed
+out, whichever way it signed in. The page makes NO password account (an
+address nobody proved would be inside a workspace whose rules go by the
+email domain), and *Forgot password?* never says a mail was sent: the
+sign-in service answers "sent" for an address with no account too.
+Solela's portal (`portal.solelacapital.com`, the `solela-workspace`
+repository) serves THIS page through its middleware, repainted, so a change
+here is what Solela's people see once it is deployed.
+`scripts/tests/tcomedgate.js` (in `npm test`) runs the page's own block on
+the Firebase double; `scripts/render-comed-gate.js` (in
+`test:sitefinder-ui`) measures the gate in Chromium on four screens.
 
 ## VPP Earnings Simulator (2026-09-29)
 
@@ -2443,6 +2710,210 @@ agent is `.claude/agents/sales-agent.md` + `/sales`; it drafts in Gmail and
 never sends, posts or approves. JARVIS runs the same agent and draws the
 same data (mission.html › Sales, `npm run check:sales`).
 
+## The Land desk, Dev Co, the board and JARVIS's task queue (2026-12-22)
+
+**A landman for the battery capacity contract** (Tommy: "a landman
+department ... identify all large parcels of land in the pjm territory that
+i can put bess on for this voltus contract and to find the owners and
+secure a lease agreement with them it needs to ahve land in areas by
+substations"). The desk is Cole Hartley, `land`, one of eleven pods on
+Mission Control's Office floor (`mission.html` `OFFICE_DESKS`); its job note
+is the jarvis repo's `agents/office/land.md`. ONE row a parcel moves through
+four scripts, each offline or read-only, none deployed (`scripts/` never
+ships) and none of them calling an owner or a utility:
+- **Intake**, `scripts/land-intake.js` (the mapper is `land-screen.js`
+  `fromExport` / `merge`): a county's or a property-data export's CSV onto
+  the candidate sheet. Blanks are filled and a cell a person wrote stands;
+  the owner of record and a mailing address are carried, never a phone or an
+  email. A licensed source (Reonomy, not subscribed yet) comes in as the
+  export a PERSON makes there or its API under its own keys: its terms bar a
+  robot in the web app, and no desk ever signs in anywhere.
+- **Power**, `scripts/land-power.js` on `scripts/_lib/land-power.js` (Tommy:
+  "have power nearby so it needs to also then look at the utility and maps
+  or nearby substations"): where the parcel is, the nearest substation on
+  the federal record, the serving utility only where the territory layers
+  name one with confidence, and what that utility's own hosting map
+  publishes. Every lookup is the platform's own engine through
+  `scripts/_lib/site-engines.js`, the ONE place a local script reaches Grid
+  Atlas (`api/grid-atlas.js` hands out `_lookups`), the national hosting
+  door, the parcel, fiber and water readers, in this process and never a
+  second copy. `scripts/_lib/local-caller.js` answers the sign-in for that
+  one caller on ClearSky's own machine: it is no key, refuses a serverless
+  runtime, and opens no metered source (the licensed parcel data needs
+  `--licensed` AND the key in the person's own environment).
+  `scripts/tests/tlandpower.js`.
+- **Screen**, `scripts/land-screen.js` on `scripts/_lib/land-screen.js`
+  (pure, `scripts/tests/tlandscreen.js`): three verdict words
+  (`screen-pass`, `needs-facts`, `out`), a blank never defaulted, never
+  "qualified", interconnection never judged. It stamps when it ran (`at`).
+- **The land book**, `scripts/land-book.js` on `scripts/_lib/land-book.js`
+  (pure, `scripts/tests/tlandbook.js`): ONE ladder and ONE status a parcel.
+  Identified and Screened are read off the screen, never set by hand; Letter
+  approved, LOI out and Signed are Thomas's alone; Contacted, Talking,
+  Diligence and Lease drafted are the desk's; Owner declined and Dropped
+  close a parcel with a reason. The log is append-only, a line a change. The
+  book refuses, in words the page shows: a contact before the first letter
+  is approved, diligence before an LOI, and Signed while the lease has a gap
+  (its kind, a document on file, a term through the date the contract needs
+  in that zone, every site-control right ticked against the document).
+  Thomas's stages live in an approvals file OUTSIDE the desk's folder and
+  are written only under `LAND_BOOK_BY=thomas` (Mission Control's brain);
+  the same stage in the desk's own log is ignored and counted (`claimed`).
+
+**The contract's terms are a FILE, never the repository**:
+`~/jarvis/.jarvis/office/inputs/land/terms.json` (the zones, the per-site
+maximum, the lease-through dates, the site-control rights, the screen's own
+thresholds, the caps when Voltus fills them). The tests use stand-ins and
+fail on a price or a cap in the source. ONE home on the Mac, under
+`.jarvis/office/`: `inputs/land/` (the terms, the approvals), `data/land/`
+(the sheet, the screen, the book), `data/devco/<day>-<site>/` (a study).
+First contact with an owner, any number and any utility request are
+APPROVALs; a lease is Legal's to read and Thomas's to sign.
+
+**Dev Co** (Tommy: "a dev co desk that can take and address and run it in
+site finder and do a feasibility study report so we can have that ppt on
+the site and what we can do on the site basically go no go"): Rhea Donovan,
+`devco`. `scripts/feasibility-run.js` is Site Finder's own study run from
+this machine: `api/site-catalog.js` `readFeasibility`, the judge
+`api/_lib/feasibility.js` and the deck writer, on the same site engines,
+nothing re-derived. An address that resolves only to a town or a ZIP is
+refused (a study there would be of another property); the cover's brand has
+no default. `scripts/tests/tfeasibilityrun.js`.
+
+**The board** (Tommy: "a c suite staff, meaning an exec board that is my
+COO, CFO, CSO and CGO, and that i can have either agents or eventually
+asign real people to these roles and connect them via their gmail
+account"): four seats in the jarvis runner (`jarvis_office.py`
+`EXEC_SEATS`; CSO is read as Chief Strategy Officer), every desk under
+exactly ONE, and Ada the CEO's own office. A seat is held by its AI officer
+or by a person named with an address (`exec.json`, its history beside it).
+The address is where the seat's brief goes and whose replies set its desks'
+priorities: it is never a sign-in, and a seat approves nothing.
+
+**Mission Control** (`mission.html`) reads all of it from the brain on the
+Mac (`/office/exec`, `/office/exec/assign`, `/land/book`, `/land/update`,
+`/land/screen`, `/devco/studies`, `/devco/study`, `/devco/reveal`), never a
+second copy of a rule. A Mac that does not answer, or a brain older than a
+route, is said; no empty pipeline is drawn in its place.
+- **One grid, nothing on anything** (Tommy, over a floor whose name tags ran
+  across each other: "make sure as well this is very organized and not
+  overlaping"): `OFFICE_POD`, `OFFICE_COLS` and `officeCell`, a pod a desk
+  (`cell: [col, row]`, `seat`), a row a lane lettered with its seat, the
+  name tags drawn last in one layer (`OFFICE_TAG`). A phone keeps the
+  floor's size and pans it inside its panel. The board is one slim strip
+  above the floor; a seat's desks are listed ONCE, in the dock under the
+  floor, in the floor's own order. `officeSeatOf` reads the runner's lists,
+  and a desk the runner files under another seat than the floor draws is
+  said on the board. The side panel has a title row, as every panel does,
+  so nothing it scrolls passes under the panel's two corner controls.
+- **"Not switched on" is the runner's word, never a guess**: the board's
+  answer carries `jobsOn` (the config's own list), `officeJobOn(key)` reads
+  it (null when the runner has not said), and only then does the dock, a
+  desk's task field, the Landman note and Cole's task dialog say a desk is
+  off. The dock gives each desk ONE short word that never wraps (On time,
+  Overdue, No run yet, Off) with the sentence as its tooltip; a desk that
+  is on and has not run yet is never called off. A control is never locked
+  on it: the runner is what refuses.
+- **A stopped office says so**: the board's answer carries `health`, read
+  off the runner's own ledger (`office_health`: the last run an AI provider
+  answered, how many have stopped on an error since, the last one's words),
+  and three stops in a row put ONE line on the board with those words. A
+  dead sign-in must never read as desks that are merely late (no run was
+  answered from 2026-10-26 to 2026-12-23 and the page showed "Overdue").
+  `officeRunName` names a run from its job key (a desk, a seat's brief, a
+  routine, Ada's end-of-day run or weekly plan).
+- **A redraw nobody asked for never takes typed words away**: the floor
+  redraws itself once a minute, so `renderOffice(passive)` leaves the drawer
+  alone while a field in it holds unsent words or the cursor
+  (`officeSideBusy`); a redraw that follows something the person did
+  rebuilds it. The board is read again each time (`officeExecRefresh`) and
+  the floor redrawn only when the runner's answer changed.
+- **Landman is its own tab** (Tommy: "a landman tab as well specific to
+  getting land leases and contracts for site host leases for bess"): the
+  ladder with its counts, Pipeline · Leases & contracts · Site studies, the
+  zones, and the parcel open beside the table with the book's own refusals.
+  A narrow panel turns a row into a card (a container query, so a squeezed
+  window gets it too). Site studies is the ONE Dev Co panel, also in the Dev
+  Co desk's drawer.
+- **A desk takes a task now**: the drawer's *Do this now* (and a seat's
+  dialog) posts to the brain (`POST /office/assign`, `GET /office/queue`;
+  jarvis `jarvis_office.assign` / `queue`: a trigger file with words,
+  claimed once, run under the desk's own policy, kept on the ledger). The
+  page reads the queue and never invents a status; with the Mac not
+  answering the control is off and says so. **⌘K** (Ctrl+K, or "/" outside
+  a field) is the command palette: the rail's screens, every desk, *Hand
+  <who> a task now*, the quick commands, and anything else asked of Jarvis
+  through `submit()`; it holds no list of its own.
+- The desk-name readers on the page (`OFFICE_KEYS`) are built from the
+  roster, so a desk added to `OFFICE_DESKS` is known to the plan, note,
+  approval and handoff lines at once (the approval and handoff readers once
+  carried a shorter list and never counted Offtake's or Project Dev's).
+- **A Command Center column scrolls inside itself** (2026-12-23, Tommy's
+  installed app at a laptop window, 1440 x 830: the timeline, Connections
+  and Messages ran on under the Ask bar and their words through each
+  other). The left column is five panels, about 1,300 px, in 620: from
+  1281 px wide each column is its own scroller (Silver Orbit's own rule is
+  left as it is), a panel keeps the height of what it holds, and the two
+  that give way (the timeline, the conversation) keep a floor. A
+  Connections NAME keeps its width and the reading wraps; it was the other
+  way round. The core's name stays where its mode puts it while that is
+  inside the hole the centre column leaves open, else moves the least
+  distance that brings it wholly inside, else is not drawn
+  (`seatCoreName`, every layout); the layer's middle and foot are behind
+  panels on a laptop. A figure's credit line is a licence's attribution: it
+  takes the foot of the hole and the name sits above it (it was under the
+  Ask bar, drawn through the name). `tcMoney` writes its own dollar sign.
+
+- **The rail is five groups and the Command Center's left column is a deck**
+  (2026-12-29, Tommy: "a nicer cleaner format easier to read ... a format on
+  how we access the tools ... and doesnt overlap on another"). From 1281 px
+  wide the 22 screens sit under Today, Business, Agents, Products and System
+  (`.navGroup`, a wrapper only: every reader still asks for `.navItem`). A
+  group folds to its heading, which carries the sum of its screens' counts;
+  the screen you are on shows even in a folded group; opening a group that
+  would run past the foot of the rail folds another instead of scrolling
+  (`jarvisNavShut`). Overview stays, and Sales, Today, Status and Messages
+  take turns under it from one strip (`.deckTabs`, `data-deck`, `jarvisDeck`),
+  placed by `order`, never by where a saved arrangement left the panels.
+  Narrower, the wrappers are `display:contents`, the strip is not drawn and
+  everything shows as before. `#app`'s first row takes the spare height (two
+  auto rows shared it, so a short rail left every screen ending above the
+  window's foot), and Trading City's frame fills its panel instead of being
+  560 px in a panel that clips. The Platform list is
+  `scripts/build-platform-manifest.js`'s output: run it when a tool page is
+  added (it had not been since September, so Omega Maximus and Omega Prime
+  were missing); its area table has no "Other" left.
+
+**The runner is live from the jarvis folder**: launchd runs `bin/office
+tick` there every minute, so a change to the runner or a job note is in
+force on the next tick, committed or not; only the brain needs a restart.
+`api/_lib/brain-evidence.js forDesk` has a feed for ten desks and the runner
+asks it for those alone: any other desk (Land, Dev Co, the seats, Project
+Dev, the Chief of Staff) runs without the evidence block. It once failed on
+that step, every run (jarvis `tests/test_knowledge.py`).
+
+`npm run check:sales` (`scripts/render-mission-sales.js`) holds the page on
+a desktop and a 390 px phone. The land book behind it is the REAL CLI on a
+temp folder the real screen made, with stand-in terms. The floor's name tags
+are MEASURED, in floor units, clear of every other tag, pod, colleague and
+lane letter, and every pod is one size. `TEXT_COLLISIONS` (no two pieces of
+drawn text share space; it carries its own proof that it catches one) runs
+over the Office and Landman views, a drawer, a dialog and each Landman tab,
+and over the book as it stands on a first run (terms on file, no parcel).
+Its last pass is the Command Center at 1440 x 830 and 1366 x 700 in the
+gold, default, silver and a figure mode (`COMMAND_FIT`): the page no taller
+than its window, every column above the Ask bar, no panel drawn under it,
+each Connections name with the room its text needs, no text on text down
+the left column, the core's name (and a figure's credit line) inside the
+hole, and a panel expanded out of a scrolling column still filling the
+window. It fails 37 times on the page as it was.
+A table cell must lay out as a cell: `.num` is the quick-pick badge
+elsewhere on the page and once boxed the tables' numbers, which are
+`landNum`. **Nothing here is switched on by a merge**: a desk or a seat
+runs only when it is named in `.jarvis/office/config.json` `jobs`, the
+brain serves a new route only after a restart, and a desk's checkout
+tracks `origin/main`, so a script reaches a desk only once it is merged.
+
 ## Silmarillion 2.0 — joint development
 
 The OMEGA operating system is named **Silmarillion 2.0**. Today it is an
@@ -2591,6 +3062,27 @@ tenant. Treat it that way.
   `run()`. `npm run
   check:element-zoom` zooms the real editor on `scripts/_lib/gmaps-double.js`;
   `scripts/tests/telementzoom.js`.
+- **A battery's pad, fence and yard are the person's, in Site Map**
+  (2026-12-29, Tommy: "when I place a battery down it needs to allow me to
+  modify the size of the security perimeter like it used to … we need to be
+  able to edit the concrete pad area under the BESS as we may not need it").
+  The assembly panel (`#asm-panel`) sizes the fence clearance, the bollards
+  and the concrete pad (`_asmPadSection`: off is `sh.noPad`, a size typed is
+  `sh.padCustom`, which `_asmReflowPad` then leaves alone); the place dialog
+  asks the same before placing. The panel is placed by measuring CHROME over
+  the canvas, never a layer (`_asmPlacePanel`: the live map measured as a
+  toolbar put it off-screen), and is refilled after every undo and redo
+  (`_asmPanelSync`, from the redo module's `paint()`). With no pad the
+  battery is the handle that moves the whole assembly. A grid of units is
+  spaced by the yard that is DRAWN, measured on a throwaway unit
+  (`_doPlaceBesPadGrid`), never an estimate. Nothing downstream invents a
+  slab: the structural pad detail (`_sPadDims`), the BOM's pad line and the
+  render prompt (`siteFacts().bess`) read the drawn pads. Buildable Area's
+  setback is typed and kept on the traced boundary (`buildSetbackFt`), a
+  battery's yard is spent ground, and View › Parcel Lines' record can BE the
+  boundary (`OmegaParcels.useAsBoundary()`: one polyline through the live
+  map's projection, never the owner, never twice, "not a survey").
+  `scripts/tests/tsitemapsiting.js`.
 - Parcel layers: `omega-parcel-sources.js` is the ONE list of public county
   and state parcel services. The editor's View › Parcel Lines draws them on
   the map and `api/parcel.js` asks the same counties for a point; a county

@@ -9,7 +9,7 @@
    (api/_lib/circuit-attribution.js) share. The Cloudflare worker in
    workers/ does the same job on its own host and is deployed separately.
 
-   THE SERVICE NAME ROTATES MONTHLY (JUN2026 -> SEP2026 ...). When every
+   THE SERVICE NAME ROTATES (JUN2026 -> SEP2026 -> DEC2026 ...). When every
    circuit reads "unknown" at once, this constant is the first thing to
    check: search exelonutilities.maps.arcgis.com for "ComEd BESS Hosting
    Capacity" and take the current FeatureServer URL. Layers 71-75 have kept
@@ -17,19 +17,52 @@
    circuit, 71-74 are township-block grains. */
 'use strict';
 
-var SERVICE = 'https://utility.arcgis.com/usrsvcs/servers/2ee23dc46a374272ac3fe1528a451819/rest/services/ComEd_BESS_Hosting_Capacity_SEP2026/FeatureServer';
+var SERVICE = 'https://utility.arcgis.com/usrsvcs/servers/a4c420d9dff7498daedc34934944860d/rest/services/ComEd_BESS_Hosting_Capacity_DEC2026/FeatureServer';
 /* CONFIRMED LIVE. ComEd does not publish a new name every month (JUN2026 was
-   followed by SEP2026), so a name behind the calendar is not by itself stale.
-   This is the day the service was last ASKED and answered under this name
-   with no later month's name published. 2026-12-08: SEP2026 answers
-   ("ComEd BESS Hosting Capacity updated September 2026"); OCT2026, NOV2026
-   and DEC2026 are "Invalid URL". The data check (analysis-checks.js
+   followed by SEP2026, then DEC2026), so a name behind the calendar is not
+   by itself stale. This is the day the service was last ASKED and answered
+   under this name. The data check (analysis-checks.js
    freshness.comed-service) accepts a name behind the calendar only while
    this reading is recent, so it still fails when nobody has looked. Move the
-   date only after asking the service again. */
-var SERVICE_CONFIRMED = '2026-12-08';
-var REFERER = 'https://exelonutilities.maps.arcgis.com/apps/webappviewer/index.html?id=c4068de162b943c9bd81fe4c4fbfe0ea';
-var ORIGIN = 'https://exelonutilities.maps.arcgis.com';
+   date only after asking the service again.
+
+   2026-12-22: THE DECEMBER PUBLICATION MOVED THREE THINGS AT ONCE, and the
+   September service stopped answering (403 GWM_0003 on every request, where
+   a retired name used to say "Invalid URL"), so every circuit read "not read
+   yet" and the map drew nothing:
+     the gateway item  2ee23dc4... -> a4c420d9... ("ComEd HC BESS DEC2026
+                       2ndService", owner e087224_ComEd on ArcGIS Online)
+     the app           the Web AppBuilder viewer -> an Experience Builder
+                       app; the gateway answers only with ITS address as the
+                       Referer (the service root answers nobody; layers do)
+     the fields        Feeder -> FDR, Feeder_N -> FDR_N, Feeder_Q -> FDR_Q
+                       (SS_N, BESS_HC, PV_HC_kW, EV_HC_kW, Queue_RD kept;
+                       layers 71-75 kept their meaning)
+   To find the next one: search www.arcgis.com/sharing/rest/search for
+   "ComEd Hosting Capacity", newest first; the Feature Service item's url is
+   the service and the "Web Experience" item beside it is the Referer. */
+var SERVICE_CONFIRMED = '2026-12-22';
+var REFERER = 'https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c';
+var ORIGIN = 'https://experience.arcgis.com';
+/* THE NAMES EVERY READER KNOWS -> THE NAMES COMED PUBLISHES NOW. Translated
+   here and nowhere else: url() rewrites a query on its way out, legacy()
+   gives a reply the old names back beside the new, so the pages, the stored
+   readings and the tests keep one vocabulary across a rename. */
+var RENAMED = { Feeder: 'FDR', Feeder_N: 'FDR_N', Feeder_Q: 'FDR_Q' };
+var FIELD_PARAMS = { outFields: 1, where: 1, orderByFields: 1, groupByFieldsForStatistics: 1, outStatistics: 1 };
+function outbound(v) {
+  return String(v).replace(/\b(Feeder_N|Feeder_Q|Feeder)\b/g, function (m) { return RENAMED[m]; });
+}
+function legacy(j) {
+  if (!j || typeof j !== 'object') return j;
+  (j.features || []).forEach(function (f) {
+    var a = f && (f.attributes || f.properties); if (!a) return;
+    Object.keys(RENAMED).forEach(function (old) {
+      if (a[old] === undefined && a[RENAMED[old]] !== undefined) a[old] = a[RENAMED[old]];
+    });
+  });
+  return j;
+}
 var UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 var ATTRIB_LAYER = 75;
 var NEAREST_M = 46;   /* the desktop tool's attribution radius: ComEd's own viewer resolves an address with a 150 ft buffer */
@@ -47,7 +80,7 @@ function url(path, params) {
   var p = safePath(path);
   if (p === null) throw new Error('path not allowed');
   var qs = Object.keys(params || {}).filter(function (k) { return k !== 'path'; }).map(function (k) {
-    return encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]));
+    return encodeURIComponent(k) + '=' + encodeURIComponent(FIELD_PARAMS[k] ? outbound(params[k]) : String(params[k]));
   }).join('&');
   if (!/(^|&)f=/.test(qs)) qs = (qs ? qs + '&' : '') + 'f=json';
   return SERVICE + (p ? '/' + p : '') + '?' + qs;
@@ -60,7 +93,7 @@ async function fetchJson(target, ms) {
     var r = await fetch(target, { headers: headers(), signal: ctl.signal, redirect: 'error' });
     var text = await r.text(), j;
     try { j = JSON.parse(text); } catch (e) { throw new Error('ComEd answered with something other than JSON (HTTP ' + r.status + ')'); }
-    return j;
+    return legacy(j);
   } finally { clearTimeout(t); }
 }
 
@@ -79,4 +112,4 @@ function pointQueryUrl(lat, lon, layer, distance) {
   return url((layer || ATTRIB_LAYER) + '/query', q);
 }
 module.exports = { SERVICE: SERVICE, SERVICE_CONFIRMED: SERVICE_CONFIRMED, REFERER: REFERER, ORIGIN: ORIGIN, ATTRIB_LAYER: ATTRIB_LAYER, NEAREST_M: NEAREST_M,
-  safePath: safePath, url: url, headers: headers, fetchJson: fetchJson, pointQueryUrl: pointQueryUrl };
+  RENAMED: RENAMED, legacy: legacy, safePath: safePath, url: url, headers: headers, fetchJson: fetchJson, pointQueryUrl: pointQueryUrl };

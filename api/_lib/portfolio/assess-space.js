@@ -98,11 +98,15 @@ function measure(ring, buildings, opts) {
   if (!Array.isArray(ring) || ring.length < 3) return { v: VERSION, ok: false, reason: 'the parcel record carries no outline' };
   try {
     var origin = { lat: ring[0][0], lng: ring[0][1] }, raw = SF.toLocal(ring, origin), ang = longestEdgeAngle(raw), lot = rotate(raw, ang), lotSqFt = SF.areaFt2(lot);
-    var read = !!(buildings && buildings.ok === true && Array.isArray(buildings.list)), polys = [], bSqFt = 0;
-    if (read) buildings.list.slice(0, MAX_BUILDINGS).forEach(function (b) {
+    var read = !!(buildings && buildings.ok === true && Array.isArray(buildings.list)), polys = [], bSqFt = 0, onN = 0, offN = 0;
+    /* A building may carry its own clearance (`clearFt`), and one that is NOT on the lot (`off: true`: a neighbour's
+       house a setback is measured from) keeps ground clear of it without being counted as the lot's own. */
+    if (read) buildings.list.forEach(function (b) {
       if (!b || !Array.isArray(b.ring) || b.ring.length < 3) return;
+      var off = b.off === true; if (off ? offN >= MAX_BUILDINGS : onN >= MAX_BUILDINGS) return;
       var p = rotate(SF.toLocal(b.ring, origin), ang), a = SF.areaFt2(p); if (!(a > 0)) return;
-      polys.push({ poly: p, box: SF.bbox(p) }); bSqFt += a;
+      var own = num(b.clearFt); polys.push({ poly: p, box: SF.bbox(p), clear: own != null && own >= 0 && own <= 1000 ? own : clearFt });
+      if (off) offN++; else { onN++; bSqFt += a; }
     });
     var ras = SF.buildable(lot, { setbackFt: setback, gridFt: opts.gridFt });
     var g = ras.gridFt, cells = 0;
@@ -110,15 +114,15 @@ function measure(ring, buildings, opts) {
       if (!ras.grid[r][c]) continue;
       var x = ras.x0 + (c + 0.5) * g, y = ras.y0 + (r + 0.5) * g;
       for (var k = 0; k < polys.length; k++) {
-        var bx = polys[k].box;
-        if (x < bx.minX - clearFt || x > bx.maxX + clearFt || y < bx.minY - clearFt || y > bx.maxY + clearFt) continue;
-        if (SF.inside(polys[k].poly, x, y) || SF.distToBoundary(polys[k].poly, x, y) < clearFt) { ras.grid[r][c] = 0; break; }
+        var bx = polys[k].box, cf = polys[k].clear;
+        if (x < bx.minX - cf || x > bx.maxX + cf || y < bx.minY - cf || y > bx.maxY + cf) continue;
+        if (SF.inside(polys[k].poly, x, y) || SF.distToBoundary(polys[k].poly, x, y) < cf) { ras.grid[r][c] = 0; break; }
       }
       if (ras.grid[r][c]) cells++;
     }
     var rect = SF.largestRect(ras);
-    return { v: VERSION, ok: true, lotSqFt: Math.round(lotSqFt), buildings: read ? { read: true, count: polys.length, sqFt: Math.round(Math.min(bSqFt, lotSqFt)), source: String(buildings.source || 'building footprints').slice(0, 60) } : { read: false, reason: String(buildings && buildings.reason || 'the building footprints were not read').slice(0, 160) },
-      openSqFt: Math.round(Math.max(0, lotSqFt - (read ? Math.min(bSqFt, lotSqFt) : 0))), setbackFt: setback, buildingClearFt: clearFt,
+    return { v: VERSION, ok: true, lotSqFt: Math.round(lotSqFt), buildings: read ? { read: true, count: onN, sqFt: Math.round(Math.min(bSqFt, lotSqFt)), source: String(buildings.source || 'building footprints').slice(0, 60) } : { read: false, reason: String(buildings && buildings.reason || 'the building footprints were not read').slice(0, 160) },
+      openSqFt: Math.round(Math.max(0, lotSqFt - (read ? Math.min(bSqFt, lotSqFt) : 0))), setbackFt: setback, buildingClearFt: clearFt, neighbours: offN || undefined,
       clear: { sqFt: Math.round(cells * g * g), rect: rect ? { wFt: Math.round(Math.max(rect.w, rect.h)), dFt: Math.round(Math.min(rect.w, rect.h)) } : null, runs: runs(ras), gridFt: g, coarsened: ras.coarsened === true } };
   } catch (e) { return { v: VERSION, ok: false, reason: String(e && e.message || e).slice(0, 160) }; }
 }

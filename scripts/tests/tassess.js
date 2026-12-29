@@ -131,6 +131,14 @@ test('A02 power: no peak on file is a CEILING, said, with the verification that 
 test('A03 power: the utility’s published hosting figure rides beside the site’s own and flags a size above it; the substation and the utility are the screen’s', function () {
   var p = A.powerOf({ serviceCapacityKw: 1500 }, { hosting: { coverage: 'read', loadKw: 900, circuit: 'F0297' }, power: { substation: 'Bondurant', kv: 69, distanceMi: 1.4 }, utility: { name: 'MidAmerican Energy' } });
   assert.equal(p.hosting.loadKw, 900); assert.ok(p.flags.some(function (f) { return /published load hosting figure \(900 kW, F0297\)/.test(f); }));
+  /* every side the utility publishes rides along; a generation-only figure is never read as load (2026-12-10) */
+  var pg = A.powerOf({ serviceCapacityKw: 1500 }, { hosting: { coverage: 'read', loadKw: null, genKw: 400, storageKw: null, circuit: 'L1', source: 'Dominion hosting capacity', band: { text: 'Up to 1 MW' }, verify: null, direct: true } });
+  assert.equal(pg.hosting.genKw, 400); assert.equal(pg.hosting.loadKw, null); assert.equal(pg.hosting.band, 'Up to 1 MW');
+  assert.ok(pg.flags.some(function (f) { return /published generation hosting figure \(400 kW, L1\).*may limit what a battery sends back/.test(f); }));
+  assert.ok(!pg.flags.some(function (f) { return /load hosting figure/.test(f); }));
+  /* no figure from the utility's own feed: Verify, named in what to verify, never a number */
+  var pv = A.powerOf({ serviceCapacityKw: 1500 }, { hosting: { coverage: 'no-public-map', direct: false, verify: 'Verify with Appalachian Power: no hosting capacity figure was read from the utility’s own feed at this point.' } });
+  assert.equal(pv.hosting, undefined); assert.ok(/^Verify with Appalachian Power/.test(pv.hostingVerify.words)); assert.ok(pv.verify.some(function (v) { return v.key === 'power-hosting'; }));
   assert.equal(p.substation.name, 'Bondurant'); assert.equal(p.utility, 'MidAmerican Energy'); assert.equal(p.availableKw, 1500);
 });
 test('A04 compute: the shelf is 75, 150, 350, 500 and 750 kW and 1 MW of IT at the meter; ONE right-sized pod a site, never a row of small ones; only the 1 MW Micro pod repeats; the chiller’s share of the meter load and the pad are said', function () {

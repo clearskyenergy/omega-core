@@ -184,6 +184,7 @@
     <button type="button" id="ba-run" class="run" title="Assess each selected site: the free power and the transformer, compute, a battery and fast charging with their returns, then the Grid Atlas and parcel screens and the shovel-ready score">Run</button>
     <span class="menu"><button type="button" id="ba-approve" aria-haspopup="true" title="Approve the selected sites for pre-development: one use or a hybrid">Approve for pre-dev ▾</button></span>
     <span class="menu"><button type="button" id="ba-partner" aria-haspopup="true" title="The company these sites come from">Partner ▾</button></span>
+    <button type="button" id="ba-crm" title="Track the selected sites in the CRM, at Pre-development: owner contacted, LOA, ESA, host agreement, drawing, EPC, interconnection, NTP, energized. A site approved for pre-development is sent by itself.">Send to CRM</button>
     <button type="button" id="ba-editor" title="One Site Map project per site; a site that already has one opens it">Open in Site Map</button>
     <button type="button" id="ba-design" title="Read each site's Site Map project (the units, chargers, battery, solar and the cost run) and run the compute model on it by itself, so the IRR follows the design. An Omega-Core skid runs on its own meter and its own numbers.">Sync Site Map</button>
     <button type="button" id="ba-finance" title="One deal per site on the finance marketplace">Send to marketplace</button>
@@ -341,10 +342,13 @@
   function needsVerification(s) { return s.meterOwned == null || unk(s.termYearsRemaining); }
   function siteHref(s) { return '/site-crm.html?site=' + encodeURIComponent(s.id); }
   function editorHref(s) { return '/editor.html?id=' + encodeURIComponent(s.projectId); }
+  /* the site's record in the CRM (the Site Finder's CRM tab), opened on it */
+  function crmHref(s) { return '/clearsky-sitefinder.html#crm' + (s && s.crmSiteId ? '=' + encodeURIComponent(s.crmSiteId) : ''); }
   function dealHref(s) { return '/finance#deal=' + encodeURIComponent(s.finProjectId) + '&tab=market'; }
   function linkChips(s) {
     var h = '';
     if (s.projectId) h += '<a href="' + editorHref(s) + '" data-stop title="Open this site’s project in Site Map">Site Map ↗</a>';
+    if (s.crmSiteId) h += '<a href="' + crmHref(s) + '" data-stop title="This site in the CRM: its stage, its owner and what is next">CRM ↗</a>';
     h += '<a href="' + atlasHref(s) + '" data-stop title="Grid Atlas at this address">Atlas ↗</a>';
     if (s.latestModel) h += '<a href="' + deckHref(s) + '" data-stop title="The investor deck from the compute model">Deck ↗</a>';
     if (s.finProjectId) h += '<a href="' + dealHref(s) + '" data-stop title="The deal on the finance marketplace">' + (s.capital && s.capital.funded ? 'Funded' : s.finProjectStatus === 'draft' ? 'Draft deal' : 'Marketplace') + ' ↗</a>';
@@ -695,6 +699,7 @@
       if (one && one.projectId) window.location.href = '/editor.html?id=' + encodeURIComponent(one.projectId);
     });
   });
+  byId('ba-crm').addEventListener('click', function () { act('send-to-crm'); });
   byId('ba-run').addEventListener('click', function () { runAssessment(selected().filter(function (s) { return !s.archived; }).map(function (s) { return s.id; })); });
   byId('ba-approve').addEventListener('click', function () {
     function go(uses) { return function () { act('assess-approve', { uses: uses }); }; }
@@ -995,6 +1000,7 @@
     }
     html += '<div class="dr-sec">Hand-offs</div><div class="dr-facts">' +
       fact('Site Map', s.projectId ? '<a href="' + editorHref(s) + '" style="color:var(--ows-brand-ink)">Open the project ↗</a>' : '<span class="t-mut">Not in the editor yet</span>') +
+      fact('CRM', s.crmSiteId ? '<a href="' + crmHref(s) + '" style="color:var(--ows-brand-ink)">Open in the CRM ↗</a>' : '<span class="t-mut">Not tracked yet: Send to CRM, or approve it for pre-development</span>') +
       fact('Grid Atlas', '<a href="' + atlasHref(s) + '" style="color:var(--ows-brand-ink)">' + (s.address || s.city ? 'Open at this address ↗' : 'Open ↗') + '</a>') +
       fact('Investor deck', lm ? '<a href="' + deckHref(s) + '" style="color:var(--ows-brand-ink)">Open the deck ↗</a>' : '<span class="t-mut">After the compute model runs</span>') +
       (FUNDING ? '' : fact('Finance marketplace', s.finProjectId ? '<a href="' + dealHref(s) + '" style="color:var(--ows-brand-ink)">' + (s.finProjectStatus === 'draft' ? 'Draft deal' : 'Open deal') + ' ↗</a>' : '<span class="t-mut">Not sent yet</span>')) + '</div>';

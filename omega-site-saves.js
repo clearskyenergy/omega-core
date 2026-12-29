@@ -4,6 +4,8 @@
  * init(orgId, FirebaseUser, cb[, db]); detach() on sign-out.
  * list/get/isSaved; save(record, cb); update/patch(id, fields, cb);
  * remove(id[, {status, note}], cb); onChange(fn) -> unsubscribe.
+ * track(id, change, cb): the pipeline (omega-site-pipeline.js) — a step, the
+ * stage, the assignee, the battery size or a note, logged in the same write.
  * searches.list/get/save/remove; migrate(cb) imports only explicitly scoped
  * browser records. Untagged legacy cs.savedSites is never auto-imported.
  *
@@ -341,6 +343,15 @@
     if (!existing) throw fail("NO_SUCH_SITE", "Save the site before updating or removing it.");
     var body = { orgId: ORG, siteId: sid, updatedAt: stamp(),
       status: rec.status || existing.status || DEFAULT_STATUS };
+    if (kind === "track") {
+      /* The pipeline: one change and its log row, in this one write. */
+      var P = root.OmegaSitePipeline;
+      if (!P) throw fail("NO_PIPELINE", "omega-site-pipeline.js is not loaded.");
+      if (existing.saved === false) throw fail("NO_SUCH_SITE", "Star the site before tracking it.");
+      var change = P.apply(existing, rec, { email: ME.email, name: ME.name });
+      if (change) Object.keys(change.fields).forEach(function (k) { body[k] = change.fields[k]; });
+      return clean(body);
+    }
     if (kind === "remove") {
       body.saved = false; body.unsavedAt = now(); body.unsavedBy = ME.email;
     } else {
@@ -487,6 +498,11 @@
   }
   S.save = function (rec, cb) { mutate("save", null, rec, cb); };
   S.update = S.patch = function (id, fields, cb) { mutate("update", id, fields, cb); };
+  /* The pipeline's one writer: a step, the stage, the assignee, the battery
+     size or a note, with its activity row, in one transaction.
+     change is omega-site-pipeline.js apply()'s. */
+  S.track = function (id, change, cb) { mutate("track", id, change, cb); };
+  S.me = function () { return { email: ME.email || "", name: ME.name || "" }; };
   S.remove = function (id, opts, cb) {
     if (typeof opts === "function") { cb = opts; opts = {}; }
     mutate("remove", id, opts || {}, cb);

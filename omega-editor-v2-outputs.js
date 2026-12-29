@@ -15,6 +15,7 @@
 
   var E = root.OmegaEditorV2Electrical;
   var Sheets = root.OmegaEditorV2Sheets;
+  var Ten = root.OmegaEditorV2TenPct;
   var session = null;
   var panelState = null;
 
@@ -57,6 +58,84 @@
     });
   }
 
+  /* ── The 10% design set ───────────────────────────────────────────────
+     Three photos, each fetched for the exact box its sheet draws (vicinity,
+     site, BESS). The set uses a photo only on the box it was fetched for,
+     so a drawing that changed since prints without one until it is read
+     again. */
+  function tenKey(view) {
+    var b = view && view.box;
+    return b ? [b.minX, b.minY, b.maxX, b.maxY].map(function (v) { return v.toFixed(2); }).join(',') : '';
+  }
+  function buildTen(s) {
+    return Ten.build(s.doc, { size: s.size, date: today(), catalog: s.api.catalog || {}, images: s.tenImages || {} });
+  }
+  function loadTen(s, done) {
+    var A = root.OmegaEditorV2Aerial;
+    if (!s || !Ten || !A || !A.fetchBox || !A.wanted(s.doc) || !aerialOn(s)) { if (done) done(); return; }
+    var views = Ten.boxes(s.doc, s.size), keys = ['vicinity', 'site', 'bess'], left = 0;
+    s.tenImages = s.tenImages || {};
+    s.tenTried = s.tenTried || {};
+    keys.forEach(function (key) {
+      var view = views[key], id = key + ':' + s.size + ':' + tenKey(view);
+      if (!view || s.tenTried[id]) return;
+      s.tenTried[id] = true;
+      left++;
+      A.fetchBox(s.doc, view.box, function (err, img) {
+        /* kept only if the sheet still draws this box; else it is asked again */
+        var now = Ten.boxes(s.doc, s.size)[key];
+        if (!err && img && now && tenKey(now) === tenKey(view)) s.tenImages[key] = img;
+        else if (!err) delete s.tenTried[id];
+        left--;
+        if (!left && done) done();
+      }, view.px[0], view.px[1]);
+    });
+    if (!left && done) done();
+  }
+  function tenReady(s) {
+    return Ten ? Ten.ready(s.doc, s.api.catalog || {}) : { ready: false, summary: 'The 10% design set did not load.' };
+  }
+  function exportTen(s, kind) {
+    if (!tenReady(s).ready) return;
+    loadTen(s, function () {
+      var built = buildTen(s);
+      var base = s.api.fileBase ? s.api.fileBase() : 'site-plan';
+      if (kind === 'dxf') s.api.download(base + '-10pct-design-' + s.size + '.dxf', 'application/dxf', Sheets.toDxf(built));
+      else s.api.download(base + '-10pct-design-' + s.size + '.pdf', 'application/pdf', Sheets.toPdf(built));
+    });
+  }
+  /* What only a person knows about the project, typed once and kept on the
+     drawing. A blank stays blank: the set prints it as not on the project. */
+  function tenForm(s) {
+    var details = el('details', { className: 'out-details', id: 'out-tenpct-details' });
+    details.appendChild(el('summary', null, '10% design details'));
+    details.appendChild(el('p', { className: 'out-note' }, 'The 10% design prints only what is on the drawing and the project. Enter what you have verified. A blank prints as not on the project. Save the project to keep these.'));
+    var form = el('form'), grid = el('div', { className: 'out-fields' }), fields = [];
+    var cur = (s.doc.drawing && s.doc.drawing.tenPct) || {};
+    Ten.FIELDS.forEach(function (spec) {
+      var label = el('label', null, spec[1]), input = el('input', { type: spec[2] === 'number' ? 'number' : 'text', 'aria-label': spec[1] });
+      input.value = cur[spec[0]] == null ? '' : cur[spec[0]];
+      if (spec[2] === 'number') input.step = 'any'; else input.maxLength = 200;
+      label.appendChild(input); grid.appendChild(label); fields.push({ key: spec[0], number: spec[2] === 'number', input: input });
+    });
+    form.appendChild(grid);
+    form.appendChild(el('button', { type: 'submit', className: 'btn' }, 'Apply 10% details'));
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var drawing = JSON.parse(JSON.stringify(s.doc.drawing || {})), next = {};
+      fields.forEach(function (f) {
+        var value = f.input.value.trim();
+        if (value === '') return;
+        if (f.number && !isFinite(Number(value))) return;
+        next[f.key] = f.number ? Number(value) : value;
+      });
+      drawing.tenPct = next;
+      s.api.updateMeta({ drawing: drawing });
+    });
+    details.appendChild(form);
+    return details;
+  }
+
   function aerialOn(s) {
     return !(s.doc.drawing && s.doc.drawing.aerial === false);
   }
@@ -68,6 +147,7 @@
     else s.doc.drawing = drawing;
     s.underlay = null;
     s.aerialUnavailable = false;
+    if (on && s.which === 'tenpct') { loadTen(s, rerender); return; }
     if (on) loadAerial(s, rerender);
     else rerender();
   }
@@ -88,14 +168,16 @@
   }
 
   function open(api) {
-    var which = api.which === 'sld' ? 'sld' : (api.which === 'set' ? 'set' : 'list');
+    var which = api.which === 'sld' ? 'sld' : (api.which === 'tenpct' && Ten ? 'tenpct' : (api.which === 'set' ? 'set' : 'list'));
     session = stateFor(api, panelState);
     session.mode = which === 'list' ? 'list' : 'preview';
     session.page = 0;
-    session.which = which === 'sld' ? 'sld' : 'set';
+    session.which = which === 'sld' ? 'sld' : (which === 'tenpct' ? 'tenpct' : 'set');
+    if (panelState && panelState.tenImages) { session.tenImages = panelState.tenImages; session.tenTried = panelState.tenTried; }
     render();
     var dlg = $('dlg-outputs');
     if (dlg && !dlg.open) dlg.showModal();
+    if (session.which === 'tenpct') { if (aerialOn(session)) loadTen(session, render); return; }
     if (aerialOn(session)) loadAerial(session, render);
   }
 
@@ -164,6 +246,14 @@
       exportButton('PDF', 'btn primary', ready, function () { exportSet(s, 'pdf', ready); }, 'out-permit-pdf'),
       exportButton('DXF', 'btn', ready, function () { exportSet(s, 'dxf', ready); }, 'out-permit-dxf')
     ]));
+    if (Ten) {
+      var ten = tenReady(s);
+      host.appendChild(panelRow('out-tenpct', '10% design', 'Cover, general notes, site layout, BESS layout, single-line, three-line and specifications. Read from the drawing and the project; a value that is not there prints as not on the project.', [
+        button('Preview', 'btn', function () { preview(s, 'tenpct'); }, 'btn-tenpct'),
+        exportButton('PDF', 'btn primary', ten, function () { exportTen(s, 'pdf'); }, 'out-tenpct-pdf'),
+        exportButton('DXF', 'btn', ten, function () { exportTen(s, 'dxf'); }, 'out-tenpct-dxf')
+      ]));
+    }
     host.appendChild(panelRow('out-sld', 'One-line', 'Sheet E-002 on its own, generated from the placed equipment.', [
       button('Preview', 'btn', function () { preview(s, 'sld'); }, 'btn-sld'),
       exportButton('PDF', 'btn primary', ready, function () { exportSld(s, ready); }, 'out-sld-pdf')
@@ -181,6 +271,7 @@
     sheet.appendChild(aerialToggle(s, renderPanel));
     host.appendChild(sheet);
     if (s.api.updateMeta) host.appendChild(detailsForm(s));
+    if (Ten && s.api.updateMeta) host.appendChild(tenForm(s));
 
     host.appendChild(panelRow('out-handoff', 'Hand off', 'The same saved project, opened in the next tool.', [
       button('Open in OMEGA Prime', 'btn', function () { if (s.api.handoff) s.api.handoff('prime'); }, 'btn-prime'),
@@ -320,6 +411,12 @@
     var note = s.underlay
       ? ('Imagery: ' + (A && A.ATTRIBUTION ? A.ATTRIBUTION : 'U.S. Geological Survey') + '.')
       : (s.aerialUnavailable ? 'Aerial imagery was not available.' : (box.checked ? 'The photo is loading.' : 'The photo is off. The plan stays linework.'));
+    if (s.which === 'tenpct') {
+      var got = s.tenImages && (s.tenImages.vicinity || s.tenImages.site || s.tenImages.bess);
+      note = got
+        ? ('Imagery: ' + (A && A.ATTRIBUTION ? A.ATTRIBUTION : 'U.S. Geological Survey') + '. Each photo is drawn on the box it was read for.')
+        : (box.checked ? 'A sheet prints its photo once it has been read. A sheet without one says so.' : 'The photo is off. The plans stay linework.');
+    }
     line.appendChild(el('p', { className: 'out-note' }, note));
     return line;
   }
@@ -345,7 +442,7 @@
   }
 
   function pagesFor(built) {
-    if (session.which !== 'sld') return built.pages;
+    if (session.which !== 'sld') return built.pages;   /* the permit set, or the 10% design set */
     var i, out = [];
     for (i = 0; i < built.pages.length; i++) {
       if (built.pages[i].number.indexOf('E-002') === 0) out.push(built.pages[i]);
@@ -354,7 +451,7 @@
   }
 
   function renderPreview(body) {
-    var built = buildSet(session);
+    var built = session.which === 'tenpct' ? buildTen(session) : buildSet(session);
     var pages = pagesFor(built);
     if (session.page >= pages.length) session.page = pages.length - 1;
     if (session.page < 0) session.page = 0;
@@ -370,10 +467,11 @@
     if (session.page >= pages.length - 1) next.disabled = true;
     bar.appendChild(prev);
     bar.appendChild(next);
-    var ready = E.readiness(session.doc, session.api.catalog || {});
     var s = session;
+    var ready = s.which === 'tenpct' ? tenReady(s) : E.readiness(session.doc, session.api.catalog || {});
     bar.appendChild(exportButton('Export PDF', 'btn primary', ready, function () {
-      if (s.which === 'sld') exportSld(s, ready); else exportSet(s, 'pdf', ready);
+      if (s.which === 'tenpct') exportTen(s, 'pdf');
+      else if (s.which === 'sld') exportSld(s, ready); else exportSet(s, 'pdf', ready);
     }));
     body.appendChild(bar);
     if (session.which !== 'sld') body.appendChild(aerialToggle(session, render));
@@ -418,7 +516,7 @@
     else bind();
   }
 
-  var api = { open: open, panel: panel, hidePanel: hidePanel, sync: sync, isOpen: isOpen, close: close, VERSION: 'editor-v2-outputs/2' };
+  var api = { open: open, panel: panel, hidePanel: hidePanel, sync: sync, isOpen: isOpen, close: close, VERSION: 'editor-v2-outputs/3' };
   root.OmegaEditorV2Outputs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : global);
