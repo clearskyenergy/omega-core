@@ -21,7 +21,7 @@ function object(name){
 }
 var funcs=['_bespadModels','_padCurrentSpec','_openPadConfig','_fillPadModels','_padModelChange','_padScaleNote',
   '_padReadSpec','_padModalCancel','_padModalConfirm','_doPlaceBesPadGrid','_doPlaceBesPad','_asmElecFromSpec',
-  '_asmAuxSpecs','_cbChecked','_padAsmToggle','_placeBesPad','applyBMCatalog'].map(fn).join('\n');
+  '_asmAuxSpecs','_asmPartsBBoxPx','_cbChecked','_padAsmToggle','_placeBesPad','applyBMCatalog'].map(fn).join('\n');
 var padStart=ed.indexOf('<!-- BESS pad picker modal -->'), padEnd=ed.indexOf('<!-- Parking stalls picker modal -->',padStart);
 assert(padStart>=0&&padEnd>padStart,'actual pad markup');
 var fields=['name','mfr','model','kwh','usable','kw','dur','dcv','eqcost','inv','ikva','xfmr','disco','notes','acv','qty'].map(function(n){return '<input id="bm-'+n+'">';}).join('');
