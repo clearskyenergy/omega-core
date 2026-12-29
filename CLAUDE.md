@@ -2221,9 +2221,19 @@ working; only what a person reads says Omega Maximus.
   never a hold) and prints no product or tenant name of its own.
   `scripts/tests/teditorv2tenpct.js` (in `test:editor-v2-outputs`) fails on
   any supplied value; `check:editor-v2` types a developer and reads it back
-  out of the PDF. Not built: a PowerPoint export, per-meter systems on the
-  single-line (the model has one service), and the manufacturer's datasheet
-  page (DS 1.0 lists what is on file and asks for the selected hardware's).
+  out of the PDF. **The same day** (Tommy: "get it all done"): the row has a
+  **PowerPoint** button (`Sheets.toPptx`: the sheet ops as editable lines,
+  boxes, text and photos, a slide a sheet at the sheet's own size, written
+  as a stored ZIP with no library); **a system a meter** on EE 1.2 when a
+  person types how many battery units are on each meter (`Ten.systems`:
+  units in tag order, each system rated by `E.analyze` on its own units,
+  keeping the plan's tags; counts that do not add up to the drawing draw
+  one system and the sheet says why; a meter number is never supplied); and
+  **protection settings** printed only as typed, a line each, with the
+  source typed (`Ten.tripRows`; nothing typed, no table). Not built: the
+  manufacturer's datasheet page (DS 1.0 lists what is on file and asks for
+  the selected hardware's), and a per-unit choice of meter (the split is by
+  tag order).
 - **A guided build draws the enclosures the energy needs** (2026-12-29: the
   BESS, topology, compute and engineering builds drew ONE 20 × 8 ft box for
   any battery from 50 kW to 20 MW). `api/_lib/guided-build.js` `BESS_REF` is

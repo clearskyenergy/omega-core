@@ -88,7 +88,7 @@
         else if (!err) delete s.tenTried[id];
         left--;
         if (!left && done) done();
-      }, view.px[0], view.px[1]);
+      }, view.px[0], view.px[1], !!view.detail);
     });
     if (!left && done) done();
   }
@@ -100,7 +100,8 @@
     loadTen(s, function () {
       var built = buildTen(s);
       var base = s.api.fileBase ? s.api.fileBase() : 'site-plan';
-      if (kind === 'dxf') s.api.download(base + '-10pct-design-' + s.size + '.dxf', 'application/dxf', Sheets.toDxf(built));
+      if (kind === 'pptx') s.api.download(base + '-10pct-design-' + s.size + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', new Blob([Sheets.toPptx(built)], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
+      else if (kind === 'dxf') s.api.download(base + '-10pct-design-' + s.size + '.dxf', 'application/dxf', Sheets.toDxf(built));
       else s.api.download(base + '-10pct-design-' + s.size + '.pdf', 'application/pdf', Sheets.toPdf(built));
     });
   }
@@ -113,9 +114,11 @@
     var form = el('form'), grid = el('div', { className: 'out-fields' }), fields = [];
     var cur = (s.doc.drawing && s.doc.drawing.tenPct) || {};
     Ten.FIELDS.forEach(function (spec) {
-      var label = el('label', null, spec[1]), input = el('input', { type: spec[2] === 'number' ? 'number' : 'text', 'aria-label': spec[1] });
+      var label = el('label', null, spec[1]), input = spec[2] === 'lines'
+        ? el('textarea', { 'aria-label': spec[1], rows: 5 })
+        : el('input', { type: spec[2] === 'number' ? 'number' : 'text', 'aria-label': spec[1] });
       input.value = cur[spec[0]] == null ? '' : cur[spec[0]];
-      if (spec[2] === 'number') input.step = 'any'; else input.maxLength = 200;
+      if (spec[2] === 'number') input.step = 'any'; else input.maxLength = spec[2] === 'lines' ? 1500 : 200;
       label.appendChild(input); grid.appendChild(label); fields.push({ key: spec[0], number: spec[2] === 'number', input: input });
     });
     form.appendChild(grid);
@@ -248,9 +251,10 @@
     ]));
     if (Ten) {
       var ten = tenReady(s);
-      host.appendChild(panelRow('out-tenpct', '10% design', 'Cover, general notes, site layout, BESS layout, single-line, three-line and specifications. Read from the drawing and the project; a value that is not there prints as not on the project.', [
+      host.appendChild(panelRow('out-tenpct', '10% design', 'Cover, general notes, site layout, BESS layout, single-line, three-line and specifications, as a PDF, an editable PowerPoint or a DXF. Read from the drawing and the project; a value that is not there prints as not on the project.', [
         button('Preview', 'btn', function () { preview(s, 'tenpct'); }, 'btn-tenpct'),
         exportButton('PDF', 'btn primary', ten, function () { exportTen(s, 'pdf'); }, 'out-tenpct-pdf'),
+        exportButton('PowerPoint', 'btn', ten, function () { exportTen(s, 'pptx'); }, 'out-tenpct-pptx'),
         exportButton('DXF', 'btn', ten, function () { exportTen(s, 'dxf'); }, 'out-tenpct-dxf')
       ]));
     }
@@ -422,7 +426,7 @@
     if (s.which === 'tenpct') {
       var got = s.tenImages && (s.tenImages.vicinity || s.tenImages.site || s.tenImages.bess);
       note = got
-        ? ('Imagery: ' + (A && A.ATTRIBUTION ? A.ATTRIBUTION : 'U.S. Geological Survey') + '. Each photo is drawn on the box it was read for.')
+        ? ('Imagery: ' + ['vicinity', 'site', 'bess'].map(function (k) { return s.tenImages[k] && s.tenImages[k].attribution; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join('; ') + '. Each photo is drawn on the box it was read for.')
         : (box.checked ? 'A sheet prints its photo once it has been read. A sheet without one says so.' : 'The photo is off. The plans stay linework.');
     }
     line.appendChild(el('p', { className: 'out-note' }, note));
@@ -524,7 +528,7 @@
     else bind();
   }
 
-  var api = { open: open, panel: panel, hidePanel: hidePanel, sync: sync, isOpen: isOpen, close: close, VERSION: 'editor-v2-outputs/3' };
+  var api = { open: open, panel: panel, hidePanel: hidePanel, sync: sync, isOpen: isOpen, close: close, VERSION: 'editor-v2-outputs/4' };
   root.OmegaEditorV2Outputs = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : global);

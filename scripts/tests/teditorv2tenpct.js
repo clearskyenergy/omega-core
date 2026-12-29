@@ -91,7 +91,7 @@ var fw = textOf(fb);
 check(fw.indexOf('POI AT 480 V (ASSUMED)') < 0 && fw.indexOf('POI AT 480 V') >= 0, 'an entered voltage is not called assumed');
 check(fw.indexOf('THE 2020 EDITION OF THE NATIONAL ELECTRICAL CODE') >= 0, 'the notes cite the entered edition');
 check(fw.indexOf('0.9375 MW / 3.75 MWh BESS') >= 0, 'the title is on the sheets');
-eq(Ten.FIELDS.length, 15, 'the details a person can enter');
+eq(Ten.FIELDS.length, 18, 'the details a person can enter');
 Ten.FIELDS.forEach(function (f) { check(/^[a-zA-Z0-9]+$/.test(f[0]) && f[1], 'a field has a key and a label: ' + f[0]); });
 
 /* ── a photo is drawn only on the box it was fetched for ─────────────── */
@@ -171,4 +171,107 @@ var mb = Ten.build(mixed, { date: '2026-12-29' });
 eq(mb.facts.unitKwh, null, 'unlike units have no per-unit rating');
 check(textOf(mb).indexOf('Varies. See DS 1.0') >= 0, 'and the table sends the reader to the schedule');
 
-console.log('teditorv2tenpct: ' + n + ' checks passed');
+/* ── a system a meter: typed, checked against the drawing, never guessed ── */
+function withDetails(t) {
+  var d = site({ name: 'Two meter site', address: '1 Test Road' }, { voltage: 480, phases: 3 }, { tenPct: t }, cabinets());
+  return Ten.build(d, { size: 'arch-d', date: '2026-12-29' });
+}
+var nUnits = built.facts.bessCount;
+check(nUnits >= 3, 'the sample has units to split');
+eq(built.systems, null, 'nothing typed: one system');
+var two = withDetails({ meterNos: '100000001, 100000002', unitsPerMeter: '1, ' + (nUnits - 1) });
+check(two.systems && two.systems.list && two.systems.list.length === 2, 'two meters make two systems');
+eq(two.pages[4]._systems, 2, 'and EE 1.2 draws both');
+eq(two.systems.list[0].count + two.systems.list[1].count, nUnits, 'every unit is on exactly one system');
+eq(Math.round((two.systems.list[0].kw + two.systems.list[1].kw) * 100), Math.round(two.facts.kw * 100), 'the systems add up to the site kW');
+eq(Math.round((two.systems.list[0].kwh + two.systems.list[1].kwh) * 100), Math.round(two.facts.kwh * 100), 'and to the site kWh');
+var tw = Sheets.pageText(two.pages[4]);
+check(tw.indexOf('METER NO. 100000001') >= 0 && tw.indexOf('METER NO. 100000002') >= 0, 'each system names its meter as typed');
+check(tw.indexOf('BESS-' + nUnits) >= 0, 'the second system keeps the units\' own tags');
+check(tw.indexOf('SYSTEMS BY METER') >= 0, 'the systems are tabled');
+var noMeter = withDetails({ unitsPerMeter: '1, ' + (nUnits - 1) });
+check(Sheets.pageText(noMeter.pages[4]).indexOf('METER NO. NOT ON THE PROJECT') >= 0, 'a meter number nobody typed is not supplied');
+var wrong = withDetails({ unitsPerMeter: '1, ' + nUnits });
+check(wrong.systems && wrong.systems.error && !wrong.systems.list, 'counts that do not match the drawing draw one system');
+check(Sheets.pageText(wrong.pages[4]).indexOf('ONE SYSTEM IS SHOWN') >= 0, 'and the sheet says why');
+check(withDetails({ unitsPerMeter: '1.5, 2' }).systems.error, 'a part unit is refused');
+eq(withDetails({ unitsPerMeter: String(nUnits) }).systems, null, 'one meter is one system');
+
+/* ── protection settings: as typed, with their source, or not at all ───── */
+var bw = Sheets.pageText(built.pages[4]);
+check(bw.indexOf('PROTECTION SETTINGS') < 0, 'no settings typed: no settings table');
+check(!/\b\d+(\.\d+)?\s*(PU|HZ)\b/.test(bw.toUpperCase()), 'and no pickup of the file\'s own');
+var trip = withDetails({ tripSource: 'Utility letter of 1 Jan', tripSettings: 'Function one, 1.1 pu, 2 s\nFunction two' });
+var pw = Sheets.pageText(trip.pages[4]);
+check(pw.indexOf('PROTECTION SETTINGS, AS ENTERED') >= 0 && pw.indexOf('FUNCTION ONE') >= 0 && pw.indexOf('1.1 PU') >= 0, 'typed settings print as typed');
+check(pw.indexOf('SOURCE: UTILITY LETTER OF 1 JAN') >= 0, 'with the source typed');
+eq(Ten.tripRows({ drawing: { tenPct: { tripSettings: 'Function two' } } })[0][1], '', 'a pickup nobody typed stays blank');
+check(Sheets.pageText(withDetails({ tripSettings: 'Function two' }).pages[4]).indexOf('SOURCE: NOT ON THE PROJECT') >= 0, 'and a missing source is said');
+
+/* ── PowerPoint: the same sheets, as editable shapes ───────────────────── */
+function unzip(bytes) {
+  var files = {}, p = 0, sig, size, nameLen, extra, name;
+  function u32(at) { return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0; }
+  function u16(at) { return bytes[at] | (bytes[at + 1] << 8); }
+  for (;;) {
+    sig = u32(p);
+    if (sig !== 0x04034b50) break;
+    eq(u16(p + 8), 0, 'a part is stored, not compressed');
+    size = u32(p + 18); nameLen = u16(p + 26); extra = u16(p + 28);
+    name = Buffer.from(bytes.slice(p + 30, p + 30 + nameLen)).toString('utf8');
+    files[name] = Buffer.from(bytes.slice(p + 30 + nameLen + extra, p + 30 + nameLen + extra + size));
+    p += 30 + nameLen + extra + size;
+  }
+  eq(sig, 0x02014b50, 'the central directory follows the parts');
+  return files;
+}
+var deck = Sheets.toPptx(withPhotos);
+check(deck instanceof Uint8Array && deck.length > 1000, 'the PowerPoint is bytes');
+var parts = unzip(deck);
+['[Content_Types].xml', '_rels/.rels', 'ppt/presentation.xml', 'ppt/theme/theme1.xml', 'ppt/slideMasters/slideMaster1.xml', 'ppt/slideLayouts/slideLayout1.xml'].forEach(function (name) { check(!!parts[name], name + ' is in the file'); });
+for (var si = 1; si <= 7; si++) check(!!parts['ppt/slides/slide' + si + '.xml'] && !!parts['ppt/slides/_rels/slide' + si + '.xml.rels'], 'sheet ' + si + ' is a slide');
+check(!parts['ppt/slides/slide8.xml'], 'seven sheets, seven slides');
+check(parts['ppt/presentation.xml'].toString().indexOf('<p:sldSz cx="' + Math.round(withPhotos.pages[0].w * 914400) + '" cy="' + Math.round(withPhotos.pages[0].h * 914400) + '"') >= 0, 'a slide is the sheet\'s own size');
+var media = Object.keys(parts).filter(function (k) { return k.indexOf('ppt/media/') === 0; });
+eq(media.length, 1, 'one photo stored once, however many sheets use it');
+check(parts[media[0]][0] === 0xff && parts[media[0]][1] === 0xd8, 'and it is the JPEG');
+withPhotos.pages.forEach(function (page, i) {
+  var xml = parts['ppt/slides/slide' + (i + 1) + '.xml'].toString();
+  var want = page.ops.filter(function (o) { return o.t === 'tx' && o.text !== ''; }).length;
+  eq((xml.match(/<a:t>/g) || []).length, want, 'slide ' + (i + 1) + ' carries every line of text on its sheet');
+  eq((xml.match(/<p:cxnSp>/g) || []).length, page.ops.filter(function (o) { return o.t === 'l'; }).length, 'and every line');
+  eq((xml.match(/<p:pic>/g) || []).length, imgs(page).length, 'and every photo');
+  var ids = xml.match(/<p:cNvPr id="(\d+)"/g) || [], seen = {};
+  ids.forEach(function (s) { check(!seen[s], 'shape ids are unique'); seen[s] = 1; });
+  check(xml.indexOf('NaN') < 0 && xml.indexOf('undefined') < 0, 'no broken number');
+});
+check(parts['ppt/slides/slide1.xml'].toString().indexOf('rot="16200000"') >= 0, 'the title block\'s turned text is turned');
+check(parts['ppt/slides/slide1.xml'].toString().indexOf('&amp;') >= 0 || parts['ppt/slides/slide1.xml'].toString().indexOf('&') < 0, 'text is escaped');
+eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a file');
+
+/* ── the layout sheets ask the sharper photo first and fall back ───────── */
+(function () {
+  var A = require('../../omega-editor-v2-aerial.js'), asked = [], real = global.fetch, got = [];
+  function jpeg() { return Promise.resolve({ ok: true, arrayBuffer: function () { return Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer); } }); }
+  var v = Ten.boxes(full, 'arch-d');
+  check(v.site.detail && v.bess.detail && !v.vicinity.detail, 'the two layouts want detail; the vicinity map does not');
+  check(v.site.px[0] >= 2400, 'and enough pixels for a sheet this size');
+  global.fetch = function (url) { asked.push(url); return url.indexOf('arcgisonline') >= 0 ? Promise.reject(new Error('down')) : jpeg(); };
+  A.fetchBox(full, v.site.box, function (err, img) {
+    got.push(img);
+    global.fetch = function (url) { asked.push(url); return jpeg(); };
+    A.fetchBox(full, v.site.box, function (err2, img2) {
+      got.push(img2);
+      A.fetchBox(full, v.vicinity.box, function (err3, img3) {
+        global.fetch = real;
+        check(asked[0].indexOf('World_Imagery') >= 0 && asked[1].indexOf('nationalmap.gov') >= 0, 'detail first, then the national photo when it does not answer');
+        check(got[0] && got[0].credit.indexOf('Public domain') >= 0, 'the fallback is credited as what it is');
+        check(got[1] && got[1].credit.indexOf('Esri') >= 0 && got[1].credit.indexOf('Public domain') < 0, 'and the detail photo is never called public domain');
+        check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'the vicinity map stays the national photo');
+        var b = Ten.build(full, { size: 'arch-d', date: '2026-12-29', images: { site: got[1] } });
+        check(Sheets.pageText(b.pages[2]).indexOf('Esri World Imagery') >= 0 && Sheets.pageText(b.pages[2]).indexOf('Public domain') < 0, 'the sheet prints the credit of the photo it carries');
+        console.log('teditorv2tenpct: ' + n + ' checks passed');
+      }, 100, 80, false);
+    }, 100, 80, true);
+  }, 100, 80, true);
+})();

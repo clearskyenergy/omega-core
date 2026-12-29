@@ -182,17 +182,35 @@
     for (i = 0; i < (plan.buildings || []).length; i++) g += poly(ringPts(plan.buildings[i].r), 'fill="#E3E6EB" stroke="#98A1AD" stroke-width=".8"');
     for (i = 0; i < (plan.fences || []).length; i++) g += poly(ringPts(plan.fences[i].r), 'fill="' + GOLD + '" fill-opacity=".14" stroke="' + GOLD + '" stroke-width="1.4" stroke-dasharray="6 3"');
     for (i = 0; i < (plan.pads || []).length; i++) g += poly(ringPts(plan.pads[i].r), 'fill="#D4D7DC" stroke="#8B929C" stroke-width=".6"');
+    /* Units first, then their names on top. A name goes just above its
+       unit; where a neighbour's name is already there it goes below, then a
+       row further out with a leader, so two names never share space. */
+    var names = [], placed = [], LH = 11, FS = 8.5;
     for (i = 0; i < (plan.units || []).length; i++) {
       r = ringPts(plan.units[i].ring);
       g += poly(r, 'fill="' + NAVY + '" fill-opacity=".88" stroke="' + NAVY + '" stroke-width=".6"');
-      if (labels && r.length) {
-        c = boxOf([r]);
-        g += '<text x="' + X((c.x0 + c.x1) / 2) + '" y="' + f1(Y(c.y1) - 3) + '" text-anchor="middle" font-size="8.5" fill="' + NAVY + '" stroke="#fff" stroke-width="2.4" paint-order="stroke" font-family="Arial,sans-serif">' + esc(plan.units[i].label) + '</text>';
+      if (labels && r.length && plan.units[i].label) { c = boxOf([r]); names.push({ t: String(plan.units[i].label), cx: X((c.x0 + c.x1) / 2), top: Y(c.y1), bot: Y(c.y0) }); }
+    }
+    names.sort(function (p, q) { return p.cx - q.cx; });
+    for (i = 0; i < names.length; i++) {
+      var nm = names[i], tw = nm.t.length * FS * 0.56 + 6, k, q, hit, lvl, ty = null, lead = false, tries = [];
+      for (lvl = 0; lvl < 6; lvl++) { tries.push([nm.top - 3 - lvl * LH, lvl > 0, nm.top]); tries.push([nm.bot + FS + 2 + lvl * LH, lvl > 0, nm.bot]); }
+      for (k = 0; k < tries.length && ty == null; k++) {
+        if (tries[k][0] - FS < 20 || tries[k][0] > H - 26) continue;
+        hit = false;
+        for (q = 0; q < placed.length; q++) if (Math.abs(placed[q].x - nm.cx) < (placed[q].w + tw) / 2 && Math.abs(placed[q].y - tries[k][0]) < LH - 1) { hit = true; break; }
+        if (!hit) { ty = tries[k][0]; lead = tries[k][1]; if (lead) g += '<line x1="' + nm.cx + '" y1="' + f1(tries[k][2]) + '" x2="' + nm.cx + '" y2="' + f1(ty < tries[k][2] ? ty + 2 : ty - FS) + '" stroke="' + NAVY + '" stroke-width=".6"/>'; }
       }
+      if (ty == null) continue;
+      placed.push({ x: nm.cx, y: ty, w: tw });
+      g += '<text x="' + nm.cx + '" y="' + f1(ty) + '" text-anchor="middle" font-size="' + FS + '" fill="' + NAVY + '" stroke="#fff" stroke-width="2.6" paint-order="stroke" font-family="Arial,sans-serif">' + esc(nm.t) + '</text>';
     }
     bar = niceFt(Math.max(bw, bh) * 0.3); barPx = f1(bar * s);
+    /* the lot line never runs through the scale bar, the north arrow or the title */
+    g += '<rect x="' + (m - 8) + '" y="' + (H - 32) + '" width="' + f1(barPx + 44) + '" height="26" fill="#fff" fill-opacity=".92"/><rect x="' + (W - 46) + '" y="0" width="34" height="44" fill="#fff" fill-opacity=".92"/>';
     g += '<g font-family="Arial,sans-serif" font-size="9" fill="' + NAVY + '"><rect x="' + m + '" y="' + (H - 15) + '" width="' + barPx + '" height="4" fill="' + NAVY + '"/><text x="' + m + '" y="' + (H - 19) + '">0</text><text x="' + f1(m + barPx) + '" y="' + (H - 19) + '" text-anchor="middle">' + esc(String(bar)) + ' ft</text></g>';
     g += '<g transform="translate(' + (W - 30) + ',30)" fill="' + NAVY + '" font-family="Arial,sans-serif"><polygon points="0,-18 7,6 0,1 -7,6"/><text x="0" y="-22" text-anchor="middle" font-size="11" font-weight="700">N</text></g>';
+    if (title) g += '<rect x="' + (m - 6) + '" y="4" width="' + f1(String(title).length * 6.6 + 12) + '" height="17" fill="#fff" fill-opacity=".92"/>';
     if (title) g += '<text x="' + m + '" y="16" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="' + GREY + '">' + esc(title) + '</text>';
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(title || 'Site plan') + '">' + g + '</svg>';
   }
