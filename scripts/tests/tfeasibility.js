@@ -167,6 +167,15 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var bad1 = false;
   for (var i = 0; i < names.length; i++) if (/\.(xml|rels)$/.test(names[i])) { var xml = await zip.file(names[i]).async('string'); if (!/^<\?xml/.test(xml) || /[\u0000-\u0008]/.test(xml) || (xml.match(/</g) || []).length !== (xml.match(/>/g) || []).length) bad1 = true; }
   ok('every part is XML with its brackets balanced', !bad1);
+  /* the aerial carried in the page: only the study's own tile addresses are read, a tile that fails is left out */
+  var T0 = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/', askedA = [];
+  var ae = await H.readAerial({ tiles: [T0 + '15/1/2', T0 + '15/1/2', T0 + '15/1/3', 'https://evil.example/tile/1/2/3', T0 + '15/1/2?x=1', 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=1', null] },
+    { image: function (u) { askedA.push(u); return /\/3$/.test(u) ? Promise.reject(new Error('down')) : Promise.resolve(Buffer.from('jpeg')); } });
+  ok('the aerial door reads only the satellite map\'s tiles, once each, and leaves out one that fails', askedA.length === 2 && Object.keys(ae.tiles).length === 1 && ae.tiles[T0 + '15/1/2'] === Buffer.from('jpeg').toString('base64'), [askedA, ae]);
+  var many = []; for (var q = 0; q < 90; q++) many.push(T0 + '15/7/' + q);
+  ok('sixty tiles a call', Object.keys((await H.readAerial({ tiles: many }, { image: function () { return Promise.resolve(Buffer.from('j')); } })).tiles).length === 60);
+  var pageSrc = require('fs').readFileSync(path.join(ROOT, 'clearsky-sitefinder.html'), 'utf8');
+  ok('the page writes the tiles into the study before it is drawn, and the map box needs no aspect-ratio', /feasPhotos\(d\.study, org\)\.then\(function \(\) \{ end\(feasHtml\(/.test(pageSrc) && /\.map\{[^}]*padding-top:75%/.test(pageSrc) && !/\.map\{[^}]*aspect-ratio/.test(pageSrc));
   var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
   ok('an empty deck is refused', !!empty);
   console.log('tfeasibility: ' + pass + ' passed, ' + fail + ' failed');

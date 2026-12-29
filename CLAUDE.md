@@ -2401,7 +2401,10 @@ on a figure that was read and is under `FLOOR`. It also answers the deck's
 words (`summary`, `review`, `infra`, `testfit`, `regional`, `gaps`, the two
 aerials `maps`, each laid from the satellite map's own World Imagery tiles
 (never the service's one-picture export: 2026-12-29, Tommy: "the aerial photo
-isn't showing"), with the lot line and marks placed by `mapFrame`); what a first study does not read (wetlands, topography, access,
+isn't showing"), with the lot line and marks placed by `mapFrame`); the page reads each tile itself
+and writes its bytes into the study before the window is drawn (`feasPhotos`; a tile the browser could not read is
+asked of the door's `aerial` action, which fetches only those tile addresses), so the study's own window fetches no
+photograph (same day: "the aerial photo still isn't showing"); what a first study does not read (wetlands, topography, access,
 the National Risk Index) says Not read. **Feasibility 0** is drawn by the page
 as 16:9 pages in a window opened on the click (cover on contour lines, notice,
 executive summary, go / no-go, site review, utilities, test fit, regional
