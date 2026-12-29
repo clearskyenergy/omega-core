@@ -2758,6 +2758,26 @@ route, is said; no empty pipeline is drawn in its place.
   takes the foot of the hole and the name sits above it (it was under the
   Ask bar, drawn through the name). `tcMoney` writes its own dollar sign.
 
+- **The rail is five groups and the Command Center's left column is a deck**
+  (2026-12-29, Tommy: "a nicer cleaner format easier to read ... a format on
+  how we access the tools ... and doesnt overlap on another"). From 1281 px
+  wide the 22 screens sit under Today, Business, Agents, Products and System
+  (`.navGroup`, a wrapper only: every reader still asks for `.navItem`). A
+  group folds to its heading, which carries the sum of its screens' counts;
+  the screen you are on shows even in a folded group; opening a group that
+  would run past the foot of the rail folds another instead of scrolling
+  (`jarvisNavShut`). Overview stays, and Sales, Today, Status and Messages
+  take turns under it from one strip (`.deckTabs`, `data-deck`, `jarvisDeck`),
+  placed by `order`, never by where a saved arrangement left the panels.
+  Narrower, the wrappers are `display:contents`, the strip is not drawn and
+  everything shows as before. `#app`'s first row takes the spare height (two
+  auto rows shared it, so a short rail left every screen ending above the
+  window's foot), and Trading City's frame fills its panel instead of being
+  560 px in a panel that clips. The Platform list is
+  `scripts/build-platform-manifest.js`'s output: run it when a tool page is
+  added (it had not been since September, so Omega Maximus and Omega Prime
+  were missing); its area table has no "Other" left.
+
 **The runner is live from the jarvis folder**: launchd runs `bin/office
 tick` there every minute, so a change to the runner or a job note is in
 force on the next tick, committed or not; only the brain needs a restart.

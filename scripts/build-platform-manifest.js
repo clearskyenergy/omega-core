@@ -32,7 +32,10 @@ var OUT = path.join(ROOT, 'assets', 'platform.json');
    it on the OMEGA map would put it in front of every reader of that map and
    imply it ships with the platform. */
 var SKIP = ['mission.html', 'jarvis.html', 'login.html', 'index.html',
-            'start.html', '404.html', 'cameras.html'];
+            'start.html', '404.html', 'cameras.html',
+            /* pages a customer or the public lands on, not tools anybody opens from a map */
+            'terms.html', 'quickbooks-disconnected.html', 'quote.html', 'proposal.html',
+            'doom-hologram.html'];
 
 /* ONLY WHAT IS ACTUALLY IN THE REPO.
 
@@ -52,13 +55,16 @@ function trackedHtml() {
 }
 
 var AREAS = [
-  ['Design',    ['editor', 'ClearSky_Enlarged', 'permit', 'stencil']],
-  ['Siting',    ['sitefinder', 'grid-atlas', 'comed', 'site-discovery', 'site-optimizer', 'greenfield']],
-  ['Sizing',    ['battery-sizer', 'compute-power', 'edge-fund', 'conductor', 'power-flow', 'interconnection']],
-  ['Economics', ['cost-estimator', 'proforma', 'valuestack', 'ev-cost', 'apartment-bess', 'degradation']],
-  ['Sell',      ['sales-proposal', 'marketplace', 'quote', 'rfq']],
-  ['Operate',   ['om-console', 'field-service', 'fleet', 'sla-', 'owner-reporting', 'site-lifecycle']],
-  ['Admin',     ['intake-admin', 'projects', 'account', 'admin', 'tenant', 'user-']]
+  ['Design',    ['editor', 'omega-prime', 'ClearSky_Enlarged', 'permit', 'stencil']],
+  ['Siting',    ['sitefinder', 'grid-atlas', 'comed', 'site-discovery', 'site-optimizer', 'greenfield', 'screening', 'fiber']],
+  ['Sizing',    ['battery-sizer', 'compute-power', 'edge-fund', 'conductor', 'power-flow', 'interconnection', 'bess-iso', 'bess-grid-sizing', 'datacenter-compute']],
+  ['Economics', ['cost-estimator', 'proforma', 'valuestack', 'ev-cost', 'apartment-bess', 'degradation', 'vpp-', 'investment', 'financing', 'branded-report']],
+  ['Sell',      ['sales-proposal', 'proposal', 'marketplace', 'quote', 'rfq', 'offerings', 'spatco', 'orders']],
+  ['Operate',   ['om-console', 'field-service', 'fleet', 'sla-', 'owner-reporting', 'site-lifecycle', 'ev-closeout']],
+  /* before Admin: logic-admin.html is Omega Logic's, and "admin" would take it */
+  ['Omega Logic', ['omega-logic', 'logic-', 'po-inbox', 'customer-po', 'customer-start']],
+  ['Workspace', ['workspace', 'portfolio', 'site-crm', 'jda', 'jd-workspace']],
+  ['Admin',     ['intake', 'projects', 'account', 'admin', 'tenant', 'user-', 'whitelabel']]
 ];
 
 function areaOf(file) {

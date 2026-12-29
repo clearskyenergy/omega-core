@@ -1198,6 +1198,70 @@ body.arranging .scroll{pointer-events:none}
   .view[data-view="command"] .col>[data-widget="schedule"]:not(.zoom){flex:1 0 180px!important}
   .view[data-view="command"] .col>[data-widget="conversation"]:not(.zoom){flex:1 0 140px!important}
 }
+/* ══ THE RAIL IN GROUPS, AND THE LEFT COLUMN AS A DECK (2026-12-29) ═════════
+   Thomas, of this page: "a nicer cleaner format easier to read ... a format on
+   how we access the tools ... and doesnt overlap on another". Twenty-two
+   screens in one flat list ran off the foot of the rail, and five panels down
+   a 620px column put three of them below the fold.
+
+   THE RAIL: five named groups. A group folds to its heading, which carries the
+   sum of what its screens are counting, so a folded group still says it holds
+   something. The screen you are on is drawn even inside a folded group.
+   THE DECK: Overview stays; Sales, Today, Status and Messages take turns in
+   the room under it, chosen from a strip. Placed by `order`, never by where a
+   saved arrangement left the panels in the markup. */
+.navGroup{display:contents}
+/* The city fills its panel and scrolls inside itself. It was 560px at the least in a panel that clips, so on a
+   laptop its foot (the crypto account) was cut off, and the empty note under it held a blank strip open. */
+#tcFrame{flex:1 1 auto;width:100%;min-height:0;border:0;background:#0c0b26}
+#tcDark:empty{display:none}
+@media(max-width:1280px){#tcFrame{min-height:560px}}
+.navHead{display:none}
+#nav .pill:empty{display:none}
+.deckTabs{display:none}
+@media(min-width:1281px){
+  /* The screens' row takes the spare height and the foot line only its own: two auto rows SHARE what is spare,
+     so a short rail (its groups folded) left the foot line 74px tall and every screen ending above the window's foot. */
+  #app{grid-template-rows:minmax(0,1fr) auto}
+  .navGroup{display:flex;flex-direction:column;gap:1px;flex:none;margin-top:2px}
+  #nav .navHead{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:transparent;border:1px solid transparent;
+    border-radius:6px;padding:4px 9px;min-height:0;line-height:1.3;color:var(--dim);font-family:var(--mono);font-size:10px;letter-spacing:1.8px;text-transform:uppercase;cursor:pointer}
+  #nav .navHead:hover{color:var(--ink);background:rgba(127,160,190,.08)}
+  .navHead .pill{display:none;margin-left:auto;letter-spacing:0}
+  .navCaret{display:inline-block;flex:none;width:5px;height:5px;margin:0 4px 2px 1px;font-size:0;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+  .navGroup.shut .navCaret{transform:rotate(-45deg);margin-bottom:0}
+  .navGroup.shut .navItem:not(.on){display:none}
+  .navGroup.shut .navHead .pill:not(:empty){display:inline-block}
+  #nav .navGroup .navItem{padding-top:5px;padding-bottom:5px;min-height:0;line-height:1.35}
+  /* the voice block gives its height back to the screens: its heading is the state line beside it */
+  .railFoot>.ptitle{display:none}
+  .railFoot{padding-top:8px}
+  .railFoot #micBig{margin-top:6px}
+  /* Overview is five figures, not five paragraphs */
+  #app .view[data-view="command"] #overview .row{padding-top:6px;padding-bottom:6px}
+  #nav{scrollbar-width:thin}
+
+  .view[data-view="command"] .cmdGrid{grid-template-columns:300px 1fr 400px}
+  .view[data-view="command"] .col>.panel{order:0}
+  .view[data-view="command"] .col>.deckTabs{order:1;display:flex;gap:4px;flex:none;padding:3px;border-radius:9px;
+    background:rgba(6,18,36,.5);border:1px solid rgba(127,160,190,.16);backdrop-filter:blur(2px)}
+  #app .deckTabs button{flex:1 1 auto;min-width:0;min-height:0;padding:6px 6px;border:1px solid transparent;border-radius:6px;background:transparent;
+    color:var(--dim);font-family:var(--ui);font-size:12px;letter-spacing:0;text-transform:none;white-space:nowrap;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:5px}
+  #app .deckTabs button:hover{color:var(--ink)}
+  #app .deckTabs button[aria-selected="true"]{color:var(--glow-cyan);background:rgba(0,243,255,.12);border-color:rgba(0,243,255,.35)}
+  :root[data-mode="quantum"] #app .deckTabs button[aria-selected="true"]{background:rgba(255,195,92,.12);border-color:rgba(255,195,92,.35)}
+  :root[data-mode="silver"] #app .deckTabs button[aria-selected="true"]{color:#fff;background:#26262b;border-color:#4b4b53}
+  :root[data-reading="calm"] #app .deckTabs button{font-size:13px}
+  :root[data-reading="calm"] #app .deckTabs button[aria-selected="true"]{background:#2a3c4b;color:#fff;border-color:#617b91}
+  .deckTabs .pill{margin-left:0;padding:0 6px;min-width:0}
+  .deckTabs .pill:empty{display:none}
+  .view[data-view="command"] .col>.panel[data-deck]{order:2}
+  .view[data-view="command"] .col>.panel[data-deck]:not(.deckOn):not(.zoom){display:none!important}
+  /* the one that shows takes the room that is left and scrolls inside itself */
+  .view[data-view="command"] .col>.panel[data-deck].deckOn:not(.zoom){flex:1 1 150px!important;min-height:150px!important;max-height:none!important}
+  .view[data-view="command"] .col>.panel[data-deck].deckOn:not(.zoom)>div:not(.ptitle){flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin;padding-right:4px}
+}
 /* Panels float rather than sit in boxes. The heavy version — a solid edge all
    the way round, a filled inset glow, and 2px corner braces — drew a rectangle
    first and the content second, which is why the whole page read as a grid of
@@ -2078,29 +2142,49 @@ body.officeReading::before{display:none!important}
       </div>
     </div>
 
+    <!-- The screens, in five groups. A group is a wrapper and nothing more:
+         every reader of the rail asks for ".navItem", which a wrapper does not
+         change. A group folds only where the rail is a column (1281px and up);
+         as a strip or in the More sheet the wrappers are display:contents and
+         every screen shows. The screen you are on shows even in a folded group. -->
     <nav id="nav">
       <button class="navItem on" data-view="command">◧  Command Center</button>
-      <button class="navItem" data-view="tasks">▤  Tasks<span class="pill" id="nTasks"></span></button>
-      <button class="navItem" data-view="outbox">✉  Outbox<span class="pill" id="nOut"></span></button>
-      <button class="navItem" data-view="calendar">▦  Calendar<span class="pill" id="nCal"></span></button>
-      <button class="navItem" data-view="routines">⟳  Routines<span class="pill" id="nRout"></span></button>
-      <button class="navItem" data-view="clients">◈  Clients<span class="pill" id="nClients"></span></button>
-      <button class="navItem" data-view="sales">◆  Sales<span class="pill" id="nSales"></span></button>
-      <button class="navItem" data-view="office">▣  Office<span class="pill" id="nOffice"></span></button>
-      <button class="navItem" data-view="land">⌖  Landman<span class="pill" id="nLand"></span></button>
-      <button class="navItem" data-view="platform">⬡  Platform<span class="pill" id="nPlat"></span></button>
-      <button class="navItem" data-view="logic">⬢  Omega Logic<span class="pill" id="nLogic"></span></button>
-      <button class="navItem" data-view="board">▦  Board<span class="pill" id="nBoard"></span></button>
-      <button class="navItem" data-view="trading">▲  Trading City<span class="pill" id="nTrade"></span></button>
-      <button class="navItem" data-view="openwork">◎  Open work<span class="pill" id="nWork"></span></button>
-      <button class="navItem" data-view="messages">✆  Messages<span class="pill" id="nMsg"></span></button>
-      <button class="navItem" data-view="sessions">⧉  Sessions<span class="pill" id="nSess"></span></button>
-      <button class="navItem" data-view="proposals">➤  Proposals<span class="pill" id="nProp"></span></button>
-      <button class="navItem" data-view="terminal">▮  Terminal<span class="pill" id="nTerm"></span></button>
-      <button class="navItem" data-view="index">⊞  Index<span class="pill" id="nIndex"></span></button>
-      <button class="navItem" data-view="brain">✦  Brain<span class="pill" id="nBrain"></span></button>
-      <button class="navItem" data-view="people">◉  People<span class="pill" id="nPeople"></span></button>
-      <button class="navItem" data-view="system">⚙  System<span class="pill" id="nSys"></span></button>
+      <div class="navGroup" data-group="today">
+        <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Today<span class="pill"></span></button>
+        <button class="navItem" data-view="tasks">▤  Tasks<span class="pill" id="nTasks"></span></button>
+        <button class="navItem" data-view="outbox">✉  Outbox<span class="pill" id="nOut"></span></button>
+        <button class="navItem" data-view="calendar">▦  Calendar<span class="pill" id="nCal"></span></button>
+        <button class="navItem" data-view="messages">✆  Messages<span class="pill" id="nMsg"></span></button>
+        <button class="navItem" data-view="openwork">◎  Open work<span class="pill" id="nWork"></span></button>
+      </div>
+      <div class="navGroup" data-group="business">
+        <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Business<span class="pill"></span></button>
+        <button class="navItem" data-view="clients">◈  Clients<span class="pill" id="nClients"></span></button>
+        <button class="navItem" data-view="sales">◆  Sales<span class="pill" id="nSales"></span></button>
+        <button class="navItem" data-view="land">⌖  Landman<span class="pill" id="nLand"></span></button>
+        <button class="navItem" data-view="proposals">➤  Proposals<span class="pill" id="nProp"></span></button>
+        <button class="navItem" data-view="people">◉  People<span class="pill" id="nPeople"></span></button>
+      </div>
+      <div class="navGroup" data-group="agents">
+        <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Agents<span class="pill"></span></button>
+        <button class="navItem" data-view="office">▣  Office<span class="pill" id="nOffice"></span></button>
+        <button class="navItem" data-view="board">▦  Board<span class="pill" id="nBoard"></span></button>
+        <button class="navItem" data-view="routines">⟳  Routines<span class="pill" id="nRout"></span></button>
+        <button class="navItem" data-view="sessions">⧉  Sessions<span class="pill" id="nSess"></span></button>
+      </div>
+      <div class="navGroup" data-group="products">
+        <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Products<span class="pill"></span></button>
+        <button class="navItem" data-view="platform">⬡  Platform<span class="pill" id="nPlat"></span></button>
+        <button class="navItem" data-view="logic">⬢  Omega Logic<span class="pill" id="nLogic"></span></button>
+        <button class="navItem" data-view="trading">▲  Trading City<span class="pill" id="nTrade"></span></button>
+      </div>
+      <div class="navGroup" data-group="system">
+        <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>System<span class="pill"></span></button>
+        <button class="navItem" data-view="brain">✦  Brain<span class="pill" id="nBrain"></span></button>
+        <button class="navItem" data-view="index">⊞  Index<span class="pill" id="nIndex"></span></button>
+        <button class="navItem" data-view="terminal">▮  Terminal<span class="pill" id="nTerm"></span></button>
+        <button class="navItem" data-view="system">⚙  System<span class="pill" id="nSys"></span></button>
+      </div>
     </nav>
 
     <div class="railFoot">
@@ -2155,19 +2239,28 @@ body.officeReading::before{display:none!important}
             <div class="ptitle">Overview</div>
             <div id="overview"></div>
           </div>
-          <div class="panel" data-widget="sales" style="flex:none">
+          <!-- ONE of the four panels below shows at a time on a wide screen (1281px
+               and up); this strip chooses which. Below that width the strip is not
+               drawn and all four show, stacked, as they always did. -->
+          <div class="deckTabs" data-deck="left" role="tablist" aria-label="Left column">
+            <button type="button" role="tab" data-tab="sales">Sales</button>
+            <button type="button" role="tab" data-tab="schedule">Today</button>
+            <button type="button" role="tab" data-tab="conns">Status</button>
+            <button type="button" role="tab" data-tab="messages">Messages<span class="pill" id="deckMsgN"></span></button>
+          </div>
+          <div class="panel" data-widget="sales" data-deck="left" style="flex:none">
             <div class="ptitle">Sales<span class="live" id="ccSalesAt"></span></div>
             <div id="ccSales"><div class="row"><span class="k" style="color:var(--dim)">reading the sales board…</span></div></div>
           </div>
-          <div class="panel" data-widget="schedule" style="flex:1;min-height:0">
+          <div class="panel" data-widget="schedule" data-deck="left" style="flex:1;min-height:0">
             <div class="ptitle">Mission timeline — today</div>
             <div id="schedule" class="scroll"></div>
           </div>
-          <div class="panel" data-widget="conns" style="flex:none">
+          <div class="panel" data-widget="conns" data-deck="left" style="flex:none">
             <div class="ptitle">Connections</div>
             <div id="conns"></div>
           </div>
-          <div class="panel ccMsg" data-widget="messages" style="flex:none;max-height:190px">
+          <div class="panel ccMsg" data-widget="messages" data-deck="left" style="flex:none;max-height:190px">
             <div class="ptitle">Messages<span class="live" id="ccMsgN"></span></div>
             <div id="ccMsg" class="scroll"></div>
           </div>
@@ -2314,7 +2407,7 @@ body.officeReading::before{display:none!important}
           <div class="cardActs"><button id="tcOpen">OPEN ↗</button></div>
         </div>
         <div class="panel" data-widget="tradeCity" style="flex:1;min-height:0;padding:0;overflow:hidden;position:relative">
-          <iframe id="tcFrame" title="Trading City" style="width:100%;height:100%;min-height:560px;border:0;background:#0c0b26;display:none"></iframe>
+          <iframe id="tcFrame" title="Trading City" style="display:none"></iframe>
           <div id="tcDark" class="scroll" style="padding:18px"></div>
         </div>
       </div>
@@ -6945,6 +7038,48 @@ function showView(name){
 [...document.querySelectorAll('.navItem')].forEach(b=>{
   b.addEventListener('click',()=>showView(b.dataset.view));
 });
+
+/* ── the rail's groups and the Command Center's deck ───────────────────────
+   Both are how the page is ARRANGED for one person on one browser, so both
+   are kept in localStorage and nowhere else. A group's heading counts what its
+   screens count: the sum of the pills that hold a number (a pill that holds a
+   word is a state, and is not added up). */
+(function(){
+  const KEY='jarvisNavShut', DECK='jarvisDeck';
+  let shut; try{ shut=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(_){ shut=null; }
+  if(!Array.isArray(shut)) shut=["agents","products","system"];   /* first visit: the day and the business open */
+  const groups=[...document.querySelectorAll('#nav .navGroup')];
+  function paint(){ groups.forEach(g=>{ const s=shut.includes(g.dataset.group); g.classList.toggle('shut',s); g.querySelector('.navHead').setAttribute('aria-expanded',s?'false':'true'); }); }
+  function sums(){ groups.forEach(g=>{ let n=0; g.querySelectorAll('.navItem .pill').forEach(p=>{ const t=p.textContent.trim(); if(/^\d+$/.test(t)) n+=+t; });
+    const h=g.querySelector('.navHead .pill'), t=n?String(n):''; if(h.textContent!==t) h.textContent=t; }); }
+  groups.forEach(g=>g.querySelector('.navHead').addEventListener('click',()=>{ const k=g.dataset.group;
+    shut=shut.includes(k)?shut.filter(x=>x!==k):shut.concat(k); paint();
+    /* NOTHING IS CUT OFF: if opening this group runs the screens past the foot of the rail, other groups fold,
+       from the foot up, the one you are in last, until they fit. A rail that scrolls hides screens without saying so. */
+    if(!shut.includes(k)){ const nav=g.parentElement, on=nav.querySelector('.navItem.on'), mine=on&&on.closest('.navGroup');
+      const others=groups.filter(x=>x!==g&&!shut.includes(x.dataset.group)).reverse().sort((a,b)=>(a===mine)-(b===mine));
+      while(nav.scrollHeight>nav.clientHeight+1 && others.length){ shut=shut.concat(others.shift().dataset.group); paint(); }
+      nav.scrollTop=0; }
+    try{ localStorage.setItem(KEY,JSON.stringify(shut)); }catch(_){} }));
+  paint(); sums();
+  const nav=document.getElementById('nav');
+  if(nav && window.MutationObserver) new MutationObserver(sums).observe(nav,{subtree:true,childList:true,characterData:true});
+
+  const strip=document.querySelector('.deckTabs[data-deck="left"]'); if(!strip) return;
+  const tabs=[...strip.querySelectorAll('button[data-tab]')];
+  function show(id){ if(!tabs.some(b=>b.dataset.tab===id)) id=tabs[0].dataset.tab;
+    tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id?'true':'false'));
+    document.querySelectorAll('.panel[data-deck="left"]').forEach(p=>p.classList.toggle('deckOn',p.dataset.widget===id));
+    try{ localStorage.setItem(DECK,id); }catch(_){}
+    window.dispatchEvent(new Event('resize'));   /* what measures the column (the core's name, the timeline) measures it again */
+  }
+  tabs.forEach(b=>b.addEventListener('click',()=>show(b.dataset.tab)));
+  let first='sales'; try{ first=localStorage.getItem(DECK)||first; }catch(_){}
+  show(first);
+  /* the Messages tab carries the panel's own count */
+  const src=document.getElementById('ccMsgN'), dst=document.getElementById('deckMsgN');
+  if(src&&dst&&window.MutationObserver){ const copy=()=>{ const m=(src.textContent.match(/\d+/)||[''])[0]; if(dst.textContent!==m) dst.textContent=m; }; copy(); new MutationObserver(copy).observe(src,{subtree:true,childList:true,characterData:true}); }
+})();
 /* ── the core's name keeps to the hole ─────────────────────────────────────
    The core is a layer behind the whole main area, and each mode puts its name
    where the art wants it: across the middle of the layer, or at its foot,
@@ -10205,11 +10340,16 @@ function studiesList(list){
     const h=officeH('h5',null,(x.address||x.id)+' '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
     c.appendChild(officeH('p','landNote',[x.title,x.at?sStamp(x.at):'',x.gaps?x.gaps+' thing'+(x.gaps===1?'':'s')+' not read or still to close':''].filter(Boolean).join(' · ')));
     if(x.text) c.appendChild(officeH('p',null,x.text));
-    (x.cases||[]).forEach(k=>{ c.appendChild(officeH('p',null,(k.title||k.key)+(k.primary?' (primary)':'')+': '+(k.words||k.decision||''))); });
+    /* a case is a line of its own only when its verdict differs from the study's, which the chip already says */
+    const top=x.words||x.decision||'', kase=k=>(k.title||k.key)+(k.primary?' (primary)':''), same=(x.cases||[]).filter(k=>(k.words||k.decision||'')===top), other=(x.cases||[]).filter(k=>(k.words||k.decision||'')!==top);
+    if(same.length && other.length) c.appendChild(officeH('p','landNote',same.map(kase).join(', ')+': the same'));
+    else if(same.length>1) c.appendChild(officeH('p','landNote','The same for '+same.map(kase).join(', ').toLowerCase()+'.'));
+    other.forEach(k=>{ c.appendChild(officeH('p',null,kase(k)+': '+(k.words||k.decision||''))); });
+    if(x.earlier) c.appendChild(officeH('p','landNote',x.earlier+' earlier run'+(x.earlier===1?'':'s')+' of this address '+(x.earlier===1?'is':'are')+' kept on the Mac; this is the latest.'));
     const acts=officeH('div','landRow');
     const show=officeH('button','landBtn',x.deck?'Show the deck in Finder':'Show the memo in Finder'); show.type='button'; const sm=officeH('span','landMsg');
     show.addEventListener('click',async()=>{ show.disabled=true; try{ const r=await brainAsk('/devco/reveal',{id:x.id}); sm.className='landMsg ok'; sm.textContent='Shown in Finder: '+r.shown; }catch(e){ sm.className='landMsg'; sm.textContent='Not shown: '+e.message; } show.disabled=false; });
-    acts.appendChild(show); if(x.deck) acts.appendChild(officeH('span','landNote',x.deck)); acts.appendChild(sm); c.appendChild(acts);
+    acts.appendChild(show); if(x.deck) show.title=x.deck; acts.appendChild(sm); c.appendChild(acts);
     if(x.memo){ const d=officeH('details'); d.appendChild(officeH('summary',null,'The go / no-go memo')); d.appendChild(officeH('pre',null,x.memo)); c.appendChild(d); }
     list.appendChild(c);
   });

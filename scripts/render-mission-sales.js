@@ -330,6 +330,8 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     landReset();
     var B = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [] };
     var page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    /* these passes walk every screen from the rail, so every group is open; the folds are judged in the Command Center pass */
+    await page.addInitScript(function () { try { localStorage.setItem('jarvisNavShut', '[]'); } catch (e) { /* no storage */ } });
     var errors = [], restoredTask = false;
     var brainTasks = [];
     var twinState = JSON.parse(TWIN);
@@ -1009,23 +1011,78 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok((cc.mode === 'ironman' ? '' : cc.mode) === await cPage.evaluate(function () { return document.documentElement.dataset.mode || ''; }), tag + ': the page is in the mode asked for');
     ok(f.pageTaller <= 0 && f.pageWider <= 0, tag + ': the page is no taller and no wider than its window', [f.pageTaller, f.pageWider]);
     ok(f.cols.length === 3 && f.cols.every(function (c) { return c.bottom <= f.barTop && (c.holds <= c.shows + 1 || c.scrolls); }), tag + ': every column ends above the Ask bar, and one that holds more than it shows scrolls inside itself', { bar: f.barTop, cols: f.cols });
-    ok(f.cols[0].holds > f.cols[0].shows + 200, tag + ': (the left column does hold more than it shows here, so the rule above is being tested)', f.cols[0]);
     ok(!f.under.length, tag + ': no panel is drawn under or below the Ask bar', f.under);
-    ok(f.timeline >= 120, tag + ': the timeline keeps room for its rows', f.timeline);
-    ok(f.names.length >= 8 && f.names.every(function (n) { return n.lines === 1 && n.room >= n.needs - 1; }), tag + ': every Connections name has the room its text needs, on one line', f.names.filter(function (n) { return n.lines !== 1 || n.room < n.needs - 1; }));
-    ok(/^Glass boardoff/.test((await cPage.textContent('#conns')).replace(/^.*?(Glass board)/, '$1')) && /^Trading City\$317\.82 · today \$0\.00 · Alpaca paper/.test(f.city), tag + ': the board reads off, and the Trading City line writes one dollar sign', f.city);
-    /* down the left column: what is scrolled out is not judged, so it is judged at the top, at Connections and at the foot */
-    for (var stop of ['top', 'conns', 'foot']) {
-      await cPage.evaluate(function (where) { var col = document.querySelector('.view[data-view="command"] .cmdGrid > .col'), c = document.querySelector('.panel[data-widget="conns"]');
-        col.scrollTop = where === 'top' ? 0 : where === 'foot' ? col.scrollHeight : Math.max(0, c.offsetTop - col.offsetTop - 20); }, stop);
-      await cPage.waitForTimeout(120);
+    /* THE DECK (Thomas, 2026-12-29: "nicer cleaner format easier to read ... doesnt overlap"): Overview stays, and
+       Sales, Today, Status and Messages take turns under it. Each tab in turn: it alone is drawn, it ends above the
+       bar, what it holds past its room scrolls inside it, and no text is on text. */
+    var deckIds = await cPage.evaluate(function () { return [].map.call(document.querySelectorAll('.deckTabs[data-deck="left"] button[data-tab]'), function (b) { return b.dataset.tab; }); });
+    ok(deckIds.join() === 'sales,schedule,conns,messages', tag + ': the left column\u2019s strip offers Sales, Today, Status and Messages', deckIds);
+    for (var tab of deckIds) {
+      await cPage.click('.deckTabs[data-deck="left"] button[data-tab="' + tab + '"]');
+      await cPage.waitForTimeout(150);
+      var dk = await cPage.evaluate(function (id) {
+        var col = document.querySelector('.view[data-view="command"] .cmdGrid > .col'), bar = document.querySelector('.talkBar').getBoundingClientRect();
+        var drawn = [].filter.call(col.querySelectorAll(':scope > .panel[data-deck]'), function (p) { return getComputedStyle(p).display !== 'none'; }), p = drawn[0], q = p && p.getBoundingClientRect();
+        var body = p && [].filter.call(p.children, function (c) { return c.tagName === 'DIV' && !c.classList.contains('ptitle'); })[0], strip = col.querySelector('.deckTabs').getBoundingClientRect(), ov = col.querySelector('[data-widget="overview"]').getBoundingClientRect();
+        return { drawn: drawn.map(function (x) { return x.dataset.widget; }), selected: [].filter.call(col.querySelectorAll('.deckTabs button'), function (b) { return b.getAttribute('aria-selected') === 'true'; }).map(function (b) { return b.dataset.tab; }),
+          h: q ? Math.round(q.height) : 0, bottom: q ? Math.round(q.bottom) : 0, bar: Math.round(bar.top), colHolds: col.scrollHeight, colShows: col.clientHeight,
+          order: ov.bottom <= strip.top + 1 && q && strip.bottom <= q.top + 1, tabsFit: [].every.call(col.querySelectorAll('.deckTabs button'), function (b) { return b.scrollWidth <= b.clientWidth + 1; }) && strip.right <= col.getBoundingClientRect().right + 1,
+          bodyScrolls: body ? /auto|scroll/.test(getComputedStyle(body).overflowY) : false, bodyHolds: body ? body.scrollHeight : 0, bodyShows: body ? body.clientHeight : 0 }; }, tab);
+      ok(dk.drawn.join() === tab && dk.selected.join() === tab, tag + ', ' + tab + ': that panel alone is drawn under the strip, and its tab is the one marked', dk);
+      ok(dk.order && dk.tabsFit, tag + ', ' + tab + ': Overview, then the strip, then the panel, and every tab\u2019s word fits its tab', dk);
+      ok(dk.h >= 150 && dk.bottom <= dk.bar && dk.bodyScrolls, tag + ', ' + tab + ': it keeps room for its rows, ends above the Ask bar and scrolls inside itself', dk);
       var over = await cPage.evaluate(TEXT_COLLISIONS, '.view[data-view="command"]');
-      ok(!over.length, tag + ': no text on text with the left column at its ' + stop, over);
-      if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-command-' + cc.mode + '-' + stop + '.png') });
+      ok(!over.length, tag + ', ' + tab + ': no text on text', over);
+      if (tab === 'conns') {
+        f = await cPage.evaluate(COMMAND_FIT);
+        ok(f.names.length >= 8 && f.names.every(function (n) { return n.lines === 1 && n.room >= n.needs - 1; }), tag + ': every Connections name has the room its text needs, on one line', f.names.filter(function (n) { return n.lines !== 1 || n.room < n.needs - 1; }));
+        ok(/^Glass boardoff/.test((await cPage.textContent('#conns')).replace(/^.*?(Glass board)/, '$1')) && /^Trading City\$317\.82 · today \$0\.00 · Alpaca paper/.test(f.city), tag + ': the board reads off, and the Trading City line writes one dollar sign', f.city);
+      }
+      if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-command-' + cc.mode + '-' + tab + '.png') });
     }
-    var foot = await cPage.evaluate(function () { var col = document.querySelector('.view[data-view="command"] .cmdGrid > .col'), last = [].filter.call(col.children, function (k) { return getComputedStyle(k).display !== 'none'; }).pop();
-      return { scrolled: col.scrollTop, last: last.dataset.widget, lastBottom: Math.round(last.getBoundingClientRect().bottom), colBottom: Math.round(col.getBoundingClientRect().bottom) }; });
-    ok(foot.scrolled > 100 && foot.lastBottom <= foot.colBottom + 1, tag + ': the column scrolls to the foot of its last panel', foot);
+    await cPage.click('.deckTabs[data-deck="left"] button[data-tab="sales"]');
+    /* THE RAIL: five groups; a folded one shows its heading with the sum of its screens' counts, the screen you are on
+       shows even in a folded group, and with the default folds every heading and screen drawn is inside the rail. */
+    var rail = await cPage.evaluate(function () {
+      var nav = document.getElementById('nav'), nb = nav.getBoundingClientRect();
+      function shown(e) { return getComputedStyle(e).display !== 'none'; }
+      return { groups: [].map.call(nav.querySelectorAll('.navGroup'), function (g) { return { key: g.dataset.group, shut: g.classList.contains('shut'), items: [].filter.call(g.querySelectorAll('.navItem'), shown).length, all: g.querySelectorAll('.navItem').length, sum: g.querySelector('.navHead .pill').textContent,
+          want: String([].reduce.call(g.querySelectorAll('.navItem .pill'), function (n, p) { return n + (/^\d+$/.test(p.textContent.trim()) ? +p.textContent : 0); }, 0) || '') }; }),
+        screens: nav.querySelectorAll('.navItem').length, holds: nav.scrollHeight, shows: nav.clientHeight,
+        outside: [].filter.call(nav.querySelectorAll('.navItem, .navHead'), function (e) { if (!shown(e)) return false; var q = e.getBoundingClientRect(); return q.bottom > nb.bottom + 1 || q.right > nb.right + 1; }).length };
+    });
+    ok(rail.screens === 22 && rail.groups.map(function (g) { return g.key; }).join() === 'today,business,agents,products,system', tag + ': the rail holds its 22 screens in five groups', rail.groups);
+    ok(rail.groups.every(function (g) { return g.sum === g.want && (g.shut ? g.items === 0 : g.items === g.all); }), tag + ': an open group shows its screens, a folded one none, and each heading counts what its screens count', rail.groups);
+    if (cc.h >= 830) ok(rail.outside === 0 && rail.holds <= rail.shows + 1, tag + ': with the day and the business open, the whole rail is on screen with nothing cut off', rail);
+    else ok(rail.holds > rail.shows && await cPage.evaluate(function () { return /auto|scroll/.test(getComputedStyle(document.getElementById('nav')).overflowY); }), tag + ': on a shorter window the screens scroll inside the rail', rail);
+    var rc = await cPage.evaluate(TEXT_COLLISIONS, '.rail'); ok(!rc.length, tag + ': no text on text in the rail', rc);
+    await cPage.click('#nav .navGroup[data-group="products"] .navHead');
+    var fit = await cPage.evaluate(function () { var nav = document.getElementById('nav'), nb = nav.getBoundingClientRect(); return { holds: nav.scrollHeight, shows: nav.clientHeight, top: nav.scrollTop, open: [].filter.call(nav.querySelectorAll('.navGroup'), function (g) { return !g.classList.contains('shut'); }).map(function (g) { return g.dataset.group; }),
+      cut: [].filter.call(nav.querySelectorAll('.navItem, .navHead'), function (e) { if (getComputedStyle(e).display === 'none') return false; var q = e.getBoundingClientRect(); return q.top < nb.top - 1 || q.bottom > nb.bottom + 1; }).length }; });
+    ok(fit.open.indexOf('products') >= 0 && fit.cut === 0 && fit.holds <= fit.shows + 1 && fit.top === 0, tag + ': opening a third group folds another instead of cutting a screen off the rail', fit);
+    await cPage.click('#nav .navItem[data-view="trading"]');
+    await cPage.waitForFunction(function () { return /Scorecard|Equity/.test((document.querySelector('.view.on[data-view="trading"]') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    await cPage.waitForTimeout(300);
+    var city = await cPage.evaluate(function () { var f = document.getElementById('tcFrame'), p = f.parentElement.getBoundingClientRect(), q = f.getBoundingClientRect(); return { shown: getComputedStyle(f).display !== 'none', gap: Math.round(p.bottom - q.bottom), over: Math.round(q.bottom - p.bottom) }; });
+    var fill = await cPage.evaluate(function () { var f = document.getElementById('foot').getBoundingClientRect(), b = document.querySelector('.talkBar').getBoundingClientRect(); return { win: innerHeight, footBottom: Math.round(f.bottom), footH: Math.round(f.height), gap: Math.round(f.top - b.bottom) }; });
+    ok(fill.footH <= 44 && fill.gap <= 20 && fill.win - fill.footBottom <= 20, tag + ': Trading City: the screen runs to the foot of the window (the foot line takes only its own height)', fill);
+    ok(city.shown && Math.abs(city.gap) <= 2, tag + ': Trading City: the city fills its panel to the foot, neither cut off nor over a blank strip', city);
+    var tc = await cPage.evaluate(TEXT_COLLISIONS, '.view[data-view="trading"]'); ok(!tc.length, tag + ': Trading City: no text on text', tc);
+    if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-trading-' + cc.mode + '.png') });
+    await cPage.click('#nav .navGroup[data-group="products"] .navHead');
+    var kept = await cPage.evaluate(function () { var g = document.querySelector('#nav .navGroup[data-group="products"]'); return [].filter.call(g.querySelectorAll('.navItem'), function (e) { return getComputedStyle(e).display !== 'none'; }).map(function (e) { return e.dataset.view; }); });
+    ok(kept.join() === 'trading', tag + ': folding the group you are in keeps the screen you are on', kept);
+    await cPage.click('#nav .navGroup[data-group="products"] .navHead');
+    await cPage.click('#nav .navItem[data-view="platform"]');
+    await cPage.waitForFunction(function () { return /Omega Maximus/.test(document.getElementById('platform').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var plat = await cPage.evaluate(function () { return document.getElementById('platform').textContent; });
+    ok(/Omega Maximus/.test(plat) && /Site Map Designer Pro/.test(plat) && /Omega Prime/.test(plat), tag + ': the Platform list carries both site map editors (Site Map and Omega Maximus) and Omega Prime', plat.slice(0, 200));
+    var pc = await cPage.evaluate(TEXT_COLLISIONS, '.view[data-view="platform"]'); ok(!pc.length, tag + ': Platform: no text on text', pc);
+    if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-platform-' + cc.mode + '.png') });
+    await cPage.click('#nav .navGroup[data-group="products"] .navHead');
+    await cPage.click('#nav .navItem[data-view="command"]');
+    await cPage.waitForTimeout(1500);   /* the core layer fades back in, and a figure stands up again */
+    if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-command-' + cc.mode + '-back.png') });
     f = await cPage.evaluate(COMMAND_FIT);
     if (cc.mode === 'silver') ok(!f.core.shown, tag + ': Silver Orbit draws its own identity in the hole; the layer\u2019s name is not shown', f.core);
     else ok(f.core.shown && f.core.inHole && !f.core.behind.length, tag + ': the core\u2019s name is wholly inside the hole, behind no panel and clear of the Ask bar', f.core);
