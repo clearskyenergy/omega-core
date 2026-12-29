@@ -87,10 +87,14 @@
     return body;
   }
   function heading(host, text) { host.appendChild(el('h4', null, text)); }
+  /* A fit with a condition (the server's `caution`, 2026-12-29: a battery is
+     judged on the load side, and the generation side has little or no room to
+     send power back) is never the one word "Fits": the server's sentence
+     carries the condition, so it is printed with it. */
   function verdictText(v) {
     if (!v) return '';
     if (typeof v === 'string') return v;
-    if (v.label) return String(v.label);
+    if (v.label) return String(v.label) + (v.caution === true && v.say ? '. ' + v.say : '');
     if (v.say) return String(v.say);
     return '';
   }
@@ -438,6 +442,7 @@
     download: download,
     when: { day: localDay, minute: localMinute },
     solarBasis: solarBasis,
+    verdictText: verdictText,
     VERSION: 'editor-v2-analyze/3'
   };
   root.OmegaEditorV2Analyze = api;

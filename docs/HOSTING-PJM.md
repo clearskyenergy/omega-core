@@ -1489,6 +1489,9 @@ version did not move.
   load capacity published, which a battery is sized on · 16,100 kW of room
   on the load side · generation side: 15,620 kW published, 4,895 kW queued,
   10,725 kW of room to export".
+- **Omega Maximus's analysis** (`omega-editor-v2-analyze.js`) prints the
+  verdict the project keeps: a fit with a condition is "Fits." and the
+  server's sentence, never the one word.
 - **Grid Atlas** (`grid-atlas.html`, `grid-atlas-dd.js`): the pin's words
   end "; a battery is sized on the load side, 790 kW", a row *A battery is
   sized on · the load side*, and the battery checklist's hosting row reads

@@ -106,6 +106,10 @@ assert.equal(l2.verdict.key, 'smaller', 'F575: the 2.5 MW unit does not fit 790 
 assert.equal(l2.verdict.say, 'Circuit F575 has about 790 kW of room on the load side, which a battery is sized on: 790 kW published. The 2.5 MW unit does not fit; a unit up to about 790 kW would.' + NO_EXPORT); count++;
 var l3 = GV.judge({ circuit: f575() });
 assert.equal(l3.verdict.key, 'unsized'); assert.equal(l3.verdict.say, 'Circuit F575 has about 790 kW of room on the load side, which a battery is sized on: 790 kW published. Choose a unit in the BESS Guided Build to judge it.' + NO_EXPORT); count += 2;
+/* Omega Maximus's analysis prints the verdict the project keeps: a fit with a condition is never the one word */
+var MAX = require(path.join(ROOT, 'omega-editor-v2-analyze.js')).verdictText;
+assert.equal(MAX(l1.verdict), 'Fits. ' + l1.verdict.say, 'F575 on Omega Maximus: the condition on export is said'); assert.match(MAX(l1.verdict), /does not export, or limits its export/);
+assert.equal(MAX(l2.verdict), l2.verdict.label, 'a verdict with no condition reads as it did'); assert.equal(MAX({ label: 'Fits', caution: true }), 'Fits'); assert.equal(MAX('Fits'), 'Fits'); assert.equal(MAX(null), ''); count += 6;
 /* H321 in Albany: 2,810 kW of net load capacity; the 34 kW queued is generation and stays on that side */
 var l4 = GV.judge({ unit: XXL, circuit: sized({ utility: 'ComEd', id: 'H321', publishedKw: 0, queuedKw: 34, load: { kw: 2810 }, gen: { kw: 0, queuedKw: 34, queue: 'subtract' } }) });
 assert.equal(l4.verdict.key, 'fits'); assert.equal(l4.circuit.netKw, 2810, 'the DER queue is not taken off the load side'); assert.equal(l4.verdict.caution, true); count += 3;
