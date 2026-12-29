@@ -893,6 +893,214 @@ async function run() {
   DB.seed('customer_quotes/qt-00000000000000aa', Object.assign({}, quote(id), { id: 'qt-00000000000000aa', orgId: 'gmail.com' }));
   await refused(function () { return get({ id: 'qt-00000000000000aa' }, { uid: 'g', email: 'bob@gmail.com', orgId: 'gmail.com', staff: false, claims: { email_verified: true } }); }, 403, /company workspace/, 'a quote in a public mailbox bucket opens for nobody but staff');
 
+  /* ══ the second source: an Omega Maximus drawing (2026-12-29) ══
+     A project the CAD editor saved is quoted from its drawing: restored,
+     taken off and priced on the server, behind the Maximus module's own
+     gate, mirrored beside the drawing, and approved with no order made. */
+  reset(); at('2027-09-01T15:00:00Z');
+  var DOCM = require(path.join(ROOT, 'omega-editor-v2-doc.js')), RUNM = require(path.join(ROOT, 'omega-editor-v2-run.js'));
+  var DQ = require('../api/_lib/design-quote'), EC = require('../api/_lib/editor-cost'), QDECK = require('../omega-quote-deck.js');
+  /* the drawing a rep would send: a lot, two batteries on pads inside a
+     fence with bollards, a transformer, switchgear, a meter, the utility's
+     point, four fast chargers, two Level 2, a solar array on its own area,
+     a building, conduit and a note */
+  function drawing(change) {
+    var st = DOCM.createState(DOCM.create({ name: 'Riverside microgrid', address: '500 E Main St, Mesa, AZ 85203', anchor: { lat: 33.4152, lng: -111.8315 } }));
+    function put(e) { return DOCM.add(st, e); }
+    put({ type: 'polygon', layer: 'site', pts: [{ x: -200, y: -150 }, { x: 320, y: -150 }, { x: 320, y: 240 }, { x: -200, y: 240 }] });
+    var b1 = put({ type: 'equip', layer: 'equipment', key: 'bess', label: 'BESS 1', x: 0, y: 0, w: 20, h: 8, rot: 0, kw: 500, kwh: 1000, mfr: 'CleanCell US', model: 'Smart Module', pad: { on: true } });
+    var b2 = put({ type: 'equip', layer: 'equipment', key: 'bess', label: 'BESS 2', x: 0, y: 20, w: 20, h: 8, rot: 0, kw: 500, kwh: 1000, mfr: 'CleanCell US', model: 'Smart Module', pad: { on: true } });
+    put({ type: 'equip', layer: 'equipment', key: 'transformer', label: 'Step-up transformer', x: 40, y: 10, w: 8, h: 6, rot: 0 });
+    put({ type: 'equip', layer: 'equipment', key: 'panel', label: 'Switchgear', x: 60, y: 10, w: 10, h: 4, rot: 90 });
+    put({ type: 'equip', layer: 'equipment', key: 'meter', label: 'Revenue meter', x: 75, y: 10, w: 2, h: 1.5, rot: 0 });
+    put({ type: 'equip', layer: 'equipment', key: 'poi', label: 'Utility point of interconnection', x: 100, y: 10, w: 4, h: 4, rot: 0 });
+    [0, 1, 2, 3].forEach(function (i) { put({ type: 'equip', layer: 'equipment', key: 'charger', label: 'DCFC ' + (i + 1), x: 150 + i * 12, y: -100, w: 3, h: 2, rot: 0, kw: 150, level: 'dcfc' }); });
+    [0, 1].forEach(function (i) { put({ type: 'equip', layer: 'equipment', key: 'charger', label: 'Level 2 ' + (i + 1), x: 150 + i * 12, y: -120, w: 2, h: 2, rot: 0, kw: 11.5 }); });
+    var roof = put({ type: 'polygon', layer: 'array', pts: [{ x: -180, y: 80 }, { x: 100, y: 80 }, { x: 100, y: 220 }, { x: -180, y: 220 }] });
+    put({ type: 'array', layer: 'array', boundaryId: roof, mount: 'fixed-ground' });
+    put({ type: 'obstruction', layer: 'obstruction', pts: [{ x: 180, y: 60 }, { x: 300, y: 60 }, { x: 300, y: 200 }, { x: 180, y: 200 }], building: { heightFt: 29, use: 'Commercial', areaSqFt: 16800, source: 'FEMA', year: 2024, id: 'OWNER-RECORD-7' } });
+    put({ type: 'conduit', layer: 'conduit', pts: [{ x: 10, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 10 }] });
+    put({ type: 'conduit', layer: 'conduit', pts: [{ x: 44, y: 10 }, { x: 100, y: 10 }] });
+    DOCM.guard(st, [b1, b2], { bollards: true });
+    if (change) change(st, put);
+    return st.doc;
+  }
+  function maximusProject(doc, extra) { return Object.assign({ orgId: SELLER, name: doc.name, address: doc.address, editor: 'v2', editorV2: DOCM.serialize(doc), createdBy: REP.email, updatedAt: NOW }, extra || {}); }
+  function designBody(extra) { return Object.assign({ action: 'save', projectId: 'm1', source: 'design' }, JSON.parse(JSON.stringify(BODY)), extra || {}); }
+  var DOC1 = drawing();
+  DB.seed('projects/m1', maximusProject(DOC1));
+  /* the gate is Omega Maximus's own: a Standard plan without the module */
+  var gm = await refused(function () { return post(designBody({ action: 'preview' })); }, 403, /Omega Maximus is not on this workspace/, 'no Omega Maximus on the plan: a drawing is not previewed');
+  ok(/Opt in on the Modules page/.test(gm.message), 'and the refusal says where to opt in');
+  await refused(function () { return post(designBody()); }, 403, /Omega Maximus/, 'nor saved');
+  ok(Array.from(DB.data.keys()).every(function (k) { return k.indexOf('customer_quotes/') !== 0; }) && !DB.data.get('projects/m1').maximusQuote, 'and nothing was written');
+  ok((await post(Object.assign({ action: 'preview', projectId: 'p1' }, BODY))).quote.system.unit.mfr === 'CleanCell US', 'the same workspace still quotes its Omega Prime site: each source keeps its own gate');
+  DB.seed('omega_orgs/' + SELLER + '/billing/current', { tier: 'standard', toolOverrides: { siteplantrial: true } });
+  tick();
+  /* preview: the server restores the saved drawing and prices it */
+  await refused(function () { return post(designBody({ action: 'preview', design: { system: {} } })); }, 400, /Unsupported field/, 'a drawing in the body is refused outright');
+  await refused(function () { return post(designBody({ action: 'preview', cost: { totalCents: 1 } })); }, 400, /Unsupported field/, 'so is a cost');
+  await refused(function () { return post(designBody({ action: 'preview', source: 'spreadsheet' })); }, 400, /design or prime/, 'and a source that is neither');
+  var dpv = await post(designBody({ action: 'preview', pricing: { mode: 'markup', markupPct: 20, showGroupPrices: true, totalUsd: 5, sellCents: 1, costUsd: 2 } }));
+  var TAKEOFF = RUNM.quantities(DOCM.restore(DOCM.serialize(DOC1))).cost; TAKEOFF.vendorOrg = SELLER;
+  var ROLL = EC.rollup(TAKEOFF), COSTC = Math.round(ROLL.totals.total) * 100;
+  ok(COSTC > 100000000, 'the fixture drawing costs something real: ' + Q.money(COSTC));
+  eq(dpv.quote.internal.cost.total, Q.money(COSTC), 'preview: the cost is the editor’s own roll-up (/api/cost-rollup’s engine) of the saved drawing’s takeoff');
+  eq(dpv.quote.price.total, Q.money(Math.round(COSTC * 1.2 / 100) * 100), 'and the price is that cost with the markup: body totals are ignored');
+  ok(dpv.quote.source === 'design' && dpv.quote.system.kind === 'design' && dpv.quote.quoteNo === 'DRAFT' && dpv.quote.id === null, 'the answer says it is priced from a drawing; a preview has no id');
+  ok(Array.from(DB.data.keys()).every(function (k) { return k.indexOf('customer_quotes/') !== 0; }) && !DB.data.get('projects/m1').maximusQuote, 'preview writes nothing');
+  eq(dpv.quote.system.title, '1,000 kW / 2,000 kWh battery storage, ' + Number(dpv.quote.system.sizes.solarKwDc).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' kW DC solar and 6 EV chargers', 'the title is what is on the drawing');
+  var ROWS = {}; dpv.quote.system.rows.forEach(function (r) { ROWS[r.name] = r; });
+  eq([ROWS['Battery storage · CleanCell US Smart Module'].qty, ROWS['Battery storage · CleanCell US Smart Module'].detail], ['2', '500 kW / 1,000 kWh each'], 'the batteries: their count, their size, the maker and model on the drawing');
+  eq([ROWS['DC fast charger'].qty, ROWS['DC fast charger'].detail, ROWS['Level 2 charger'].qty, ROWS['Level 2 charger'].detail], ['4', '150 kW each', '2', '11.5 kW each'], 'the chargers by level, by the Run’s own rule');
+  ok(ROWS['Solar array, ground mount'] && / kW DC$/.test(ROWS['Solar array, ground mount'].qty) && /1 array · [\d,]+ modules/.test(ROWS['Solar array, ground mount'].detail), 'the solar array: its kW DC and modules from the editor’s own layout');
+  ok(ROWS['Step-up transformer'].qty === '1' && ROWS['Switchgear'].qty === '1' && ROWS['Revenue meter'].qty === '1' && ROWS['Utility point of interconnection'].qty === '1', 'the gear, a row each, by the name it was drawn with');
+  eq([ROWS['Concrete equipment pad'].qty, ROWS['Security fence'].qty, /bollards$/.test(ROWS['Security fence'].detail), /^\d+ ft$/.test(ROWS['Conduit'].qty)], ['2', '1', true, true], 'site protection and conduit as drawn (the doc model’s own count)');
+  eq(dpv.quote.system.protection, (function (p) { return { pads: p.pads, padSqFt: p.padSqFt, fences: p.fences, fenceFt: p.fenceFt, bollards: p.bollards }; })(DOCM.protection(DOC1)), 'protection is D.protection’s, figure for figure');
+  eq(dpv.quote.site, { address: '500 E Main St, Mesa, AZ 85203', utility: '', circuit: '' }, 'the site is the drawing’s address; a utility nobody read is blank, never guessed');
+  var PLAN = dpv.quote.system.plan, KINDS = {}; PLAN.features.forEach(function (f) { KINDS[f.kind] = (KINDS[f.kind] || 0) + 1; });
+  ok(KINDS.lot === 1 && KINDS.unit === 12 && KINDS.pad === 2 && KINDS.fence === 1 && KINDS.building === 1 && KINDS.conduit === 2 && KINDS.array === 1 && KINDS.row > 3, 'the plan: the lot, twelve units, pads, the fence, the building, conduit, the array and its rows: ' + JSON.stringify(KINDS));
+  ok(PLAN.features.every(function (f) { return Array.isArray(f.ll) && f.ll.length >= 4 && f.ll.length % 2 === 0 && f.ll.every(function (n) { return typeof n === 'number' && isFinite(n); }); }), 'every feature is flat lat/lng numbers');
+  ok(PLAN.features.every(function (f, i) { return f.ll.every(function (n, k) { return k % 2 ? Math.abs(n + 111.8315) < 0.01 : Math.abs(n - 33.4152) < 0.01; }); }), 'all of them within the block around the drawing’s anchor');
+  ok(PLAN.dots.length > 0 && PLAN.dots.length % 2 === 0 && PLAN.dropped === 0, 'the bollards are points; nothing was left off this plan');
+  eq(dpv.quote.scope.map(function (l) { return l.name.split(/[ :]/)[0]; }), ['Equipment', 'Installation'], 'two customer lines: the roll-up carries no engineering cost on this drawing, so none is promised');
+  ok(/Engineering, permitting and the utility interconnection application are not a line in this estimate/.test(dpv.quote.internal.cost.supplierNote) && /10% contingency/.test(dpv.quote.internal.cost.supplierNote), 'and the seller is told so, with the contingency the cost carries');
+  ok(/battery energy storage/.test(dpv.quote.scope[0].name) && /kW DC of solar/.test(dpv.quote.scope[0].name) && /6 EV chargers/.test(dpv.quote.scope[0].name) && !/Quoted by/.test(JSON.stringify(dpv.quote.scope)), 'the equipment line lists the drawing; nothing reads “Quoted by <manufacturer>”');
+  ok(dpv.quote.scope.every(function (l) { return /^\$[\d,]+$/.test(l.amount); }) && dpv.quote.internal.groups.reduce(function (t, g) { return t + Math.round(Number(String(g.amount).replace(/[$,]/g, '')) * 100); }, 0) === Math.round(COSTC * 1.2 / 100) * 100, 'shown, each line carries its price and the lines add up to the total');
+  eq(dpv.quote.price.note, DQ.PRICE_NOTE, 'the price note is true for a mixed design');
+  ok(dpv.quote.fulfilment && dpv.quote.fulfilment.automatic === false && /No Omega Logic order is made automatically/.test(dpv.quote.fulfilment.note) && dpv.quote.handoff === null, 'the seller is told before anything is sent: approval makes no order by itself');
+  ok(dpv.quote.internal.cost.divisions.some(function (d) { return d.name === 'Battery storage'; }) && dpv.quote.internal.cost.divisions.some(function (d) { return d.name === 'Contingency'; }) && /screening estimate/.test(dpv.quote.internal.cost.estimateClassPlain), 'the seller sees the cost by part, the contingency and that it is a screening estimate');
+  /* a typed total */
+  var dtot = await post(designBody({ action: 'preview', pricing: { mode: 'total', totalUsd: 4200000, showGroupPrices: false } }));
+  ok(dtot.quote.price.total === '$4,200,000' && dtot.quote.scope.every(function (l) { return l.amount === null; }) && dtot.quote.internal.cost.total === Q.money(COSTC), 'a typed total is the price; the cost is still the server’s; line prices hidden');
+  /* save */
+  var dsv = await post(designBody()), did = dsv.quote.id, dr = quote(did);
+  ok(Q.validId(did) && dsv.quote.status === 'draft' && dsv.quote.rev === 1 && /^SUNWAV-Q-20270901-[A-F0-9]{5}$/.test(dsv.quote.quoteNo), 'save: a draft with an id and a quote number: ' + dsv.quote.quoteNo);
+  ok(dr.source === 'design' && dr.unit === null && dr.layout === null && dr.design.system.kind === 'design' && dr.design.plan.features.length === PLAN.features.length && /^design:[a-f0-9]{24}$/.test(dr.layoutHash) && dr.cost.pricedBy === 'api/_lib/editor-cost', 'the record: source design, the system and plan, no unit, the drawing’s hash, the cost engine named');
+  eq(dr.layoutHash, DQ.hashFor(DB.data.get('projects/m1')), 'the hash is the saved drawing’s');
+  (function walk(v, at2) { if (Array.isArray(v)) v.forEach(function (x, i) { assert.ok(!Array.isArray(x), 'an array inside an array at ' + at2 + '[' + i + ']: Firestore refuses it'); walk(x, at2 + '[' + i + ']'); }); else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { assert.ok(v[k] !== undefined, 'undefined at ' + at2 + '.' + k); walk(v[k], at2 + '.' + k); }); })(dr, 'record'); count++;
+  ok(JSON.stringify(dr).length < 400000, 'the record is well inside a Firestore document: ' + JSON.stringify(dr).length + ' bytes');
+  var mproj = DB.data.get('projects/m1');
+  eq(mproj.maximusQuote, { id: did, quoteNo: dr.quoteNo, status: 'draft', rev: 1, sentAt: null, decidedAt: null }, 'the project mirror is maximusQuote, status only');
+  ok(!('prime' in mproj) && mproj.editor === 'v2' && mproj.editorV2.schema === DOCM.SCHEMA, 'the project does not become “made in Omega Prime”, and the drawing is untouched');
+  /* the seller's reads */
+  var dlist = await get({ projectId: 'm1' });
+  ok(dlist.source === 'design' && dlist.unit === null && dlist.quotes.length === 1 && dlist.quotes[0].source === 'design' && dlist.quotes[0].stale === false && dlist.quotes[0].stage.key === 'saved', 'GET ?projectId=: a drawing’s project, its one proposal, not stale');
+  var dget = await get({ id: did });
+  ok(dget.quote.stale === false && dget.quote.source === 'design' && dget.quote.internal.cost.total === Q.money(COSTC) && dget.quote.internal.margin === Q.money(Math.round(COSTC * 1.2 / 100) * 100 - COSTC), 'GET ?id=: the seller’s view with cost and margin');
+  eq(dget.ladder.steps.map(function (x) { return x.key + ':' + x.state; }), ['saved:done', 'sent:current', 'viewed:todo', 'approved:todo'], 'the ladder is the proposal’s own four steps: nothing after approval is promised');
+  ok(dget.ladder.source === 'design' && dget.ladder.note === null && dget.ladder.need === null, 'and says it is a drawing’s');
+  await post(saveBody());
+  var both = (await get({ list: '1' })).quotes;
+  ok(both.length === 2 && both.filter(function (x) { return x.source === 'design'; }).length === 1 && both.filter(function (x) { return !x.source; }).length === 1, 'the Quote Desk lists a drawing’s proposal beside a Prime quote; only the drawing’s row is marked');
+  /* the customer never sees the cost: a poisoned record, searched */
+  var DPOISON = JSON.parse(JSON.stringify(dr));
+  DPOISON.status = 'sent'; DPOISON.snapshot = 'f'.repeat(64); DPOISON.acceptance = { keyHash: 'KEYHASH-POISON', sentAt: NOW, validUntil: NOW + 86400000, ipHash: 'IPHASH-POISON' };
+  DPOISON.design.doc = { secret: 'DOC-POISON' }; DPOISON.design.costRun = 'RUN-POISON'; DPOISON.design.system.cost = 'SYSCOST-POISON'; DPOISON.design.system.margin = 'SYSMARGIN-POISON';
+  DPOISON.design.system.rows[0].unitCost = 'ROWCOST-POISON'; DPOISON.design.system.sizes.capex = 'CAPEX-POISON';
+  DPOISON.design.plan.owner = 'OWNER-POISON'; DPOISON.design.plan.features[0].apn = 'APN-POISON'; DPOISON.design.plan.features[1].entityId = 'ENTITY-POISON'; DPOISON.design.plan.schedule[0].cost = 'SCHEDCOST-POISON';
+  DPOISON.design.plan.features.push({ kind: 'secret-layer', label: 'KIND-POISON', closed: true, ll: [33.4, -111.8, 33.41, -111.8, 33.41, -111.81] });
+  DPOISON.cost = Object.assign({}, DPOISON.cost, { supplierNote: 'SUPPLIER-POISON', divisions: DPOISON.cost.divisions.map(function (d) { return Object.assign({}, d, { name: 'DIV-POISON ' + d.name }); }) });
+  DPOISON.internalNotes = 'NOTE-POISON'; DPOISON.history = [{ by: 'x', action: 'saved', secret: 'HIST-POISON' }];
+  var dcv = JSON.stringify(Q.customerView(DPOISON));
+  ['POISON', 'internal', 'margin', 'markupPct', 'keyHash', 'history', 'createdBy', 'ipHash', 'supplier', 'subtotal', 'divisions', 'handoff', 'mailState', 'estimateClass', 'vendorOrg', 'orgId', 'projectId', 'layoutHash', '"cost"', 'Contingency', 'contingency', 'fulfilment', 'OWNER-RECORD', 'heightFt', 'areaSqFt',
+    String(COSTC), Q.money(COSTC), Q.money(Math.round(COSTC * 1.2 / 100) * 100 - COSTC), Q.money(dr.cost.divisions[0].baseCents)].forEach(function (w) {
+    ok(dcv.indexOf(w) < 0, 'the customer view of a drawing’s proposal never carries ' + w);
+  });
+  ok(Q.customerView(DPOISON).price.total === Q.money(Math.round(COSTC * 1.2 / 100) * 100) && Q.customerView(DPOISON).system.plan.features.length === dr.design.plan.features.length, 'it carries the price and the plan (the unknown kind dropped)');
+  ok(QDECK.body(Q.customerView(DPOISON)).indexOf('POISON') < 0 && QDECK.body(Q.customerView(DPOISON), { part: 'sitemap' }).indexOf('POISON') < 0, 'and the deck prints none of it');
+  /* stale: the drawing was saved differently since */
+  var DOC2 = drawing(function (st, put) { put({ type: 'equip', layer: 'equipment', key: 'charger', label: 'DCFC 5', x: 198, y: -100, w: 3, h: 2, rot: 0, kw: 150, level: 'dcfc' }); });
+  DB.seed('projects/m1', Object.assign({}, DB.data.get('projects/m1'), { editorV2: DOCM.serialize(DOC2) }));
+  ok((await get({ id: did })).quote.stale === true && (await get({ projectId: 'm1' })).quotes[0].stale === true, 'a charger added to the drawing: the proposal is stale, on the record and in the list');
+  var dse = await refused(function () { return post({ action: 'send', id: did, sendId: sid(), deliver: 'link' }); }, 409, /drawing changed in Omega Maximus/, 'a stale proposal is not sent');
+  ok(/save the proposal again/.test(dse.message) && !/Omega Prime/.test(dse.message), 'in the drawing’s words, never Prime’s');
+  tick();
+  var dsv2 = await post(designBody({ id: did }));
+  ok(dsv2.quote.id === did && dsv2.quote.rev === 2 && dsv2.quote.stale === false && dsv2.quote.internal.cost.total !== Q.money(COSTC) && /7 EV chargers/.test(dsv2.quote.system.title), 'saved again: the same proposal, rev 2, re-priced on the drawing as it is now');
+  eq(DB.data.get('projects/m1').maximusQuote.rev, 2, 'and the mirror follows');
+  /* a note is not what was priced or drawn */
+  var DOC3 = drawing(function (st, put) { put({ type: 'equip', layer: 'equipment', key: 'charger', label: 'DCFC 5', x: 198, y: -100, w: 3, h: 2, rot: 0, kw: 150, level: 'dcfc' }); put({ type: 'text', layer: 'annotation', x: 0, y: -60, text: 'Call the owner before the site walk' }); });
+  DB.seed('projects/m1', Object.assign({}, DB.data.get('projects/m1'), { editorV2: DOCM.serialize(DOC3) }));
+  ok((await get({ id: did })).quote.stale === false, 'a note added to the drawing changes nothing that was priced or drawn for the customer: not stale');
+  ok(JSON.stringify(quote(did)).indexOf('Call the owner') < 0, 'and a note on the drawing is never on the proposal');
+  /* a drawing that can no longer be read is stale, never an error */
+  DB.seed('projects/m1', Object.assign({}, DB.data.get('projects/m1'), { editorV2: { schema: 'something-else/9' } }));
+  ok((await get({ id: did })).quote.stale === true && (await get({ list: '1' })).quotes.filter(function (x) { return x.id === did; })[0].stale === true, 'a drawing that cannot be read reads as stale in the record and the Desk, and neither read throws');
+  await refused(function () { return post(designBody({ id: did })); }, 409, /no Omega Maximus drawing saved/, 'and saving says the drawing is not there');
+  DB.seed('projects/m1', Object.assign({}, DB.data.get('projects/m1'), { editorV2: DOCM.serialize(DOC2) }));
+  /* send, and the customer's page */
+  SENT = [];
+  var dsend = await post({ action: 'send', id: did, sendId: sid(), deliver: 'email', message: 'Here is the design we walked.' });
+  var dkey = keyOf(dsend.url);
+  ok(dsend.mailState === 'sent' && SENT.length === 1 && SENT[0].to === 'dana@riverside.co' && SENT[0].html.indexOf(dsend.url.replace(/&/g, '&amp;')) >= 0 && /Here is the design we walked\./.test(SENT[0].html), 'send: the customer is mailed the link and the rep’s message');
+  ok(/500 E Main St/.test(SENT[0].subject) && (SENT[0].html + (SENT[0].text || '')).indexOf(Q.money(quote(did).cost.totalCents.base)) < 0, 'the mail names the site and never the cost');
+  eq(DB.data.get('projects/m1').maximusQuote.status, 'sent', 'the mirror says sent');
+  var dview = (await view(did, dkey)).quote;
+  ok(dview.system.kind === 'design' && dview.status === 'viewed' && dview.price.note === DQ.PRICE_NOTE && !dview.internal && !dview.source && !dview.fulfilment, 'the customer’s page: the design, the price note, nothing internal');
+  var dhtml = QDECK.body(dview), dmap = QDECK.body(dview, { part: 'sitemap' }), dq = QDECK.body(dview, { part: 'quote' });
+  ok(/Battery storage/.test(dhtml) && /DC fast charger/.test(dhtml) && /Imagery © Esri/.test(dhtml) && dhtml.indexOf(dview.price.total) >= 0, 'the deck draws it: the system table, the plan on the imagery with its credit, the price');
+  ok(/Imagery © Esri/.test(dmap) && dmap.indexOf(dview.price.total) < 0 && /B1/.test(dmap), 'the site map part: the plan and its schedule, no money');
+  ok(dq.indexOf(dview.price.total) >= 0 && !/data-role="imagery"/.test(dq), 'the quote part: the price, no plan');
+  ok(dhtml.indexOf(Q.money(quote(did).cost.totalCents.base)) < 0 && !/Contingency|margin|markup/i.test((dhtml + dmap + dq).replace(/<[^>]+>/g, ' ')), 'and no cost, contingency, margin or markup anywhere in its words');
+  ok((await get({ id: did })).ladder.steps.map(function (x) { return x.state; }).join(',') === 'done,done,done,current', 'the seller’s ladder: viewed, waiting for the decision');
+  /* approve: recorded, the rep told, no order */
+  SENT = [];
+  var ordersBefore = Array.from(DB.data.keys()).filter(function (k) { return k.indexOf('orders/') === 0; }).length;
+  var dap = await pub({ action: 'approve', id: did, key: dkey, name: 'Dana Ruiz', title: 'COO', agree: true, snapshot: dview.snapshot });
+  var dra = quote(did);
+  ok(dap.ok === true && dap.quote.status === 'approved' && dra.status === 'approved' && dra.acceptance.approvedBy.name === 'Dana Ruiz', 'approve: recorded with who approved');
+  ok(dra.handoff === null && Array.from(DB.data.keys()).filter(function (k) { return k.indexOf('orders/') === 0; }).length === ordersBefore, 'NO Omega Logic order is made, and no hand-off is recorded');
+  ok(SENT.length === 1 && /riley@sunwave\.energy/.test(SENT[0].to) && /approved/i.test(SENT[0].subject + SENT[0].html) && !/Omega Logic/i.test(SENT[0].html + (SENT[0].text || '')), 'the rep is mailed the approval, with no order line');
+  ok(Array.from(DB.data.entries()).some(function (e) { return e[0].indexOf('customer_quotes/' + did + '/events/') === 0 && /No Omega Logic order was made/.test(e[1].what); }), 'the history says no order was made');
+  ok(Array.from(DB.data.entries()).some(function (e) { return e[0].indexOf('omega_orgs/' + SELLER + '/notifications/') === 0 && e[1].kind === 'quote-approved' && e[1].quoteId === did; }), 'and the workspace is notified');
+  eq(DB.data.get('projects/m1').maximusQuote.status, 'approved', 'the mirror says approved');
+  var dapv = await get({ id: did });
+  ok(dapv.quote.handoff === null && dapv.quote.fulfilment.automatic === false && dapv.ladder.current === null && /No Omega Logic order is made automatically/.test(dapv.ladder.note) && dapv.ladder.steps.every(function (x) { return x.state === 'done'; }), 'the seller’s view after approval: every proposal step done, and plain words that the order is theirs to place');
+  eq((await get({ list: '1' })).quotes.filter(function (x) { return x.id === did; })[0].stage, { key: 'approved', label: 'Approved' }, 'the Desk row reads Approved, never “the order needs a retry”');
+  var dap2 = await pub({ action: 'approve', id: did, key: dkey, name: 'Dana Ruiz', agree: true, snapshot: dview.snapshot });
+  ok(dap2.repeat === true && quote(did).handoff === null && Array.from(DB.data.keys()).filter(function (k) { return k.indexOf('orders/') === 0; }).length === ordersBefore, 'a second approval is a repeat: still no order, still no hand-off');
+  var dhe = await refused(function () { return post({ action: 'handoff', id: did }); }, 409, /no Omega Logic order is made from it/, 'Retry hand-off is refused for a drawing’s proposal, in plain words');
+  ok(/place the order from your office/.test(dhe.message), 'and says what to do instead');
+  await refused(function () { return post(designBody({ id: did })); }, 409, /approved quote cannot be edited/, 'an approved proposal is final, as any quote is');
+  /* which source: a quote keeps its own; a project Prime made stays Prime's unless asked */
+  await refused(function () { return post({ action: 'save', projectId: 'p1', source: 'design', customer: CUSTOMER, pricing: BODY.pricing, terms: BODY.terms }); }, 409, /no Omega Maximus drawing saved/, 'source design on a project with no drawing is refused');
+  DB.seed('projects/pm', Object.assign(projectDoc(seedUnit()), { editor: 'v2', editorV2: DOCM.serialize(DOC1) }));
+  tick();
+  var pmPrime = await post(Object.assign({ action: 'preview', projectId: 'pm' }, BODY));
+  ok(!pmPrime.quote.source && pmPrime.quote.system.unit.mfr === 'CleanCell US', 'a site Omega Prime made and Maximus then drew is quoted as Prime’s unless the page asks for the drawing');
+  var pmDesign = await post(Object.assign({ action: 'save', projectId: 'pm', source: 'design' }, BODY));
+  ok(pmDesign.quote.source === 'design' && DB.data.get('projects/pm').maximusQuote.id === pmDesign.quote.id && !DB.data.get('projects/pm').prime.quote, 'asked, it is the drawing’s; its mirror is beside the drawing, and prime.quote is not written');
+  await refused(function () { return post(Object.assign({ action: 'save', projectId: 'pm', id: pmDesign.quote.id, source: 'prime' }, BODY)); }, 409, /priced from an Omega Maximus drawing; start a new proposal/, 'a proposal never changes source');
+  ok((await post(Object.assign({ action: 'save', projectId: 'pm', id: pmDesign.quote.id }, BODY))).quote.source === 'design', 'saved again with no source named, it stays the drawing’s');
+  var noSrc = await post(Object.assign({ action: 'preview', projectId: 'm1' }, BODY));
+  ok(noSrc.quote.source === 'design', 'a Maximus-only project needs no source named');
+  /* nothing to price; standing unchanged */
+  DB.seed('projects/m0', maximusProject(DOCM.create({ name: 'Empty', address: '1 Test St, Mesa, AZ 85201', anchor: { lat: 33.4, lng: -111.8 } })));
+  await refused(function () { return post(designBody({ action: 'preview', projectId: 'm0' })); }, 409, /Nothing on this drawing is priced yet/, 'an empty drawing is not priced at $0');
+  var noAnchor = DOCM.serialize(DOC1); noAnchor.anchor = { lat: 'x', lng: null };
+  DB.seed('projects/m9', maximusProject(DOC1, { editorV2: noAnchor }));
+  await refused(function () { return post(designBody({ action: 'preview', projectId: 'm9' })); }, 409, /no site location/, 'a drawing with no site point is refused, never mapped somewhere else');
+  var gone = DOCM.serialize(DOC1); delete gone.anchor;
+  DB.seed('projects/m9', maximusProject(DOC1, { editorV2: gone }));
+  await refused(function () { return post(designBody({ action: 'preview', projectId: 'm9' })); }, 409, /no site location/, 'nor one whose point is missing: the document model’s default point is never used');
+  var sampleDoc = DOCM.serialize(DOC1); sampleDoc.address = 'Sample parcel';
+  DB.seed('projects/m8', maximusProject(DOC1, { editorV2: sampleDoc, address: 'Sample parcel' }));
+  await refused(function () { return post(designBody({ action: 'preview', projectId: 'm8' })); }, 409, /no site address/, 'the editor’s sample parcel has no address: no proposal is made for a place nobody named');
+  await refused(function () { return post(designBody({ projectId: 'm8' })); }, 409, /no site address/, 'and none is saved');
+  ok(Array.from(DB.data.keys()).every(function (k) { return k.indexOf('customer_quotes/') !== 0 || DB.data.get(k).projectId !== 'm8'; }) && !DB.data.get('projects/m8').maximusQuote, 'nothing was written for it');
+  await refused(function () { return post(designBody({ projectId: 'm1' }), VIEWER); }, 403, /viewer cannot change/, 'a viewer saves no proposal from a drawing');
+  await refused(function () { return post(designBody({ action: 'preview' }), MEMBER); }, 403, /Verify your email/, 'an unverified member previews none (the cost and margin)');
+  await refused(function () { return post(designBody({ action: 'preview' }), PARTNER); }, 403, /own workspace/, 'another workspace quotes nobody’s drawing');
+  ok((await post(designBody({ action: 'preview' }), STAFF)).quote.source === 'design', 'ClearSky staff may preview it (support), as with any quote');
+  /* decline works as for any quote */
+  tick();
+  var dd = await post(designBody({ projectId: 'm1' })), ddKey = keyOf((await post({ action: 'send', id: dd.quote.id, sendId: sid(), deliver: 'link' })).url);
+  var ddView = (await view(dd.quote.id, ddKey)).quote;
+  await pub({ action: 'decline', id: dd.quote.id, key: ddKey, reason: 'Budget moved to next year' });
+  var ddGet = await get({ id: dd.quote.id });
+  ok(quote(dd.quote.id).status === 'declined' && ddGet.ladder.off && ddGet.ladder.off.key === 'declined' && DB.data.get('projects/m1').maximusQuote.status === 'declined' && ddView.status === 'viewed', 'a decline is recorded, on the ladder and on the mirror');
+
   console.log('test-customer-quote: ' + count + ' assertions passed');
 }
 run().then(function () { Date.now = realNow; }, function (e) { Date.now = realNow; console.error('FAIL', e && e.stack || e); process.exit(1); });

@@ -31,11 +31,22 @@
    reads "Quoted by <manufacturer>" and carries no figure of its own. The
    total includes it at the cost model's planning figure, and the price
    note says the manufacturer confirms it when the order is placed.
+
+   ── A SECOND SOURCE: AN OMEGA MAXIMUS DRAWING (2026-12-29) ──────────────
+   A record with source 'design' is priced from a saved Omega Maximus
+   drawing instead of a Prime layout (api/_lib/design-quote.js: the system,
+   the sanitised plan, the cost, the scope lines, the hash). It carries
+   design { system, plan } where a Prime record carries unit and layout;
+   the customer, the pricing choice, the terms, the key, the status machine
+   and the views are the same code. A Prime record is written and read
+   exactly as before: every branch here is on source === 'design'.
    ═══════════════════════════════════════════════════════════════════════════ */
 'use strict';
 var crypto = require('crypto');
 /* the ONE battery list (browser files, CommonJS-exported; pure) */
 var PP = require('../../omega-prime-project.js'), CC = require('../../omega-cleancell-catalog.js'), BP = require('../../omega-bess-products.js');
+/* the Omega Maximus drawing as a quote's source (pure) */
+var DQ = require('./design-quote');
 
 var VALID_DAYS = 30, MAX_VALID_DAYS = 180, MAX_MARKUP_PCT = 400, MAX_TOTAL_USD = 1000000000, DAY_MS = 86400000;
 /* QUESTION_CAP is per SEND (a resend opens ten more); the TEXT of every
@@ -59,8 +70,11 @@ var MOVES = {
   approved: []
 };
 var DEFAULT_EXCLUSIONS = ['Utility-side upgrades the utility’s interconnection study requires', 'Sales and use taxes', 'Unforeseen subsurface or site conditions'];
-/* the cost model's divisions → the three lines a customer reads */
+/* the cost model's divisions → the three lines a customer reads; a division
+   that names its own line (group, a design's cost record) is taken at its word */
 var GROUPS = { eq: 'equipment', cv: 'installation', el: 'installation', cm: 'installation', en: 'engineering', pm: 'engineering' };
+var LINES = ['equipment', 'installation', 'engineering'];
+function isDesign(r) { return !!r && r.source === 'design'; }
 
 function fail(message, status) { var e = new Error(message); e.status = status || 400; throw e; }
 function str(v, max) { return typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max || 200) : ''; }
@@ -139,7 +153,7 @@ function sellOf(cost, p) {
      behind them (markups and the utility allowance included), the last line
      taking the rounding so they add up exactly */
   var shares = { equipment: 0, installation: 0, engineering: cost.upgradeCents || 0 };
-  cost.divisions.forEach(function (d) { var g = Object.prototype.hasOwnProperty.call(GROUPS, d.id) ? GROUPS[d.id] : 'installation'; shares[g] += d.baseCents; });
+  cost.divisions.forEach(function (d) { var g = LINES.indexOf(d.group) >= 0 ? d.group : (Object.prototype.hasOwnProperty.call(GROUPS, d.id) ? GROUPS[d.id] : 'installation'); shares[g] += d.baseCents; });
   var keys = ['equipment', 'installation', 'engineering'], whole = shares.equipment + shares.installation + shares.engineering, given = 0;
   /* the rounding goes to the LARGEST line, so a line with no cost behind it
      stays exactly $0 (and is then never printed: scope() sends null) */
@@ -218,10 +232,13 @@ function layoutHash(l) {
 /* ── the record ───────────────────────────────────────────────────────── */
 /* in: { id, orgId, projectId, quoteNo, rev, status, createdAt, createdBy,
          customer (raw), pricing (raw), terms (raw), unit, layout, site,
-         cost (costOf), seller (the snapshot the door built) } */
+         cost (costOf), seller (the snapshot the door built) }
+   a design: { …, source: 'design', design: { system, plan } (design-quote.js
+         read()), layoutHash (its hash), cost (its costOf) } and no unit or layout */
 function compose(r, now) {
-  var c = customer(r.customer), p = pricing(r.pricing), t = terms(r.terms), unit = unitOf(r.unit), cost = r.cost;
-  var sell = sellOf(cost, p), geo = geometry(r.layout), site = r.site || {};
+  var design = isDesign(r);
+  var c = customer(r.customer), p = pricing(r.pricing), t = terms(r.terms), unit = design ? null : unitOf(r.unit), cost = r.cost;
+  var sell = sellOf(cost, p), geo = design ? null : geometry(r.layout), site = r.site || {};
   var out = {
     id: r.id, orgId: r.orgId, projectId: r.projectId, quoteNo: r.quoteNo, rev: r.rev || 1, status: r.status || 'draft',
     customer: c,
@@ -229,7 +246,8 @@ function compose(r, now) {
     unit: unit, layout: geo, layoutHash: r.layoutHash || layoutHash(r.layout), cost: cost, pricing: sell, terms: t, seller: r.seller || null,
     composedAt: now
   };
-  out.scope = scope(out);
+  if (design) { out.source = 'design'; out.design = { system: (r.design && r.design.system) || {}, plan: (r.design && r.design.plan) || {} }; }
+  out.scope = design ? DQ.scope(out, money) : scope(out);
   return out;
 }
 function unitLine(u) {
@@ -322,12 +340,14 @@ function content(r) {
     customer: { name: str(c.name, 120), company: str(c.company, 160), email: str(c.email, 254), phone: str(c.phone, 40),
       address: { line1: str(a.line1, 200), city: str(a.city, 100), state: str(a.state, 40), zip: str(a.zip, 20) } },
     site: { address: str(site.address, 400), utility: str(site.utility, 160), circuit: str(site.circuit, 160) },
-    system: { unit: { mfr: str(u.mfr, 80), model: str(u.model, 200), short: str(u.short, 60), kw: num(u.kw), kwh: num(u.kwh), kwhApprox: u.kwhApprox === true, usable: num(u.usable), hours: num(u.hours),
+    /* a design's system is what is on the drawing and its plan, rebuilt key
+       by key (design-quote.js view()); a Prime quote's is the unit and layout */
+    system: isDesign(r) ? DQ.view(r.design) : { unit: { mfr: str(u.mfr, 80), model: str(u.model, 200), short: str(u.short, 60), kw: num(u.kw), kwh: num(u.kwh), kwhApprox: u.kwhApprox === true, usable: num(u.usable), hours: num(u.hours),
         chem: str(u.chem, 80), footprint: str(u.footprint, 10), caveat: str(u.caveat, 600) },
       layout: geometry(geo), conduitFt: num(geo.conduitFt) || (geo.conduit ? num(geo.conduit.ft) : null), areaSqft: geo.area ? num(geo.area.sqft) : null },
     scope: (r.scope || []).map(function (x) { return { name: str(x.name, 400), amount: x.amount == null ? null : str(x.amount, 60) }; }),
     price: { total: money(r.pricing && r.pricing.sellCents),
-      note: 'Installed price for the scope above. The ' + mfr + ' battery is quoted by ' + mfr + ' and confirmed when the order is placed.' },
+      note: isDesign(r) ? DQ.PRICE_NOTE : 'Installed price for the scope above. The ' + mfr + ' battery is quoted by ' + mfr + ' and confirmed when the order is placed.' },
     terms: { validDays: r.terms.validDays, paymentTerms: str(r.terms.paymentTerms, 400), notes: para(r.terms.notes, 2000),
       exclusions: (r.terms.exclusions || []).map(function (x) { return str(x, 200); }) }
   };
@@ -351,6 +371,9 @@ function tenantView(r, extra) {
   extra = extra || {};
   var v = customerView(r), cost = r.cost || {}, p = r.pricing || {}, acc = r.acceptance || {}, h = r.handoff || null;
   v.projectId = r.projectId;
+  /* priced from an Omega Maximus drawing: said, with what an approval does
+     (it is recorded and the rep told; no Omega Logic order is made by itself) */
+  if (isDesign(r)) { v.source = 'design'; v.fulfilment = { automatic: false, note: DQ.NO_ORDER_NOTE }; }
   v.internal = { cost: { total: money(cost.totalCents && cost.totalCents.base), lo: money(cost.totalCents && cost.totalCents.lo), hi: money(cost.totalCents && cost.totalCents.hi),
       divisions: (cost.divisions || []).map(function (d) { return { name: d.name, amount: money(d.baseCents) }; }), estimateClassPlain: cost.estimateClassPlain || '',
       pricedBy: cost.pricedBy || '', at: cost.at || '', supplierNote: cost.supplierNote || '' },
@@ -382,6 +405,11 @@ function tenantView(r, extra) {
 function summaryRow(r, extra) {
   extra = extra || {};
   var acc = r.acceptance || {}, c = r.customer || {};
+  var row = summaryFields(r, extra, acc, c);
+  if (isDesign(r)) row.source = 'design';
+  return row;
+}
+function summaryFields(r, extra, acc, c) {
   return { id: r.id, quoteNo: r.quoteNo, rev: r.rev, status: r.status, customer: { name: c.name || '', company: c.company || '' },
     site: (r.site && r.site.address) || '', sellTotal: money(r.pricing && r.pricing.sellCents),
     sentAt: iso(acc.sentAt), viewedAt: iso(acc.viewedAt), lastViewedAt: iso(acc.lastViewedAt), viewCount: acc.viewCount || 0,
@@ -402,5 +430,5 @@ module.exports = { VALID_DAYS: VALID_DAYS, MAX_VALID_DAYS: MAX_VALID_DAYS, QUEST
   compose: compose, scope: scope, newId: newId, validId: validId, token: token, hashKey: hashKey, verifyKey: verifyKey, expired: expired, transition: transition,
   endOfUtcDay: endOfUtcDay, validUntilAt: validUntilAt, validUntilOf: validUntilOf, changeable: changeable, questionsOf: questionsOf,
   quoteNo: quoteNo, ipHash: ipHash, money: money, content: content, snapshotOf: snapshotOf, customerView: customerView, tenantView: tenantView,
-  summaryRow: summaryRow, mirror: mirror, email: email, str: str, para: para,
+  summaryRow: summaryRow, mirror: mirror, email: email, str: str, para: para, isDesign: isDesign,
   tenantCatalog: tenantCatalog, unitsFor: unitsFor, offered: offered, notListed: notListed, choicesOf: choicesOf, logicUrl: logicUrl, handoffUrl: handoffUrl };

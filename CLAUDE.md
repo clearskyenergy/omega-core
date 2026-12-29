@@ -103,6 +103,7 @@ embed_keys/{omega_pk_…}               # a publishable key = ONE installation
 embed_configs/{id}                    # a designer's published quote, snapshot
 orders/{id}                           # tenant sells, ClearSky fulfils
 customer_quotes/{qt-…}                # a seller's proposal to its own customer (Admin SDK only)
+site_host_agreements/{sha-…}          # a site host agreement out for signature (Admin SDK only)
 hosting_cache/{id}                    # published hosting capacity per point (Admin SDK only)
 ```
 
@@ -2190,6 +2191,69 @@ working; only what a person reads says Omega Maximus.
   never retried on a timeout; no key in the browser. `/api/render` passes a
   package holding Omega Plans OR Omega Maximus (it was Plans alone; Tommy,
   2026-12-29: "Keep the AI render in Maximus"); a legacy plan is unchanged.
+- **A guided build draws the enclosures the energy needs** (2026-12-29: the
+  BESS, topology, compute and engineering builds drew ONE 20 × 8 ft box for
+  any battery from 50 kW to 20 MW). `api/_lib/guided-build.js` `BESS_REF` is
+  the reference 20 ft container (20 × 8 ft, up to 5,000 kWh); `bessUnits`
+  reads the form's own *kWh per enclosure* and *Enclosure length / width*
+  (blank is the reference, and the build says which); `block` lays a
+  near-square grid, each enclosure named and carrying its share (the shares
+  add up exactly), fed on a bus beside the block, never through one. A
+  battery within one enclosure is the one box it was; past 48 a build is
+  refused with what to change. `scripts/tests/tguidedbuild.js`.
+- **Client proposal** (2026-12-29, Tommy: "we need to be able to use it just
+  like we did with the other editor to really get out good proposals to
+  potential clients"). Outputs › Client proposal
+  (`omega-editor-v2-proposal.js`) is Omega Prime's proposal with a second
+  SOURCE: a `customer_quotes` record with `source: 'design'`, through the
+  same door (`api/customer-quote.js`), deck (`omega-quote-deck.js`) and
+  public page (`quote.html`). `api/_lib/design-quote.js` (pure) reads the
+  SAVED drawing (`projects/{id}.editorV2`), counts it with the editor's own
+  Run and prices it with the one cost engine, on the server; the plan is
+  sanitised, capped and stored flat; a drafter's short names (PCS, POI,
+  XFMR) are written out for the customer; a drawing with no site point of
+  its own, or the sample's address, is refused. The customer view is built
+  key by key (never cost, margin or markup). Gate:
+  `withModuleAnyPlan(caller, 'maximus')`, then Prime's send rules. **An
+  approval makes NO Omega Logic order** (a drawing is many kinds of
+  equipment): it is recorded, the rep is told, `handoff` answers 409 and no
+  page offers one. The server's mirror is `projects/{id}.maximusQuote`
+  (never `prime.quote`), which the Projects list and the In flight cards
+  read (`maximusCell`, `maximusRow`, linking the Quote Desk on that
+  proposal); the Quote Desk's card reads `q.source` (*Open in Maximus*, no
+  retry). `scripts/tests/tdesignquote.js`, `scripts/test-customer-quote.js`,
+  `tquotedesk.js`, `tprimelinks.js`, `scripts/render-maximus-proposal.js`.
+- **Site host agreement** (2026-12-29, Tommy, of a form he uploaded: "the
+  deluxe editor would push out for the site a SHA with this format so it can
+  be executed and we can edit the terms and the details of the parties
+  signing kinda like in docusign"). Outputs › Site host agreement
+  (`omega-editor-v2-agreement.js`). `api/_lib/site-host-form.js` is the
+  standard form AS DATA (cover table, recitals, Sections 1 to 24, signature
+  block, Exhibits A to D; tokens for every blank) and
+  `api/_lib/site-host-agreement.js` the ONE rule (pure): fields, `prefill`
+  (the workspace's own records and the drawing, each with its source; read,
+  never invented, a blank stays `[●]`), `documentOf`, the SHA-256
+  fingerprint, the status machine (draft → out → executed, or declined,
+  voided; editing a sent one returns it to draft and its links and
+  signatures are gone) and the two views built key by key.
+  `api/site-host-agreement.js` is the one door
+  (`site_host_agreements/{sha-…}`, Admin SDK only; Maximus on the plan to
+  prepare or send; each signer their OWN 48-hex link, only its sha256
+  stored; the developer's signatory may sign in the editor on their own
+  verified account; 5 sends an agreement and 50 a workspace a day);
+  `omega-sha-doc.js` the one renderer (every style scoped under `.sha-doc`);
+  `agreement.html` the public signing page. **The form names no company**:
+  the developer's name, contact, tagline and every commercial figure are
+  workspace-supplied fields, and `tsitehostagreement.js` scans the feature's
+  files for the uploaded form's own details. **Never a bank detail**:
+  Exhibit C prints as lines to complete by hand and no field can hold one.
+  A signature here is a typed name with consent, the time, the link or
+  account, and the fingerprint of what was shown; it is not an identity
+  check beyond the emailed link, not a sealed PDF and not a notarisation,
+  and the page and the certificate say so. Exhibit D (the recordable
+  easement) is signed separately. `scripts/test-site-host-agreement.js`,
+  `scripts/render-site-host-agreement.js`. Design and the not-built list for
+  both documents: `docs/MAXIMUS-CLIENT-DOCUMENTS.md`.
 - Tests: `npm run test:editor-v2` (incl. `teditorv2run`, `teditorv2parcels`,
   `teditorv2place`, `teditorv2protect`, `teditorv2render`),
   `scripts/tests/tmaximusaccess.js`, `npm run

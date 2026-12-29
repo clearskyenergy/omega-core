@@ -17,8 +17,16 @@
     { id: 'cod', name: 'Commercial operation' }
   ];
 
+  /* The report's Helvetica is plain ASCII: the marks these lines use are
+     spelled out, so none of them prints as a question mark. */
+  function plain(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u00b7\u2022]/g, '|').replace(/\u00d7/g, 'x')
+      .replace(/[\u2018\u2019]/g, '\'').replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...')
+      .replace(/\u00b0/g, ' deg').replace(/\u2192/g, '->').replace(/\u00a0/g, ' ');
+  }
   function pdfEscape(s) {
-    return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
+    return plain(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/[^\x20-\x7e]/g, '?');
   }
   function line(text, size) { return { text: String(text), size: size || 11 }; }
   function source(text) { return { text: 'Source: ' + text, size: 9 }; }
@@ -192,13 +200,54 @@
     if (facts.valueStack && facts.valueStack.irr != null) lines.push(source('the value-stack run stored on this project'));
     return pack('proforma', 'Pro forma', facts, lines);
   }
+  /* What else is on the drawing. The list named "the placed equipment and
+     conduit" once carried the boxes alone: no conduit, no modules, no pad,
+     fence or bollards. Each is read off the drawing by the count the page
+     already shows (the takeoff, the plan length of a run, protection()). */
+  function docLib() {
+    if (root.OmegaEditorV2Doc) return root.OmegaEditorV2Doc;
+    try { return require('./omega-editor-v2-doc.js'); } catch (e) { return null; }
+  }
+  function conduitRows(doc) {
+    var map = {}, order = [], out = [], i, j, e, k, pts, dx, dy, list = (doc && doc.entities) || [];
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e.type !== 'conduit' || !e.pts || e.pts.length < 2) continue;
+      k = String(e.spec || 'Conduit');
+      if (!map[k]) { map[k] = { spec: k, runs: 0, ft: 0 }; order.push(k); }
+      map[k].runs++;
+      pts = e.pts;
+      for (j = 1; j < pts.length; j++) {
+        dx = +pts[j].x - +pts[j - 1].x;
+        dy = +pts[j].y - +pts[j - 1].y;
+        map[k].ft += Math.sqrt(dx * dx + dy * dy);
+      }
+    }
+    for (i = 0; i < order.length; i++) out.push(map[order[i]]);
+    return out;
+  }
   function bom(facts, doc) {
     var lines = head(facts, 'Bill of materials');
-    var rows = bomRows(doc), i, r;
-    if (!rows.length) lines = lines.concat(blank('No equipment is on the drawing.'));
+    var rows = bomRows(doc), runs = conduitRows(doc), D = docLib(), sum = null, prot = null, i, r;
+    if (D && doc && doc.entities && doc.layers) {
+      try { sum = D.summary(doc); prot = D.protection(doc); } catch (e) { sum = null; prot = null; }
+    }
+    var solar = !!(sum && sum.moduleCount > 0), guard = !!(prot && (prot.pads || prot.fences || prot.bollards));
+    if (!rows.length && !runs.length && !solar && !guard) lines = lines.concat(blank('No equipment is on the drawing.'));
     for (i = 0; i < rows.length; i++) {
       r = rows[i];
       lines.push(line(r.qty + '   ' + r.label + (r.kw ? ('   ' + r.kw + ' kW') : '') + (r.kwh ? (' / ' + r.kwh + ' kWh') : ''), 11));
+    }
+    if (solar) lines.push(line(sum.moduleCount + '   Solar modules   ' + sum.solarKwDc + ' kW-DC in ' + sum.tableCount + (sum.tableCount === 1 ? ' table' : ' tables'), 11));
+    for (i = 0; i < runs.length; i++) {
+      lines.push(line(Math.round(runs[i].ft) + ' ft   ' + runs[i].spec + ' conduit   ' + runs[i].runs + (runs[i].runs === 1 ? ' run' : ' runs'), 11));
+    }
+    if (runs.length) lines.push(source('conduit is measured in plan along the runs drawn. Bends, risers and fittings are not counted.'));
+    if (guard) {
+      if (prot.pads) lines.push(line(prot.pads + '   Concrete pad' + (prot.pads === 1 ? '' : 's') + '   ' + Math.round(prot.padSqFt).toLocaleString() + ' sq ft', 11));
+      if (prot.fences) lines.push(line(prot.fenceFt.toLocaleString() + ' ft   Security fence   ' + prot.fences + (prot.fences === 1 ? ' yard' : ' yards'), 11));
+      if (prot.bollards) lines.push(line(prot.bollards + '   Bollards', 11));
+      lines.push(source('the pads, fences and bollards switched on for the units on the drawing.'));
     }
     lines.push(source('counted from the equipment on the drawing. No prices.'));
     return pack('bom', 'Bill of materials', facts, lines);
@@ -212,7 +261,8 @@
     }
     if (!rows.length && !(facts.cost > 0)) lines = lines.concat(blank('No cost lines are stored. The cost model runs on the server.'));
     for (i = 0; i < rows.length; i++) {
-      lines.push(line((rows[i].name || 'Line') + '   ' + (rows[i].usd != null ? ('$' + Math.round(+rows[i].usd).toLocaleString()) : ''), 11));
+      /* Run names each line "label" (Battery storage, Solar, Contingency) */
+      lines.push(line((rows[i].label || rows[i].name || 'Line') + '   ' + (rows[i].usd != null ? ('$' + Math.round(+rows[i].usd).toLocaleString()) : ''), 11));
     }
     if (rows.length) lines.push(source('the cost lines stored on this project'));
     return pack('cost', 'Cost estimate', facts, lines);

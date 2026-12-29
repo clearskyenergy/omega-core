@@ -172,6 +172,14 @@
       button('Preview', 'btn', function () { if (s.api.bom) s.api.bom(); }, 'out-bom-preview'),
       button('Request a quote in Logic', 'btn', function () { if (s.api.quote) s.api.quote(); }, 'btn-quote')
     ]));
+    /* what goes to the customer and to the site's owner: each is its own
+       module and its own door, priced and kept on the server */
+    host.appendChild(panelRow('out-proposal', 'Client proposal', 'A priced proposal, quote and site map for your customer, from this drawing. Priced on the server; you set the margin, then print or send it.', [
+      button('Open', 'btn primary', function () { if (s.api.proposal) s.api.proposal(); }, 'btn-proposal')
+    ]));
+    host.appendChild(panelRow('out-agreement', 'Site host agreement', 'The agreement for this site, filled from the drawing. Edit the terms and the parties, then send it to be signed.', [
+      button('Open', 'btn', function () { if (s.api.agreement) s.api.agreement(); }, 'btn-agreement')
+    ]));
     host.appendChild(panelRow('out-file', 'Drawing file', 'The linework, without the permit set. Project saves the whole drawing; Import opens one.', drawingButtons(s)));
     host.appendChild(checksBlock(ready));
 

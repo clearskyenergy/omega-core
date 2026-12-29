@@ -199,7 +199,7 @@
   }
   function duplicate(state, ids, dx, dy) {
     var want = {}, copies = [], i, e, idMap = {}, nid;
-    ids = groupIds(state.doc, ids);
+    ids = withGuards(state.doc, groupIds(state.doc, ids));
     for (i = 0; i < ids.length; i++) want[ids[i]] = true;
     var list = state.doc.entities.map(clone);
     for (i = 0; i < state.doc.entities.length; i++) {
@@ -253,12 +253,20 @@
       if (e) items.push({ id: e.id, box: G.boundsOf(e) });
     }
     shifts = G.align(items, mode);
+    /* nothing to line up is not a change: no undo step, nothing unsaved */
+    if (items.length < 2 || !moved(shifts)) return 0;
     for (i = 0; i < ids.length; i++) want[ids[i]] = true;
     list = state.doc.entities.map(function (ent) {
       if (!shifts[ent.id]) return clone(ent);
       return G.moveEntity(ent, shifts[ent.id].dx, shifts[ent.id].dy);
     });
     replaceAll(state, list, ids);
+    return moved(shifts);
+  }
+  function moved(shifts) {
+    var k, n = 0;
+    for (k in shifts) if (shifts.hasOwnProperty(k) && shifts[k] && (Math.abs(shifts[k].dx) > 1e-9 || Math.abs(shifts[k].dy) > 1e-9)) n++;
+    return n;
   }
   function distribute(state, ids, axis) {
     var items = [], i, shifts, list;
@@ -268,11 +276,13 @@
       if (e) items.push({ id: e.id, box: G.boundsOf(e) });
     }
     shifts = G.distribute(items, axis);
+    if (items.length < 3 || !moved(shifts)) return 0;
     list = state.doc.entities.map(function (ent) {
       if (!shifts[ent.id]) return clone(ent);
       return G.moveEntity(ent, shifts[ent.id].dx, shifts[ent.id].dy);
     });
     replaceAll(state, list, ids);
+    return moved(shifts);
   }
 
   function exclusions(doc) {
@@ -413,6 +423,21 @@
     }
     return copies;
   }
+  /* A unit's security fence is the unit's: copied or duplicated, the fence
+     comes with it when EVERY unit it guards is in the set (a yard round
+     several units is not copied by copying one of them). */
+  function withGuards(doc, ids) {
+    var want = {}, out = ids.slice(), i, k, e, all;
+    for (i = 0; i < ids.length; i++) want[ids[i]] = true;
+    for (i = 0; i < doc.entities.length; i++) {
+      e = doc.entities[i];
+      if (e.type !== 'fence' || !e.guard || want[e.id]) continue;
+      all = (e.guard.ids || []).length > 0;
+      for (k = 0; all && k < e.guard.ids.length; k++) if (!want[e.guard.ids[k]]) all = false;
+      if (all) out.push(e.id);
+    }
+    return out;
+  }
   /* the guard fence a unit stands inside, if any */
   function guardOf(doc, id) {
     var i, e;
@@ -540,7 +565,8 @@
       bessKwh: bessKwh,
       bessCount: bessN,
       chargerCount: chargers,
-      chargerKw: chargerKw,
+      /* 8 stalls at 7.7 kW read 61.6, never 61.60000000000001 */
+      chargerKw: Math.round(chargerKw * 10) / 10,
       derKw: derKw,
       entityCount: doc.entities.length
     };
@@ -600,6 +626,7 @@
     guardBollards: guardBollards,
     syncGuards: syncGuards,
     remapGuards: remapGuards,
+    withGuards: withGuards,
     protection: protection,
     summary: summary,
     setMeta: setMeta,

@@ -1060,8 +1060,13 @@
     return parts.join('');
   }
 
+  /* ASCII DXF: anything outside ASCII goes out as the format's \U+XXXX */
   function dxfText(s) {
-    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 240);
+    return String(s == null ? '' : s).replace(/[\r\n]/g, ' ').slice(0, 240).replace(/[^\x20-\x7e]/g, function (c) {
+      var h = c.charCodeAt(0).toString(16).toUpperCase();
+      while (h.length < 4) h = '0' + h;
+      return '\\U+' + h;
+    });
   }
 
   function toDxf(built) {

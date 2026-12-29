@@ -1166,7 +1166,7 @@
     var span = Math.max(scene.bounds.w, scene.bounds.h, 80);
     var home = {
       target: { x: scene.bounds.cx, y: 0, z: scene.bounds.cy },
-      yaw: 0.55, pitch: 0.62, radius: span * 1.05, fovy: Math.PI / 4
+      yaw: 0.55, pitch: 0.62, radius: span * 1.05 * standBack(host), fovy: Math.PI / 4
     };
     view = {
       open: true, opts: opts, scene: scene, summary: summary, host: host, overlay: overlay, canvas: canvas,
@@ -1564,41 +1564,61 @@
   }
   function markerList() {
     var list = [], i, o, mid, scene = view.scene;
-    function add(id, label, x, y) {
+    /* rank: whose name is kept when two would share a place. The gear and
+       the arrays first, then the buildings and the grid, the runs last. */
+    function add(id, label, x, y, rank) {
       if (!finite(x) || !finite(y)) return;
-      list.push({ id: id, label: label, x: x, y: y });
+      list.push({ id: id, label: label, x: x, y: y, rank: rank || 0 });
     }
     for (i = 0; i < scene.objects.length; i++) {
       o = scene.objects[i];
-      if (o.kind === 'equip' || o.kind === 'array') add(o.id, o.label || o.key, o.x, o.y);
+      if (o.kind === 'equip' || o.kind === 'array') add(o.id, o.label || o.key, o.x, o.y, 0);
       else if ((o.kind === 'conduit' || o.kind === 'fence') && o.pts && o.pts.length) {
         mid = o.pts[Math.floor(o.pts.length / 2)];
-        add(o.id, o.label || o.kind, mid.x, mid.y);
+        add(o.id, o.label || o.kind, mid.x, mid.y, 3);
       }
     }
     for (i = 0; i < (scene.prisms || []).length; i++) {
       o = scene.prisms[i];
       var bb = ringBBox(o.ring);
-      add(o.id, o.label || 'Building', bb.cx, bb.cy);
+      add(o.id, o.label || 'Building', bb.cx, bb.cy, 1);
     }
     for (i = 0; i < (scene.lines || []).length; i++) {
       o = scene.lines[i];
       if (o.kind !== 'line' || !o.pts || o.pts.length < 2) continue;
       mid = o.pts[Math.floor(o.pts.length / 2)];
-      add(o.id, 'Line', mid.x, mid.y);
+      add(o.id, 'Line', mid.x, mid.y, 3);
     }
-    if (view.yard) add('grid-sub', view.yard.label, view.yard.x, view.yard.y);
+    if (view.yard) add('grid-sub', view.yard.label, view.yard.x, view.yard.y, 1);
     for (i = 0; i < (view.wires || []).length; i++) {
       if (!view.wires[i].label || !view.wires[i].pts || !view.wires[i].pts.length) continue;
       mid = view.wires[i].pts[Math.floor(view.wires[i].pts.length / 2)];
-      add('grid-line-' + i, view.wires[i].label, mid.x, mid.y);
+      add('grid-line-' + i, view.wires[i].label, mid.x, mid.y, 2);
     }
     return list;
+  }
+  /* The order the names are placed in: the selected one, then by rank. The
+     sort is stable by the list's own order, so a frame never reshuffles. */
+  function markerOrder(list, selectedId) {
+    var out = [], i;
+    for (i = 0; i < list.length; i++) out.push({ item: list[i], at: i });
+    out.sort(function (a, b) {
+      var ra = a.item.id === selectedId ? -1 : a.item.rank, rb = b.item.id === selectedId ? -1 : b.item.rank;
+      return ra - rb || a.at - b.at;
+    });
+    for (i = 0; i < out.length; i++) out[i] = out[i].item;
+    return out;
+  }
+  /* Half the width a name takes on screen: 11 px bold in a pill padded 8,
+     capitals wider. Measured on the names the builds place; it errs wide. */
+  function tagHalf(label) {
+    var s = String(label == null ? '' : label), caps = s.replace(/[^A-Z]/g, '').length;
+    return (s.length * 7.2 + caps * 1.5 + 18) / 2;
   }
   function layoutMarkers() {
     if (!view || !view.overlay) return;
     if (!view.markerEls) view.markerEls = {};
-    var list = markerList(), want = {}, i, item, node, p, pos, placed = [];
+    var list = markerOrder(markerList(), view.selection && view.selection[0]), want = {}, i, item, node, p, pos, placed = [];
     var aspect = view.cssW / Math.max(1, view.cssH);
     var grid = view.grid;
     function gy(x, y) {
@@ -1624,7 +1644,10 @@
         node.style.display = 'none';
         continue;
       }
-      pos = nudgeTag(p.x, p.y, placed, view.cssW, view.cssH);
+      pos = nudgeTag(p.x, p.y, placed, view.cssW, view.cssH, tagHalf(item.label));
+      /* no clear place at this view: left off, as on the plan. Turning or
+         zooming the view brings it back, and its object can still be picked. */
+      if (!pos) { node.style.display = 'none'; continue; }
       node.style.display = 'block';
       node.style.left = pos.x + 'px';
       node.style.top = pos.y + 'px';
@@ -1636,18 +1659,28 @@
     }
     markSelected();
   }
-  function nudgeTag(x, y, placed, w, h) {
+  /* A name's place clear of the names already placed, lifted a line at a
+     time; null when six lifts do not clear it. Names once counted as 84 px
+     wide whatever they said, so "Utility point of interconnection" lay over
+     its neighbours and thirty "Conduit" pills stacked into a column. */
+  var TAG_LINE = 23;   /* a pill is 21 px high */
+  function nudgeTag(x, y, placed, w, h, half) {
+    half = half > 0 ? half : 21;
+    /* a name whose object is at the edge of the view is kept whole on it */
+    if (w > 2 * half + 8) x = Math.max(half + 4, Math.min(w - half - 4, x));
     if (y < 52 && x < 90) y = 52;
     if (y > h - 64 && x < 160) y = h - 64;
-    var guard = 0, i, hit;
-    while (guard++ < 10) {
+    var guard = 0, i, hit = false;
+    while (guard++ < 7) {
       hit = false;
       for (i = 0; i < placed.length; i++) {
-        if (Math.abs(placed[i].x - x) < 42 && Math.abs(placed[i].y - y) < 18) { y -= 18; hit = true; break; }
+        if (Math.abs(placed[i].x - x) < placed[i].half + half + 4 && Math.abs(placed[i].y - y) < TAG_LINE) { hit = true; break; }
       }
       if (!hit) break;
+      y -= TAG_LINE;
     }
-    placed.push({ x: x, y: y });
+    if (hit) return null;
+    placed.push({ x: x, y: y, half: half });
     return { x: x, y: y };
   }
   function markerClick(ev) {
@@ -2134,6 +2167,17 @@
     loadConfig();
   }
   function spanOf(scene) { return Math.max(scene.bounds.w, scene.bounds.h, 80); }
+  /* A tall, narrow view (a phone held upright) sees less of the site from
+     side to side than a wide one at the same distance, so the opening view
+     stands further back until the site fits across: about 0.62 of its span
+     each side of the middle, at the 45 degree lens. A wide screen is left as
+     it was. It opened on the middle of the array with the gear and the lot
+     line off both edges. */
+  function standBack(host) {
+    var r = host && host.getBoundingClientRect ? host.getBoundingClientRect() : null;
+    var a = r && r.width > 0 && r.height > 0 ? r.width / r.height : 2;
+    return Math.max(1, Math.min(3.2, 1.43 / a));
+  }
 
   function loadElevation(geo, box) {
     var n = 17, pts = [], j, i, lat, lng;
@@ -2745,6 +2789,10 @@
     samplesToGrid: samplesToGrid,
     elevAt: elevAt,
     readiness: readiness,
+    nudgeTag: nudgeTag,
+    standBack: standBack,
+    markerOrder: markerOrder,
+    tagHalf: tagHalf,
     tourStops: tourStops,
     analyze: analyze,
     tiltDeg: tiltDeg,

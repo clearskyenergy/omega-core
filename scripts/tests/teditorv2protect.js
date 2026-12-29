@@ -214,4 +214,28 @@ var g = B.gridFromSamples(samples, pts, bb, N);
 check(Math.abs(g.z[0][0] - 0) < 1e-9 && Math.abs(g.z[0][1] - 3.28084) < 1e-6 && Math.abs(g.z[1][0] - 21 * 3.28084) < 1e-6, 'samples are placed by location and turned to feet');
 assert.throws(function () { B.gridFromSamples(samples.slice(0, 100), pts, bb, N); }, /too few/); n++;
 
+/* ── a unit copied ALONE takes its own fence ─────────────────────────
+   Ctrl+D or copy and paste of a fenced battery once made a bare copy: the
+   fence is not in the selection (it is picked by its line), so the copy
+   lost its perimeter and its bollards and nobody was told. */
+var st4 = D.createState();
+var solo = unit(st4, 100, 100);
+var soloFence = D.guard(st4, [solo], { bollards: true });
+eq(D.withGuards(st4.doc, [solo]), [solo, soloFence], 'a guarded unit picked alone carries its fence');
+D.duplicate(st4, [solo], 100, 0);
+var made = st4.selection.slice();
+var fences4 = st4.doc.entities.filter(function (e) { return e.type === 'fence' && e.guard; });
+eq(fences4.length, 2, 'duplicated alone, the unit has its own fence');
+check(fences4[1].guard.ids.length === 1 && fences4[1].guard.ids[0] !== solo && made.indexOf(fences4[1].guard.ids[0]) >= 0, 'which guards the copy, not the original');
+eq(D.protection(st4.doc).bollards, 2 * D.guardBollards(st4.doc, ent(st4, soloFence)).length, 'and its bollards');
+check(D.undo(st4) && st4.doc.entities.length === 2, 'one Undo takes the copy and its fence away');
+/* a yard round two units is not copied for one of them */
+var st5 = D.createState();
+var y1 = unit(st5, 100, 100), y2 = unit(st5, 150, 100);
+var both = D.guard(st5, [y1, y2], {});
+eq(D.withGuards(st5.doc, [y1]), [y1], 'one unit of a shared yard does not bring the yard');
+eq(D.withGuards(st5.doc, [y1, y2]), [y1, y2, both], 'both units do');
+D.duplicate(st5, [y1], 0, 60);
+eq(st5.doc.entities.filter(function (e) { return e.type === 'fence'; }).length, 1, 'so a copy of one of them stands outside the yard, with no second fence');
+
 console.log('teditorv2protect: ' + n + ' checks passed');

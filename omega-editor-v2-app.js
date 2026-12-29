@@ -20,6 +20,7 @@
   var gridView = null, gridFit = false;
   var draft = null, drag = null, box = null, pan = null, space = false, held = null;
   var clipboard = null, pasteN = 0, lastSnap = null, cursor = null;
+  var lockedOut = false;   /* Omega Maximus is not on the plan: the lock card is the page */
   var raf = 0, cssW = 1, cssH = 1, dpr = 1, propSig = '';
   var tiles = {}, mapNote = '', mapAt = null, recoverTimer = 0, section = 'design';
   /* Parcel lines: their own tiles over the photo, the point the card is
@@ -157,8 +158,11 @@
     });
     doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'bess', label: 'BESS', x: 48, y: 36, w: 28, h: 10, rot: 0, kw: 500, kwh: 1000 });
     doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'pcs', label: 'PCS', x: 78, y: 36, w: 8, h: 4, rot: 0, kw: 250, kwh: 0 });
-    doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'transformer', label: 'Transformer', x: 36, y: 18, w: 8, h: 6, rot: 0 });
-    doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'meter', label: 'Meter', x: 22, y: 16, w: 3, h: 2, rot: 0 });
+    /* the transformer and the meter stand in the setback strip by the lot
+       line, far enough apart for their names: at y 18 and 16 they stood on
+       the first row of tables */
+    doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'transformer', label: 'Transformer', x: 84, y: 8, w: 8, h: 6, rot: 0 });
+    doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'meter', label: 'Meter', x: 40, y: 8, w: 3, h: 2, rot: 0 });
     doc.entities.push({ id: D.uid('e'), type: 'equip', layer: 'equipment', key: 'poi', label: 'POI', x: 12, y: 12, w: 4, h: 4, rot: 0 });
     doc.entities.push({
       id: D.uid('e'), type: 'conduit', layer: 'conduit', spec: 'RMC',
@@ -350,21 +354,18 @@
 
   function runAct(act) {
     /* each says what it did: the line before it ("Erased.") is no longer true */
-    if (act === 'undo') { if (D.undo(state)) { afterChange(); setStatus('Undone. Redo puts it back.'); } else setStatus('Nothing to undo.'); }
-    else if (act === 'redo') { if (D.redo(state)) { afterChange(); setStatus('Redone.'); } else setStatus('Nothing to redo.'); }
+    var was = state.selection.slice();
+    if (act === 'undo') { if (D.undo(state)) { keepSelection(was); afterChange(); refreshProps(true); setStatus('Undone. Redo puts it back.'); } else setStatus('Nothing to undo.'); }
+    else if (act === 'redo') { if (D.redo(state)) { keepSelection(was); afterChange(); refreshProps(true); setStatus('Redone.'); } else setStatus('Nothing to redo.'); }
     else if (act === 'erase') erase();
     else if (act === 'array') fillArray();
     else if (act === 'group') doGroup();
-    else if (act === 'ungroup') { D.ungroup(state, state.selection); afterChange(); }
-    else if (act.indexOf('align-') === 0) {
-      var mode = act.slice(6);
-      if (mode === 'top') mode = 'top';
-      D.align(state, state.selection, mode === 'left' ? 'left' : mode === 'right' ? 'right' : mode === 'top' ? 'top' : 'bottom');
-      afterChange();
-    } else if (act === 'dist-x') { D.distribute(state, state.selection, 'x'); afterChange(); }
+    else if (act === 'ungroup') doUngroup();
+    else if (act.indexOf('align-') === 0) doAlign(act.slice(6));
+    else if (act === 'dist-x') doDistribute();
     else if (act === 'zoom-ext') fit(true);
-    else if (act === 'map') { mapOn = !mapOn; pressed('map', mapOn); requestDraw(); layoutMap(); }
-    else if (act === 'snap-grid') { snaps.grid = !snaps.grid; pressed('snap-grid', snaps.grid); }
+    else if (act === 'map') { mapOn = !mapOn; pressed('map', mapOn); requestDraw(); layoutMap(); setStatus(mapOn ? 'Aerial photo on.' : 'Aerial photo off. The drawing is still to scale.'); }
+    else if (act === 'snap-grid') { snaps.grid = !snaps.grid; pressed('snap-grid', snaps.grid); setStatus(snaps.grid ? 'Grid snap on.' : 'Grid snap off.'); }
     else if (act === 'snap-end') { toggleOsnap(); }
     else if (act === 'ortho') { snaps.angle = !snaps.angle; pressed('ortho', snaps.angle); setStatus(snaps.angle ? 'Ortho on.' : 'Ortho off.'); }
     else if (act === 'icons') { setIcons(!iconsOn); setStatus(iconsOn ? 'Icons on: each piece is drawn as what it is.' : 'Icons off: each piece is its outline.'); }
@@ -438,6 +439,7 @@
   }
 
   function onKey(ev) {
+    if (lockedOut) return;
     if (ev.key === ' ') {
       var tag = ev.target && ev.target.tagName;
       if (tag !== 'INPUT' && tag !== 'TEXTAREA') { space = true; ev.preventDefault(); }
@@ -453,7 +455,7 @@
     } else if (meta && (ev.key === 's' || ev.key === 'S')) { ev.preventDefault(); saveWorkspace(); }
     else if (meta && (ev.key === 'c' || ev.key === 'C') && ev.target.id !== 'cmd') { copySel(); }
     else if (meta && (ev.key === 'v' || ev.key === 'V') && ev.target.id !== 'cmd') { ev.preventDefault(); paste(); }
-    else if (meta && (ev.key === 'd' || ev.key === 'D')) { ev.preventDefault(); D.duplicate(state, state.selection, 10, 10); afterChange(); }
+    else if (meta && (ev.key === 'd' || ev.key === 'D')) { ev.preventDefault(); doDuplicate(); }
     else if (meta && (ev.key === 'g' || ev.key === 'G')) {
       ev.preventDefault();
       if (ev.shiftKey) runAct('ungroup'); else doGroup();
@@ -461,6 +463,7 @@
       ev.preventDefault();
       state.selection = state.doc.entities.map(function (e) { return e.id; });
       refresh();
+      setStatus(state.selection.length ? state.selection.length + ' selected. Esc clears the selection.' : 'Nothing on the drawing to select.');
     } else if (ev.key === 'Escape') {
       if (view3dOpen() || (ev.target && ev.target.id === 'cmd')) return;
       cancel();
@@ -472,6 +475,11 @@
     else if (ev.key === 'F8') { ev.preventDefault(); runAct('ortho'); }
     else if (ev.key === '?' && ev.target.id !== 'cmd') $('dlg-help').showModal();
     else if (ev.key === 'Enter' && ev.target.id !== 'cmd') finishChain(false);
+    /* Typing goes to the command line. A click on the plan takes the cursor
+       out of it, so "Second point." and "type the distance" were answered
+       by keys that went nowhere. */
+    else if (!meta && !ev.altKey && ev.key && ev.key.length === 1 && ev.key !== ' ' && ev.target.id !== 'cmd' &&
+             !view3dOpen() && !document.querySelector('dialog[open]')) $('cmd').focus();
   }
   function fieldTyping(ev) {
     var t = ev.target;
@@ -548,8 +556,22 @@
     else { state.selection = []; setStatus(PROMPT.select); refresh(); }
   }
 
+  /* Setback: a click picks the closed shape under it, then the distance is
+     typed. The prompt said "select a closed shape" and a click did nothing. */
+  function pickOffsetShape(p) {
+    var e = hitAt(p);
+    if (!e || e.type === 'array' || !G.ringOf(e)) {
+      setStatus('Click a closed shape (the lot line, a rectangle), then type the setback distance.', true);
+      return;
+    }
+    state.selection = [e.id];
+    refresh();
+    setStatus('Shape picked. Type the setback distance in feet and press Enter.');
+    if ($('cmd')) $('cmd').focus();
+  }
   function acceptPoint(p) {
     if (tool === 'equip' && equipKey) { placeEquip(p); return; }
+    if (tool === 'offset') { pickOffsetShape(p); return; }
     if (!draft || draft.mode === 'offset') {
       if (tool === 'select') return;
       draft = { mode: tool, pts: [], wait: null };
@@ -597,10 +619,12 @@
       var w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
       if (w < 0.5 || h < 0.5) { setStatus('That rectangle is too small.', true); draft = { mode: 'rect', pts: [] }; return; }
       D.add(state, { type: 'rect', layer: 'site', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: w, h: h, rot: 0 });
+      setStatus('Rectangle ' + G.formatFeet(w) + ' by ' + G.formatFeet(h) + '. Click for another, or Esc to stop.');
     } else if (mode === 'circle') {
       var r = G.dist(a, b);
       if (r < 0.25) { setStatus('Type a radius, or click farther out.', true); draft = { mode: 'circle', pts: [a] }; return; }
       D.add(state, { type: 'circle', layer: 'site', x: a.x, y: a.y, r: r });
+      setStatus('Circle, radius ' + G.formatFeet(r) + '. Click for another, or Esc to stop.');
     } else if (mode === 'dim') {
       D.add(state, { type: 'dim', layer: 'dimension', a: a, b: b, offset: 8 });
       setStatus(G.formatFeet(G.dist(a, b)) + '.');
@@ -612,6 +636,7 @@
     } else if (mode === 'move') {
       if (!state.selection.length) { setStatus('Select objects before Move.', true); draft = null; return; }
       D.move(state, state.selection, b.x - a.x, b.y - a.y);
+      setStatus('Moved ' + G.formatFeet(G.dist(a, b)) + '.');
     }
     draft = null;
     afterChange();
@@ -641,8 +666,10 @@
     } else if (draft.mode === 'callout') {
       D.add(state, { type: 'callout', layer: 'annotation', target: draft.pts[0], anchor: draft.pts[1], text: s });
     }
+    var what = draft.mode === 'callout' ? 'Callout' : 'Note';
     draft = null;
     afterChange();
+    setStatus(what + ' added. Click for another, or Esc to stop.');
   }
   function placeEquip(p) {
     var spec = D.EQUIP[equipKey];
@@ -687,17 +714,71 @@
   }
   function erase() {
     if (!state.selection.length) { setStatus('Nothing selected.', true); return; }
-    D.remove(state, D.groupIds(state.doc, state.selection));
+    /* a locked layer holds what is on it: it could not be dragged, and
+       Delete took it away all the same */
+    var ids = D.groupIds(state.doc, state.selection), free = [], kept = 0, i, e, lay;
+    for (i = 0; i < ids.length; i++) {
+      e = D.find(state.doc, ids[i]);
+      lay = e && D.layerById(state.doc, e.layer);
+      if (lay && lay.locked) kept++; else free.push(ids[i]);
+    }
+    if (!free.length) { setStatus('That layer is locked. Unlock it in Layers to erase what is on it.', true); return; }
+    D.remove(state, free);
     afterChange();
-    setStatus('Erased.');
+    setStatus(kept ? 'Erased ' + free.length + '. ' + kept + ' on a locked layer stayed.' : 'Erased.');
   }
+  function keepSelection(was) {
+    /* undo and redo keep what was selected when it is still on the
+       drawing, so its Properties stay open on the value that changed back */
+    var keep = [], i;
+    for (i = 0; i < was.length; i++) if (D.find(state.doc, was[i])) keep.push(was[i]);
+    state.selection = keep;
+  }
+  function countWords(n) { return n + (n === 1 ? ' object' : ' objects'); }
   function doGroup() {
     if (state.selection.length < 2) { setStatus('Select at least two objects to group.', true); return; }
+    var n = state.selection.length;
     D.group(state, state.selection);
     afterChange();
+    setStatus(countWords(n) + ' grouped: a click on one selects them all. Ctrl+Shift+G ungroups.');
+  }
+  function doUngroup() {
+    var ids = D.groupIds(state.doc, state.selection), i, e, any = false;
+    for (i = 0; i < ids.length; i++) { e = D.find(state.doc, ids[i]); if (e && e.groupId) any = true; }
+    if (!any) { setStatus(state.selection.length ? 'Nothing selected is in a group.' : 'Select a group to ungroup it.', true); return; }
+    D.ungroup(state, state.selection);
+    afterChange();
+    setStatus('Ungrouped. Click one piece to select it by itself and see its Properties.');
+  }
+  function doAlign(mode) {
+    var names = { left: 'left', right: 'right', top: 'top', bottom: 'bottom' };
+    if (!names[mode]) mode = 'bottom';
+    if (D.groupIds(state.doc, state.selection).length < 2) { setStatus('Select at least two objects to align.', true); return; }
+    var n = D.align(state, state.selection, mode);
+    if (!n) { setStatus('Their ' + names[mode] + ' edges already line up.'); return; }
+    afterChange();
+    setStatus('Aligned on the ' + names[mode] + ' edge. ' + countWords(n) + ' moved.');
+  }
+  function doDistribute() {
+    if (D.groupIds(state.doc, state.selection).length < 3) { setStatus('Select at least three objects to space them evenly.', true); return; }
+    var n = D.distribute(state, state.selection, 'x');
+    if (!n) { setStatus('They are already evenly spaced.'); return; }
+    afterChange();
+    setStatus('Spaced evenly, left to right. ' + countWords(n) + ' moved.');
+  }
+  function doDuplicate() {
+    if (!state.selection.length) { setStatus('Nothing selected.', true); return; }
+    D.duplicate(state, state.selection, 10, 10);
+    afterChange();
+    /* a unit's own security fence comes with it and is said, not counted */
+    var yards = 0, i, c;
+    for (i = 0; i < state.selection.length; i++) { c = D.find(state.doc, state.selection[i]); if (c && c.type === 'fence' && c.guard) yards++; }
+    var n = state.selection.length - yards || state.selection.length;
+    setStatus(countWords(n) + ' duplicated' + (yards && n !== state.selection.length ? ' with ' + (yards === 1 ? 'its security fence' : 'their security fences') : '') + ', 10 ft over. ' + (n === 1 ? 'It is selected: drag to move it.' : 'They are selected: drag to move them.'));
   }
   function copySel() {
-    var ids = D.groupIds(state.doc, state.selection), want = {}, i;
+    /* a unit's own security fence is copied with it */
+    var ids = D.withGuards(state.doc, D.groupIds(state.doc, state.selection)), want = {}, i;
     for (i = 0; i < ids.length; i++) want[ids[i]] = true;
     clipboard = [];
     for (i = 0; i < state.doc.entities.length; i++) if (want[state.doc.entities[i].id]) clipboard.push(D.clone(state.doc.entities[i]));
@@ -933,6 +1014,7 @@
         dirty = true;
         scheduleRecovery();
         saveLabel();
+        setStatus('Moved ' + countWords(drag.ids.length) + '. Undo puts ' + (drag.ids.length === 1 ? 'it' : 'them') + ' back.');
       } else {
         state.doc.entities = drag.snapshot.entities;
       }
@@ -944,8 +1026,10 @@
       var crossing = box.b.x < box.a.x;
       var ids = G.boxSelect(state.doc.entities, box.a, box.b, crossing);
       state.selection = box.shift ? unique(box.base.concat(ids)) : ids;
+      var dragged = Math.abs(box.b.x - box.a.x) * view.pxPerFt > 4 || Math.abs(box.b.y - box.a.y) * view.pxPerFt > 4;
       box = null;
       refresh();
+      if (dragged) setStatus(state.selection.length ? state.selection.length + ' selected. Esc clears the selection.' : 'Nothing in that box. Drag right to left to pick what the box only touches.');
     }
   }
   function unique(list) {
@@ -1038,7 +1122,7 @@
     view.pxPerFt = Math.max(0.02, Math.min(cssW / (maxX - minX || 1), cssH / (maxY - minY || 1)));
     layoutMap();
     requestDraw();
-    if (announce) setStatus('Zoomed to the drawing.');
+    if (announce) setStatus(any ? 'Zoomed to the drawing.' : 'Nothing is drawn yet. This is the empty sheet.');
   }
 
   /* ── paint ─────────────────────────────────────────────────────────── */
@@ -1726,12 +1810,25 @@
     }).then(function (a) {
       var el = $('maximus-lock');
       if (!el || !a) return;
-      if (a.held !== false) { el.hidden = true; return; }
+      if (a.held !== false) { el.hidden = true; lockEditor(false); return; }
       $('maximus-lock-copy').textContent = a.reason || 'Omega Maximus is not on this workspace\'s plan.';
       $('maximus-lock-price').textContent = a.price ? 'Omega Maximus is ' + a.price + '.' : '';
       if (a.optIn && /^\/[A-Za-z0-9#/_-]*$/.test(a.optIn)) $('maximus-lock-optin').setAttribute('href', a.optIn);
       el.hidden = false;
+      lockEditor(true);
+      $('maximus-lock-optin').focus();
     }, function () {});
+  }
+  /* The card said "instead of the editor" and the editor behind it still
+     took Ctrl+A, Delete and the Tab key. Locked, the page behind is inert
+     and the shortcuts stand down. */
+  function lockEditor(on) {
+    var kids = document.body.children, i;
+    lockedOut = !!on;
+    for (i = 0; i < kids.length; i++) {
+      if (kids[i].id === 'maximus-lock' || kids[i].tagName === 'SCRIPT') continue;
+      if (on) kids[i].setAttribute('inert', ''); else kids[i].removeAttribute('inert');
+    }
   }
 
   /* ── parcel lines (omega-editor-v2-parcels.js) ─────────────────────── */
@@ -2127,6 +2224,9 @@
     layer[key] = key === 'visible' ? layer.visible === false : !layer.locked;
     D.commit(state, doc, state.selection.slice());
     afterChange();
+    setStatus((layer.name || 'Layer') + (key === 'visible'
+      ? (layer.visible === false ? ' hidden. It is still in the drawing.' : ' shown.')
+      : (layer.locked ? ' locked. What is on it cannot be moved or erased.' : ' unlocked.')));
   }
   function refreshProps(force) {
     var sig = state.selection.join(',') + ':' + state.doc.entities.length + ':' + (state.doc.address || '');
@@ -2180,25 +2280,28 @@
   function entityProps(host, e) {
     if (!e) return;
     var title = document.createElement('p');
-    title.textContent = e.type === 'equip' ? (e.label || e.key) : e.type;
+    title.id = 'props-title';
+    title.textContent = e.type === 'equip' ? (e.label || e.key)
+      : (e.type === 'fence' && e.guard) ? 'Security fence'
+      : (e.type === 'obstruction' && e.building) ? 'Building'
+      : (TYPE_NAMES[e.type] || e.type);
     host.appendChild(title);
     if (e.type === 'equip') {
-      numField(host, 'Width (ft)', e.w, function (n) { D.patch(state, e.id, { w: n }); afterChange(); });
-      numField(host, 'Depth (ft)', e.h, function (n) { D.patch(state, e.id, { h: n }); afterChange(); });
-      numField(host, 'Rotation (°)', e.rot || 0, function (n) { D.patch(state, e.id, { rot: n }); afterChange(); });
+      unitField(host, 'Width (ft)', e, 'w', 0.1, 2000, 'Width needs a size from 0.1 to 2,000 ft.');
+      unitField(host, 'Depth (ft)', e, 'h', 0.1, 2000, 'Depth needs a size from 0.1 to 2,000 ft.');
+      unitField(host, 'Rotation (°)', e, 'rot', -360, 360, 'Rotation needs an angle from -360 to 360.');
       if (e.key === 'bess' || e.key === 'charger' || e.key === 'pcs') {
-        numField(host, 'kW', e.kw || 0, function (n) { D.patch(state, e.id, { kw: n }); afterChange(); });
+        unitField(host, 'kW', e, 'kw', 0, 1000000, 'kW needs a figure from 0 to 1,000,000.');
       }
-      if (e.key === 'bess') numField(host, 'kWh', e.kwh || 0, function (n) { D.patch(state, e.id, { kwh: n }); afterChange(); });
+      if (e.key === 'bess') unitField(host, 'kWh', e, 'kwh', 0, 10000000, 'kWh needs a figure from 0 to 10,000,000.');
       if (e.key !== 'bollard' && e.key !== 'poi') protectionProps(host, e);
     }
     if (e.type === 'fence' && e.guard) guardProps(host, e, null);
     if (e.type === 'array') {
       var lay = D.arrayLayout(state.doc, e);
       var note = document.createElement('p');
-      note.textContent = lay.ok
-        ? (lay.tableCount + ' tables · ' + lay.moduleCount + ' modules · ' + lay.kw + ' kW-DC' + (lay.kwSource === 'entered' ? ' (entered)' : ''))
-        : lay.reason;
+      note.id = 'array-note';
+      note.textContent = arrayWords(lay);
       host.appendChild(note);
       var sel = document.createElement('select');
       var mounts = ['fixed-ground', 'tracker-1ax', 'rooftop', 'carport'], i, opt;
@@ -2209,17 +2312,34 @@
         if ((e.mount || 'fixed-ground') === mounts[i]) opt.selected = true;
         sel.appendChild(opt);
       }
+      /* each change says what the array is now: the panel kept the old
+         count while the plan and the Takeoff showed the new one */
+      sel.id = 'array-mount';
       sel.addEventListener('change', function () {
         D.patch(state, e.id, { mount: sel.value, setbackFt: null });
-        afterChange();
+        afterChange(); refreshProps(true); arraySaid(e.id);
       });
-      host.appendChild(sel);
+      var mwrap = document.createElement('label');
+      mwrap.className = 'field';
+      mwrap.appendChild(document.createTextNode('Mount'));
+      mwrap.appendChild(sel);
+      host.appendChild(mwrap);
       numField(host, 'Setback (ft)', e.setbackFt == null ? (lay.setbackFt || 0) : e.setbackFt, function (n) {
-        D.patch(state, e.id, { setbackFt: n }); afterChange();
+        if (n < 0 || n > 2000) { setStatus('Setback needs a distance from 0 to 2,000 ft.', true); refreshProps(true); return; }
+        D.patch(state, e.id, { setbackFt: n }); afterChange(); arraySaid(e.id);
       });
       numField(host, 'kW-DC, if you want to type it', e.kwOverride || '', function (n) {
-        D.patch(state, e.id, { kwOverride: n > 0 ? n : null }); afterChange();
+        if (n < 0 || n > 5000000) { setStatus('kW-DC needs a figure from 0 to 5,000,000, or leave it blank.', true); refreshProps(true); return; }
+        D.patch(state, e.id, { kwOverride: n > 0 ? n : null }); afterChange(); arraySaid(e.id);
       }, true);
+    }
+    if ((e.type === 'polyline' || e.type === 'conduit' || (e.type === 'fence' && !e.guard)) && e.pts && e.pts.length > 1) {
+      var run = 0, k;
+      for (k = 1; k < e.pts.length; k++) run += G.dist(e.pts[k - 1], e.pts[k]);
+      if (e.closed) run += G.dist(e.pts[e.pts.length - 1], e.pts[0]);
+      var runP = document.createElement('p');
+      runP.textContent = 'Length ' + G.formatFeet(run);
+      host.appendChild(runP);
     }
     if (e.type === 'line' || e.type === 'dim') {
       var p = document.createElement('p');
@@ -2371,9 +2491,41 @@
     field(host, label, value === 0 ? '0' : String(value == null ? '' : value), function (v) {
       if (allowBlank && String(v).trim() === '') { onchange(0); return; }
       var n = parseFloat(v);
-      if (!isFinite(n)) { setStatus(label + ' needs a number.', true); return; }
+      /* a refused entry goes back to what the drawing holds */
+      if (!isFinite(n)) { setStatus(label + ' needs a number.', true); refreshProps(true); return; }
       onchange(n);
     });
+  }
+  /* What a person reads for each kind of object, never the record's key */
+  var TYPE_NAMES = {
+    line: 'Line', polyline: 'Polyline', polygon: 'Closed shape', rect: 'Rectangle', circle: 'Circle',
+    dim: 'Dimension', text: 'Note', callout: 'Callout', array: 'Solar array', conduit: 'Conduit',
+    fence: 'Fence', obstruction: 'Obstruction', setback: 'Setback line', parking: 'Parking'
+  };
+  /* A unit's size and nameplate. A figure that cannot be drawn or priced
+     (zero or negative width, a negative kW) is refused: -5 ft was stored and
+     the Takeoff read "Storage -10 kW". */
+  function unitField(host, label, e, key, min, max, why) {
+    numField(host, label, e[key] || 0, function (n) {
+      if (n < min || n > max) { setStatus(why, true); refreshProps(true); return; }
+      var f = {};
+      f[key] = n;
+      D.patch(state, e.id, f);
+      afterChange();
+      setStatus(label + ' is ' + n + ' now.');
+    });
+  }
+  function arrayWords(lay) {
+    if (!lay.ok) return lay.reason;
+    if (!lay.tableCount && !lay.kw) return 'No tables fit. Reduce the setback or enlarge the boundary.';
+    return lay.tableCount + ' tables · ' + lay.moduleCount + ' modules · ' + lay.kw + ' kW-DC' + (lay.kwSource === 'entered' ? ' (entered)' : '');
+  }
+  function arraySaid(id) {
+    var a = D.find(state.doc, id), lay = a && D.arrayLayout(state.doc, a), note = $('array-note');
+    if (!lay) return;
+    if (note) note.textContent = arrayWords(lay);
+    var none = !lay.ok || (!lay.tableCount && !lay.kw);
+    setStatus(arrayWords(lay) + (none ? '' : '.'), none);
   }
 
   function locate(q) {
@@ -2450,10 +2602,43 @@
     }
   }
   function sendFeedback() {
-    var message=window.prompt('What worked, or what should we improve in Omega Maximus?');
-    if(!message || !message.trim()) return;
-    saveWorkspace().then(function(ok){if(ok)return root.OmegaEditorV2Workspace.feedback(state.doc,message).then(function(){setStatus('Feedback saved with your project. Thank you.');});})
-      .catch(function(e){setStatus(e.message,true);});
+    /* asked on the page: an embedded browser answers a browser prompt
+       "cancel" without showing it, so the button did nothing there */
+    var old = $('dlg-feedback');
+    if (old) { if (old.open) return; old.parentNode.removeChild(old); }
+    var dlg = document.createElement('dialog'), form = document.createElement('form'), title = document.createElement('h2');
+    var lead = document.createElement('p'), box = document.createElement('textarea'), err = document.createElement('p');
+    var row = document.createElement('div'), no = document.createElement('button'), send = document.createElement('button');
+    dlg.id = 'dlg-feedback'; dlg.setAttribute('aria-labelledby', 'feedback-title');
+    form.className = 'sheet';
+    title.id = 'feedback-title'; title.textContent = 'Send feedback';
+    lead.textContent = 'What worked, or what should we improve in Omega Maximus? It is kept with this project, so the project is saved to your workspace first.';
+    box.id = 'feedback-text'; box.rows = 5; box.maxLength = 2000; box.setAttribute('aria-label', 'Your feedback');
+    box.style.cssText = 'display:block;width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit;color:inherit;resize:vertical';
+    err.id = 'feedback-error'; err.setAttribute('role', 'alert'); err.style.cssText = 'color:var(--danger);min-height:1.2em;margin:8px 0 0';
+    row.className = 'row-actions';
+    no.type = 'button'; no.className = 'btn'; no.id = 'feedback-cancel'; no.textContent = 'Cancel';
+    send.type = 'submit'; send.className = 'btn primary'; send.id = 'feedback-send'; send.textContent = 'Send';
+    row.appendChild(no); row.appendChild(send);
+    form.appendChild(title); form.appendChild(lead); form.appendChild(box); form.appendChild(err); form.appendChild(row);
+    dlg.appendChild(form); document.body.appendChild(dlg);
+    no.addEventListener('click', function () { dlg.close(); });
+    dlg.addEventListener('close', function () { if (dlg.parentNode) dlg.parentNode.removeChild(dlg); });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var message = box.value.trim();
+      if (!message) { err.textContent = 'Type a few words first.'; box.focus(); return; }
+      send.disabled = true; err.textContent = '';
+      saveWorkspace().then(function (ok) {
+        if (!ok) throw new Error('The project was not saved, so the feedback was not sent. Sign in, then send it again.');
+        return root.OmegaEditorV2Workspace.feedback(state.doc, message);
+      }).then(function () {
+        dlg.close();
+        setStatus('Feedback saved with your project. Thank you.');
+      }).catch(function (e) { err.textContent = (e && e.message) || 'The feedback did not send.'; send.disabled = false; });
+    });
+    dlg.showModal();
+    box.focus();
   }
   function quoteDialog() {
     var dlg=document.createElement('dialog'), form=document.createElement('form'), title=document.createElement('h2');
@@ -2665,7 +2850,10 @@
   function download(name, mime, data) {
     var blob, bytes, i;
     if (data instanceof Blob) blob = data;
-    else if (typeof data === 'string' && /[\u0080-\u00ff]/.test(data)) {
+    else if (typeof data === 'string' && data.lastIndexOf('%PDF-', 0) === 0) {
+      /* a PDF is built as a string of bytes (its photo is JPEG bytes). Text
+         is not: a project file with a dash or a middle dot in it was cut to
+         one byte a character here and could not be opened again. */
       bytes = new Uint8Array(data.length);
       for (i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i) & 255;
       blob = new Blob([bytes], { type: mime });
@@ -2878,6 +3066,7 @@
   function siteYes() {
     D.setMeta(state, { screen: { go: true, at: new Date().toISOString() } });
     afterChange();
+    setStatus('Recorded: the site works. Pick a guided build to start the design.');
     openBuild();
   }
   function siteNoSave() {
@@ -3249,6 +3438,30 @@
     setStatus('Drawings follow the guided build.');
     return next;
   }
+  /* Client documents: the proposal and the site host agreement. Each is its
+     own module (omega-editor-v2-proposal.js, omega-editor-v2-agreement.js)
+     and its own door on the server; the editor hands over the drawing and
+     the way to save it, and prices, words and sends nothing itself. */
+  function clientDocCtx() {
+    return {
+      doc: state.doc,
+      /* resolves true once the workspace copy is this drawing */
+      save: saveWorkspace,
+      saved: function () { return !!state.doc.remoteProjectId && !dirty; },
+      token: function () { return root.OmegaEditorV2Auth.idToken(); },
+      setStatus: setStatus,
+      download: download,
+      fileBase: fileBase
+    };
+  }
+  function openClientDoc(which) {
+    var M = which === 'agreement' ? root.OmegaEditorV2Agreement : root.OmegaEditorV2Proposal;
+    if (!M || typeof M.open !== 'function') {
+      setStatus((which === 'agreement' ? 'The site host agreement' : 'The client proposal') + ' did not load. Reload the page.', true);
+      return;
+    }
+    M.open(clientDocCtx());
+  }
   /* Outputs is the right-hand panel. Preview opens the sheet dialog. */
   function outputsApi() {
     return {
@@ -3258,6 +3471,8 @@
       fileBase: fileBase,
       bom: function () { previewOutput('bom'); },
       quote: quoteDialog,
+      proposal: function () { openClientDoc('proposal'); },
+      agreement: function () { openClientDoc('agreement'); },
       handoff: handoff,
       funding: function () { setSection('funding'); },
       drawing: {
