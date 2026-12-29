@@ -144,6 +144,17 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   ok('the buildings were read once, for the lot', Array.isArray(seen.structures) && seen.structures.length === 4);
   ok('the county is the Census\'s, by FIPS', q.jurisdiction.countyFips === '17089' && q.jurisdiction.type === 'unincorporated');
   ok('the board\'s row is ready', q.crm.header.length === q.crm.row.length && q.crm.header.length > 50 && q.crm.group === 'g1');
+  /* 6100 S King Dr (2026-12-29): several circuits at one point, the one with the most load free having nothing for storage */
+  var kcaller = Object.assign({}, caller, { uid: 'king-test' }), asked = [], KING = [['Z13731', 560, 560], ['Z13753', 160, 160], ['Z13786', 0, 950]];
+  var kdeps = Object.assign({}, bdeps, { hosting: function (x) { asked.push(x);
+    var cc = KING.map(function (k) { return { id: k[0], substation: 'S0667', storageKw: k[1], loadKw: k[2], publishedKw: x.mode === 'load' ? k[2] : k[1] }; }).sort(function (a, b) { return b.publishedKw - a.publishedKw; });
+    return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, territory: { confident: true }, source: { addressResolved: true }, circuits: cc, best: 0 } }); } });
+  var kb = (await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', lat: BF.LAT, lng: BF.LNG, card: Object.assign(BF.card(), { size: { kw: 560, kwh: 2700 } }) }, kcaller, { headers: {} }, kdeps)).study, kc = kb.qualification.gates[0].checks[0];
+  ok('the battery\'s study asks the utility\'s map for a battery, with the planned size', asked[0].mode === 'storage' && asked[0].unit.kw === 560 && asked[0].unit.kwh === 2700, asked[0]);
+  ok('and reads the circuit the card reads, never the one with the most load', /560 kW free for storage/.test(kc.value) && /Z13731/.test(kc.value) && !/Z13786/.test(kc.value), kc);
+  ok('several circuits at the point: said, with the range and whose answer it is, and never a plain pass', kc.status === 'conditional' && /3 circuits are published at this point, 0 kW to 560 kW for storage; this is the best of them/.test(kc.note) && /ComEd\u2019s to confirm/.test(kc.note), kc);
+  await H.readFeasibility(null, 'x.example', 0, { lat: BF.LAT, lng: BF.LNG, card: BF.card() }, kcaller, { headers: {} }, kdeps);
+  ok('the three-case study still asks for load', asked[1].mode === 'load' && asked[1].unit.kw === 75, asked[1]);
   var ol = await H.readFeasibility(null, 'x.example', 0, { scope: 'bess', level: 1, lat: BF.LAT, lng: BF.LNG, card: BF.card() }, caller, { headers: {} }, Object.assign({}, bdeps, { image: function () { return Promise.reject(new Error('down')); } }));
   ok('the battery\'s own study is a Feasibility 0: a level 1 keeps all three cases', ol.study.scope === 'all' && ol.study.decisions.length === 3 && ol.study.title === 'Feasibility 1 study');
   /* 6. the same door at level 1 answers the PowerPoint file */
@@ -175,6 +186,10 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var many = []; for (var q = 0; q < 90; q++) many.push(T0 + '15/7/' + q);
   ok('sixty tiles a call', Object.keys((await H.readAerial({ tiles: many }, { image: function () { return Promise.resolve(Buffer.from('j')); } })).tiles).length === 60);
   var pageSrc = require('fs').readFileSync(path.join(ROOT, 'clearsky-sitefinder.html'), 'utf8');
+  /* whose study it is: the portal that serves the page names itself, then the workspace, then its domain */
+  var bnSrc = /function brandName\(\) \{[\s\S]*?\n  \}/.exec(pageSrc)[0], bn = function (w) { return new Function('window', 'ORG', bnSrc + '; return brandName();')(w, 'example.com'); };
+  ok('a customer\'s portal names the study, never the signed-in address\'s domain', bn({ OMEGA_PORTAL: { name: 'Portal Co' } }) === 'Portal Co' && bn({ CLEARSKY_CONFIG: { tenant: { name: 'Tenant Co' } } }) === 'Tenant Co' && bn({}) === 'example.com');
+  ok('a county already called County is not called it twice', !/st\.site\.county \+ ' County'/.test(pageSrc));
   ok('the page writes the tiles into the study before it is drawn, and the map box needs no aspect-ratio', /feasPhotos\(d\.study, org\)\.then\(function \(\) \{ end\(feasHtml\(/.test(pageSrc) && /\.map\{[^}]*padding-top:75%/.test(pageSrc) && !/\.map\{[^}]*aspect-ratio/.test(pageSrc));
   var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
   ok('an empty deck is refused', !!empty);

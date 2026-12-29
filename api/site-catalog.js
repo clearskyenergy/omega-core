@@ -159,6 +159,15 @@ function liveVicinity(lat,lng,opts,deadline){
   var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
   return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
 }
+/* WHAT THE UTILITY'S MAP IS ASKED (2026-12-29, Tommy, of 6100 S King Dr: "the site clearly has the ability for a 2.7mWh
+   bess"). Several circuits can be published at one point and the door puts the best one FOR THE MODE first. The battery's
+   own study asked in load mode, so it was judged on the circuit with the most room for new load (Z13786: 950 kW of load,
+   0 kW for storage) while the card, which asks for a battery, read Z13731 at 560 kW. The battery's study asks for a battery. */
+function hostingAsk(lat,lng,bess,card){
+  if(!bess)return {lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}};
+  var z=card&&card.size||{},kw=Number(z.kw),kwh=Number(z.kwh);
+  return {lat:lat,lng:lng,mode:'storage',unit:{kw:kw>0?kw:100,kwh:kwh>0?kwh:0,name:'Battery'}};
+}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
   var F=require('./_lib/feasibility'),G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{},card=b.card&&typeof b.card==='object'?b.card:{};
@@ -188,7 +197,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   });
   var rr=await Promise.all([
     quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
-    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});}),
+    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})(hostingAsk(lat,lng,b.scope==='bess',card));}),
     parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),

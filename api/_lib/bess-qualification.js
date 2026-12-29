@@ -270,6 +270,13 @@ function ckCapacity(c) {
     if (free < c.floorKw) { st = 'risk'; note = 'The circuit shows ' + kw(free) + ' free, under the ' + kw(c.floorKw) + ' floor for a commercial battery (' + p.from + ').'; }
     else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + ' the circuit shows free: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.'; }
     else { st = 'pass'; note = 'From ' + p.from + '. Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    /* more than one circuit at the point: the study names the best for a battery, and only the utility knows which serves the lot */
+    var many = h && h.coverage === 'read' && Array.isArray(h.atPoint) ? h.atPoint : [];
+    if (many.length > 1) {
+      var lows = many.map(function (x) { return x.storageKw; }), lo = Math.min.apply(null, lows), hi = Math.max.apply(null, lows);
+      if (st === 'pass' && lo < c.floorKw) st = 'conditional';
+      note = many.length + (many.length >= 12 ? ' or more' : '') + ' circuits are published at this point, ' + (lo === hi ? kw(lo) + ' each' : kw(lo) + ' to ' + kw(hi)) + ' for storage; this is the best of them. Which one serves the lot is ' + (c.utility || 'the utility') + '\u2019s to confirm. ' + note;
+    }
     if (h && h.verify) note += ' ' + str(h.verify, 240);
     if (h && h.coverage === 'read' && h.addressResolved === false) note += ' The circuit was read for the block, not resolved at the address.';
   }

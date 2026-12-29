@@ -497,7 +497,7 @@ function compose(inp) {
   C.push(B ? 'The survey, the title work, the zoning determination and the host\'s terms are open: Gate 1 names each and who produces it.' : 'Zoning, wetlands, survey and environmental items are open until ' + NEXT[level] + '.');
 
   function said(v) { return !!v && !/^[\s\u2014\u2013-]*$/.test(v); }
-  var ahjWords = (jq ? jq.ahj : (where.city ? where.city + ' (if the lot is inside its limits) or ' : '') + (where.county ? where.county + ' County' : 'the county')) + ' for zoning and building permits; the fire marshal for the battery\'s fire code review; ' + (utilName || 'the serving utility') + ' for interconnection and service.';
+  var ahjWords = (jq ? jq.ahj : (where.city ? where.city + ' (if the lot is inside its limits) or ' : '') + (where.county ? String(where.county).replace(/\s+County$/i, '') + ' County' : 'the county')) + ' for zoning and building permits; the fire marshal for the battery\'s fire code review; ' + (utilName || 'the serving utility') + ' for interconnection and service.';
   var review = [
     row('Coordinates', lat != null && lon != null ? lat.toFixed(5) + ', ' + lon.toFixed(5) : ''),
     row('Assemblage', pr || acres != null ? 'Parcel ' + (pr && pr.apn ? pr.apn : str(card.pin, 60) || 'number not read') + ' · ' + (acres != null ? acres + ' acres' : 'size not read') : '', pr && pr.owner ? 'Owner of record: ' + pr.owner : ''),

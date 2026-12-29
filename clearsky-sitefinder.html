@@ -7878,7 +7878,7 @@
     var PILL = { pass: 'Pass', conditional: 'Conditional', risk: 'Risk', open: 'Evidence needed', unknown: 'Not read' };
     /* the battery's own study: the three gates lead (the board's word for a check that fails is Fail) */
     var B = st.scope === 'bess', q = B ? st.qualification : null, GP = { pass: 'Pass', conditional: 'Conditional', risk: 'Fail', open: 'Evidence needed', unknown: 'Not read' };
-    var place = [st.site.city, st.site.county ? st.site.county + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || r.addr || '', n = 0;
+    var place = [st.site.city, st.site.county ? String(st.site.county).replace(/\s+County$/i, '') + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || r.addr || '', n = 0;
     function ftr() { n++; return '<div class="ftr"><span>Private and Confidential</span><b>' + esc(brand) + '</b><span>' + esc(day) + ' &nbsp; ' + n + '</span></div>'; }
     function ul(list) { return '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
     function slide(title, sub, body, opt) { opt = opt || {}; return '<section class="sl' + (opt.flow ? ' flow' : '') + '"' + (opt.ac ? ' style="--ac:' + opt.ac + '"' : '') + '><h2>' + esc(title) + '</h2>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '<div class="gap"></div>') + '<div class="in">' + body + '</div>' + ftr() + '</section>'; }
@@ -8425,7 +8425,10 @@
      ══════════════════════════════════════════════════════════════════ */
   function brandName() {
     var t = window.CLEARSKY_CONFIG && window.CLEARSKY_CONFIG.tenant;
-    return (t && (t.name || t.brand)) || (ORG === 'demo' ? 'our team' : ORG);
+    /* a customer's own portal that serves this page names itself (window.OMEGA_PORTAL.name): without it a study run there by
+       somebody on another address was headed with that address's domain (2026-12-29, Tommy: "it should say WIP") */
+    var portal = window.OMEGA_PORTAL && typeof window.OMEGA_PORTAL.name === 'string' ? window.OMEGA_PORTAL.name.slice(0, 80) : '';
+    return portal || (t && (t.name || t.brand)) || (ORG === 'demo' ? 'our team' : ORG);
   }
   function callContacts(r) {
     var mk = (window.OmegaSiteMarket && OmegaSiteMarket.cached(r.id)) || {}, saved = window.OmegaSiteSaves ? OmegaSiteSaves.get(r.id) : null;

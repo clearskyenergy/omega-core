@@ -156,9 +156,13 @@ function fromHosting(r) {
   var hosting;
   if (read) {
     var band = c.band && (num(c.band.minKw) != null || num(c.band.maxKw) != null) ? { loKw: num(c.band.minKw), hiKw: num(c.band.maxKw), text: str(c.band.text, 80) } : null;
+    /* every circuit published at the point with a battery figure, when there is more than one: which of them serves the
+       building is not on the map, so a study that names one says there were others */
+    var atPoint = (Array.isArray(b.circuits) ? b.circuits : []).filter(function (x) { return x && num(x.storageKw) != null; })
+      .map(function (x) { return { circuit: str(x.id || x.name, 80), storageKw: num(x.storageKw), loadKw: num(x.loadKw) }; }).slice(0, 12);
     hosting = { coverage: 'read', loadKw: loadKw, genKw: genKw, storageKw: storageKw, publishedKw: pub, side: str(c.basis, 20), queuedKw: num(c.queuedKw), queueNetted: c.queueNetted === true,
       band: band, circuit: str(c.id || c.name, 80), substation: str(c.substation, 120), kv: num(c.kv), distanceM: num(src.distanceM != null ? src.distanceM : c.distanceM),
-      addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
+      addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40), atPoint: atPoint.length > 1 ? atPoint : null,
       notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
       source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
       /* the utility's own feed, but a figure is not a will-serve letter; where
