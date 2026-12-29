@@ -1,5 +1,35 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Omega Maximus: a 10% design set from Outputs (2026-12-29)
+
+Tommy: "make sure when i do the output and permit plot plan, there is an
+option in the editor deluxe to do a 10% and it needs to generate exactly what
+you just made for that specific location", then "it needs to be 100% accurate".
+
+- **Outputs › 10% design** (Preview, PDF, DXF), under the permit set. Seven
+  sheets: CO 0.0 cover with a vicinity photo, GN 0.1 general notes, EE 1.0
+  site layout, EE 1.1 BESS layout, EE 1.2 single-line, EE 1.3 three-line,
+  DS 1.0 specifications, each with a drawing title block down the right edge.
+- **Accurate means read, never supplied.** `omega-editor-v2-tenpct.js` prints
+  a value from the drawing or the project record, or prints "Not on the
+  project". It names no utility, code edition, make, model, weather figure
+  or trip setting of its own, and an assumed voltage, phase or power factor
+  says so. The megawatts are the placed units summed; the ratings and the
+  single-line are the permit set's own model and diagram.
+- **10% design details** is where a person types what only a person knows
+  (developer, prepared by, EPC, approved by, parcel owner, meter numbers,
+  adopted codes, ASHRAE, risk category, wind, snow); kept on
+  `doc.drawing.tenPct` and saved with the project.
+- **Photos are registered or absent.** Each sheet's photo is read from the
+  U.S. Geological Survey for the exact box the sheet draws
+  (`Aerial.fetchBox`) and is used only on that box.
+- The sheet engine gained turned text (`rot`) and a `kit` for a second sheet
+  set; the permit set's own output is unchanged.
+- Not built: a PowerPoint file, one service per meter on the single-line,
+  the manufacturer's datasheet page.
+- `scripts/tests/teditorv2tenpct.js` (in `npm run test:editor-v2-outputs`),
+  and `npm run check:editor-v2` types a developer and reads it out of the PDF.
+
 ## Grid Atlas asks the utility at the pin, and has Satellite on the map (2026-12-10)
 
 Tommy, of 3048 Valley Rd, Basking Ridge NJ, opened from the Site Finder: "grid

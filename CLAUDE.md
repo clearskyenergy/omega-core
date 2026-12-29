@@ -2191,6 +2191,39 @@ working; only what a person reads says Omega Maximus.
   never retried on a timeout; no key in the browser. `/api/render` passes a
   package holding Omega Plans OR Omega Maximus (it was Plans alone; Tommy,
   2026-12-29: "Keep the AI render in Maximus"); a legacy plan is unchanged.
+- **The 10% design set** (2026-12-29, Tommy: "when i do the output and
+  permit plot plan, there is an option in the editor deluxe to do a 10% and
+  it needs to generate exactly what you just made for that specific location
+  … it needs to be 100% accurate"): Outputs carries a **10% design** row
+  (Preview, PDF, DXF) under the permit set. `omega-editor-v2-tenpct.js`
+  builds seven sheets in the order an engineering firm issues the package
+  (CO 0.0 cover, GN 0.1 general notes, EE 1.0 site layout, EE 1.1 BESS
+  layout, EE 1.2 single-line, EE 1.3 three-line, DS 1.0 specifications) with
+  a drawing title block down the right edge, on the sheet engine's own
+  `Paper` (`Sheets.kit`; text can be turned a quarter turn, `rot`). Its ONE
+  rule: a value is read from the drawing or the project record, or it is
+  printed as "Not on the project"; the file supplies no utility, code
+  edition, make, model, weather or trip setting of its own, and an assumed
+  voltage, phase or power factor says so on the cover and in the basis of
+  design. The megawatts are the sum of the placed units, the ratings are
+  `OmegaEditorV2Electrical.analyze` and the single-line is
+  `OmegaEditorV2Sld` (the permit set's, never a second calculation), the
+  three-line is the permit set's `drawThree` with its own sheet names. What
+  only a person knows (developer, prepared by, EPC, approved by, parcel
+  owner, meter numbers, adopted IBC / IFC / NFPA 855, ASHRAE station and
+  extremes, risk category, wind, snow) is typed under **10% design details**
+  and kept on `doc.drawing.tenPct` (`TenPct.FIELDS`). Each photo (vicinity,
+  site, BESS) is read for the exact box its sheet draws
+  (`OmegaEditorV2Aerial.fetchBox`, USGS, public domain) and is used only on
+  that box (`photoFor`): a photo read for a drawing that has since changed is
+  left off and the sheet says there is none. It exports whenever something
+  is drawn (it is a preliminary, so an open check is named on the sheets,
+  never a hold) and prints no product or tenant name of its own.
+  `scripts/tests/teditorv2tenpct.js` (in `test:editor-v2-outputs`) fails on
+  any supplied value; `check:editor-v2` types a developer and reads it back
+  out of the PDF. Not built: a PowerPoint export, per-meter systems on the
+  single-line (the model has one service), and the manufacturer's datasheet
+  page (DS 1.0 lists what is on file and asks for the selected hardware's).
 - **A guided build draws the enclosures the energy needs** (2026-12-29: the
   BESS, topology, compute and engineering builds drew ONE 20 × 8 ft box for
   any battery from 50 kW to 20 MW). `api/_lib/guided-build.js` `BESS_REF` is

@@ -137,6 +137,26 @@ var server = http.createServer(function(req,res) {
     await page.click('#out-permit-pdf');
     var pdf=await downloaded; var pdfPath=await pdf.path();
     assert(fs.readFileSync(pdfPath).subarray(0,4).toString()==='%PDF','permit output is a real PDF');
+    /* The 10% design set: its own row, its own details, a real PDF, and a
+       preview that opens on the cover. What was typed is what is printed. */
+    assert(await page.locator('#out-tenpct h3').textContent()==='10% design','Outputs offers the 10% design');
+    await page.getByText('10% design details',{exact:true}).click();
+    await page.getByLabel('Developer',{exact:true}).fill('Customer trial developer');
+    await page.getByRole('button',{name:'Apply 10% details',exact:true}).click();
+    await page.getByText('10% design details',{exact:true}).click();
+    assert.strictEqual(await page.getByLabel('Developer',{exact:true}).inputValue(),'Customer trial developer','the 10% details are kept on the drawing');
+    var tenDown=page.waitForEvent('download');
+    await page.click('#out-tenpct-pdf');
+    var ten=await tenDown; var tenBytes=fs.readFileSync(await ten.path());
+    assert(tenBytes.subarray(0,4).toString()==='%PDF','the 10% design is a real PDF');
+    assert(/-10pct-design-/.test(ten.suggestedFilename()),'and is named as the 10% design');
+    assert(tenBytes.toString('latin1').indexOf('(CUSTOMER TRIAL DEVELOPER)')>=0,'the developer typed is the developer printed');
+    await page.click('#btn-tenpct');
+    await page.waitForFunction(function(){return document.getElementById('dlg-outputs').open;});
+    assert(/CO 0\.0\s+COVER SHEET/.test(await page.locator('#out-body .out-bar strong').textContent()),'the 10% preview opens on its cover');
+    assert(await page.evaluate(function(){return document.querySelector('#out-body .out-preview svg text[transform]')!==null;}),'the title block is lettered up the sheet');
+    await page.screenshot({path:path.join(out,'outputs-10pct.png')});
+    await page.evaluate(function(){OmegaEditorV2Outputs.close();});
     await page.evaluate(function(){OmegaEditorV2Outputs.close();});
     /* A typed address is found on the FIRST click of Find address (the blur
        that saves the field used to rebuild the panel under the click), and

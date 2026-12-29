@@ -75,6 +75,25 @@
     return Buffer.from(s, 'latin1').toString('base64');
   }
 
+  /* One photo for a box given in drawing feet. The caller draws it on
+     exactly that box, so the photo and the linework share one registration. */
+  function fetchBox(doc, feet, cb, width, height) {
+    var anchor = anchorOf(doc);
+    if (!anchor || !G || !G.ftToLatLng || !feet) { cb(new Error('no site point')); return; }
+    if (typeof fetch !== 'function') { cb(new Error('no fetch')); return; }
+    var sw = G.ftToLatLng(feet.minX, feet.minY, anchor), ne = G.ftToLatLng(feet.maxX, feet.maxY, anchor);
+    var box = { west: Math.min(sw.lng, ne.lng), south: Math.min(sw.lat, ne.lat), east: Math.max(sw.lng, ne.lng), north: Math.max(sw.lat, ne.lat) };
+    var w = width || 800, h = height || 600;
+    fetch(exportUrl(box, w, h)).then(function (res) {
+      if (!res.ok) throw new Error('imagery ' + res.status);
+      return res.arrayBuffer();
+    }).then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('imagery was not a JPEG');
+      cb(null, { jpeg: bytesToB64(bytes), width: w, height: h, attribution: ATTRIBUTION, bbox: box, feet: feet });
+    }).catch(function (err) { cb(err); });
+  }
+
   function fetchImage(doc, cb) {
     var box = bbox(doc);
     if (!box) { cb(new Error('no site point')); return; }
@@ -102,6 +121,7 @@
     bbox: bbox,
     exportUrl: exportUrl,
     fetchImage: fetchImage,
+    fetchBox: fetchBox,
     VERSION: 'editor-v2-aerial/1'
   };
   root.OmegaEditorV2Aerial = api;
