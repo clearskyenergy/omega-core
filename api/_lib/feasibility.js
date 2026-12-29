@@ -29,13 +29,26 @@
    is confirmed only by the utility and fiber only by a carrier's quote.
    "No-go" is given only on a figure that was read and is under the floor.
    The floors are below, in one place, and each is printed with its
-   decision. */
+   decision.
+
+   THE BATTERY STUDY AND ITS THREE GATES (2026-12-27, Tommy, of a developer's
+   lead-qualification template: "I need the battery feasibility 0 study to do
+   this … specifically for Bess"). Every study now carries `qualification`:
+   the battery site's three gates, judged by bess-qualification.js from these
+   same readings and from what site-vicinity.js read on and around the lot
+   (`vicinity`: the jurisdiction, hydrants and roads, corridors, the
+   neighbours, wetlands, soils, terrain, EPA's register). `scope: 'bess'`, at
+   level 0, answers the battery alone: no compute, no fiber, the gate's
+   verdict as the headline. Without `vicinity` the study reads as it always
+   did, and each of those rows still says Not read. */
 'use strict';
 
 var DD = require('../../grid-atlas-dd.js');             /* the BESS and compute checklists, the ONE copy */
 var ZW = require('../../omega-zoning-watch.js');        /* the zoning and legislation tracker's judge */
+var Q = require('./bess-qualification.js');             /* a battery site's three gates, from the same readings */
+var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
 
-var VERSION = 2;
+var VERSION = 3;
 /* The floors a decision rests on. */
 var FLOOR = {
   bessKw: 100,          /* under this much free capacity a commercial battery is not worth a study */
@@ -113,6 +126,9 @@ function wordsFor(level) {
 }
 var WORDS = wordsFor(0);
 var TITLES = { 0: 'Feasibility 0 study', 1: 'Feasibility 1 study' };
+var BESS = { title: 'Battery Feasibility 0 study', subtitle: 'Battery storage site qualification', next: 'Gate 1', gapsTitle: 'Data Gaps: What a Person Still Produces' };
+/* the gate's verdict, in the study's own decision classes: never a plain go */
+var GATE_CLASS = { conditional: 'conditions', 'no-go': 'no-go', hold: 'hold', screening: 'unread' };
 /* THE BATTERY IS THE PRIMARY CASE (2026-12-14, Tommy: "a go no go for battery
    or compute or battery and compute together but primarily is battery for the
    voltus contract"). The programme is named; its terms are the contract's and
@@ -271,13 +287,14 @@ function gapsOf(st) {
   function add(item, why, who) { g.push({ item: item, why: why, who: who }); }
   add('Utility capacity confirmation', 'The capacity here is the utility\'s published figure. A pre-application report or the utility\'s study confirms how much power, and by when.', 'The serving utility');
   add('Service record', 'Service size, phase and voltage are not on file until a meter photo, the one-line or twelve months of bills are in hand.', 'The site host');
-  if (st.fiberOpen) add('Carrier quote for fiber', 'Fiber is reported and mapped, never confirmed. A carrier\'s written quote, with the lateral and its cost, is the gate for compute.', 'The carriers named in this study');
-  add('Zoning verification', 'Whether a battery or a compute unit is a permitted use is the planning department\'s answer, in writing.', 'The authority having jurisdiction');
+  if (st.fiberOpen && !st.bessOnly) add('Carrier quote for fiber', 'Fiber is reported and mapped, never confirmed. A carrier\'s written quote, with the lateral and its cost, is the gate for compute.', 'The carriers named in this study');
+  add('Zoning verification', 'Whether a battery' + (st.bessOnly ? '' : ' or a compute unit') + ' is a permitted use is the planning department\'s answer, in writing.', st.ahj || 'The authority having jurisdiction');
   add('ALTA survey and title', 'The lot line, easements and encumbrances are the survey\'s and the title commitment\'s; the parcel record is neither.', 'Surveyor and title company');
   add('Phase I environmental site assessment', 'Environmental conditions on the lot are not read from public data.', 'Environmental consultant');
-  add('Wetlands and waters', 'Wetlands are not read in this study. A desktop review of the National Wetlands Inventory, then a wetland biologist where any are mapped.', 'Environmental consultant');
-  add('Topography and geotechnical', 'Grade, drainage and bearing capacity for the pads are not read.', 'Civil and geotechnical engineers');
-  add('Site access and logistics', 'Access for delivery and a crane, and the route for the service conductors, are judged on a site walk.', 'A site walk');
+  var vw = st.vic || null;
+  add('Wetlands and waters', vw && vw.wetlands.read ? 'The National Wetlands Inventory was read as a desktop screen: ' + vw.wetlands.said + '. It is drawn from aerial photographs: a wetland scientist delineates the line where any are mapped or the ground looks wet.' : 'Wetlands are not read in this study. A desktop review of the National Wetlands Inventory, then a wetland biologist where any are mapped.', 'Environmental consultant');
+  add('Topography and geotechnical', vw && (vw.terrain.read || vw.soils.read) ? 'Read as a desktop screen only' + (vw.terrain.read ? ': ' + vw.terrain.said : '') + (vw.soils.read ? (vw.terrain.read ? '; soil survey ' : ': soil survey ') + vw.soils.said : '') + '. Grade for the pads, drainage and bearing capacity are the survey\'s and the borings\'.' : 'Grade, drainage and bearing capacity for the pads are not read.', 'Civil and geotechnical engineers');
+  add('Site access and logistics', vw && vw.access.read ? 'The roads at the lot were read from the map: ' + vw.access.said + '. Access for delivery and a crane, and the route for the service conductors, are judged on a site walk.' : 'Access for delivery and a crane, and the route for the service conductors, are judged on a site walk.', 'A site walk');
   if (!st.floodRead) add('Flood zone', 'FEMA\'s map did not answer for this point.', 'FEMA\'s map service');
   if (!st.parcelRead) add('Parcel record', 'The parcel under the point was not read, so the lot, its owner and its zoning are not on file.', 'The county assessor');
   if (!st.waterRead) add('Water supplier', 'The water supplier of record was not read.', 'The local water utility');
@@ -285,18 +302,71 @@ function gapsOf(st) {
   return g;
 }
 
+/* What site-vicinity.js read, in the review's own words: `read` when the service answered (a finding, or a clean
+   "none mapped", which never means none exists), else the service's own reason. One wording, used by the review,
+   the summary and the data gaps. */
+function vicinityWords(vic) {
+  if (!vic) return null;
+  function miss(part, fallback) { return 'Not read: ' + (part && part.note ? str(part.note, 200) : fallback); }
+  function up(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+  var w = vic.wetlands, t = vic.terrain, s = vic.soils, r = vic.records, out = {};
+  var on = w && w.status === 'read' && Array.isArray(w.on) ? w.on : [], near = w && w.status === 'read' && Array.isArray(w.near) ? w.near : [];
+  if (on.length || near.length) {
+    var said = on.length ? on.length + ' mapped on the lot (' + on.slice(0, 2).map(function (x) { return x.type + (x.acres != null ? ', ' + x.acres + ' ac' : ''); }).join('; ') + ')' : 'none on the lot, the nearest mapped ' + near[0].ft + ' ft from it (' + near[0].type + ')';
+    out.wetlands = { read: true, value: on.length ? on.length + ' mapped on the lot' : 'Mapped ' + near[0].ft + ' ft from the lot', said: said, note: up(said) + '. ' + str(w.note, 300) };
+  } else if (w && w.status === 'none') out.wetlands = { read: true, value: 'None mapped on or within ' + w.withinFt + ' ft', said: 'none mapped on the ' + (w.basis || 'lot') + ' or within ' + w.withinFt + ' ft', note: str(w.note, 300) };
+  else out.wetlands = { read: false, value: '', said: '', note: miss(w, 'the National Wetlands Inventory did not answer.') };
+  var soil = s && s.status === 'read' && s.unit ? s.unit + (s.drainage ? ', ' + s.drainage.toLowerCase() : '') : '';
+  out.soils = { read: !!soil, said: soil };
+  if (t && t.status === 'read') {
+    var tv = t.reliefFt + ' ft of relief across the ' + (t.basis || 'lot') + (t.gradePct != null ? ', about ' + t.gradePct + '%' : '') + (t.falls ? ', falling to the ' + t.falls : ''), el = Math.round(t.elevationFt).toLocaleString('en-US');
+    out.terrain = { read: true, value: tv, said: tv + ', at about ' + el + ' ft', note: 'At about ' + el + ' ft above sea level (USGS, ' + t.points + ' points). ' + (soil ? 'Soil survey: ' + soil + '. ' : '') + str(t.note, 200) };
+  } else out.terrain = { read: false, value: '', said: '', note: miss(t, 'the elevation service did not answer.') + (soil ? ' Soil survey: ' + soil + '.' : '') };
+  var list = r && r.status === 'read' && Array.isArray(r.list) ? r.list : [], close = list.filter(function (x) { return x.ft != null; });
+  out.records = { read: !!r && (r.status === 'read' || r.status === 'none'),
+    said: list.length ? 'EPA\'s register lists ' + list.length + ' regulated site' + (list.length === 1 ? '' : 's') + ' within a quarter mile' + (close.length ? ', the nearest ' + close[0].ft + ' ft away' : '') : r && r.status === 'none' ? 'EPA\'s register lists no regulated site within a quarter mile' : '' };
+  return out;
+}
+
 function compose(inp) {
   inp = inp || {};
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
   var power = powerOf(screen, card), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
-  var where = { state: str(card.state, 2).toUpperCase(), county: str(parcel && parcel.county || card.county, 80), countyFips: str(card.countyFips, 5), city: str(card.city, 80) };
+  /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
+  var vic = inp.vicinity || null, vj = vic && vic.jurisdiction && vic.jurisdiction.status === 'read' ? vic.jurisdiction : null, B = inp.scope === 'bess' && level === 0;
+  var where = { state: str(card.state || (vj && vj.state), 2).toUpperCase(), county: str(parcel && parcel.county || (vj && vj.county && vj.county.name) || card.county, 80), countyFips: str(card.countyFips || (vj && vj.county && vj.county.fips), 5), city: str(card.city, 80) };
   var zoning = null; try { zoning = zoningOf(inp.zoningData || null, where, now); } catch (e) { zoning = null; }
+  /* THE THREE GATES, from these same readings (bess-qualification.js): carried by every study, the headline of the battery's own */
+  var qual = null;
+  try {
+    qual = Q.judge({ now: now, card: Object.assign({}, card, { state: where.state, county: where.county, countyFips: where.countyFips }), floorKw: FLOOR.bessKw, power: power, screen: screen || {}, flood: flood, parcel: parcel,
+      space: space, spaceStatute: inp.spaceStatute || null, vicinity: vic, zoningData: inp.zoningData || null, gas: atlas && atlas.gas.length ? atlas.gas[0] : null });
+  } catch (e) { qual = null; }
+  var gate = qual ? qual.verdict : null, g1 = {}, jq = qual && qual.jurisdiction.read ? qual.jurisdiction : null, vw = vicinityWords(vic);
+  if (qual) qual.gates[0].checks.forEach(function (k) { g1[k.key] = k; });
+  if (vw) vw.access = g1.access && g1.access.status !== 'unknown' ? { read: true, value: g1.access.value, said: g1.access.value, note: 'The roads are mapped by OpenStreetMap contributors. Delivery, the crane and the fire lane are judged on the site plan and a site walk.' }
+    : { read: false, value: '', said: '', note: 'Not read: ' + (vic.around && vic.around.note ? str(vic.around.note, 200) : 'the roads at the lot were not read.') };
   var ev = evidenceOf(inp, power, flood), ckB = checklist('bess', ev, zoning && zoning.bess), ckC = checklist('compute', ev, zoning && zoning.compute);
-  var bess = decideBess(power, flood, zoning, card), compute = decideCompute(power, fiber, flood, zoning, space), together = decideTogether(power, bess, compute);
+  /* where the lot's own jurisdiction is known, the battery's own study takes the permitting gate's word (whose measure it is), not the county-wide one */
+  var bess = decideBess(power, flood, B && jq ? null : zoning, card), compute = decideCompute(power, fiber, flood, zoning, space), together = decideTogether(power, bess, compute);
   [bess, compute, together].forEach(function (d) { d.words = W[d.decision]; });
   bess.checklist = ckB; compute.checklist = ckC;
   var rec = recommend(bess, compute, together, W);
+  if (B && gate) {
+    /* THE BATTERY ALONE: the gate's verdict is the headline. A space no-go is a figure that was read (the lot's clear
+       ground) under its floor (room for one enclosure), the same rule as capacity. */
+    var pm = g1.permitting;
+    if (gate.key === 'no-go' && bess.decision !== 'no-go') { bess.decision = 'no-go'; bess.reasons = bess.reasons.concat(gate.reasons); bess.conditions = []; }
+    else if (gate.key === 'hold') bess.conditions.unshift(gate.reasons[0]);
+    else if (bess.decision === 'conditions') {
+      if (gate.key === 'screening') bess.conditions.unshift(gate.reasons[gate.reasons.length - 1]);
+      if (jq && pm && pm.status === 'conditional' && pm.value && !/^None on file/.test(pm.value)) bess.conditions.push('Permitting: ' + pm.value + '.');
+    }
+    /* one vocabulary on the battery's own study: the board's (never a plain Go) */
+    bess.words = gate.label; bess.gate = { key: gate.key, label: gate.label };
+    rec = { key: 'bess', decision: GATE_CLASS[gate.key] || 'unread', words: gate.label, text: gate.reasons.concat([gate.words]).join(' ') };
+  }
 
   var sections = [];
   /* power and the grid */
@@ -321,20 +391,23 @@ function compose(inp) {
       : 'The parcel was not read' + (parcel && parcel.reason ? ': ' + str(parcel.reason, 300) : '') + '.' });
   /* the authority and the permits */
   var permits = [];
-  openItems(ckB).concat(openItems(ckC)).forEach(function (o) { if (/permit|zoning|fire|NFPA|code|setback|noise|environment|wetland|use/i.test(o.label + ' ' + o.need) && !permits.some(function (x) { return x.label === o.label; })) permits.push(o); });
+  openItems(ckB).concat(B ? [] : openItems(ckC)).forEach(function (o) { if (/permit|zoning|fire|NFPA|code|setback|noise|environment|wetland|use/i.test(o.label + ' ' + o.need) && !permits.some(function (x) { return x.label === o.label; })) permits.push(o); });
   sections.push({ key: 'ahj', title: 'Authority having jurisdiction and permitting', rows: [
-    row('Municipality', where.city, 'If the lot is inside the municipality\'s limits, its building and zoning departments are the authority; if it is unincorporated, the county is. The parcel record does not say which: confirm with a call.'),
+    jq ? row('Municipality', jq.type === 'unincorporated' ? 'None: unincorporated ' + jq.county : jq.ahj, jq.words + ' From the US Census Bureau\'s boundaries: an annexation newer than the boundary file is the clerk\'s answer.')
+      : row('Municipality', where.city, 'If the lot is inside the municipality\'s limits, its building and zoning departments are the authority; if it is unincorporated, the county is. The parcel record does not say which: confirm with a call.'),
     row('County', where.county), row('State', where.state),
-    row('Zoning on the parcel record', pr ? pr.zoning : '', 'The zoning code is the record\'s; whether a battery or a compute unit is a permitted use there is the planning department\'s answer.'),
+    row('Zoning on the parcel record', pr ? pr.zoning : '', 'The zoning code is the record\'s; whether a battery' + (B ? '' : ' or a compute unit') + ' is a permitted use there is the planning department\'s answer.'),
     row('Reported local measures: battery storage', zoning && zoning.bess.local ? zoning.bess.local.value : '', zoning && zoning.bess.local ? zoning.bess.local.note : ''),
-    row('Reported state measures: battery storage', zoning && zoning.bess.state ? zoning.bess.state.value : '', zoning && zoning.bess.state ? zoning.bess.state.note : ''),
+    row('Reported state measures: battery storage', zoning && zoning.bess.state ? zoning.bess.state.value : '', zoning && zoning.bess.state ? zoning.bess.state.note : '')]
+    .concat(B ? (jq && g1.permitting && g1.permitting.status !== 'unknown' ? [row('Moratoria that reach this lot', g1.permitting.value.split(' · about ')[0], g1.permitting.note.split(' Timeline:')[0])] : [])
+      .concat([row('Estimated permitting time', qual && qual.timeline.months != null ? 'About ' + qual.timeline.months + ' months' : '', qual ? qual.timeline.words : '')]) : [
     row('Reported local measures: data centres', zoning && zoning.compute.local ? zoning.compute.local.value : '', zoning && zoning.compute.local ? zoning.compute.local.note : ''),
-    row('Reported state measures: data centres', zoning && zoning.compute.state ? zoning.compute.state.value : '', zoning && zoning.compute.state ? zoning.compute.state.note : '')],
+    row('Reported state measures: data centres', zoning && zoning.compute.state ? zoning.compute.state.value : '', zoning && zoning.compute.state ? zoning.compute.state.note : '')]),
     list: permits.slice(0, 14).map(function (o) { return o.label + ': ' + o.need; }), listTitle: 'Permits and approvals still to produce',
     note: zoning ? zoning.bess.disclaimer : 'The zoning and legislation tracker was not read.' });
   /* fiber */
   var OUTLOOK = { likely: 'Likely', plausible: 'Plausible: a lateral, not a build', unlikely: 'Unlikely', uncertain: 'Uncertain' };
-  sections.push({ key: 'fiber', title: 'Fiber', rows: fiber ? [
+  if (!B) sections.push({ key: 'fiber', title: 'Fiber', rows: fiber ? [
     row('Outlook', OUTLOOK[fiber.verdict] || ''),
     row('Carriers reporting fiber here', fiber.carriersRead ? ((fiber.carriers || []).length ? fiber.carriers.join(', ') : 'None reported at this address') : '', fiber.carriersNote || ''),
     row('1 Gbps symmetric', fiber.symmetric1g === true ? 'Reported' : fiber.symmetric1g === false ? 'Not reported' : ''),
@@ -357,10 +430,12 @@ function compose(inp) {
     note: 'The listing\'s price is the listing\'s; an installed-cost estimate is a screening figure from the site\'s card, not a quote.' });
 
   var notRead = [];
-  (screen && screen.errors || []).forEach(function (e) { notRead.push(str(e.source, 40) + ': ' + str(e.message, 200)); });
+  (screen && screen.errors || []).forEach(function (e) { if (B && e.source === 'fiber') return; notRead.push(str(e.source, 40) + ': ' + str(e.message, 200)); });
   if (!screen) notRead.push('The Grid Atlas screen did not run.');
   if (!water) notRead.push('The water record was not read.');
   if (!pr) notRead.push('The parcel was not read.');
+  if (vic && qual) qual.notRead.forEach(function (x) { notRead.push(str(x, 240)); });
+  if (B && !qual) notRead.push('The gates could not be judged.');
 
   /* ── THE PRESENTATION (2026-12-14, Tommy, of a developer's Feasibility 0 deck: "I want it to look like
      this"): the same readings, said the way a go / no-go deck says them. Nothing below is a new reading. ── */
@@ -372,58 +447,68 @@ function compose(inp) {
   var powerLine = (utilName ? utilName + '. ' : '') + (power.storageKw != null || power.loadKw != null ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + (power.storageKw != null ? kw(power.storageKw) + ' free for storage' : '') + (power.storageKw != null && power.loadKw != null ? ' and ' : '') + (power.loadKw != null ? kw(power.loadKw) + ' free for load' : '') + ' (' + power.from + ').' : 'The circuit\'s free capacity was not read.');
   var marketLine = m ? (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '') : 'The wholesale market was not resolved.';
   var zoneRisk = [];
-  if (zoning) [['battery storage', zoning.bess], ['data centres', zoning.compute]].forEach(function (z) { if (z[1].status === 'risk') zoneRisk.push('A reported restriction on ' + z[0] + ': ' + z[1].note); });
+  if (B && jq) { if (g1.permitting && g1.permitting.status === 'risk') zoneRisk.push(g1.permitting.value + ': ' + g1.permitting.note.split(' Tracker as of')[0]); }
+  else if (zoning) [['battery storage', zoning.bess]].concat(B ? [] : [['data centres', zoning.compute]]).forEach(function (z) { if (z[1].status === 'risk') zoneRisk.push('A reported restriction on ' + z[0] + ': ' + z[1].note); });
 
   var summary = {
     objective: [
-      'This study evaluates ' + (str(card.address, 300) || 'the site') + ' for a battery, for a compute unit, and for the two together on the one circuit. ' + PROGRAM.words,
-      'It is a quick study from public data and the utility\'s published maps, read on the day it was run. Its purpose is to identify the critical feasibility elements before deeper technical diligence and real-estate work continue in ' + NEXT[level] + '.'],
+      B ? 'This study qualifies ' + (str(card.address, 300) || 'the site') + ' for a battery: the circuit, the lot, and the three gates a battery site is taken through. ' + PROGRAM.words
+        : 'This study evaluates ' + (str(card.address, 300) || 'the site') + ' for a battery, for a compute unit, and for the two together on the one circuit. ' + PROGRAM.words,
+      'It is a quick study from public data and the utility\'s published maps, read on the day it was run. Its purpose is to identify the critical feasibility elements before deeper technical diligence and real-estate work continue in ' + (B ? 'the gates' : NEXT[level]) + '.'],
     analysis: [
       { label: 'Size', text: acres != null ? acres + ' acres on the parcel record' + (sw.measured ? '; about ' + Math.round(sw.clearSqFt).toLocaleString('en-US') + ' sq ft clear of the lot line and the buildings' : '') + ' (to confirm by an ALTA survey).' : 'The lot was not read.' },
       { label: 'Energy potential', text: powerLine + (p ? ' Nearest transmission substation: ' + p.substation + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + '.' : '') },
       { label: 'Natural gas', text: gasLine },
       { label: 'Flood risk', text: flood.read ? 'FEMA zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area.' : ', outside the special flood hazard area.') : 'Not read: FEMA\'s map did not answer.' },
-      { label: 'Environmental constraints', text: 'Wetlands and environmental conditions are not read in this study. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '. ' : '') + 'A Phase I ESA should be performed.' },
-      { label: 'Fiber', text: fiberLine },
-      { label: 'Market', text: marketLine }],
+      { label: 'Environmental constraints', text: (vw ? (vw.wetlands.read ? 'National Wetlands Inventory: ' + vw.wetlands.said + '. ' : 'Wetlands were not read. ') + (vw.records.said ? vw.records.said + '. ' : '') + 'A desktop screen, not a delineation or a Phase I. ' : 'Wetlands and environmental conditions are not read in this study. ') + (waterway ? 'Nearest mapped waterway: ' + waterway + '. ' : '') + 'A Phase I ESA should be performed.' }]
+      .concat(B ? [{ label: 'Jurisdiction', text: qual ? qual.jurisdiction.words + ' ' + qual.timeline.words : 'Not read.' }] : [{ label: 'Fiber', text: fiberLine }])
+      .concat([{ label: 'Market', text: marketLine }]),
     strengths: [], challenges: [], recommendation: rec.text, decision: rec.words };
   var S = summary.strengths, C = summary.challenges;
   if (bess.decision === 'conditions' || bess.decision === 'go') S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + ' free on the utility\'s published figure.');
-  if (compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
-  if (together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
+  if (!B && compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
+  if (!B && together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
   if (flood.read && !flood.hazard) S.push('Outside FEMA\'s special flood hazard area (zone ' + flood.zone + ').');
-  if (fiber && (fiber.verdict === 'likely' || fiber.verdict === 'plausible')) S.push('Fiber looks ' + fiber.verdict + ' from the public record.');
+  if (!B && fiber && (fiber.verdict === 'likely' || fiber.verdict === 'plausible')) S.push('Fiber looks ' + fiber.verdict + ' from the public record.');
+  /* the battery's own study: what the gates read in the site's favour, and against it, each in the check's own words */
+  if (B) ['space', 'hydrant', 'access'].forEach(function (k) { if (g1[k] && g1[k].status === 'pass' && g1[k].value) S.push(g1[k].label + ': ' + g1[k].value + '.'); });
   if (p && p.distanceMi != null && p.distanceMi <= 2) S.push('A transmission substation ' + p.distanceMi + ' mi away' + (p.kv != null ? ' at ' + p.kv + ' kV' : '') + '.');
-  if (sw.fits === true) S.push('Clear ground on the record for a compute pad.');
-  if (bess.decision === 'no-go') C.push(bess.reasons[0]);
-  if (compute.decision === 'no-go') C.push(compute.reasons[0]);
-  if (together.decision === 'no-go' && bess.decision !== 'no-go' && compute.decision !== 'no-go') C.push(together.reasons[0]);
+  if (!B && sw.fits === true) S.push('Clear ground on the record for a compute pad.');
+  if (bess.decision === 'no-go') C.push(B && gate && gate.key === 'no-go' && g1.capacity && g1.capacity.status !== 'risk' ? gate.reasons[gate.reasons.length - 1] : bess.reasons[0]);
+  if (!B && compute.decision === 'no-go') C.push(compute.reasons[0]);
+  if (!B && together.decision === 'no-go' && bess.decision !== 'no-go' && compute.decision !== 'no-go') C.push(together.reasons[0]);
+  if (B) ['space', 'underground', 'hydrant', 'access', 'environmental'].forEach(function (k) { if (g1[k] && g1[k].status === 'conditional' && g1[k].value && C.length < 6) C.push(g1[k].label + ': ' + g1[k].value + '.'); });
   if (power.storageKw == null && power.loadKw == null) C.push('The circuit\'s free capacity was not read: nothing can be decided until it is.');
   else C.push('Capacity is the utility\'s published figure, not a commitment, until a pre-application or study confirms it.');
   if (flood.read && flood.hazard) C.push('The point is in FEMA flood zone ' + flood.zone + '.');
-  if (!fiber) C.push('Fiber was not read; it is the hard gate for compute.');
+  if (B) { /* fiber is not a battery's gate */ }
+  else if (!fiber) C.push('Fiber was not read; it is the hard gate for compute.');
   else if (fiber.verdict === 'unlikely') C.push('Fiber looks unlikely from the public record; it is the hard gate for compute.');
   else if (fiber.verdict !== 'likely') C.push('Fiber is not confirmed; a carrier\'s quote is the gate for compute.');
   zoneRisk.forEach(function (z) { C.push(z); });
-  if (sw.fits === false) C.push('No clear rectangle for a compute pad is on the record.');
-  C.push('Zoning, wetlands, survey and environmental items are open until ' + NEXT[level] + '.');
+  if (!B && sw.fits === false) C.push('No clear rectangle for a compute pad is on the record.');
+  C.push(B ? 'The survey, the title work, the zoning determination and the host\'s terms are open: Gate 1 names each and who produces it.' : 'Zoning, wetlands, survey and environmental items are open until ' + NEXT[level] + '.');
 
   function said(v) { return !!v && !/^[\s\u2014\u2013-]*$/.test(v); }
-  var ahjWords = (where.city ? where.city + ' (if the lot is inside its limits) or ' : '') + (where.county ? where.county + ' County' : 'the county') + ' for zoning and building permits; the fire marshal for the battery\'s fire code review; ' + (utilName || 'the serving utility') + ' for interconnection and service.';
+  var ahjWords = (jq ? jq.ahj : (where.city ? where.city + ' (if the lot is inside its limits) or ' : '') + (where.county ? where.county + ' County' : 'the county')) + ' for zoning and building permits; the fire marshal for the battery\'s fire code review; ' + (utilName || 'the serving utility') + ' for interconnection and service.';
   var review = [
     row('Coordinates', lat != null && lon != null ? lat.toFixed(5) + ', ' + lon.toFixed(5) : ''),
     row('Assemblage', pr || acres != null ? 'Parcel ' + (pr && pr.apn ? pr.apn : str(card.pin, 60) || 'number not read') + ' · ' + (acres != null ? acres + ' acres' : 'size not read') : '', pr && pr.owner ? 'Owner of record: ' + pr.owner : ''),
     row('Building', num(card.sqft) != null ? Math.round(num(card.sqft)).toLocaleString('en-US') + ' sq ft' + (card.type ? ' · ' + str(card.type, 60) : '') : str(card.type, 60)),
-    row('AHJ(s)', ahjWords, 'The parcel record does not say whether the lot is incorporated: confirm with a call.'),
-    row('Current zoning', pr && pr.zoning ? pr.zoning : '', 'The code is the parcel record\'s. Whether a battery or a compute unit is a permitted use is the planning department\'s answer.'),
-    row('Reported measures: battery storage', zoning ? [zoning.bess.local && zoning.bess.local.value, zoning.bess.state && zoning.bess.state.value].filter(said).join(' · ') : '', zoning && zoning.bess.status === 'risk' ? zoning.bess.note : ''),
-    row('Reported measures: data centres', zoning ? [zoning.compute.local && zoning.compute.local.value, zoning.compute.state && zoning.compute.state.value].filter(said).join(' · ') : '', zoning && zoning.compute.status === 'risk' ? zoning.compute.note : ''),
-    row('Space on the lot', sw.measured ? sw.words : '', sw.measured ? 'Clear ground is the public record\'s: parking, paving, easements and the zoning setback are not read.' : sw.words),
+    row('AHJ(s)', ahjWords, jq ? jq.words : 'The parcel record does not say whether the lot is incorporated: confirm with a call.'),
+    row('Current zoning', pr && pr.zoning ? pr.zoning : '', 'The code is the parcel record\'s. Whether a battery' + (B ? '' : ' or a compute unit') + ' is a permitted use is the planning department\'s answer.'),
+    B && jq && g1.permitting && g1.permitting.status !== 'unknown' ? row('Moratoria that reach this lot', g1.permitting.value.split(' · about ')[0], g1.permitting.note.split(' Timeline:')[0])
+      : row('Reported measures: battery storage', zoning ? [zoning.bess.local && zoning.bess.local.value, zoning.bess.state && zoning.bess.state.value].filter(said).join(' · ') : '', zoning && zoning.bess.status === 'risk' ? zoning.bess.note : '')]
+    .concat(B ? [] : [row('Reported measures: data centres', zoning ? [zoning.compute.local && zoning.compute.local.value, zoning.compute.state && zoning.compute.state.value].filter(said).join(' · ') : '', zoning && zoning.compute.status === 'risk' ? zoning.compute.note : '')])
+    .concat([
+    row('Space on the lot', sw.measured ? (B ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words) : '', sw.measured ? 'Clear ground is the public record\'s: parking, paving, easements and the zoning setback are not read.' : sw.words),
     row('Floodplain', flood.read ? 'Zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area' : ', outside the special flood hazard area') : '', flood.note),
-    row('Wetlands', '', 'Not read in a Feasibility 0. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
-    row('Topography', '', 'Not read in a Feasibility 0: a site walk and a survey.'),
-    row('Site access', '', 'Not read in a Feasibility 0: a site walk.'),
-    row('National Risk Index', '', 'Not read in a Feasibility 0.')];
+    /* a row the vicinity answers says what was read; without it each still says what a first study does not read */
+    vw ? row('Wetlands', vw.wetlands.value, vw.wetlands.note) : row('Wetlands', '', 'Not read in a Feasibility 0. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
+    vw ? row('Topography', vw.terrain.value, vw.terrain.note) : row('Topography', '', 'Not read in a Feasibility 0: a site walk and a survey.'),
+    vw ? row('Site access', vw.access.value, vw.access.note) : row('Site access', '', 'Not read in a Feasibility 0: a site walk.')])
+    .concat(B && g1.hydrant ? [row('Fire hydrant', g1.hydrant.status === 'unknown' ? '' : g1.hydrant.value, g1.hydrant.status === 'unknown' ? 'Not read: ' + g1.hydrant.note : 'Mapped by OpenStreetMap contributors; the fire marshal and the water utility confirm.')] : [])
+    .concat([row('National Risk Index', '', 'Not read in a Feasibility 0.')]);
 
   var infra = [
     { key: 'power', title: 'Power', points: [
@@ -438,35 +523,51 @@ function compose(inp) {
       'Sewer is not read in this study.'] },
     { key: 'gas', title: 'Natural gas', points: !atlas || !atlas.gasRead ? ['Not read: the pipeline map did not answer.'] : atlas.gas.length ? atlas.gas.map(function (g) { return (g.diameterIn ? g.diameterIn + ' in ' : '') + (g.gathering ? 'gathering ' : '') + 'gas pipeline' + (g.operator ? ', ' + g.operator : '') + ', ' + g.mi + ' mi.'; }).concat(['Mapped by OpenStreetMap contributors, not an operator\'s record. A tap is the operator\'s answer.']) : [gasLine] },
     { key: 'fiber', title: 'Fiber', points: fiber ? [fiberLine].concat(fiber.route ? ['Nearest mapped route: ' + (fiber.route.operator || 'unnamed') + (fiber.route.mi != null ? ', ' + fiber.route.mi + ' mi' : '') + '.'] : []).concat(fiber.carrierHotel ? ['Nearest carrier hotel: ' + fiber.carrierHotel + (fiber.carrierHotelMi != null ? ', ' + fiber.carrierHotelMi + ' mi' : '') + '.'] : []) : ['Not read: the fiber check did not answer.'] }];
+  if (B) {
+    var fa = vic && vic.around && vic.around.status === 'read' ? vic.around : null;
+    infra = infra.filter(function (g) { return g.key !== 'fiber'; }).concat([{ key: 'fire', title: 'Fire and access', points: !fa ? ['Not read: ' + (vic && vic.around && vic.around.note ? str(vic.around.note, 200) : 'the hydrants and the roads at the lot were not read.')] : [
+      g1.hydrant && g1.hydrant.value ? 'Hydrant: ' + g1.hydrant.value + '.' : 'Hydrant: not read.',
+      g1.access && g1.access.value ? 'Road: ' + g1.access.value + '.' : 'Road: not read.',
+      fa.fireStation ? 'Nearest mapped fire station: ' + (fa.fireStation.name || 'unnamed') + ', ' + fa.fireStation.mi + ' mi.' : 'No fire station is mapped within five miles, which is not evidence none serves the lot.',
+      'Mapped by OpenStreetMap contributors. The fire marshal decides hydrant spacing and the fire lane on the site plan.'] }]);
+  }
 
   var battKw = bess.size ? bess.size.kw : null;
+  var dz = qual ? qual.design : null;
+  var layout = B && dz && dz.fit != null ? ['Planning layout: room for ' + dz.fit + ' ' + dz.unit + (dz.fit === 1 ? '' : 's') + (dz.rect ? ' in the largest clear rectangle, about ' + dz.rect.wFt + ' × ' + dz.rect.dFt + ' ft' : '') + (dz.need != null ? '; the sizer\'s battery needs about ' + dz.need : '') + (dz.fitStatute != null && dz.statute ? '; ' + dz.fitStatute + ' at the setbacks of ' + dz.statute.cite : '') + '.', dz.words] : [];
   var testfit = {
-    constraints: [sw.words].concat(flood.read && flood.hazard ? ['The point is in FEMA flood zone ' + flood.zone + ': pads need ground out of it.'] : []).concat(['Wetlands, easements, parking and the zoning setback are not read: the layout is confirmed on a survey.']),
+    constraints: [B && sw.measured ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words].concat(flood.read && flood.hazard ? ['The point is in FEMA flood zone ' + flood.zone + ': pads need ground out of it.'] : [])
+      .concat(vw && vw.wetlands.read ? ['Wetlands: ' + vw.wetlands.said + ' (National Wetlands Inventory, not a delineation).', 'Easements, parking and the zoning setback are not read: the layout is confirmed on a survey.'] : ['Wetlands, easements, parking and the zoning setback are not read: the layout is confirmed on a survey.']),
     bess: [
       bess.decision === 'no-go' || bess.decision === 'unread' ? bess.reasons[0] : (battKw != null ? 'The sizer\'s battery: ' + kw(battKw) + (bess.size.kwh != null ? ' / ' + Math.round(bess.size.kwh).toLocaleString('en-US') + ' kWh' : '') + ', on ' + kw(bess.freeKw) + ' of free capacity.' : 'No battery is sized yet; the circuit carries up to ' + kw(bess.freeKw) + '. Set the size in the sizer on the site\'s card.'),
-      'The battery\'s enclosure footprint and its fire-code separation are the maker\'s submittal and are not judged here.'],
-    compute: [
+      'The battery\'s enclosure footprint and its fire-code separation are the maker\'s submittal and are not judged here.'].concat(layout),
+    compute: B ? [] : [
       compute.unitItKw ? 'One unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT, about ' + kw(compute.meterKw) + ' at the meter at PUE ' + FLOOR.pue + ' (air-cooled, a conservative figure).' : compute.reasons[0],
       'Units considered: ' + FLOOR.podsItKw.map(function (x) { return x.toLocaleString('en-US'); }).join(', ') + ' kW of IT; the largest single unit the load side carries is chosen.'],
-    totals: [
+    totals: B ? ['Battery: ' + (bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words)] : [
       'Battery alone: ' + (bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words),
       'Compute alone: ' + (compute.unitItKw ? compute.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(compute.meterKw) + ' at the meter)' : compute.words),
       'Together: ' + (together.unitItKw ? 'a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(together.meterKw) + ' at the meter)' : together.words)],
     disclaimer: 'Test fitting at this level is indicative and conservative. It is directional, not investment grade, until deeper technical diligence. Other designs can raise or lower the site\'s capacity.' };
 
   var regional = {
-    market: [marketLine].concat(fiber && fiber.carrierHotel ? ['Nearest carrier hotel: ' + fiber.carrierHotel + (fiber.carrierHotelMi != null ? ', ' + fiber.carrierHotelMi + ' mi' : '') + '.'] : ['No carrier hotel was named near the site in this study.']),
+    market: [marketLine].concat(B ? [] : fiber && fiber.carrierHotel ? ['Nearest carrier hotel: ' + fiber.carrierHotel + (fiber.carrierHotelMi != null ? ', ' + fiber.carrierHotelMi + ' mi' : '') + '.'] : ['No carrier hotel was named near the site in this study.']),
     advantages: S.slice(0, 6),
     challenges: zoneRisk.concat(zoning ? [zoning.bess.disclaimer] : ['The zoning and legislation tracker was not read.']).concat(['Public sentiment, workforce and incentives are not read in this study.']) };
 
-  return { v: VERSION, level: level, title: TITLES[level], subtitle: 'Battery storage and compute evaluation', next: NEXT[level], at: now,
+  return { v: VERSION, level: level, scope: B ? 'bess' : 'all', title: B ? BESS.title : TITLES[level], subtitle: B ? BESS.subtitle : 'Battery storage and compute evaluation', next: B ? BESS.next : NEXT[level], gapsTitle: B ? BESS.gapsTitle : '', at: now,
+    qualification: qual,
     site: { address: str(card.address, 300), city: where.city, county: where.county, state: where.state, zip: str(card.zip, 12), lat: lat, lon: lon, type: str(card.type, 60) },
-    maps: mapsOf(lat, lon, inp.ring, inp.atlas, p), program: PROGRAM, decisions: [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional,
-    gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read' }),
+    maps: mapsOf(lat, lon, inp.ring, inp.atlas, p), program: PROGRAM, decisions: B ? [bess] : [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional,
+    gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
     facts: { utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
     sections: sections, notRead: notRead, floors: FLOOR,
+    /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own
+       list; the Grid Atlas's pipelines are OpenStreetMap's as well. A map that did not answer left no fact here and is
+       not credited. The page and the deck print these words; neither writes its own. */
+    credits: [OSM.credit((vic && vic.around && vic.around.status === 'read' && vic.around.credit && vic.around.credit.what || []).concat(atlas && atlas.gasRead ? ['gas pipelines'] : []))].filter(Boolean),
     notice: NOTICE.join(' '), noticeParas: NOTICE,
     disclaimer: 'A first screen from public data and the utility\'s published maps. It decides whether a site earns the next study; it confirms nothing. Capacity is confirmed by the utility, fiber by a carrier, zoning by the planning department, and every legal item by its owner.' };
 }
 
-module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, PROGRAM: PROGRAM, wordsFor: wordsFor, compose: compose, powerOf: powerOf, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };
+module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, BESS: BESS, PROGRAM: PROGRAM, vicinityWords: vicinityWords, wordsFor: wordsFor, compose: compose, powerOf: powerOf, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };

@@ -1239,7 +1239,9 @@ async function handler(req, res) {
    power check asks for the substations around a parcel, not the whole screen). The same lookups the handler
    runs, on a closure of their own, so a script's read shares no state with a request. No gate is passed here
    because none is opened: this is not reachable over HTTP. */
-handler.lookups = { geocode: geocode, findSubstations: findSubstations, sources: function () { return Object.assign({}, SOURCES); } };
+/* `overpass` is the ONE OpenStreetMap client on the platform (mirrors, the identifying header, an empty answer
+   believed only after every mirror): api/_lib/site-vicinity.js asks its hydrants, roads and corridors through it. */
+handler.lookups = { geocode: geocode, findSubstations: findSubstations, overpass: overpass, sources: function () { return Object.assign({}, SOURCES); } };
 return handler;
 }
 module.exports = function (req, res) { return createRequestHandler()(req, res); };

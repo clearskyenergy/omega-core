@@ -143,7 +143,22 @@ async function readContext(db,org,set,b,caller,req,deps){
    Atlas (the substation), the national hosting-capacity door (whose wire, what is free),
    fiber and water (readContext above, so a listing's kept parts are not read twice), and
    the parcel. A part that does not answer is said in the study and never fails it.
-   api/_lib/feasibility.js judges; nothing is stored. */
+   api/_lib/feasibility.js judges; nothing is stored.
+
+   WHAT STANDS ON AND AROUND THE LOT (2026-12-27, Tommy, of a battery site's qualification gates: "it needs to use all
+   the APIs and data we have from grid atlas and from site finder and the parcel information … if there is missing
+   data go find it"): api/_lib/site-vicinity.js reads the jurisdiction, hydrants and roads, corridors, the neighbours,
+   wetlands, soils, terrain and EPA's register beside the engines above, on the same clock. What needs only the point
+   starts at once; what needs the lot waits for the parcel. The buildings are ONE read of FEMA's record, on the lot
+   and for 300 ft past its line: the space analysis takes the first, the neighbours the second. Where a statute sets
+   the setbacks for the lot's own jurisdiction the lot is measured a second time at them. `scope: 'bess'` asks the
+   judge for the battery's own study; every study carries the gates (bess-qualification.js). */
+var VICINITY_MS=42000;   /* the function has 60 s; the deck's pictures and the file come after */
+function liveVicinity(lat,lng,opts,deadline){
+  /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Its fallback mirrors take 6 s each after the first, so the first is given what the part's budget leaves */
+  var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
+  return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
+}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
   var F=require('./_lib/feasibility'),G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{},card=b.card&&typeof b.card==='object'?b.card:{};
@@ -160,24 +175,41 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   require('./_lib/embed').rateLimit('feasibility:'+(caller.uid||caller.email||caller.orgId),6);
   function call(load,body,timeout){return G.invoke(load(),{method:'POST',headers:headers,body:body,query:{}},timeout);}
   function quiet(p){return Promise.resolve().then(p).then(function(v){return {v:v};},function(e){return {err:String(e&&e.message||e).slice(0,200)};});}
-  var pt={lat:lat,lng:lng},ctx=id?{part:'',id:id,set:set}:{part:'',lat:lat,lng:lng};
+  var pt={lat:lat,lng:lng},ctx=id?{part:'',id:id,set:set}:{part:'',lat:lat,lng:lng},started=Date.now(),V=require('./_lib/site-vicinity');
+  var state=String(row&&row.state||card.state||'').slice(0,2).toUpperCase(),zip=String(row&&row.zip||card.zip||'').slice(0,10);
+  function ringOf(x){var pb=x&&!x.err&&x.v&&x.v.status===200&&x.v.body&&x.v.body.ok===true?x.v.body:null;return pb&&Array.isArray(pb.ring)&&pb.ring.length>=3?pb.ring:null;}
   /* each handler in a LITERAL require: the deploy bundles a function from the requires it can read (scripts/tests/tscreenbundle.js) */
+  var parcelP=quiet(function(){return (deps.parcel||function(x){return call(function(){return require('./parcel');},x,25000);})({lat:lat,lng:lng,near:true});}),ringP=parcelP.then(ringOf);
+  /* while the lot's outline is in hand: the buildings on it and around it, ONE read (the outline is drawn on the study's aerial and never stored) */
+  var builtP=ringP.then(function(ring){
+    if(!ring)return null;
+    return quiet(function(){return Promise.race([(deps.structures||function(x){return require('./_lib/portfolio/structures').around(x,V.NEIGHBOUR_FT);})(ring),new Promise(function(ok){setTimeout(function(){ok({ok:false,reason:'the building footprints did not answer in time'});},10000);})]);})
+      .then(function(x){return x.err?{ok:false,reason:x.err}:x.v;});
+  });
   var rr=await Promise.all([
     quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
     quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});}),
-    quiet(function(){return (deps.parcel||function(x){return call(function(){return require('./parcel');},x,25000);})({lat:lat,lng:lng,near:true});}),
+    parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
-    quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);})]);
-  /* while the lot's outline is in hand: the buildings on it, and what is clear of both (assess-space.js); the outline is drawn on the study's aerial and never stored */
-  var ring=null,space=null,pb=!rr[2].err&&rr[2].v&&rr[2].v.status===200&&rr[2].v.body&&rr[2].v.body.ok===true?rr[2].v.body:null;
-  if(pb&&Array.isArray(pb.ring)&&pb.ring.length>=3){
-    ring=pb.ring;
-    var SP=require('./_lib/portfolio/assess-space'),built=await quiet(function(){return Promise.race([(deps.structures||function(x){return require('./_lib/portfolio/structures').find(x);})(ring),new Promise(function(ok){setTimeout(function(){ok({ok:false,reason:'the building footprints did not answer in time'});},10000);})]);});
+    quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
+    quiet(function(){return (deps.vicinity||liveVicinity)(lat,lng,{ring:ringP,built:builtP},started+VICINITY_MS);}),
+    builtP]);
+  var ring=ringOf(rr[2]),built=rr[6],vicinity=rr[5].err?null:rr[5].v||null,space=null,spaceStatute=null;
+  if(ring){
+    var SP=require('./_lib/portfolio/assess-space');
     try{
-      space=JSON.parse(JSON.stringify(SP.measure(ring,built.err?{ok:false,reason:built.err}:built.v,{})));
+      /* what is clear of the lot line and the buildings on it (assess-space.js) */
+      space=JSON.parse(JSON.stringify(SP.measure(ring,built,{})));
       var fp=require('./_lib/compute-contract').PARTNER.brief.site.footprintFt;   /* a container and its coolers: the upper bound for any smaller unit */
       if(space.ok){space.padFt={w:Math.max(fp.w,fp.d),d:Math.min(fp.w,fp.d)};space.fits=SP.fitsIn(space,fp.w,fp.d);}
     }catch(e){space=null;}
+    try{
+      /* where a statute sets a battery's setbacks for the lot's own jurisdiction, the same lot again at them: the statute's distance from the lot
+         line, and its distance from every neighbouring residence and community building on FEMA's record. Not measured when those were not read. */
+      var QL=require('./_lib/bess-qualification'),law=QL.statuteSetbacks(QL.jurisdictionOf(vicinity&&vicinity.jurisdiction,{state:state}));
+      var nb=law&&space&&space.ok?V.setbackNeighbours(built,lat,lng,ring,law.homeFt):null;
+      if(nb)spaceStatute=JSON.parse(JSON.stringify(SP.measure(ring,{ok:true,list:(built.list||[]).concat(nb),source:built.source},{setbackFt:law.lineFt})));
+    }catch(e){spaceStatute=null;}
   }
   var level=Number(b.level)===1?1:0;
   var now=new Date().toISOString(),s={v:G.VERSION,phase:'done',at:now,startedAt:now,notes:[],errors:[],sources:{}};
@@ -189,10 +221,10 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   if(fv)s.fiber=fv;else s.errors.push({source:'fiber',message:rr[3].err||(rr[3].v&&rr[3].v.error)||'the fiber check did not answer'});
   var wv=rr[4].v&&rr[4].v.value||null;
   if(!wv)s.errors.push({source:'water',message:rr[4].err||'the water record did not answer'});
+  if(!vicinity)s.errors.push({source:'around the lot',message:rr[5].err||'the public record around the lot was not read'});
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
-  var state=String(row&&row.state||card.state||'').slice(0,2).toUpperCase(),zip=String(row&&row.zip||card.zip||'').slice(0,10);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
-  var study=F.compose({level:level,now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,
+  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,
     atlas:rr[0].err?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
   if(level!==1)return {study:study};
@@ -634,5 +666,5 @@ function exportRows(data,b){
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
     source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
 }
-module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
+module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,liveVicinity:liveVicinity,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};

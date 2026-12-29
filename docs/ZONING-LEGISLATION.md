@@ -53,22 +53,43 @@ profiles carry the two readings as rows (`cp-zl` / `cp-zs`, `bs-…`, `sc-…`).
 
 ## The dataset — `data/zoning/measures.json`
 
-181 records for eight states, built 2026-11-09:
+246 records for eighteen states, built 2026-12-27 (181 for eight states on
+2026-11-09; the battery research of 2026-12-27 added ten PJM states and more
+of Illinois):
 
-| State | Records | State-level | Local | Local moratoria reported in force |
-|---|---:|---:|---:|---:|
-| Alabama | 20 | 4 | 16 | 11 |
-| Arkansas | 26 | 12 | 14 | 5 |
-| Illinois | 23 | 6 | 17 | 7 |
-| Kansas | 26 | 7 | 19 | 11 |
-| Missouri | 26 | 9 | 17 | 9 |
-| New Mexico | 18 | 10 | 8 | 4 |
-| Ohio | 20 | 9 | 11 | 9 |
-| Oklahoma | 22 | 12 | 10 | 8 |
+| State | Records | State-level | Local | Local moratoria reported in force | On file for |
+|---|---:|---:|---:|---:|---|
+| Alabama | 20 | 4 | 16 | 10 | every subject |
+| Arkansas | 26 | 12 | 14 | 5 | every subject |
+| Delaware | 1 | 1 | 0 | 0 | battery storage only |
+| Illinois | 34 | 6 | 28 | 14 | every subject |
+| Indiana | 8 | 1 | 7 | 2 | battery storage only |
+| Kansas | 26 | 7 | 19 | 8 | every subject |
+| Kentucky | 4 | 1 | 3 | 0 | battery storage only |
+| Maryland | 8 | 2 | 6 | 0 | battery storage only |
+| Michigan | 9 | 1 | 8 | 4 | battery storage only |
+| Missouri | 26 | 9 | 17 | 8 | every subject |
+| New Jersey | 5 | 2 | 3 | 0 | battery storage only |
+| New Mexico | 18 | 10 | 8 | 4 | every subject |
+| North Carolina | 1 | 1 | 0 | 0 | battery storage only |
+| Ohio | 20 | 9 | 11 | 6 | every subject |
+| Oklahoma | 22 | 12 | 10 | 8 | every subject |
+| Pennsylvania | 7 | 2 | 5 | 0 | battery storage only |
+| Virginia | 10 | 3 | 7 | 0 | battery storage only |
+| West Virginia | 1 | 1 | 0 | 0 | battery storage only |
 
-By subject: 154 touch data centers / large loads, 30 battery storage, 15 EV
-charging. 292 source links: 96 primary (legislature, commission, municipal),
-196 news.
+"In force" is as the tracker reads each record on the build date (a
+moratorium whose reported expiry has passed is not counted). By subject:
+169 touch data centers / large loads, 95 battery storage, 15 EV charging.
+434 source links: 182 primary (legislature, commission, municipal), 252
+news.
+
+**A state may be on file for some subjects only.** `coverage` in the file
+names them (`"MI": ["bess"]`); a state with no entry is on file for every
+subject. The ten states added on 2026-12-27 were researched for battery
+storage, so a data-center or EV-charging reading there is still "no
+coverage", never "none on file": a reading nobody took is not a reading.
+`omega-zoning-watch.js match()` is the one place that rule lives.
 
 Each record: `id`, `state`, `level` (state · county · municipal — a township
 is municipal), `jurisdiction`, `countyFips[]`, `subjects[]`, `type`,
@@ -92,6 +113,18 @@ date rather than the vote's.
 
 Three moratoria stated a fixed term and a start date but no end date; their
 `expires` is computed and their note says so.
+
+**The battery pass of 2026-12-27** (for the Site Finder's battery study,
+`docs/BESS-QUALIFICATION.md`) worked the same way for Illinois and for ten
+states with PJM territory: a page opened for every record, a record dropped
+when it could not be supported. 65 records were added and one (Grundy
+County's 2025 pause) was replaced by a fuller reading of the county's own
+legislative file. Two records the research itself marked low confidence (a
+village board's discussion, a county pause reported once) were left out, and
+so was everything the research listed as found but not verified (44 items):
+they are leads for a person, not records. Illinois's new records are mostly
+municipal battery moratoria, which matter because the state's county siting
+statute (55 ILCS 5/5-12024) does not reach a municipality.
 
 ## Keeping it true
 
@@ -120,10 +153,15 @@ shares its county.
 ## Not built
 
 - **It goes stale.** Nothing refreshes it. Local measures in particular
-  move monthly: this is a snapshot of 2026-11-09 and says so on screen
+  move monthly: this is a snapshot of 2026-12-27 (the eight original
+  states' records were last read on 2026-11-09) and says so on screen
   ("tracker as of"). A scheduled research pass that proposes changes for
   review is the obvious next step.
-- **Eight states.** Elsewhere the rows read unknown — "no coverage".
+- **Eighteen states, ten of them for battery storage only.** Elsewhere, and
+  for the other subjects in those ten, the rows read unknown — "no
+  coverage". Several PJM states are thin (one state-level record each for
+  Delaware, North Carolina and West Virginia): thin is what was found and
+  supported, not a finding that nothing else exists.
 - **County, not municipality.** A point-in-city test (Census places) would
   turn "same county" into "inside the city limits".
 - **Not the zoning itself.** It does not know a parcel's district or what

@@ -247,6 +247,12 @@
   .cardLease,.cardProject,.cardCall{margin-left:6px}
   .cardFeas{margin:6px 0 0;display:block;font-weight:700;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}
   .cardFeas[disabled]{opacity:.6;cursor:progress}
+  .cardFeasB{border-color:#2e8b5c;color:#1f6b45}
+  .monChip{display:inline-flex;align-items:center;gap:6px;margin:6px 0 5px;font-size:11px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;background:#fff;color:var(--ink)}
+  .monChip a{color:var(--accent);font-weight:700;text-decoration:none}
+  .monBox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0 10px}
+  .monBox p{margin:0 0 7px;font-size:12px}
+  .monBox button{margin:0 6px 4px 0}
   .callWho{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:12px;margin:8px 0}
   .callWho b{color:var(--dim);font-weight:600;white-space:nowrap}
   .callScript{width:100%;min-height:150px;font:12px/1.45 inherit;padding:8px;border:1px solid var(--line);border-radius:8px;resize:vertical;box-sizing:border-box}
@@ -1004,6 +1010,17 @@
         <button id="setRepClear" style="background:var(--panel2);color:var(--ink)">Use my account name</button>
       </div>
       <p id="setRepMsg" class="setKeyMsg"></p>
+    </section>
+
+    <section id="setMonSec">
+      <h5>Monday board</h5>
+      <p>A site you approve from its battery Feasibility&nbsp;0 study becomes one
+         item on your team's Monday.com board, with the study's answers in the
+         board's columns. A workspace owner or administrator connects the board
+         once, with its address and a Monday API token.</p>
+      <div class="setKeyRow">
+        <button id="setMonBoard">Monday board&hellip;</button>
+      </div>
     </section>
 
     <section id="setHiddenSec">
@@ -3289,6 +3306,8 @@
     var panel = document.getElementById("settings");
     document.getElementById("setOpen").onclick = function () { panel.className = "open"; };
     document.getElementById("setX").onclick = function () { panel.className = ""; };
+    var monBtn = document.getElementById("setMonBoard");
+    if (monBtn) monBtn.onclick = function () { panel.className = ""; trackerOpen(document, 'board'); };
 
     /* Diagnostics. Every ComEd request, with its URL. This exists because
        the tool and ComEd's own viewer have disagreed about a point more than
@@ -4251,6 +4270,7 @@
     }
   }
 
+  var _viewBounds = null;   /* the bounds the map last had while it was on screen (render) */
   function render() {
     try {
       renderInner();
@@ -4316,7 +4336,12 @@
        map showing somewhere else, with a header claiming 1 site in view.
        A result that is not in the current view is not a result. Saved sites
        are exempt because keeping them is the whole point. */
+    /* A HIDDEN MAP HAS NO VIEW (2026-12-27). In the List and CRM views the map pane is not drawn, so the map's size
+       is 0 x 0 and its bounds are one point: the next redraw after the switch (a score landing, a star, a study
+       coming back) then found no row "in view" and emptied the list. The view is the one the map last had on screen. */
     var vb = map.getBounds();
+    var vsz = map.getSize();
+    if (vsz.x > 0 && vsz.y > 0) _viewBounds = vb; else if (_viewBounds) vb = _viewBounds;
     rows = rows.filter(function (r) {
       if (isHidden(r.id)) return false;     /* dismissed by the rep */
       if (ST.view === 'catalog') return true;
@@ -5073,6 +5098,11 @@
           '<button class="cardFeas" data-noselect="1" data-feas-id="' + esc(r.id) + '"' + (_feas[r.id + ':0'] ? ' disabled' : '') + ' ' +
             'title="Feasibility 0 study: a go or no-go for a battery (the primary case, for the Voltus program), for compute, and for the two together, from power, parcel, permitting, fiber, water and costs read for this site. A deck to print or save as a PDF">' +
             (_feas[r.id + ':0'] ? 'Running the study\u2026' : 'Feasibility 0 study') + '</button>' +
+          '<button class="cardFeas cardFeasB" data-noselect="1" data-feasb-id="' + esc(r.id) + '"' + (_feas[r.id + ':b'] ? ' disabled' : '') + ' ' +
+            'title="Battery Feasibility 0 study: the site taken through the three gates of battery site qualification (capacity, space inside the setbacks, underground facilities, the hydrant, fire access, permitting, zoning and the host\u2019s documents), from the utility\u2019s map, the parcel and what stands around the lot. A deck to print, a row for the board, and Approve and send to Monday">' +
+            (_feas[r.id + ':b'] ? 'Running the battery study\u2026' : 'Battery Feasibility 0 (the three gates)') + '</button>' +
+          (_bess[r.id] ? '<button class="cardFeas cardFeasB" data-noselect="1" data-mon-send="' + esc(r.id) + '" title="Send this site to the workspace\u2019s Monday board with the battery study\u2019s answers. You see what will be written before anything is sent">' +
+            esc(monSendLabel(_bess[r.id].study, !!monOf(r))) + '</button>' : '') +
           '<button class="cardFeas cardFeas1" data-noselect="1" data-feas1-id="' + esc(r.id) + '"' + (_feas[r.id + ':1'] ? ' disabled' : '') + ' ' +
             'title="Feasibility 1 study: the go / no-go presentation as a PowerPoint file: site evaluation and test fit, development and energy strategy, the power story and load ramp, the preliminary schedule, the tranches and the data room">' +
             (_feas[r.id + ':1'] ? 'Building the deck\u2026' : 'Feasibility 1 study (PowerPoint)') + '</button>' +
@@ -7792,6 +7822,7 @@
       '*{box-sizing:border-box}body{font:11.5px/1.4 "Inter","Segoe UI",-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;color:#1b1b1b;margin:0;background:#2b2d31;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
       '.bar{position:sticky;top:0;z-index:5;background:#111;color:#fff;padding:10px 20px;display:flex;gap:12px;align-items:center;font-size:13px}' +
       '.bar button{font:inherit;font-weight:700;padding:7px 16px;border-radius:8px;border:0;cursor:pointer;background:#fff;color:#111}.bar small{opacity:.7}' +
+      '.bar button.go{background:#2e8b5c;color:#fff}.bar button.alt{background:transparent;color:#fff;border:1px solid #6b7280}.bar button[disabled]{opacity:.6;cursor:default}' +
       '.deck{width:1280px;margin:0 auto;transform-origin:top left}' +
       '.sl{position:relative;width:1280px;min-height:720px;margin:18px 0;background:#fafafa;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 2px 18px rgba(0,0,0,.35);break-after:page;break-inside:avoid}' +
       '.sl.flow{overflow:visible;break-inside:auto}' +
@@ -7813,10 +7844,10 @@
       '.two{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:14px;align-items:start}' +
       '.map{position:relative;background:#e3e6ea;aspect-ratio:4/3;overflow:hidden}.map img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.map svg{position:absolute;inset:0;width:100%;height:100%}.map .cr{position:absolute;right:6px;bottom:4px;font-size:9.5px;color:#fff;text-shadow:0 0 3px #000}.map .no{position:absolute;left:10px;bottom:8px;right:120px;font-size:10.5px;color:#5f6670;font-style:italic}.cap{font-size:10px;color:#9aa0a8;margin:3px 0 0}' +
       '.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.dc{background:#fff;border:1px solid #d9dce1;border-top:9px solid #9aa0a8;padding:12px 14px 12px}' +
-      '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc .k{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670}' +
+      '.dc.conditions,.dc.go{border-top-color:#2e8b5c}.dc.no-go{border-top-color:#c2513c}.dc.hold{border-top-color:#c98a2b}.dc.hold .v{color:#9a6a12}.dc .k{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670}' +
       '.dc .v{font:700 18px/1.25 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;margin:2px 0 8px}.dc.conditions .v,.dc.go .v{color:#2e8b5c}.dc.no-go .v{color:#c2513c}.dc.unread .v{color:#5f6670}' +
       '.dc h4{font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#5f6670;margin:10px 0 2px}.dc .cn li{font-size:10.5px}' +
-      '.rec{margin-top:12px;padding:12px 16px;font-size:13.5px;background:#edf0f3}.rec.conditions,.rec.go{background:#e0f0e7}.rec.no-go{background:#f7e1dc}' +
+      '.rec{margin-top:12px;padding:12px 16px;font-size:13.5px;background:#edf0f3}.rec.conditions,.rec.go{background:#e0f0e7}.rec.no-go{background:#f7e1dc}.rec.hold{background:#f8eed3}' +
       '.hb{background:#3d4eff;color:#fff;font:700 13.5px "Poppins","Segoe UI",Helvetica,Arial,sans-serif;padding:5px 10px;margin:0 0 4px}.hb.g{background:#2e8b5c}.hb.r{background:#c2513c}.col ul{margin-bottom:10px}' +
       '.pk{background:#fad4de;color:#c2255c;font-style:italic;font-size:10.5px;padding:8px 10px;margin-top:10px}' +
       'table.gt{width:100%;border-collapse:separate;border-spacing:0 2px;font-size:10.5px}table.gt th{background:#3d4eff;color:#fff;text-align:left;padding:5px 9px;font-weight:700}table.gt td{background:#fff;padding:5px 9px;vertical-align:top}table.gt td:first-child{background:#d9dbff;font-weight:700;width:23%}table.gt tr{break-inside:avoid}' +
@@ -7825,11 +7856,19 @@
       '.pill{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:#edf0f3;color:#5a6978}' +
       '.pill.pass{background:#e0f0e7;color:#1f6b45}.pill.risk{background:#f7e1dc;color:#a03c2a}.pill.conditional{background:#f6ecd2;color:#80600f}.pill.open{background:#e7eef6;color:#345b85}' +
       '.tally{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}.verd{margin:0 0 6px;color:#5f6670}' +
+      '.gb{background:#fff;border:1px solid #d9dce1;padding:7px 10px;margin:0 0 6px}.gb b{display:block;font-size:12px;margin-bottom:4px}.gb .tally{margin:0}' +
+      'ol.nx{margin:0;padding:6px 10px 6px 28px;background:#fff}ol.nx li{margin:3px 0}.fine{font-size:10.5px;color:#5f6670;margin:5px 0 8px}' +
+      'table.gk{width:100%;border-collapse:collapse;font-size:10.5px}table.gk th{background:#3d4eff;color:#fff;text-align:left;padding:5px 9px;font-weight:700}table.gk td{background:#fff;padding:5px 9px;border-bottom:2px solid #fafafa;vertical-align:top}' +
+      'table.gk thead{display:table-header-group}table.gk td.n{width:26px;color:#9aa0a8;font-weight:700}table.gk td.c{width:20%;font-weight:600}table.gk td.s{width:118px;white-space:nowrap}table.gk td.w{width:17%;color:#5f6670}table.gk tr{break-inside:avoid}' +
       '[contenteditable]{outline:1px dashed #6b7280;outline-offset:3px;border-radius:3px;cursor:text}' +
       '.wait{padding:120px 0;text-align:center;color:#c9ccd1;font-size:14px}.wait b{display:block;font-size:20px;color:#fff;margin-bottom:8px}' +
       '@media print{body{background:#fff}.bar{display:none}.deck{zoom:1!important;margin:0}.sl{margin:0;box-shadow:none}[contenteditable]{outline:0}}' +
       '</style></head><body>' + inner +
-      '<script>(function(){var d=document.querySelector(".deck");if(!d)return;function z(){d.style.zoom=Math.min(1,(document.documentElement.clientWidth-16)/1280)}z();addEventListener("resize",z);addEventListener("beforeprint",function(){d.style.zoom=1});addEventListener("afterprint",z)})()<\/script>' +
+      '<script>(function(){var d=document.querySelector(".deck");if(!d)return;function z(){d.style.zoom=Math.min(1,(document.documentElement.clientWidth-16)/1280)}z();addEventListener("resize",z);addEventListener("beforeprint",function(){d.style.zoom=1});addEventListener("afterprint",z)})();' +
+      /* the battery study's two buttons are this page's opener's to wire (it holds the sign-in); with the opener gone they say so */
+      '(function(){var b=document.getElementById("sfSend");if(!b)return;var ok=false;try{var o=window.opener&&!window.opener.closed?window.opener:null;ok=!!(o&&o.__sfStudyReady&&o.__sfStudyReady(window))}catch(e){}' +
+      'function gone(){b.disabled=true;b.textContent="Open the Site Finder to send";var c=document.getElementById("sfCsv");if(c)c.style.display="none"}' +
+      'if(!ok)gone();else b.addEventListener("click",function(){var live=false;try{live=!!(window.opener&&!window.opener.closed)}catch(e){}if(!live)gone()},true)})()<\/script>' +
       '</body></html>';
   }
   function feasHtml(st, r) {
@@ -7837,6 +7876,8 @@
     logo = /^https:\/\//.test(logo) ? logo : /^\/[^\/]/.test(logo) ? location.origin + logo : '';
     var day = new Date(st.at || Date.now()).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     var PILL = { pass: 'Pass', conditional: 'Conditional', risk: 'Risk', open: 'Evidence needed', unknown: 'Not read' };
+    /* the battery's own study: the three gates lead (the board's word for a check that fails is Fail) */
+    var B = st.scope === 'bess', q = B ? st.qualification : null, GP = { pass: 'Pass', conditional: 'Conditional', risk: 'Fail', open: 'Evidence needed', unknown: 'Not read' };
     var place = [st.site.city, st.site.county ? st.site.county + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || r.addr || '', n = 0;
     function ftr() { n++; return '<div class="ftr"><span>Private and Confidential</span><b>' + esc(brand) + '</b><span>' + esc(day) + ' &nbsp; ' + n + '</span></div>'; }
     function ul(list) { return '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
@@ -7863,7 +7904,7 @@
       ['Objective & Background', sm.objective.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('')],
       ['Analysis', '<p>This preliminary evaluation assesses the site by the following:</p><ul>' + sm.analysis.map(function (a) { return '<li><b>' + esc(a.label) + ':</b> ' + esc(a.text) + '</li>'; }).join('') + '</ul>'],
       ['Conclusion', '<b>Strengths:</b>' + ul(sm.strengths.length ? sm.strengths : ['None read.']) + '<b>Challenges:</b>' + ul(sm.challenges)],
-      ['Recommendations', '<b>' + esc(sm.decision) + '. ' + esc(sm.recommendation) + '</b>']], 165, '#ebddf7'), { ac: '#a259e6' });
+      ['Recommendations', '<b>' + esc(sm.decision) + '. ' + esc(sm.recommendation) + '</b>']], 165, '#ebddf7', B), { ac: '#a259e6' });
     var gng = slide('Go / No-go', 'One circuit, three cases: the battery is the primary case', '<div class="cards dec">' + st.decisions.map(function (d) {
       return '<div class="dc ' + esc(d.decision) + '"><div class="k">' + esc(d.title) + (d.primary ? ' · primary, ' + esc(d.program) + ' program' : '') + '</div><div class="v">' + esc(d.words) + '</div>' + ul(d.reasons) +
         (d.conditions.length ? '<h4>Conditions to clear</h4><div class="cn">' + ul(d.conditions) + '</div>' : '') + '</div>'; }).join('') + '</div>' +
@@ -7871,12 +7912,12 @@
     var review = slide('Site Review', place, lt(st.review.map(function (x) { return [x.label, (x.value === 'Not read' ? '<span class="nr">Not read</span>' : '<b>' + esc(x.value) + '</b>') + (x.note ? '<small>' + esc(x.note) + '</small>' : '')]; }), 190, '', true));
     var infra = slide('Site Review: Utilities', '', '<div class="two" style="--cols:520px 1fr">' + lt(st.infra.map(function (g) { return [g.title, ul(g.points)]; }), 120) +
       '<div>' + map(maps.region, 'The site') + (maps.region ? '<p class="cap">About ' + esc(maps.region.widthMi) + ' mi across. Substations from federal data.</p>' : '') + '</div></div>');
-    var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)], ['Compute basis of design', ul(tf.compute)], ['Totals', ul(tf.totals)]], 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
+    var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)]].concat(tf.compute && tf.compute.length ? [['Compute basis of design', ul(tf.compute)]] : []).concat([['Totals', ul(tf.totals)]]), 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
       '<div>' + map(maps.site, '') + (maps.site ? '<p class="cap">About ' + fmt(maps.site.widthFt) + ' ft across.' + (maps.site.lot ? ' Lot line from the parcel record.' : ' The lot line was not read.') + '</p>' : '') + '</div></div>');
     var costs = (function () { for (var i = 0; i < st.sections.length; i++) if (st.sections[i].key === 'costs') return st.sections[i]; return { rows: [] }; })();
     var region = slide('Regional Perspective', '', '<div class="two" style="--cols:1fr 1fr 1fr"><div class="col"><div class="hb">Market</div>' + ul(rg.market) + '<div class="hb">Costs</div>' + ul(costs.rows.map(function (x) { return x.value === 'Not read' ? x.note || 'Not priced' : x.label + ': ' + x.value + (x.note ? ' (' + x.note + ')' : ''); })) + '</div>' +
       '<div class="col"><div class="hb g">Advantages</div>' + ul(rg.advantages.length ? rg.advantages : ['None read in this study.']) + '</div><div class="col"><div class="hb r">Challenges and Considerations</div>' + ul(rg.challenges) + '</div></div>');
-    var gaps = slide('Data Gaps: What ' + st.next + ' Produces', 'Not read in a Feasibility 0, and who produces each', '<table class="gt"><tr><th>Item</th><th>Why it is open</th><th>Who produces it</th></tr>' +
+    var gaps = slide(st.gapsTitle || ('Data Gaps: What ' + st.next + ' Produces'), B ? 'Not read from the public record, and who produces each' : 'Not read in a Feasibility 0, and who produces each', '<table class="gt"><tr><th>Item</th><th>Why it is open</th><th>Who produces it</th></tr>' +
       st.gaps.map(function (g) { return '<tr><td>' + esc(g.item) + '</td><td>' + esc(g.why) + '</td><td>' + esc(g.who) + '</td></tr>'; }).join('') + '</table>' +
       (st.notRead.length ? '<div class="pk">Did not answer when the study ran: ' + st.notRead.map(esc).join(' · ') + '</div>' : ''));
     function checklist(d) {
@@ -7888,18 +7929,58 @@
           return '<tr><td>' + esc(it.label) + '</td><td><span class="pill ' + esc(it.status) + '">' + esc(PILL[it.status] || it.status) + '</span></td><td>' +
             (shown ? '<b>' + esc(shown) + '</b> ' : '') + (it.note ? esc(it.note.replace(/^Evidence needed:\s*/, '')) : '') + '</td></tr>'; }).join('') + '</table>'; }).join(''), { flow: true });
     }
+    /* THE THREE GATES (the battery's own study): the verdict and what each gate holds, then every check with what
+       was read, what it means and who clears it. Every word is the server's (api/_lib/bess-qualification.js). */
+    function tally(ty) { return '<div class="tally">' + ['pass', 'conditional', 'risk', 'open', 'unknown'].filter(function (k) { return ty && ty[k]; }).map(function (k) { return '<span class="pill ' + k + '">' + ty[k] + ' ' + GP[k] + '</span>'; }).join('') + '</div>'; }
+    function gateTable(g) {
+      return '<table class="gk"><thead><tr><th></th><th>Check</th><th>Status</th><th>What was read, and what it means</th><th>Who clears it</th></tr></thead><tbody>' + g.checks.map(function (k) {
+        return '<tr><td class="n">' + esc(k.n) + '</td><td class="c">' + esc(k.label) + '</td><td class="s"><span class="pill ' + esc(k.status) + '">' + esc(GP[k.status] || k.status) + '</span></td><td>' +
+          (k.value ? '<b>' + esc(k.value) + '.</b> ' : '') + esc(k.note || '') + '</td><td class="w">' + esc(k.who || '') + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+    /* DATA CREDITS (2026-12-27): what a source's licence asks to be printed with its facts. The words are the
+       server's (api/_lib/osm.js, the ONE record), the address is written out so it survives the printed page, and a
+       study in which the map did not answer carries none. On screen the address is also a link. */
+    var creds = (st.credits || []).filter(function (x) { return x && x.words; });
+    function credHtml(x) {
+      var h = esc(x.words), u = /^https:\/\/www\.openstreetmap\.org\/[a-z]+$/.test(x.url || '') ? esc(x.url) : '';
+      return u && h.indexOf(u) >= 0 ? h.replace(u, '<a href="' + u + '" target="_blank" rel="noopener noreferrer" style="color:inherit">' + u + '</a>') : h;
+    }
+    var credLine = creds.length ? '<p class="fine cred">' + creds.map(credHtml).join(' ') + '</p>' : '';
+    var gates = '', rules = '';
+    if (q) {
+      var vd = q.verdict, vc = st.recommendation.decision, d0 = st.decisions[0] || {}, jr = q.jurisdiction || {};
+      gates = slide('Site Qualification: ' + vd.label, jr.read ? jr.words : 'The three gates of battery site qualification',
+        '<div class="two" style="--cols:430px 1fr"><div class="dc ' + esc(vc) + '"><div class="k">Battery storage' + (d0.program ? ' · ' + esc(d0.program) + ' program' : '') + '</div><div class="v">' + esc(vd.label) + '</div>' + ul(vd.reasons) + '<p style="margin:8px 0 0">' + esc(vd.words) + '</p></div>' +
+        '<div>' + q.gates.map(function (g) { return '<div class="gb"><b>' + esc(g.title) + '</b>' + tally(g.tally) + '</div>'; }).join('') +
+        (vd.next.length ? '<div class="hb" style="margin-top:10px">Next steps</div><ol class="nx">' + vd.next.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
+        (q.timeline && q.timeline.words ? '<p class="fine">Permitting timeline: ' + esc(q.timeline.words) + '</p>' : '') + '</div></div>' +
+        '<div class="rec ' + esc(vc) + '"><b>On the board:</b> ' + esc(vd.groupTitle) + ', status ' + esc(vd.label) + '. A person approves the site before it is sent.</div>') +
+        slide(q.gates[0].title, q.gates[0].checks.length + ' checks: each read from the record, or left for the person who produces it', tally(q.gates[0].tally) + gateTable(q.gates[0]) + credLine, { flow: true }) +
+        slide(q.gates[1].title, 'After Gate 1: the analyst lays the battery out and checks it against what is known for the jurisdiction',
+          tally(q.gates[1].tally) + gateTable(q.gates[1]) + (q.design && q.design.words ? '<p class="fine">' + esc(q.design.words) + '</p>' : '') +
+          (q.zpd && q.zpd.length ? '<h3>Zoning, permitting and design items known for ' + esc(jr.ahj || 'this jurisdiction') + '</h3><div style="background:#fff;padding:6px 9px">' + ul(q.zpd) + '</div>' : ''), { flow: true }) +
+        slide(q.gates[2].title, 'After the lease is signed: the diligence that is paid for, then the utility\u2019s application',
+          tally(q.gates[2].tally) + gateTable(q.gates[2]) + '<p class="fine">Nothing in the Final Gate is read from public data. Each item is produced after the lease is signed, by the person named, and recorded on the board.</p>', { flow: true });
+      rules = slide('Appendix: The Rules the Gates Are Read Against', 'Model codes and statutes as reported on ' + (q.referenceRead || '') + '. The code a jurisdiction adopted is its own',
+        '<table class="gt"><tr><th>Topic</th><th>The figure</th><th>Source</th></tr>' + q.reference.map(function (x) { return '<tr><td>' + esc(x.topic) + '</td><td>' + esc(x.figure) + '</td><td>' + esc(x.source) + '</td></tr>'; }).join('') + '</table>' +
+        '<p class="fine" style="margin-top:8px">Read for this study: ' + esc((q.sources || []).join(', ')) + '.' + (q.notRead && q.notRead.length ? ' Did not answer: ' + esc(q.notRead.join(', ')) + '.' : '') + '</p>', { flow: true });
+    }
     var end = slide('Feasibility Disclaimer', '', '<p style="font-size:14px;max-width:900px">' + esc(st.notice) + '</p><p style="font-size:14px;max-width:900px">' + esc(st.disclaimer) + '</p><p style="font-size:14px;max-width:900px">' + esc(tf.disclaimer) + '</p>' +
-      '<p style="font-size:12px;color:#5f6670;max-width:900px">Floors: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery; ' + fmt(st.floors.computeItKw) + ' kW of IT at PUE ' + esc(st.floors.pue) + ' for the smallest compute unit.</p>');
-    var body = '<div class="bar"><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span><button onclick="window.print()">Print or save as PDF</button></div><div class="deck">' +
-      cover + notice + exec + gng + review + infra + fit + region + gaps + st.decisions.map(checklist).join('') + end + '</div>';
+      (q && q.disclaimer ? '<p style="font-size:14px;max-width:900px">' + esc(q.disclaimer) + '</p>' : '') +
+      (creds.length ? '<p class="cred" style="font-size:12px;color:#5f6670;max-width:900px"><b>Data credits.</b> ' + creds.map(function (x) { return credHtml(x) + (x.caveat ? ' ' + esc(x.caveat) : ''); }).join(' ') + '</p>' : '') +
+      '<p style="font-size:12px;color:#5f6670;max-width:900px">' + (B ? 'Floor: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery.' : 'Floors: ' + fmt(st.floors.bessKw) + ' kW of free capacity for a battery; ' + fmt(st.floors.computeItKw) + ' kW of IT at PUE ' + esc(st.floors.pue) + ' for the smallest compute unit.') + '</p>');
+    var body = '<div class="bar"' + (q && q.crm ? ' data-site="' + esc(r.id) + '"' : '') + '><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span>' +
+      (q && q.crm ? '<button id="sfCsv" class="alt" title="The study\u2019s row for the board, as a sheet to import by hand">Board row (CSV)</button><button id="sfSend" class="go" title="Send this site to the workspace\u2019s Monday board with the study\u2019s answers. You see what will be written first">Approve and send to Monday</button>' : '') +
+      '<button onclick="window.print()">Print or save as PDF</button></div><div class="deck">' +
+      cover + notice + exec + (gates || gng) + review + infra + fit + region + gaps + rules + st.decisions.map(checklist).join('') + end + '</div>';
     return feasDoc(body, st.title + ' · ' + addr);
   }
   /* level 0: the go / no-go, in a window to print. level 1: the same readings as a PowerPoint deck to the scope of
      work, built by the server and saved by the browser (2026-12-14, Tommy: "a second button to be the feasibility 1
      study ... produce a ppt file"). */
-  function runFeasibility(r, level) {
-    level = level === 1 ? 1 : 0;
-    var key = r.id + ':' + level, name = level ? 'Feasibility 1 study' : 'Feasibility 0 study';
+  function runFeasibility(r, level, scope) {
+    level = level === 1 ? 1 : 0; scope = scope === 'bess' && !level ? 'bess' : '';
+    var key = r.id + ':' + (scope ? 'b' : level), name = scope ? 'Battery Feasibility 0 study' : level ? 'Feasibility 1 study' : 'Feasibility 0 study';
     if (_feas[key]) return;
     if (r.lat == null || r.lon == null || r.approx) { showAlert('This pin is the centre of its area, not the address, so a study here would be of another property. Confirm the address first.'); return; }
     var user = window.firebase && firebase.auth().currentUser, org = ORG;
@@ -7909,12 +7990,13 @@
     function wait(head, words) { return feasDoc('<div class="wait"><b>' + esc(head) + '</b>' + esc(r.addr || '') + '<br><br>' + words + '</div>', name); }
     var w = null;
     if (!level) {
-      w = window.open(blob(wait(name, 'Reading power, the parcel, fiber and water for this site… this takes up to a minute. Keep this tab open.')), '_blank');
+      w = window.open(blob(wait(name, scope ? 'Reading the utility\u2019s map, the parcel, the roads, hydrants, buildings and pipelines around the lot, wetlands, soils and the zoning record\u2026 this takes up to a minute. Keep this tab open.' : 'Reading power, the parcel, fiber and water for this site… this takes up to a minute. Keep this tab open.')), '_blank');
       if (!w) { showAlert('The browser blocked the study’s window. Allow pop-ups for this site and press the button again.'); return; }
     } else showAlert('Building the Feasibility 1 deck for ' + (r.addr || 'this site') + '… this takes up to a minute. The PowerPoint file downloads when it is ready.');
     _feas[key] = 1; render();
     var set = r.listingSet != null ? r.listingSet : listingPins.setOf[r.id] != null ? listingPins.setOf[r.id] : catalogSet;
     var body = { orgId: org, action: 'feasibility', level: level, lat: r.lat, lng: r.lon, card: feasCard(r) };
+    if (scope) body.scope = scope;
     if (level) { body.brand = brandName(); body.preparedFor = brandName(); }
     if (r.listed && !/^site:/.test(String(r.id))) { body.id = r.id; body.set = set; }
     function end(doc) { delete _feas[key]; if (w && doc) { try { w.location.replace(blob(doc)); } catch (e) {} } render(); }
@@ -7922,8 +8004,10 @@
       return fetch('/api/site-catalog', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
     }).then(function (res) { return res.json()['catch'](function () { return {}; }).then(function (d) {
       if (!res.ok || !d.study || (level && !(d.deck && d.deck.base64))) throw new Error(d.error || ('the study returned ' + res.status));
-      _feasLast = { id: r.id, level: level, study: d.study };
-      if (!level) { end(feasHtml(d.study, r)); return; }
+      _feasLast = { id: r.id, level: level, scope: scope, study: d.study };
+      /* the battery study's answer is kept for the approval: the row that goes to the board is this one */
+      if (scope && d.study.qualification && d.study.qualification.crm) _bess[r.id] = { study: d.study, at: Date.now(), rec: r, win: w };
+      if (!level) { end(feasHtml(d.study, r)); if (scope) { try { redrawPipeline(null, true); } catch (eP) {} } return; }
       var bin = atob(d.deck.base64), bytes = new Uint8Array(bin.length), i;
       for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       var a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: d.deck.type || 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
@@ -7937,6 +8021,301 @@
     });
   }
   var _feasLast = null;
+
+  /* ══════════════════════════════════════════════════════════════════
+     THE BATTERY STUDY'S GATES, AND THE BOARD (2026-12-27, Tommy: "from the
+     site finder we would do the feasibility study and then this data would
+     be sent to Monday and we could if we approve a site send it to Monday
+     and track it and it would input all this data").
+
+     The battery Feasibility 0 study takes a site through the three gates
+     (api/_lib/bess-qualification.js, on the server). This page draws the
+     answer and keeps the last one a site was given, so a person can approve
+     it. Approving sends the study's own row to the workspace's Monday board
+     through /api/site-tracker, which holds the row to the pipeline's list,
+     matches the board's columns by title and makes ONE item a site. The
+     page computes nothing: the verdict, the row, what a send would write and
+     what it wrote are all the server's.
+
+     The dialog is drawn into whichever document the button was pressed in:
+     this page, or the study's own window (it is this page's, so its buttons
+     are wired from here). A browser popup is never used to confirm. */
+  var _bess = {};
+  function recOf(id) { return ST.byId[id] || (ST.sel && ST.sel.id === id ? ST.sel : null) || (ST.current && ST.current.id === id ? ST.current : null); }
+  function monUrl(u) { u = String(u || ''); return /^https:\/\/[a-z0-9-]+\.monday\.com\//.test(u) ? u : ''; }
+  function monOf(r) { var rec = window.OmegaSiteSaves && OmegaSiteSaves.get && r ? OmegaSiteSaves.get(r.id) : null; return rec && rec.tracker && rec.tracker.kind === 'monday' ? rec.tracker : null; }
+  function monVerdict(st) { return (st && st.qualification && st.qualification.verdict) || null; }
+  function monSendLabel(st, again) {
+    var v = monVerdict(st), label = v ? v.label : '';
+    return again ? 'Send the latest study to Monday' : label === 'Conditional Go' ? 'Approve and send to Monday' : 'Send to Monday as ' + (label || 'screened');
+  }
+  /* on a starred card: where its item is */
+  function monLineHtml(r) {
+    var t = monOf(r); if (!t) return '';
+    var u = monUrl(t.url);
+    return '<div class="monChip" title="Sent to Monday ' + esc(pipeDate(t.at)) + (t.by ? ' by ' + esc(t.by) : '') + '">On Monday: <b>' + esc(t.status || 'tracked') + '</b>' +
+      (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" data-noselect="1">Open</a>' : '') + '</div>';
+  }
+  /* in the site's panel: the study, the approval and the item */
+  function monBoxHtml(r) {
+    var t = monOf(r), b = _bess[r.id], u = t ? monUrl(t.url) : '', v = b ? monVerdict(b.study) : null, busy = _feas[r.id + ':b'];
+    var h = '<div class="pipeStage">Battery study and Monday</div><div class="monBox">';
+    if (v) h += '<p>Battery Feasibility 0: <b>' + esc(v.label) + '</b>. ' + esc(v.reasons[v.reasons.length - 1] || '') + '</p>';
+    if (t) h += '<p>On the board' + (t.boardName ? ' <b>' + esc(t.boardName) + '</b>' : '') + ' as <b>' + esc(t.name || 'this site') + '</b>, status <b>' + esc(t.status || '') + '</b>. Last sent ' + esc(pipeDate(t.at)) + (t.by ? ' by ' + esc(t.by) : '') + '.' +
+      (u ? ' <a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">Open the item on Monday</a>' : '') + '</p>';
+    else if (!v) h += '<p>Not on Monday yet. Run the battery Feasibility 0 study, read the three gates, then approve the site: it goes to the board with the study\u2019s answers in the board\u2019s columns.</p>';
+    else h += '<p>Not on Monday yet.</p>';
+    h += '<button type="button" data-feasb-id="' + esc(r.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Running the battery study\u2026' : b ? 'Run the battery study again' : 'Battery Feasibility 0 study') + '</button>';
+    if (b) h += '<button type="button" data-mon-send="' + esc(r.id) + '">' + esc(monSendLabel(b.study, !!t)) + '</button>';
+    return h + '<button type="button" data-mon-board="1">Monday board\u2026</button></div>';
+  }
+  /* the study's row, as a sheet to import by hand where no board is connected */
+  function crmCsv(st) {
+    var c = st && st.qualification && st.qualification.crm; if (!c) return '';
+    function cell(v) { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    return c.header.map(cell).join(',') + '\r\n' + c.row.map(cell).join(',') + '\r\n';
+  }
+  function crmCsvSave(st, doc) {
+    var csv = crmCsv(st); if (!csv) return;
+    doc = doc || document;
+    var a = doc.createElement('a'), url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), name = String(st.qualification.crm.item || 'site').replace(/[^\w .,-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    a.href = url; a.download = name + ' - board row.csv'; a.style.display = 'none'; doc.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 4000);
+  }
+  /* the study's window says it is ready; its two buttons are wired from here */
+  window.__sfStudyReady = function (w) {
+    try {
+      var d = w.document, bar = d.querySelector('.bar[data-site]'), id = bar ? bar.getAttribute('data-site') : '', b = _bess[id], r = b && b.rec;
+      var send = d.getElementById('sfSend'), csv = d.getElementById('sfCsv');
+      if (!b || !r) return false;
+      if (csv) csv.onclick = function () { crmCsvSave(b.study, d); };
+      if (send) { send.textContent = monSendLabel(b.study, !!monOf(r)); send.onclick = function () { trackerOpen(d, 'send', r, b.study); }; }
+      return true;
+    } catch (e) { return false; }
+  };
+
+  function trackerCss(doc) {
+    if (doc.getElementById('sfTrkCss')) return;
+    var s = doc.createElement('style'); s.id = 'sfTrkCss';
+    s.textContent = '.trkBg{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(10,16,24,.55);z-index:9500;display:flex;align-items:flex-start;justify-content:center;padding:6vh 14px 14px;overflow:auto}' +
+      '.trk{background:#fff;color:#18222c;border-radius:12px;max-width:640px;width:100%;box-shadow:0 18px 60px rgba(0,0,0,.35);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;text-align:left}' +
+      '.trk *{box-sizing:border-box}.trk .th{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #e4e8ec}.trk .th b{font-size:15px;flex:1}' +
+      '.trk .tx{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:#5f6670;padding:2px 6px}' +
+      '.trk .tb{padding:14px 18px}.trk .tf{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #e4e8ec;flex-wrap:wrap}' +
+      '.trk .tf .p,.trk .tf .s,.trk .tf .d{font:inherit;border-radius:8px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}' +
+      '.trk .tf .p{background:#1f6feb;color:#fff;border:1px solid #1f6feb;font-weight:700}.trk .tf .s{background:#fff;color:#18222c;border:1px solid #c9d0d8;font-weight:600}.trk .tf .d{background:#fff;color:#a03c2a;border:1px solid #e3b3a8;font-weight:600}' +
+      '.trk button[disabled]{opacity:.55;cursor:progress}' +
+      '.trk label{display:block;font-weight:600;margin:12px 0 4px}.trk input{width:100%;padding:8px 10px;border:1px solid #c9d0d8;border-radius:8px;font:inherit;color:inherit;background:#fff}' +
+      '.trk dl{display:grid;grid-template-columns:118px 1fr;gap:5px 12px;margin:0 0 4px}.trk dt{color:#5f6670}.trk dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}' +
+      '.trk p{margin:0 0 9px}.trk .m{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:#f2f5f8}.trk .m.err{background:#fbe9e6;color:#8c2f1f}.trk .m.ok{background:#e3f3ea;color:#1f6b45}.trk .m.warn{background:#f8eed3;color:#70540c}' +
+      '.trk details{margin:8px 0 0}.trk summary{cursor:pointer;font-weight:600}.trk ul{margin:4px 0 0;padding-left:18px}.trk li{margin:2px 0}.trk small{color:#5f6670;font-size:12px}.trk a{color:#1f6feb;font-weight:600}' +
+      '.trk .vp{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:#edf0f3;color:#5a6978}.trk .vp.conditional{background:#e0f0e7;color:#1f6b45}.trk .vp.no-go{background:#f7e1dc;color:#a03c2a}.trk .vp.hold{background:#f6ecd2;color:#80600f}' +
+      '@media print{.trkBg{display:none}}';
+    doc.head.appendChild(s);
+  }
+  function trackerCall(method, body) {
+    var user = window.firebase && firebase.auth().currentUser;
+    if (!user) return Promise.reject(new Error('Sign in first.'));
+    return user.getIdToken().then(function (token) {
+      var o = { method: method, headers: { Authorization: 'Bearer ' + token } };
+      if (method === 'POST') { var send = { orgId: ORG, host: location.host }, k; for (k in body) if (Object.prototype.hasOwnProperty.call(body, k)) send[k] = body[k];
+        o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(send); }
+      return fetch('/api/site-tracker' + (method === 'GET' ? '?orgId=' + encodeURIComponent(ORG) : ''), o);
+    }).then(function (res) { return res.json()['catch'](function () { return {}; }).then(function (d) {
+      if (!res.ok) { var e = new Error(d.error || d.message || ('The board did not answer (' + res.status + ').')); e.status = res.status; throw e; }
+      return d;
+    }); });
+  }
+  /* a site is the pipeline's record: an unstarred one is starred first, and the send waits for the write */
+  function trackerStar(r, cb) {
+    if (isSaved(r.id)) { cb(null); return; }
+    if (!window.OmegaSiteSaves) { cb(new Error('Starred sites are not available on this page.')); return; }
+    var record = JSON.parse(JSON.stringify(r));
+    if (typeof _estimates !== 'undefined' && _estimates[r.id]) record.estimate = _estimates[r.id];
+    OmegaSiteSaves.save(record, function (err) {
+      savedWriteDone(err); try { render(); } catch (e) {}
+      cb(err && err.code === 'LOCAL_ONLY' ? new Error('This site is kept in this browser only, so the board cannot track it. Sign in to the workspace and star it again.') : err || null);
+    });
+  }
+  var _trk = null;
+  function trackerClose() { if (_trk && _trk.bg && _trk.bg.parentNode) _trk.bg.parentNode.removeChild(_trk.bg); if (_trk && _trk.onKey) _trk.doc.removeEventListener('keydown', _trk.onKey, true); _trk = null; }
+  /* mode 'send' (a site and its study) or 'board' (connect, set up, disconnect) */
+  function trackerOpen(doc, mode, r, study) {
+    trackerClose(); trackerCss(doc);
+    var bg = doc.createElement('div'); bg.className = 'trkBg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true'); bg.setAttribute('aria-label', 'Monday board');
+    bg.innerHTML = '<div class="trk"><div class="th"><b id="trkTitle"></b><button type="button" class="tx" id="trkX" aria-label="Close">&#215;</button></div><div class="tb" id="trkBody"></div><div class="tf" id="trkFoot"></div></div>';
+    doc.body.appendChild(bg);
+    var T = _trk = { doc: doc, bg: bg, mode: mode, r: r || null, study: study || null, status: null, name: '', busy: false };
+    /* Escape closes the dialog and only the dialog: it is heard first, so the site's panel under it stays open */
+    T.onKey = function (e) { if (e.key !== 'Escape') return; e.stopPropagation(); if (!T.busy) trackerClose(); };
+    doc.addEventListener('keydown', T.onKey, true);
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg && !T.busy) trackerClose(); });
+    function $(id) { return doc.getElementById(id); }
+    $('trkX').onclick = function () { if (!T.busy) trackerClose(); };
+    try { $('trkX').focus(); } catch (e) {}
+    function live() { return _trk === T; }
+    function title(t) { $('trkTitle').textContent = t; }
+    function body(h) { $('trkBody').innerHTML = h; }
+    function foot(btns) {
+      var f = $('trkFoot'); f.innerHTML = '';
+      btns.forEach(function (b) {
+        var el = doc.createElement(b.href ? 'a' : 'button');
+        if (b.href) { el.href = b.href; el.target = '_blank'; el.rel = 'noopener noreferrer'; } else { el.type = 'button'; el.onclick = b.go; }
+        el.className = b.cls || 's'; el.textContent = b.label; if (b.id) el.id = b.id; f.appendChild(el);
+      });
+    }
+    function msg(cls, text) { var m = $('trkMsg'); if (!m) { m = doc.createElement('p'); m.id = 'trkMsg'; $('trkBody').appendChild(m); } m.className = 'm ' + cls; m.setAttribute('role', 'status'); m.textContent = text; }
+    function busy(on, label) { T.busy = on; var b = $('trkFoot').querySelectorAll('button'), i; for (i = 0; i < b.length; i++) b[i].disabled = on; if (on && label) msg('', label); }
+    function fail(e) { if (!live()) return; busy(false); msg('err', (e && e.message) || 'No answer.'); }
+    function link(u, text) { u = monUrl(u); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : esc(text); }
+    function list(a) { return '<ul>' + a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+    function closeBtn(label) { return { label: label || 'Close', go: trackerClose }; }
+
+    /* ── the board: connect, what it lacks, set up, disconnect ── */
+    function boardLacks(b) {
+      if (!b) return '';
+      if (b.ready) return '<p class="m ok">The board has every group and column the study writes.</p>';
+      return '<p class="m warn">The board lacks ' + (b.missingGroups.length ? b.missingGroups.length + ' group' + (b.missingGroups.length === 1 ? '' : 's') : '') + (b.missingGroups.length && b.missingColumns.length ? ' and ' : '') +
+        (b.missingColumns.length ? b.missingColumns.length + ' column' + (b.missingColumns.length === 1 ? '' : 's') : '') + ' of the site pipeline. A send leaves a missing column out and says so; Set up the board adds them and renames, moves or removes nothing.</p>' +
+        (b.missingGroups.length ? '<details><summary>Groups not on the board</summary>' + list(b.missingGroups) + '</details>' : '') +
+        (b.missingColumns.length ? '<details><summary>Columns not on the board</summary>' + list(b.missingColumns) + '</details>' : '');
+    }
+    function connectForm(why) {
+      title('Connect a Monday board');
+      body((why ? '<p>' + esc(why) + '</p>' : '') +
+        '<p>A site you approve becomes one item on this board, with the battery study\u2019s answers in the board\u2019s columns. Connect the board once for the workspace.</p>' +
+        '<label for="trkBoard">The board\u2019s address, or its number</label><input id="trkBoard" type="text" autocomplete="off" spellcheck="false" placeholder="https://your-team.monday.com/boards/1234567890">' +
+        '<label for="trkToken">A Monday API token</label><input id="trkToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token">' +
+        '<p style="margin-top:8px"><small>In Monday: your picture, then Developers, then My access tokens. The token is kept on the server for this workspace, is never shown again and can be removed here. It reaches whatever its owner reaches on Monday, so use the account that owns the board; that account also needs the right to add columns and labels for Set up the board.</small></p>');
+      foot([closeBtn('Cancel'), { label: 'Connect', cls: 'p', go: function () {
+        var token = $('trkToken').value.replace(/\s+/g, ''), board = $('trkBoard').value.trim();
+        if (!board) { msg('err', 'Enter the board\u2019s address or its number.'); return; }
+        if (!token) { msg('err', 'Paste the Monday API token.'); return; }
+        busy(true, 'Asking Monday for the board\u2026');
+        trackerCall('POST', { action: 'connect', token: token, board: board }).then(function (d) {
+          if (!live()) return; busy(false); T.status = { tracker: d.tracker, can: T.status ? T.status.can : { connect: true, send: true } };
+          boardView(d.board, 'Connected to \u201c' + (d.tracker.board.name || 'the board') + '\u201d.');
+        }, fail);
+      } }]);
+      /* a refusal answers what was in the fields when Connect was pressed: once either is typed in again it no longer
+         says anything true, so it goes (it once stood over a filled form) */
+      ['trkBoard', 'trkToken'].forEach(function (id) { var f = $(id); if (f) f.addEventListener('input', function () { var m = $('trkMsg'); if (m && m.parentNode) m.parentNode.removeChild(m); }); });
+      var first = $('trkBoard'); if (first) first.focus();
+    }
+    function boardView(rep, note) {
+      var t = T.status.tracker, can = T.status.can;
+      title('Monday board');
+      body('<dl><dt>Board</dt><dd>' + link(t.board.url, t.board.name || 'Board ' + t.board.id) + '</dd>' + (t.account ? '<dt>Account</dt><dd>' + esc(t.account) + '</dd>' : '') +
+        '<dt>Connected</dt><dd>' + esc(pipeDate(t.at)) + (t.by ? ' by ' + esc(t.by) : '') + '</dd></dl>' + boardLacks(rep) +
+        (can.connect ? '' : '<p><small>A workspace owner or administrator connects, sets up or disconnects the board.</small></p>'));
+      var btns = [];
+      if (can.connect) btns.push({ label: 'Disconnect', cls: 'd', go: function () {
+        body('<p><b>Disconnect this board?</b></p><p>The token is removed from the server. Items already on the board stay there, and each site keeps the link to its item.</p>');
+        foot([{ label: 'Keep it connected', go: function () { boardView(rep, ''); } }, { label: 'Disconnect', cls: 'd', go: function () {
+          busy(true, 'Disconnecting\u2026');
+          trackerCall('POST', { action: 'disconnect' }).then(function (d) { if (!live()) return; busy(false); T.status.tracker = d.tracker; connectForm('The board is disconnected.'); }, fail);
+        } }]);
+      } });
+      if (can.connect && rep && !rep.ready) btns.push({ label: 'Set up the board', cls: T.mode === 'send' ? 's' : 'p', go: function () {
+        busy(true, 'Adding the groups and columns the board lacks\u2026 this can take a minute.');
+        trackerCall('POST', { action: 'setup' }).then(function (d) { if (!live()) return; busy(false); boardView(d.board || rep, d.note); }, fail);
+      } });
+      if (T.mode === 'send' && T.r) btns.push({ label: 'Continue', cls: 'p', go: sendView }); else btns.push(closeBtn());
+      foot(btns);
+      if (note) msg('ok', note);
+    }
+    function boardStart() {
+      title('Monday board'); body('<p>Checking the board\u2026</p>'); foot([closeBtn()]);
+      trackerCall('GET').then(function (d) {
+        if (!live()) return; T.status = d;
+        if (!d.tracker.connected) { if (d.can.connect) connectForm(''); else { body('<p>No Monday board is connected for this workspace yet.</p><p>A workspace owner or administrator connects it once, here, with the board\u2019s address and a Monday API token.</p>'); } return; }
+        return trackerCall('POST', { action: 'board' }).then(function (b) { if (live()) boardView(b.board, ''); }, function (e) { if (!live()) return; boardView(null, ''); msg('err', (e && e.message) || 'The board could not be read.'); });
+      }, fail);
+    }
+
+    /* ── the send: what it would write, then the approval ── */
+    function rowNow() { var c = T.study.qualification.crm; return { item: (T.name || c.item), group: c.group, columns: c.columns }; }
+    function sendView() {
+      var v = monVerdict(T.study), c = T.study.qualification.crm;
+      if (!T.name) T.name = c.item;
+      title(monSendLabel(T.study, false)); body('<p>Reading the board\u2026</p>'); foot([closeBtn('Cancel')]);
+      (function () {
+        trackerCall('POST', { action: 'preview', siteId: T.r.id, row: rowNow() }).then(function (p) {
+          if (!live()) return;
+          title(monSendLabel(T.study, !!p.existing && !p.existing.adopted));
+          var ex = p.existing, can = T.status.can, stop = p.duplicates || p.taken, h = '<dl><dt>Site</dt><dd>' + esc(T.study.site.address || T.r.addr || '') + '</dd>' +
+            '<dt>Study</dt><dd><span class="vp ' + esc(v.key) + '">' + esc(v.label) + '</span></dd>' +
+            '<dt>Board</dt><dd>' + link(p.board.url, p.board.name || 'the board') + '</dd>' +
+            '<dt>Group</dt><dd>' + (ex ? esc(ex.group || 'where it is now') + ' <small>(an item already on the board is never moved)</small>' : esc(p.group.title) + (p.group.onBoard ? '' : ' <small>(not on the board: the item goes in the board\u2019s first group)</small>')) + '</dd></dl>';
+          if (ex) h += '<p class="m">' + (ex.adopted ? 'The board already has an item named \u201c' + esc(ex.name) + '\u201d. It becomes this site\u2019s item; nothing a person entered on it is changed.' : 'This site is already on the board as \u201c' + esc(ex.name) + '\u201d.') +
+            ' This send fills ' + ex.fills + ' empty column' + (ex.fills === 1 ? '' : 's') + (ex.refreshes ? ', updates ' + ex.refreshes + ' that the last send wrote' : '') + (ex.kept ? ' and leaves ' + ex.kept + ' that someone has changed' : '') + '.</p>' +
+            (ex.kept ? '<details><summary>Left as they are (' + ex.kept + ')</summary>' + list(ex.keptColumns) + '</details>' : '');
+          if (!ex || ex.adopted) h += '<label for="trkName">The item\u2019s name on the board</label><input id="trkName" type="text" maxlength="250" autocomplete="off" value="' + esc(T.name) + '">';
+          if (p.duplicates) h += '<p class="m err">The board has ' + p.duplicates + ' items of this name, so nothing is sent: it would not be known which is this site\u2019s. Rename or remove the duplicates on Monday, or give this one another name, then check again.</p>';
+          if (p.taken) h += '<p class="m err">The board\u2019s item of this name is already the item of another starred site in this workspace. One item is one site\u2019s: give this one another name, then check again.</p>';
+          if (!p.starred) h += '<p><small>This site is not starred yet. Approving stars it, so the pipeline tracks it from here on.</small></p>';
+          h += '<details><summary>Writes ' + p.write.length + ' column' + (p.write.length === 1 ? '' : 's') + '</summary>' + list(p.write) + '</details>';
+          if (p.missing.length) h += '<details open><summary>Not on the board, left out (' + p.missing.length + ')</summary>' + list(p.missing) + (can.connect ? '<p style="margin-top:6px"><small>Set up the board adds them.</small></p>' : '<p style="margin-top:6px"><small>A workspace owner or administrator can add them with Set up the board.</small></p>') + '</details>';
+          if (p.skipped.length) h += '<details open><summary>Cannot be written (' + p.skipped.length + ')</summary>' + list(p.skipped.map(function (x) { return x.column + ': ' + x.why; })) + '</details>';
+          if (p.newLabels.length) h += '<details><summary>Labels added to the board\u2019s columns (' + p.newLabels.length + ')</summary>' + list(p.newLabels.map(function (x) { return x.column + ': ' + x.label; })) + '</details>';
+          h += '<p style="margin-top:10px"><small>' + esc(v.words || '') + ' The study\u2019s reading also goes on the item\u2019s thread, and this site\u2019s log says who sent it. Rent, fees, the analyst and the dates are a person\u2019s to enter on the board; nothing here writes them.</small></p>';
+          body(h);
+          var nm = $('trkName');
+          function recheck() { var val = nm.value.replace(/\s+/g, ' ').trim(); if (val && val !== T.name) { T.name = val; sendView(); } }
+          if (nm) nm.onchange = recheck;
+          var btns = [closeBtn('Cancel')];
+          if (can.connect && p.missing.length) btns.push({ label: 'Set up the board', go: function () {
+            busy(true, 'Adding the groups and columns the board lacks\u2026 this can take a minute.');
+            trackerCall('POST', { action: 'setup' }).then(function () { if (live()) { busy(false); sendView(); } }, fail);
+          } });
+          if (stop) btns.push({ label: 'Check again', cls: 'p', go: function () { if (nm) { var val = nm.value.replace(/\s+/g, ' ').trim(); if (val) T.name = val; } sendView(); } });
+          else btns.push({ label: monSendLabel(T.study, !!ex && !ex.adopted), cls: 'p', id: 'trkGo', go: function () {
+            if (nm) { var val = nm.value.replace(/\s+/g, ' ').trim(); if (!val) { msg('err', 'Give the item a name.'); return; } T.name = val; }
+            busy(true, p.starred ? 'Sending to Monday\u2026' : 'Starring the site, then sending to Monday\u2026');
+            trackerStar(T.r, function (err) {
+              if (!live()) return;
+              if (err) { fail(err); return; }
+              /* the credits are NAMED, never written, by the page: the door prints its own record's words for a key it knows */
+              trackerCall('POST', { action: 'send', siteId: T.r.id, row: rowNow(), verdict: { reasons: v.reasons, next: v.next }, credits: (T.study.credits || []).map(function (x) { return x && x.key; }) }).then(sent, fail);
+            });
+          } });
+          foot(btns);
+        }, fail);
+      })();
+    }
+    function sent(d) {
+      if (!live()) return; busy(false);
+      title('Sent to Monday');
+      var h = '<p class="m ok">' + esc(d.note || 'Sent.') + '</p><dl style="margin-top:10px"><dt>Item</dt><dd>' + link(d.item.url, d.item.name) + '</dd><dt>Status</dt><dd>' + esc(d.status) + '</dd>' +
+        '<dt>Columns</dt><dd>' + d.wrote + ' written' + (d.kept ? ', ' + d.kept + ' left as a person set them' : '') + '</dd></dl>';
+      if (d.failed && d.failed.length) h += '<details open><summary>Monday refused ' + d.failed.length + ' column' + (d.failed.length === 1 ? '' : 's') + '</summary>' + list(d.failed.map(function (x) { return x.column + ': ' + x.why; })) + '</details>';
+      if (d.stopped) h += '<p class="m warn">' + esc(d.stopped) + ' Send again to finish.</p>';
+      if (d.missing && d.missing.length) h += '<details><summary>Not on the board, left out (' + d.missing.length + ')</summary>' + list(d.missing) + '</details>';
+      if (!d.commented) h += '<p><small>The reading could not be posted on the item\u2019s thread this time; the columns are written.</small></p>';
+      body(h);
+      var u = monUrl(d.item.url), btns = [closeBtn()];
+      if (u) btns.push({ label: 'Open the item on Monday', cls: 'p', href: u });
+      foot(btns);
+      /* the study's own window, if it is still open, now offers a later send */
+      try { var kept = _bess[T.r.id], sw = kept && kept.win, sb = sw && !sw.closed ? sw.document.getElementById('sfSend') : null; if (sb) sb.textContent = monSendLabel(T.study, true); } catch (e) {}
+      try { render(); redrawPipeline(null, true); } catch (e2) {}
+    }
+    function sendStart() {
+      if (!T.study || !T.study.qualification || !T.study.qualification.crm) { title('Send to Monday'); body('<p>Run the battery Feasibility 0 study on this site first: the board takes the study\u2019s answers.</p>'); foot([closeBtn()]); return; }
+      title(monSendLabel(T.study, false)); body('<p>Checking the board\u2026</p>'); foot([closeBtn('Cancel')]);
+      trackerCall('GET').then(function (d) {
+        if (!live()) return; T.status = d;
+        if (!d.tracker.connected) {
+          if (d.can.connect) connectForm('No Monday board is connected for this workspace yet.');
+          else body('<p>No Monday board is connected for this workspace yet.</p><p>A workspace owner or administrator connects it once (Settings, then Monday board). After that, approving a site sends it.</p>');
+          return;
+        }
+        if (!d.can.send) { body('<p class="m err">' + esc(d.can.why || 'You cannot send a site to the board.') + '</p>'); return; }
+        sendView();
+      }, fail);
+    }
+    if (mode === 'send') sendStart(); else boardStart();
+  }
 
   /* a listing another utility was asked about, with no circuit figure from its own feed */
   function noUtilityFeed(r) {
@@ -8608,6 +8987,7 @@
                         : '<span class="who none">Unassigned</span>') +
             (v.size && v.size.kw ? '<br>' + fmt(v.size.kw) + ' kW' + (v.size.kwh ? ' / ' + fmt(v.size.kwh) + ' kWh' : '') : '') +
             '<br>' + (v.next ? 'Next: <b>' + esc(v.next.label) + '</b>' : 'Every step done') + ' · ' + v.done + '/' + v.total +
+            monLineHtml(r) +
             '<div class="pipeMeter"><i style="width:' + Math.round(v.done / v.total * 100) + '%"></i></div>' +
             '<select data-pt-stage="' + esc(r.id) + '" aria-label="Stage">' + P.STAGES.map(function (o) {
               return '<option value="' + o.key + '"' + (o.key === v.stage ? ' selected' : '') + '>' + esc(o.label) + '</option>';
@@ -8638,8 +9018,10 @@
       return '<th' + (cls ? ' class="' + cls + '"' : '') + ' data-pt-sort="' + sort + '" title="Sort">' + label +
         (k === sort ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>';
     }
+    /* the board's column is drawn only once a site here is on a board: a workspace with no board sees the sheet as it was */
+    var onBoard = list.some(function (x) { return !!monOf(x.r); });
     var h = '<div class="pvTableWrap"><table class="pvTable"><thead><tr>' + th("site", "Site", "site") + th("city", "City") +
-      th("stage", "Stage") + th("who", "Assigned to") + th("kw", "Battery kW") + '<th>kWh</th>' + th("done", "Done") + '<th>Next step</th>' +
+      th("stage", "Stage") + th("who", "Assigned to") + th("kw", "Battery kW") + '<th>kWh</th>' + th("done", "Done") + '<th>Next step</th>' + (onBoard ? '<th>Monday</th>' : '') +
       P.STEPS.map(function (s) { return '<th class="step" title="' + esc(s.help) + '">' + esc(s.label) + '</th>'; }).join('') +
       th("last", "Last activity") + '<th>By</th><th>Date</th><th>Found by</th></tr></thead><tbody>';
     list.forEach(function (x) {
@@ -8655,6 +9037,7 @@
         }).join('') + '</select></td>' +
         '<td class="n">' + (v.size && v.size.kw ? fmt(v.size.kw) : '') + '</td><td class="n">' + (v.size && v.size.kwh ? fmt(v.size.kwh) : '') + '</td>' +
         '<td class="n">' + v.done + '/' + v.total + '</td><td>' + (v.next ? esc(v.next.label) : 'Every step done') + '</td>' +
+        (onBoard ? '<td>' + (function (t) { var u = t ? monUrl(t.url) : ''; return t ? (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(t.status || 'On the board') + '</a>' : esc(t.status || 'On the board')) : ''; })(monOf(r)) + '</td>' : '') +
         v.steps.map(function (s) {
           return '<td class="c" title="' + esc(s.label + (s.done && s.by ? ' · ' + s.by + (s.at ? ' · ' + pipeDate(s.at) : '') : '')) + '">' +
             '<input type="checkbox" aria-label="' + esc(s.label) + '"' + (s.size ? ' disabled' : ' data-pt-step="' + s.key + '" data-pt-id="' + id + '"') +
@@ -8726,13 +9109,13 @@
       (v.assignee ? '<span class="who">' + (v.assignee.email === me ? '<b>Yours</b>' : esc(v.assignee.name)) + '</span>'
                   : '<span class="who none">Unassigned</span>') +
       '<span>' + (v.next ? 'Next: <b>' + esc(v.next.label) + '</b>' : 'Every step done') +
-      ' · ' + v.done + '/' + v.total + '</span></div>';
+      ' · ' + v.done + '/' + v.total + '</span></div>' + monLineHtml(r);
   }
   function pipelineHtml(r) {
     var P = window.OmegaSitePipeline;
     if (!P) return '';
     if (!isSaved(r.id)) return '<div class="sec"><h4>Pipeline</h4><p class="note">Star this site to track it: ' +
-      'who is working it, what stage it is at, and each step from the first call to the owner through to energizing.</p></div>';
+      'who is working it, what stage it is at, and each step from the first call to the owner through to energizing.</p>' + monBoxHtml(r) + '</div>';
     var rec = pipeRec(r), v = P.view(rec), me = pipeMe(), people = pipePeople(v);
     var mine = v.assignee && v.assignee.email === me.email;
     var h = '<div class="sec"><h4>Pipeline</h4><div class="pipeTop">' +
@@ -8773,6 +9156,7 @@
         '<button type="button" id="pipeSizeSave">' + (v.size ? 'Change size' : 'Set size') + '</button></div>';
     });
     var tl = P.timeline(rec), all = _pipeAll[r.id], shown = all ? tl : tl.slice(0, 8);
+    h += monBoxHtml(r);
     h += '<div class="pipeStage">Activity</div>' +
       '<textarea id="pipeNote" class="pipeNote" rows="2" placeholder="What you did, or what happens next"></textarea>' +
       '<p><button type="button" id="pipeNoteSave">Add note</button> <span class="pipeMsg" id="pipeMsg" role="status"></span></p>';
@@ -9565,6 +9949,12 @@
       if (pr) projectInPlace(pr);
       return;
     }
+    var fbb = e.target.closest && e.target.closest("[data-feasb-id]");
+    if (fbb) { e.preventDefault(); e.stopPropagation(); var frb = recOf(fbb.getAttribute("data-feasb-id")); if (frb) runFeasibility(frb, 0, 'bess'); return; }
+    var msb = e.target.closest && e.target.closest("[data-mon-send]");
+    if (msb) { e.preventDefault(); e.stopPropagation(); var mr = recOf(msb.getAttribute("data-mon-send")); if (mr && _bess[mr.id]) trackerOpen(document, 'send', mr, _bess[mr.id].study); return; }
+    var mbb = e.target.closest && e.target.closest("[data-mon-board]");
+    if (mbb) { e.preventDefault(); e.stopPropagation(); trackerOpen(document, 'board'); return; }
     var fb = e.target.closest && e.target.closest("[data-feas-id]");
     if (fb) { e.preventDefault(); e.stopPropagation(); var fr = ST.byId[fb.getAttribute("data-feas-id")]; if (fr) runFeasibility(fr, 0); return; }
     var fb1 = e.target.closest && e.target.closest("[data-feas1-id]");

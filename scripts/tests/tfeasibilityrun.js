@@ -8,10 +8,10 @@ var n = 0; function ok(c, m) { assert.ok(c, m); n++; }
 /* the door loads the shared auth module, which loads the Firebase SDK: this test reads no database */
 var Module = require('module'), load = Module._load;
 Module._load = function (name) { if (name === 'firebase-admin') { try { return load.apply(this, arguments); } catch (e) { return {}; } } return load.apply(this, arguments); };
-var FR = require('../feasibility-run');
+var FR = require('../feasibility-run'), BF = require('../_lib/bess-fixtures');
 
 function engines(over) {
-  var calls = { geocode: 0, atlas: 0, hosting: 0, parcel: 0, network: 0, water: 0 };
+  var calls = { geocode: 0, atlas: 0, hosting: 0, parcel: 0, network: 0, water: 0, vicinity: 0 };
   var e = {
     calls: calls, caller: { uid: 'local-script', orgId: 'clearsky-usa.com', staff: true },
     geocode: function (a) { calls.geocode++; return Promise.resolve(/Somewhere/.test(a) ? { lat: 40, lng: -83, precision: 'area', resolved: 'Columbus, OH', provider: 'census' } : { lat: 40, lng: -83, precision: 'exact', resolved: a, provider: 'census' }); },
@@ -19,7 +19,8 @@ function engines(over) {
     hosting: function () { calls.hosting++; return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'AEP Ohio', key: 'aep' }, best: { loadKw: 900, storageKw: 1200, id: 'F12' } } }); },
     parcel: function () { calls.parcel++; return Promise.reject(new Error('county layer down')); },
     network: function () { calls.network++; return Promise.resolve({ status: 200, body: { fcc: { status: 'ok', providers: [{ name: 'Carrier A', down: 1000, up: 1000 }] }, fiber: { verdict: 'likely' } } }); },
-    water: function () { calls.water++; return Promise.resolve({ whole: true, system: null, flood: { zone: 'X', sfha: false }, surface: null, sources: {} }); }
+    water: function () { calls.water++; return Promise.resolve({ whole: true, system: null, flood: { zone: 'X', sfha: false }, surface: null, sources: {} }); },
+    vicinity: function () { calls.vicinity++; return Promise.resolve(BF.vicinity()); }
   };
   Object.keys(over || {}).forEach(function (k) { e[k] = over[k]; });
   return e;
@@ -30,7 +31,7 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
 (async function () {
   /* 1 an address that is the property: the study, the memo and the deck, in a folder of its own */
   var e = engines(), r = await FR.run({ address: '1 Main St, Columbus, OH 43215', brand: 'Stand-in Dev Co', out: out, image: noImage, now: '2026-01-05T00:00:00Z' }, e);
-  ok(e.calls.geocode === 1 && e.calls.atlas === 1 && e.calls.hosting === 1 && e.calls.parcel === 1 && e.calls.network === 1 && e.calls.water === 1, 'every engine is asked once, through the hands it was given');
+  ok(e.calls.geocode === 1 && e.calls.atlas === 1 && e.calls.hosting === 1 && e.calls.parcel === 1 && e.calls.network === 1 && e.calls.water === 1 && e.calls.vicinity === 1, 'every engine is asked once, through the hands it was given');
   ok(r.level === 1 && /2026-01-05-1-main-st-columbus-oh-43215$/.test(r.dir) && fs.existsSync(path.join(r.dir, 'study.json')) && fs.existsSync(path.join(r.dir, 'go-no-go.md')), 'the folder, the study and the memo');
   ok(r.deck && /Feasibility 1 - 1 Main St, Columbus, OH 43215\.pptx$/.test(r.deck) && fs.readFileSync(r.deck).slice(0, 2).toString() === 'PK' && r.slides > 20, 'the deck is a PowerPoint file: ' + r.slides + ' slides');
   var st = JSON.parse(fs.readFileSync(path.join(r.dir, 'study.json'), 'utf8'));
@@ -59,6 +60,18 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   /* 4 an engine that fails is said in the study, and the study still stands */
   var e4 = engines({ hosting: function () { return Promise.reject(new Error('timed out')); } }), r4 = await FR.run({ lat: 40, lng: -83, level: 0, out: out, now: '2026-01-06T00:00:00Z' }, e4);
   ok(r4.cases.length === 3 && /timed out|did not answer|not read/i.test(r4.memo), 'the capacity that was not read is said, never a figure');
+
+  /* 4b the battery's own study: the gates in the memo and the board's row beside it */
+  var e5 = engines({ hosting: function () { return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, best: { loadKw: 2800, storageKw: 3500, id: 'W4512' } } }); } });
+  var r5 = await FR.run({ lat: BF.LAT, lng: BF.LNG, scope: 'bess', kw: '2000', kwh: '8000', out: out, now: '2026-01-07T00:00:00Z' }, e5);
+  var st5 = JSON.parse(fs.readFileSync(path.join(r5.dir, 'study.json'), 'utf8'));
+  ok(r5.level === 0 && r5.scope === 'bess' && !r5.deck && r5.cases.length === 1 && r5.cases[0].key === 'bess', 'scope bess is a Feasibility 0 of the battery alone');
+  ok(r5.gate && r5.words === r5.gate.label && !/^go$/i.test(r5.words.trim()) && /## The gates: /.test(r5.memo) && /### Gate 1: /.test(r5.memo) && /### Final Gate: /.test(r5.memo), 'the memo carries the gates and their verdict: ' + r5.words);
+  ok(st5.qualification.gates[0].checks.every(function (k) { return r5.memo.indexOf(k.label) > 0; }), 'every Gate 1 check is in the memo, in the study\'s words');
+  var rowCsv = fs.readFileSync(r5.row, 'utf8').split('\r\n');
+  ok(/board-row\.csv$/.test(r5.row) && rowCsv.length === 3 && rowCsv[0].indexOf('Planned battery MW') > 0 && /(^|,)2(,|$)/.test(rowCsv[1]), 'the board\'s row is written beside the memo, the sizer\'s battery in it');
+  var lvl = null; try { await FR.run({ lat: 40, lng: -83, scope: 'bess', level: '1', out: out }, engines()); } catch (err) { lvl = err; }
+  ok(lvl && lvl.usage, 'the battery\'s own study is refused at level 1');
 
   /* 5 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');

@@ -93,6 +93,11 @@
     var out = { covered: false, state: [], local: [] }, recs = (data && data.records) || [], today = q.today || new Date().toISOString();
     if (!data || !q.state) return out;
     out.covered = (data.states || []).indexOf(q.state) >= 0;
+    /* A STATE MAY BE ON FILE FOR SOME SUBJECTS ONLY (2026-12-27): data.coverage[state] lists them. The ten PJM
+       states added for battery siting were researched for batteries; reading "none on file" for a data center
+       there would be a reading nobody took. A state with no entry is on file for every subject, as it always was. */
+    var only = out.covered && data.coverage && data.coverage[q.state];
+    if (only && q.subject && only.indexOf(q.subject) < 0) out.covered = false;
     if (!out.covered) return out;
     for (var i = 0; i < recs.length; i++) {
       var r = recs[i];

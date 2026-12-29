@@ -2316,6 +2316,53 @@ by hand). Held by
 `scripts/tests/tsitepipeline.js`, `scripts/tests/tsiteassign.js` and the
 pipeline pass of `scripts/test-sitefinder-ui.js` (in `test:sitefinder-ui`).
 
+**The battery study and the three gates** (2026-12-27, Tommy, of a
+developer's lead-qualification template: "I need the battery feasibility 0
+study to do this … go through all this qualifications … use all the APIs and
+data we have from grid atlas and from site finder and the parcel information
+… if there is missing data go find it"; "if we approve a site send it to
+Monday and track it and it would input all this data"). The card's *Battery
+Feasibility 0 (the three gates)* posts `feasibility` with `scope: 'bess'`:
+ONE case, the battery, and `qualification` from the ONE judge
+`api/_lib/bess-qualification.js` (pure): Gate 1's fifteen checks, Gate 2's
+two, the Final Gate's five, each Pass · Conditional · Fail · Evidence needed ·
+Not read by the honesty rule, a verdict that is never a plain Go
+(Conditional Go; No-Go only on a READ capacity under the floor or a lot read
+whole that fits no enclosure; On Hold only on a moratorium reported in the
+lot's OWN jurisdiction, matched by name AND kind of government), and the row
+for the board. The figures a check is judged against are the model fire code
+and the state's siting statute as published, in ONE table with source and
+read date (`CODE`, `STATUTES`: Illinois's 55 ILCS 5/5-12024 today,
+`REFERENCE`). **A developer's commercial terms are never core's**: no check
+restates a rent, a lease option, the programme's price or a per-site maximum,
+and the board's columns that carry one are a person's. What the gates needed
+and the study did not have is `api/_lib/site-vicinity.js`, one read of seven
+public sources at the lot (Census: who zones it; OpenStreetMap: hydrants,
+roads, corridors, streams, community places; FEMA's buildings; the wetlands
+inventory; the soil survey; USGS elevation; EPA's register), all national,
+each "not read" on its own, an empty map never believed.
+**OpenStreetMap's credit is ONE record**, `api/_lib/osm.js` (the copyright
+page as read 2026-12-27: credit OpenStreetMap, say the Open Database License,
+write the address out in print): it rides with the facts and only with them
+(the reading, the study's `credits`, under Gate 1 and on the closing page,
+the Feasibility 1 deck, the board's thread); a browser names it by key and
+the server prints its own words. **Approved, the site goes to the
+workspace's own Monday board**: `api/site-tracker.js` on
+`api/_lib/monday.js`, the workspace's own token pasted once by an owner or
+administrator (Settings › Monday board; `integrations/site_tracker/orgs/{org}`,
+closed to browsers, never returned), `BOARD` in the judge the ONE list of
+groups and columns, matched on the live board by TITLE; the browser's row is
+held to that list (`clean()`), ONE item a site, a later send never overwrites
+what a person changed and posts the reading on the item's thread; never a
+`window.confirm`, the dialog is the page's. The zoning tracker now names
+which subjects a state is on file for (`coverage`: ten PJM states, battery
+storage only). `scripts/tests/tbessqualification.js`, `tsitevicinity.js`
+(every parser on the services' REAL answers, `scripts/_lib/vicinity-samples.js`),
+`tsitetracker.js` (on `scripts/_lib/monday-double.js`) and the battery pass
+of `scripts/test-sitefinder-ui.js`. `docs/BESS-QUALIFICATION.md` carries the
+design and the honest list (Monday and the Overpass request were not run
+live from the build machine).
+
 **The ComEd Capacity Finder keeps its own sign-in gate** (2026-12-23, from
 the Support desk: a new colleague at an allowed domain who opened the page
 first had no way in). `comed-capacity.html` never sends a person to
