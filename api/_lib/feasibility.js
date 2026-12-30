@@ -448,8 +448,8 @@ function vicinityWords(vic) {
   var w = vic.wetlands, t = vic.terrain, s = vic.soils, r = vic.records, out = {};
   var on = w && w.status === 'read' && Array.isArray(w.on) ? w.on : [], near = w && w.status === 'read' && Array.isArray(w.near) ? w.near : [];
   if (on.length || near.length) {
-    var said = on.length ? on.length + ' mapped on the lot (' + on.slice(0, 2).map(function (x) { return x.type + (x.acres != null ? ', ' + x.acres + ' ac' : ''); }).join('; ') + ')' : 'none on the lot, the nearest mapped ' + near[0].ft + ' ft from it (' + near[0].type + ')';
-    out.wetlands = { read: true, value: on.length ? on.length + ' mapped on the lot' : 'Mapped ' + near[0].ft + ' ft from the lot', said: said, note: up(said) + '. ' + str(w.note, 300) };
+    var cov = w.cover && w.cover.words ? w.cover : null, said = on.length ? on.length + ' mapped on the lot' + (cov ? ', ' + cov.words : '') + ' (' + on.slice(0, 2).map(function (x) { return x.type + (x.acres != null ? ', ' + x.acres + ' ac' + (cov ? ' in all' : '') : ''); }).join('; ') + ')' : 'none on the lot, the nearest mapped ' + near[0].ft + ' ft from it (' + near[0].type + ')';
+    out.wetlands = { read: true, value: on.length ? on.length + ' mapped on the lot' + (cov && cov.sqFt ? ', ' + (cov.pct < 1 ? 'under 1' : 'about ' + Math.round(cov.pct)) + '% of it' : '') : 'Mapped ' + near[0].ft + ' ft from the lot', said: said, note: up(said) + '. ' + str(w.note, 300) };
   } else if (w && w.status === 'none') out.wetlands = { read: true, value: 'None mapped on or within ' + w.withinFt + ' ft', said: 'none mapped on the ' + (w.basis || 'lot') + ' or within ' + w.withinFt + ' ft', note: str(w.note, 300) };
   else out.wetlands = { read: false, value: '', said: '', note: miss(w, 'the National Wetlands Inventory did not answer.') };
   var soil = s && s.status === 'read' && s.unit ? s.unit + (s.drainage ? ', ' + s.drainage.toLowerCase() : '') : '';

@@ -134,7 +134,7 @@ not answer):
 | Jurisdiction | US Census Bureau geocoder, boundary layers as the fallback | Who zones the lot |
 | Around the lot | OpenStreetMap, one Overpass query | Hydrant, access, underground, streams, community places |
 | Neighbours | FEMA USA Structures | Setbacks from residences and community buildings |
-| Wetlands | US Fish and Wildlife Service, National Wetlands Inventory | Environmental |
+| Wetlands, and how much of the lot they cover (the inventory's own acres are the whole wetland's), with the share under a building on record | US Fish and Wildlife Service, National Wetlands Inventory; FEMA USA Structures | Environmental |
 | Soils | USDA NRCS Soil Data Access | Geotech, grounding, environmental |
 | Terrain | USGS 3D Elevation Program (five points) | Topography |
 | Records | EPA facility registry (Superfund, brownfields, hazardous waste, toxic releases) | Environmental |
