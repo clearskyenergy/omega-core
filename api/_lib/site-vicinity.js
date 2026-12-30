@@ -355,27 +355,57 @@ function wetlandsUrl(fr) {
   var env = [(b.w - dLng).toFixed(6), (b.s - dLat).toFixed(6), (b.e + dLng).toFixed(6), (b.n + dLat).toFixed(6)].join(',');
   return NWI + '/query?f=json&where=1%3D1&geometry=' + encodeURIComponent(env) + '&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&geometryPrecision=6';
 }
-function wetlandsOf(j, fr) {
+/* HOW MUCH OF THE LOT IS MAPPED WET (2026-12-30, 1000 E State Pkwy: "0.88 ac; 3.18 ac" on a 3.22-acre lot were the
+   whole wetlands; about 0.9 acre of them was on the lot, most of that under the building already standing). Counted on
+   a grid over the lot, holes left out, a place two outlines share counted once. `built` is the door's one FEMA read;
+   without it nothing is said of buildings. Null with no lot outline. */
+var COVER_CELLS = 40000;
+function coverOf(shapes, fr, built) {
+  if (!fr.ring || !shapes.length) return null;
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  fr.ring.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+  var g = Math.max(0.5, Math.sqrt((x1 - x0) * (y1 - y0) / COVER_CELLS)), lot = 0, wet = 0, under = 0, each = shapes.map(function () { return 0; });
+  var known = !!(built && built.ok === true && Array.isArray(built.list)), blds = known ? built.list.filter(function (b) { return b && Array.isArray(b.ring) && b.ring.length >= 3; }).map(function (b) { return b.ring.map(function (p) { return fr.proj(p[0], p[1]); }); }) : [];
+  function within(p, lines) { var odd = false; lines.forEach(function (l) { if (inRing(p, l)) odd = !odd; }); return odd; }
+  for (var x = x0 + g / 2; x < x1; x += g) for (var y = y0 + g / 2; y < y1; y += g) {
+    var p = [x, y], hit = false; if (!inRing(p, fr.ring)) continue;
+    lot++;
+    for (var i = 0; i < shapes.length; i++) if (within(p, shapes[i])) { each[i]++; hit = true; }
+    if (!hit) continue;
+    wet++; if (blds.some(function (b) { return inRing(p, b); })) under++;
+  }
+  if (!lot) return null;
+  var sq = g * g * FT * FT, sqFt = Math.round(wet * sq), pct = wet / lot * 100, uPct = known && wet ? Math.round(under / wet * 100) : null, n = blds.length;
+  var words = !wet ? 'at the lot line only, covering none of it that can be measured' : 'covering about ' + (sqFt >= 4356 ? Math.round(sqFt / 4356) / 10 + ' ac' : Math.max(100, Math.round(sqFt / 100) * 100).toString().replace(/\B(?=(\d{3})+$)/g, ',') + ' sq ft') + ' (' + (pct < 1 ? 'under 1' : Math.round(pct)) + '%) of it' +
+    (uPct ? ', about ' + uPct + '% of that under the ' + (n === 1 ? 'building' : 'buildings') + ' on record' : '');
+  return { sqFt: sqFt, pct: Math.round(pct * 10) / 10, underBuildingPct: uPct, each: each.map(function (c) { return Math.round(c * sq); }), words: words };
+}
+function wetlandsOf(j, fr, built) {
   if (!j || j.error || !Array.isArray(j.features)) throw new Error(j && j.error && j.error.message ? str(j.error.message, 80) : 'no features in the answer');
-  var on = [], near = [];
+  var on = [], near = [], shapes = [];
   j.features.forEach(function (f) {
-    var a = f.attributes || {}, rings = f.geometry && f.geometry.rings || [], d = Infinity;
+    var a = f.attributes || {}, rings = f.geometry && f.geometry.rings || [], d = Infinity, lines = [];
     rings.forEach(function (r) {
       var line = r.filter(function (p) { return p && isFinite(p[0]) && isFinite(p[1]); }).map(function (p) { return fr.proj(p[1], p[0]); });
       if (line.length < 3) return;
+      lines.push(line);
       if (fr.ring) { d = Math.min(d, lineLotDist(line, fr.ring)); if (d > 0 && inRing(fr.ring[0], line)) d = 0; }
       else d = Math.min(d, inRing(fr.pt, line) ? 0 : edgeDist(fr.pt, line));
     });
     if (!isFinite(d) || d * FT > NEAR_FT) return;
     var rec = { type: str(pick(a, ['wetland_type']), 60) || 'Wetland', code: str(pick(a, ['attribute']), 30), acres: num(pick(a, ['acres'])) != null ? Math.round(num(pick(a, ['acres'])) * 100) / 100 : null, ft: ft(d) };
-    (d === 0 ? on : near).push(rec);
+    if (d === 0) { on.push(rec); shapes.push(lines); } else near.push(rec);
   });
   near.sort(function (a, b) { return a.ft - b.ft; });
-  var basis = fr.ring ? 'lot' : 'point';
+  var basis = fr.ring ? 'lot' : 'point', cover = coverOf(shapes, fr, built);
+  if (cover) {
+    cover.each.forEach(function (s, i) { on[i].onLotSqFt = s; });
+    on.sort(function (a, b) { return b.onLotSqFt - a.onLotSqFt; }); delete cover.each;
+  }
   if (!on.length && !near.length) return { status: 'none', basis: basis, source: SOURCES.wetlands, withinFt: NEAR_FT,
     note: 'No wetland is mapped on the ' + basis + ' or within ' + NEAR_FT + ' ft. The inventory is drawn from aerial photographs: it is not a delineation, and small or forested wetlands are missed.' };
-  return { status: 'read', basis: basis, source: SOURCES.wetlands, withinFt: NEAR_FT, on: on.slice(0, 6), near: near.slice(0, 6),
-    note: 'Mapped from aerial photographs, not delineated on the ground. A wetland scientist confirms the line; the Army Corps and the state decide what is regulated.' };
+  return { status: 'read', basis: basis, source: SOURCES.wetlands, withinFt: NEAR_FT, on: on.slice(0, 6), near: near.slice(0, 6), onCount: on.length, cover: cover,
+    note: (cover && cover.underBuildingPct >= 50 ? 'Most of what is mapped on the lot is under a building, so the map may be older than the building. ' : '') + 'Mapped from aerial photographs, not delineated on the ground. A wetland scientist confirms the line; the Army Corps and the state decide what is regulated.' };
 }
 
 /* ── 5. SOILS: the soil survey's map unit under the point ──────────────── */
@@ -469,6 +499,19 @@ function read(lat, lng, opts, deps) {
       return Promise.resolve().then(function () { return run(ms, fr); }).catch(function (e) { return failed(what, e); });
     });
   }
+  /* the inventory's server refuses at once when it is busy ("The service is unavailable", in under a second, five runs of
+     six on 2026-12-30) and answers a moment later: asked up to twice more, inside the time it was already given */
+  function again(ask, ms) {
+    var until = now() + ms, tries = 0;
+    function go() {
+      tries++;
+      return Promise.resolve().then(function () { return ask(Math.max(1, until - now())); }).catch(function (e) {
+        if (tries > 2 || until - now() < 2500) throw e;
+        return new Promise(function (ok) { setTimeout(ok, deps.pauseMs != null ? deps.pauseMs : 900); }).then(go);
+      });
+    }
+    return go();
+  }
   function need(name) { if (!deps[name]) throw new Error('no client'); return deps[name]; }
   var aroundP = part('around', 'OpenStreetMap', function (ms, fr) {
     return Promise.resolve(need('overpass')(aroundQuery(fr), ms)).then(function (els) {
@@ -487,7 +530,7 @@ function read(lat, lng, opts, deps) {
     part('jurisdiction', 'The Census boundary service', function (ms) { need('fetchJson'); return readJurisdiction(lat, lng, deps, ms); }),
     aroundP,
     part('neighbours', 'FEMA\'s building footprints', function (ms, fr) { return Promise.resolve(opts.built).then(function (b) { return neighboursOf(b, fr); }); }, frame0),
-    part('wetlands', 'The National Wetlands Inventory', function (ms, fr) { return need('fetchJson')(wetlandsUrl(fr), { timeoutMs: ms }).then(function (j) { return wetlandsOf(j, fr); }); }, frame0),
+    part('wetlands', 'The National Wetlands Inventory', function (ms, fr) { return again(function (give) { return need('fetchJson')(wetlandsUrl(fr), { timeoutMs: give }).then(function (j) { if (!j || j.error || !Array.isArray(j.features)) wetlandsOf(j, fr); return j; }); }, ms).then(function (j) { return Promise.resolve(opts.built).then(function (b) { return wetlandsOf(j, fr, b); }, function () { return wetlandsOf(j, fr, null); }); }); }, frame0),
     part('soils', 'The soil survey', function (ms) { return (deps.postJson || livePostJson)(SDA, { query: soilsQuery(lat, lng), format: 'JSON+COLUMNNAME' }, { timeoutMs: ms }).then(soilsOf); }),
     part('terrain', 'The elevation service', function (ms, fr) {
       var pts = terrainPoints(fr), f = need('fetchJson');

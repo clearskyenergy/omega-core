@@ -157,6 +157,22 @@ ok('Census: the state, the county and its FIPS, the incorporated place, the town
 var w = V.wetlandsOf(S.wetlands, fr);
 ok('wetlands: the inventory\'s own type, code and acres, nearest first, each within 100 ft of the lot', w.status === 'read' && w.on.length === 0 && w.near.length === 2 && w.near[0].type === 'Freshwater Emergent Wetland' && w.near[0].code === 'PEM1C' && w.near[0].acres === 13.7 && w.near[0].ft <= w.near[1].ft && w.near[1].ft <= 100, w);
 ok('wetlands: an answer with no features is "none", said with what that does not mean', (function () { var n = V.wetlandsOf({ features: [] }, fr); return n.status === 'none' && /not a delineation/.test(n.note); })());
+/* how much of the lot: a lot 100 m square about (40, -88), outlines given in metres from its middle */
+var cLat = 1 / 111132, cLng = 1 / (111320 * Math.cos(40 * Math.PI / 180));
+function sqr(a, b, c, d) { return [[a, b], [c, b], [c, d], [a, d], [a, b]].map(function (p) { return [-88 + p[0] * cLng, 40 + p[1] * cLat]; }); }
+function flip(r) { return r.map(function (p) { return [p[1], p[0]]; }); }
+function wet(rings, acres) { return { attributes: { WETLAND_TYPE: 'Stand-in Wetland', ACRES: acres }, geometry: { rings: rings } }; }
+var fc = V.frame(40, -88, flip(sqr(-50, -50, 50, 50))), bld = { ok: true, list: [{ ring: flip(sqr(-50, -50, -10, 50)) }] };
+var wa = V.wetlandsOf({ features: [wet([sqr(40, -50, 400, 50)], 9), wet([sqr(-50, -50, 0, 50)], 1.2)] }, fc, bld);
+ok('wetlands: the share of the LOT is measured, never the whole wetland\'s acres', near(wa.cover.pct, 60, 1.5) && near(wa.cover.sqFt, 64584, 1700) && wa.on[0].acres === 1.2 && near(wa.on[1].onLotSqFt, 10764, 900), wa);
+ok('and what is under the buildings on record, with what that suggests', near(wa.cover.underBuildingPct, 67, 3) && /covering about 1\.5 ac \(\d+%\) of it, about 6\d% of that under the building on record/.test(wa.cover.words) && /may be older than the building/.test(wa.note), wa.cover);
+var wb = V.wetlandsOf({ features: [wet([sqr(-50, -50, 50, 50), sqr(-40, -40, 40, 40)], 1), wet([sqr(-50, -50, 50, 50), sqr(-40, -40, 40, 40)], 1)] }, fc, { ok: false });
+ok('a hole is left out, a shared place is counted once, and unread buildings are not mentioned', near(wb.cover.pct, 36, 1.5) && wb.cover.underBuildingPct === null && !/building/.test(wb.cover.words + wb.note), wb);
+ok('no lot outline: no share is stated', V.wetlandsOf({ features: [wet([sqr(-50, -50, 50, 50)], 1)] }, V.frame(40, -88, null), bld).cover === null);
+(function () {
+  var v = BF.vicinity(); v.wetlands = wa; var e = by(Q.judge(BF.judgeInput({ vicinity: v }))).environmental, s = JSON.stringify(F.compose(Object.assign({ level: 0, now: '2026-12-27T12:00:00Z', card: BF.card(), screen: BF.screen(), water: BF.water(), parcel: BF.parcel(), ring: BF.ring(), vicinity: v })));
+  ok('the gate and the study both say it, and call the acres the whole wetland\'s', /on the lot, covering about 1\.5 ac/.test(e.note) && /1\.2 ac in all/.test(e.note) && /mapped on the lot, covering about 1\.5 ac/.test(s) && /1\.2 ac in all/.test(s), e.note);
+})();
 ok('wetlands: an error from the service is thrown, so the reader says "not read"', (function () { try { V.wetlandsOf({ error: { message: 'boom' } }, fr); return false; } catch (e) { return /boom/.test(e.message); } })());
 var so = V.soilsOf(S.soils);
 ok('soils: the map unit, its drainage and group, the water table in inches', so.status === 'read' && so.unit === 'Ozaukee silt loam, 2 to 4 percent slopes' && so.symbol === '530B' && so.drainage === 'Moderately well drained' && so.group === 'C' && so.hydricPct === 4 && so.waterTableIn === 27 && so.bedrockIn === null && so.flooding === 'None' && so.slopePct === 3, so);
@@ -203,6 +219,11 @@ waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }
   ok('read: a map that did not answer is "not read", and the rest still stand', v.around.status === 'failed' && /OpenStreetMap did not answer/.test(v.around.note) && /^(read|none)$/.test(v.wetlands.status) && v.soils.status === 'read' && v.records.status === 'read', [v.around, v.wetlands.status, v.soils.status, v.records.status]);
   ok('read: and no credit is carried for a map that left no fact', v.credits.length === 0);
 }));
+function busy(times) { var c = client(), f = c.fetchJson, n = 0; c.pauseMs = 0; c.asked = function () { return n; }; c.fetchJson = function (u, o) { if (/wetlandsmapservice/.test(u) && ++n <= times) return n === 1 ? Promise.reject(new Error('not JSON')) : Promise.resolve({ error: { message: 'unavailable' } }); return f(u, o); }; return c; }
+var busy2 = busy(2), busy9 = busy(9), busyLate = busy(9);
+waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, busy2).then(function (v) { ok('read: a wetlands service that refused twice is asked a third time', busy2.asked() === 3 && /^(read|none)$/.test(v.wetlands.status), v.wetlands); }));
+waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, busy9).then(function (v) { ok('read: and one that keeps refusing is "not read" after three, never "none"', busy9.asked() === 3 && v.wetlands.status === 'failed' && /did not answer/.test(v.wetlands.note), v.wetlands); }));
+waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, Object.assign(busyLate, { deadline: Date.now() + 1500 })).then(function (v) { ok('read: with no time left it is asked once', busyLate.asked() === 1 && v.wetlands.status === 'failed'); }));
 waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, client({ osm: 'empty' })).then(function (v) {
   ok('read: an EMPTY map answer is not believed (no road within reach and no fire station in five miles is a mirror answering nothing)', v.around.status === 'failed' && /not believed/.test(v.around.note));
 }));
