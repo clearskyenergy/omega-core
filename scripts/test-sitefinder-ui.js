@@ -1089,6 +1089,7 @@ const standins = [
       assert.equal(await study.locator('table.gk').count(),3,'Gate 1, Gate 2 and the Final Gate');
       assert.equal(await study.locator('table.gk').nth(0).locator('tr').count(),16,'Gate 1 has its fifteen checks');
       assert.equal(await study.locator('table.gk').nth(1).locator('tr').count(),3,'Gate 2 has its two'); assert.equal(await study.locator('table.gk').nth(2).locator('tr').count(),6,'the Final Gate has its five');
+      { const pn=await study.locator('.sl .ftr span:last-child').evaluateAll(a=>a.map(x=>Number((x.textContent.match(/(\d+)\s*$/)||[])[1]))); assert.deepEqual(pn,pn.map((x,i)=>i+1),'the pages are numbered in the order they print'); }
       for(const h of ['Site Qualification: Conditional Go','Gate 1: Lead & Site Qualification','Gate 2: Analyst Site Design & ZPD Review','Final Gate: Post-Lease Diligence & Utility Application',
         'Data Gaps: What a Person Still Produces','The Rules the Gates Are Read Against','Next steps','On the board','Feasibility Disclaimer']) assert.ok(bt.toLowerCase().includes(h.toLowerCase()),'the battery study has '+h);
       for(const k of ['Utility capacity maps check','Space: a battery within the setbacks','Proximity to a fire hydrant','Fire truck access','Zoning requirements','Confirm property ownership','Geotechnical study available','Negotiate rent and site host terms','Nearmap site review','Pro forma','Apply to the utility and pay the first fee']) assert.ok(bt.includes(k),'the gates name '+k);
