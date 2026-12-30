@@ -504,6 +504,9 @@
     return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
   }
 
+  /* square to the sheet: its box is its outline, so it can be filled, lettered inside and dimensioned */
+  function squareOn(e) { var r = Math.abs((+(e && e.rot) || 0) % 90); return r < 0.01 || r > 89.99; }
+
   function creditOf(img) { return img.credit || ((img.attribution || 'U.S. Geological Survey, The National Map') + '. Public domain.'); }
   function label(paper, s, x, y, pt, str, anchor, rgb) {
     var size = pt * s.k, w = widthOf(str, size) + 0.08, h = size / 72 * 1.35;
@@ -536,7 +539,7 @@
       e = list[i];
       if (!e || e.type !== 'equip') continue;
       b = G.bbox(G.rectCorners(e));
-      if (Math.abs(((+e.rot || 0) % 90)) < 0.01 && inside(X(b.minX), Y(b.maxY)) && inside(X(b.maxX), Y(b.minY))) {
+      if (squareOn(e) && inside(X(b.minX), Y(b.maxY)) && inside(X(b.maxX), Y(b.minY))) {
         paper.ops.push({ t: 'r', x: X(b.minX), y: Y(b.maxY), w: (b.maxX - b.minX) / scale, h: (b.maxY - b.minY) / scale, sw: 0, rgb: null, fill: WHITE });
       }
     }
@@ -569,6 +572,8 @@
       var lx = X(c.cx), ly = Y(c.maxY) - 0.05 * s.k;
       if (!inside(lx, ly)) continue;
       if (!opts.dims) { label(paper, s, lx, ly, 7.5, tag, 'middle', K.NAVY); continue; }
+      /* a unit turned to follow its lot is lettered on its middle, on white, by tag alone */
+      if (!squareOn(e)) { label(paper, s, lx, Y((c.minY + c.maxY) / 2) + 0.03 * s.k, fitPt(tag, 0.8 * (+e.w || 4) / scale / s.k, 7.5, 3), tag, 'middle', K.NAVY); continue; }
       /* the enlarged plan letters each unit inside its own outline when it fits */
       var bw = (c.maxX - c.minX) / scale - 0.06, bh = (c.maxY - c.minY) / scale, dimsText = trim(e.w || 0, 2) + ' x ' + trim(e.h || 0, 2) + ' ft';
       var tagPt = fitPt(tag, bw / s.k, 11, 3.5), dimPt = fitPt(dimsText, bw / s.k, 8.5, 3.5);
@@ -583,6 +588,8 @@
       if (g.one && inside(gx, gy)) label(paper, s, gx, gy, 7.5, first + ' TO ' + String(last).replace(/^BESS-/, ''), 'middle', K.NAVY);
       /* the enlarged plan dimensions each group of battery units, as drawn */
       if (!opts.dims || g.units.length < 2) return;
+      /* turned units have no overall width and depth square to the sheet: none is stated */
+      if (!g.units.every(squareOn)) return;
       var ub = g.units.map(function (u) { return G.bbox(G.rectCorners(u)); });
       var minX = Math.min.apply(null, ub.map(function (u) { return u.minX; })), maxX = Math.max.apply(null, ub.map(function (u) { return u.maxX; }));
       var minY = Math.min.apply(null, ub.map(function (u) { return u.minY; })), maxY = Math.max.apply(null, ub.map(function (u) { return u.maxY; }));

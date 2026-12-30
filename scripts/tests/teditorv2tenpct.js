@@ -306,7 +306,15 @@ eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a fil
         check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'a caller that wants no detail gets the national photo');
         var b = Ten.build(full, { size: 'arch-d', date: '2026-12-29', images: { site: got[1] } });
         check(Sheets.pageText(b.pages[2]).indexOf('Esri World Imagery') >= 0 && Sheets.pageText(b.pages[2]).indexOf('Public domain') < 0, 'the sheet prints the credit of the photo it carries');
-        console.log('teditorv2tenpct: ' + n + ' checks passed');
+        /* ── a group turned to follow its lot ────────────────────────────────── */
+var turned = site({ name: 'Turned', address: '1 Test Road' }, null, null, [0, 1, 2, 3].map(function (k) {
+  return { type: 'equip', key: 'bess', label: 'BESS cabinet', kw: 62.5, kwh: 250, w: 4.3, h: 3.6, rot: 40, x: k * 4.3 * Math.cos(40 * Math.PI / 180), y: k * 4.3 * Math.sin(40 * Math.PI / 180) };
+}));
+var tw = Sheets.pageText(Ten.build(turned, { size: 'arch-d', date: '2026-12-29' }).pages[3]);
+check(tw.indexOf('BATTERY UNITS OVERALL') < 0, 'a turned group is given no overall dimension: its box is not its size');
+check(tw.indexOf('BESS-1') >= 0 && tw.indexOf('BESS-4') >= 0, 'and every turned unit still carries its tag');
+
+console.log('teditorv2tenpct: ' + n + ' checks passed');
       }, 100, 80, false);
     }, 100, 80, true);
   }, 100, 80, true);
