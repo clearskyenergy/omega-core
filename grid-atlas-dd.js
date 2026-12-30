@@ -85,11 +85,39 @@
      utility's own feed, which says Verify. A published figure is never a
      pass: it is not a will-serve letter or a study. */
   var HOST_EVIDENCE = 'read the serving utility’s hosting-capacity map at the feeder (portal link above) and save the screenshot with date — mapped voltage is not capacity';
+  /* A BATTERY IS SIZED ON THE LOAD SIDE where the national door judged it there (2026-12-29, Tommy, asked whether
+     the other tools should judge a battery on net load as the Site Finder does: "Yes, use net load").
+     ev.hosting.sized === 'load' says so; kw is then the room on that side, and exportKw / exportState what the
+     generation side has left to send back (none | limited | full | open | unknown); `restricted`: the utility's
+     own restriction on new DER binds there. The generation side is said as a condition of the row, never as
+     its verdict. */
+  function kwTxt(n) { return Math.round(n).toLocaleString('en-US') + ' kW'; }
   function ckHosting(ev) {
     var h = ev.hosting;
     if (!h) return open(HOST_EVIDENCE);
     if (!h.read) { var o = open(HOST_EVIDENCE); o.value = 'Verify'; o.note = (h.words || 'No hosting capacity figure was read from the utility’s own feed at this point.') + ' ' + o.note; return o; }
-    if (measured(h.kw) && h.kw <= 0) return risk(h.words, 'The utility publishes no remaining capacity here. Its figure, not a study result: ask the utility what an upgrade takes.');
+    var tail = (h.unsure ? ' More than one utility is mapped here, so confirm the serving utility with a bill.' : '') + ' NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.';
+    if (h.sized === 'load' && measured(h.kw)) {
+      if (h.kw > 0) return conditional(h.words, 'A battery is sized on the load side: about ' + kwTxt(h.kw) + ' of room at this point. ' +
+        (h.exportState === 'none' ? 'The generation side has no room: a battery that does not export, or limits its export, fits the load side; exporting to the grid needs the utility’s study.'
+          : (measured(h.exportKw) && h.exportKw > 0 ? 'The generation side has about ' + kwTxt(h.exportKw) + ' of room to send power back; more than that needs the utility’s study.'
+          : 'No generation figure was read for this circuit, so exporting to the grid needs the utility’s study.')) +
+        /* the utility's own restriction on new DER binds: whether it also holds a battery that never exports is the utility's to say */
+        (h.restricted === true ? ' The utility restricts new DER on this circuit: ask it whether that also holds a battery that does not export.' : '') + tail);
+      if (measured(h.loadKw) && h.loadKw > 0) return conditional(h.words, 'The load side, which a battery is sized on, is published here and the load already queued takes it: ask the utility what a place in that queue or an upgrade takes.' + tail);
+    }
+    if (measured(h.kw) && h.kw <= 0) {
+      /* ONE SIDE AT ZERO IS NOT "NO REMAINING CAPACITY" (2026-12-29, Tommy, of ComEd's F575: 790 kW of net load
+         capacity beside no net generation capacity read here as a risk with nothing left). `kw` is the smaller
+         of the two sides; where the utility publishes capacity on either one the row says which, and what the
+         other side takes. Only a circuit with nothing published on any side is the risk. */
+      var load = measured(h.loadKw) && h.loadKw > 0, gen = measured(h.genKw) && h.genKw > 0;
+      if (load || gen) return conditional(h.words, (load
+        ? 'The utility publishes capacity on the load side, which a battery charges from, and none on the generation side: a battery that does not export, or limits its export, fits the load side; exporting to the grid needs the utility’s study.'
+        : 'The utility publishes capacity on the generation side and none on the load side: charging from the grid needs the utility’s study.')
+        + (h.unsure ? ' More than one utility is mapped here, so confirm the serving utility with a bill.' : '') + ' NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.');
+      return risk(h.words, 'The utility publishes no remaining capacity here. Its figure, not a study result: ask the utility what an upgrade takes.');
+    }
     return conditional(h.words, 'The utility’s own published figure at this point' + (h.unsure ? '; more than one utility is mapped here, so confirm the serving utility with a bill' : '') + '. NOT confirmed capacity: a will-serve letter or a study is. Save the utility’s map with the date.');
   }
   function ckUtility(ev) {

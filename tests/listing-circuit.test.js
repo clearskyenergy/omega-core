@@ -100,6 +100,217 @@ test('a reading: what is kept, what it lays on a row, and what is never kept or 
   var rows=[row];assert.equal(LC.overlay(rows,{}),rows,'no readings: the same rows');assert.equal(LC.overlay(rows,{'crexi:1':rd})[0].nameplate,3130);
 });
 
+/* "Use net load" (2026-12-29, Tommy, of 939 Bunker Hill Rd on ComEd's H321: 0 kW of net generation capacity beside
+   2,810 kW of net load capacity read as a 0 kW circuit). The door answers a battery with the smaller side less the
+   queue; a ComEd listing's figure is the load side as published, and its queue is not taken off it. */
+test('a ComEd reading sizes the battery on the load side; a utility that publishes no load side keeps the door\'s own net figure',function(){
+  function h321(o){o=o||{};var a=read(41.771977,-90.227478,{key:o.key||'comed',display:o.display||'ComEd',kw:0,queued:34.18,net:0});
+    a.circuits=[Object.assign({id:'H321',ledgerId:o.ledgerId||'H321',substation:'S0662',publishedKw:0,queuedKw:34.18,queueNetted:false,basis:'storage',genKw:0,loadKw:2810,storageKw:0,distanceM:12},o.circuit||{})];return a;}
+  var site={id:'crexi:h',lat:41.77198,lon:-90.22748,state:'IL',addr:'939 Bunker Hill Rd'};
+  var rd=LC.reading(h321(),'2026-12-29T10:00:00.000Z');assert.equal(LC.valid(rd),true);assert.equal(rd.utilityKey,'comed');assert.equal(rd.circuit.loadKw,2810);assert.equal(rd.circuit.publishedKw,0);
+  var laid=LC.applyTo(site,rd);
+  assert.equal(laid.feederId,'H321','ComEd\'s ledger key is the bare feeder');assert.equal(laid.sub,'S0662');
+  assert.equal(laid.nameplate,2810,'the net load capacity, as ComEd\'s map prints it: it was 0');assert.equal(laid.queue,0,'the queue is generation waiting to connect: not taken off the load side');
+  assert.equal(laid.circuit.sized,'load','the row says which published figure its nameplate is');assert.equal(laid.circuit.status,'attributed');assert.equal(laid.circuit.utilityKey,'comed');
+  assert.equal(laid.circuit.queuedKw,rd.circuit.queuedKw,'the queue as published still rides on the row');assert.ok(laid.circuit.queuedKw>=34&&laid.circuit.queuedKw<=34.18);
+  assert.equal(laid.published.EV_HC_kW,2810);assert.equal(laid.published.PV_HC_kW,0);assert.equal(laid.published.BESS_HC,0,'both sides and the both-ways figure stay on the record');assert.equal(laid.published.Feeder_Q,rd.circuit.queuedKw);
+  /* a stored reading needs no second read: the rule is applied where the reading is laid over the row */
+  assert.equal(LC.overlay([site],{'crexi:h':rd})[0].nameplate,2810);
+  /* the same figures from a utility that is not on the list (it publishes generation only): the door's own answer, as before */
+  var other=LC.applyTo(site,LC.reading(h321({key:'dominion',display:'Dominion Energy',ledgerId:'dominion:H321'}),'T'));
+  assert.equal(other.nameplate,0);assert.equal(other.queue,0);assert.equal(other.circuit.sized,'');assert.equal(other.circuit.gen,undefined);assert.equal(other.circuit.loadPending,undefined);
+  var netted=LC.applyTo(site,LC.reading(read(41.771977,-90.227478,{kw:3130,net:2900,queued:230}),'T'));
+  assert.equal(netted.nameplate,3130);assert.equal(netted.queue,230,'published less the door\'s net figure');assert.equal(netted.circuit.sized,'');
+  /* ComEd with no load side published: the figure before the rule, and the row does not claim the load side */
+  var blank=LC.applyTo(site,LC.reading(h321({circuit:{loadKw:null,publishedKw:600,storageKw:600,genKw:600,queuedKw:100}}),'T'));
+  assert.equal(blank.circuit.sized,'');assert.equal(blank.nameplate,600);
+  /* a load side of zero is a figure: nothing to charge from, whatever generation has */
+  var w109=LC.applyTo(site,LC.reading(h321({circuit:{id:'W109',ledgerId:'W109',loadKw:0,genKw:232,storageKw:232,publishedKw:232,queuedKw:0}}),'T'));
+  assert.equal(w109.nameplate,0);assert.equal(w109.circuit.sized,'load');assert.equal(w109.published.PV_HC_kW,232);
+  /* ComEd's both-ways figure and what its queue leaves on the generation side ride beside the load figure */
+  assert.deepEqual(laid.circuit.gen,{kw:0,leftKw:0,queuedKw:rd.circuit.queuedKw,queue:'subtract'},'read off a reading kept before the sides were');
+  assert.equal(LC.loadSized('comed'),true);assert.equal(LC.loadSized('dominion'),false);assert.equal(LC.loadSized(''),false);assert.equal(LC.loadSized(null),false);
+});
+
+/* "Extend to others first" (2026-12-29, Tommy, asked whether to put the other utilities that publish a load side on
+   ComEd's rule before anything shipped). */
+test('the list of utilities sized on the load side is the registry\'s: every wired utility that publishes one, and no other',function(){
+  var reg=HS.ENTRIES.filter(function(e){return e.status==='verified'&&e.publishes&&e.publishes.load;}).map(function(e){return e.key;});
+  assert.deepEqual(LC.LOAD_SIZED.slice().sort(),reg.slice().sort(),'a utility wired with a load side is read for what that side is, then added here on purpose');
+  assert.equal(LC.LOAD_SIZED.length,25);
+  ['potomac-edison','smeco','dominion','consumers','duke-carolinas','duke-progress','ngrid-ma','ri-energy'].forEach(function(k){
+    var e=HS.byKey(k);assert.ok(e&&e.status==='verified'&&!e.publishes.load,k+' publishes generation only');assert.equal(LC.loadSized(k),false);});
+  LC.LOAD_WHOLE.forEach(function(k){assert.ok(LC.loadSized(k),k);});LC.LOAD_APART.forEach(function(k){assert.ok(LC.LOAD_WHOLE.indexOf(k)>=0,k);});
+  /* which of them answer a battery question with no load side on it: exactly those the door is asked a second time for */
+  var apart=reg.filter(function(k){var e=HS.byKey(k),specs=[e].concat(e.fallback?[e.fallback]:[]);
+    return specs.every(function(sp){var st=HS.layersFor(sp,'storage'),ld=HS.layersFor(sp,'load');
+      if((sp.kind||e.kind)==='envelio')return false;
+      /* a storage question that reads charge and discharge reads the charging side (Rockland, United Illuminating) */
+      var charges=st.some(function(l){return /charge/i.test(String(l.read&&l.read.name||''));});
+      return ld.length>0&&!charges&&!ld.some(function(l){return st.indexOf(l)>=0;});});});
+  assert.deepEqual(apart.sort(),LC.LOAD_APART.slice().sort(),'FirstEnergy Ohio\'s three: a battery map, a generation map and a load map, each with its own feeder for a cell');
+  /* which have a load side that is a range or has a queue of its own: read off the registry's own readers */
+  assert.ok(LC.signature().indexOf(LC.REG)>=0&&/:load1$/.test(LC.signature()),'a finished set is walked once more for the rule');
+});
+
+/* The door's answer with each side whole beside it (hosting-sources.js sidesOf), as run() gives it. */
+function sided(key,display,c,o){o=o||{};var lat=o.lat==null?39.7029:o.lat,lng=o.lng==null?-75.1118:o.lng,a=read(lat,lng,{key:key,display:display});
+  a.territory={candidates:[{display:display,name:display,eiaId:1,registryKey:key}],confident:true};a.utility={key:key,display:display,eiaId:1};a.mode=o.mode||'storage';
+  a.source=Object.assign({key:key,label:display+'\'s published hosting capacity',grain:'line-section',addressResolved:true,distanceM:23,refreshed:'2026-12-18',layer:'L'},o.source||{});
+  if(c===null){a.coverage='none-here';a.circuits=[];a.best=null;a.body=null;a.source=null;a.verdict={verdict:{key:'study'},circuit:{}};return a;}
+  a.circuits=[Object.assign({substation:'',queueNetted:false,genKw:null,loadKw:null,storageKw:null,distanceM:23},c)];a.best=0;
+  a.verdict={verdict:{key:'unsized'},circuit:{netKw:o.net==null?c.publishedKw:o.net}};a.body=Object.assign({grain:''},o.body||{});return a;}
+function side(kw,o){return Object.assign({kw:kw,band:null,queuedKw:null,queue:null},o||{});}
+function gside(kw,o){return Object.assign({kw:kw,band:null,queuedKw:null,queue:null,capKw:null,capNote:null},o||{});}
+var AT='2026-12-29T10:00:00.000Z';
+function lay(a,la,row){var rd=LC.reading(a,AT,la);return {rd:rd,row:LC.applyTo(row||{id:'crexi:x',lat:a.point.lat,lon:a.point.lng},rd)};}
+
+test('a battery is sized on the load side its utility publishes: the queue, a restriction and a range each stay on the side they belong to',function(){
+  /* Atlantic City Electric, Glassboro: 3,363 kW of generation with 2,438 kW queued and a 50 kW restriction on new DER;
+     5,860 kW of load. The door's battery answer is 50 kW. */
+  var ace=lay(sided('ace','Atlantic City Electric',{id:'NJ0748',ledgerId:'ace:NJ0748',substation:'Glassboro',publishedKw:50,queuedKw:2438,queueNetted:true,basis:'storage',genKw:50,loadKw:5860,storageKw:50,
+    sides:{load:side(5860),gen:gside(3363,{queuedKw:2438,queue:'subtract',capKw:50,capNote:'restricted to 50 kW of new DER (category C)'}),own:false}}));
+  assert.equal(LC.valid(ace.rd),true);assert.deepEqual(ace.rd.circuit.ls,{kw:5860});assert.deepEqual(ace.rd.circuit.gs,{kw:3363,q:2438,qm:'subtract',cap:50,note:'restricted to 50 kW of new DER (category C)'});assert.equal(ace.rd.circuit.own,undefined);
+  assert.equal(ace.row.feederId,'ace:NJ0748');assert.equal(ace.row.nameplate,5860,'the load side as published: it was 50');assert.equal(ace.row.queue,0,'the queue is generation waiting to connect');
+  assert.equal(ace.row.circuit.sized,'load');assert.equal(ace.row.circuit.basis,'storage');assert.equal(ace.row.circuit.loadQueuedKw,null,'no queue of load is published: null, never 0');assert.equal(ace.row.circuit.loadQueue,'');
+  assert.deepEqual(ace.row.circuit.gen,{kw:3363,leftKw:50,queuedKw:2438,queue:'subtract',capKw:50,note:'restricted to 50 kW of new DER (category C)',capBinds:true},'the generation side: as published, its queue, what the restriction leaves');
+  assert.equal(ace.row.circuit.both,null,'the smaller of the two sides is not a figure of the utility\'s own');
+  assert.deepEqual(ace.row.published,{FEEDER:'NJ0748',SS_N:'Glassboro',BESS_HC:50,PV_HC_kW:3363,EV_HC_kW:5860,Feeder_Q:2438,BUFF_DIST:75},'the record carries generation as PUBLISHED, before the restriction');
+  assert.deepEqual(ace.row.circuit.verify,[]);
+  /* a restriction that does not bind is still said, and what the queue leaves stands */
+  var loose=lay(sided('delmarva','Delmarva Power',{id:'DE0722',ledgerId:'delmarva:DE0722',publishedKw:925,queuedKw:2438,basis:'storage',genKw:3363,loadKw:5030,storageKw:3363,
+    sides:{load:side(5030),gen:gside(3363,{queuedKw:2438,queue:'subtract',capKw:4000,capNote:'restricted to 4000 kW of new DER (category A)'}),own:false}},{net:925}));
+  assert.equal(loose.row.nameplate,5030);assert.equal(loose.row.circuit.gen.leftKw,925);assert.equal(loose.row.circuit.gen.capKw,4000);assert.equal(loose.row.circuit.gen.capBinds,undefined);
+  /* generation all taken by its queue (the H321 of any utility that subtracts one): the door says 0, the load side is whole */
+  var taken=lay(sided('pepco','Pepco',{id:'14859',ledgerId:'pepco:14859',publishedKw:500,queuedKw:800,basis:'storage',genKw:500,loadKw:3130,storageKw:500,sides:{load:side(3130),gen:gside(500,{queuedKw:800,queue:'subtract'}),own:false}},{net:0}));
+  assert.equal(taken.row.nameplate,3130);assert.equal(taken.row.queue,0);assert.equal(taken.row.circuit.gen.leftKw,0);assert.equal(taken.row.circuit.gen.queuedKw,800);
+  /* a queue the utility already took off its figure (PSE&G) and a feeder's queue shown beside a section's figure (PG&E) leave the figure as published */
+  var netted=lay(sided('pseg','PSE&G',{id:'',ledgerId:'pseg:@40.486,-74.452',publishedKw:1270,queuedKw:54,queueNetted:true,basis:'storage',genKw:4573,loadKw:1270,storageKw:1270,sides:{load:side(1270),gen:gside(4573,{queuedKw:54,queue:'netted'}),own:false}}));
+  assert.equal(netted.row.nameplate,1270);assert.deepEqual(netted.row.circuit.gen,{kw:4573,leftKw:4573,queuedKw:54,queue:'netted'});
+  var ctx=lay(sided('pge','PG&E',{id:'F1',ledgerId:'pge:F1',publishedKw:125,queuedKw:null,basis:'storage',genKw:125,loadKw:409,storageKw:125,sides:{load:side(409),gen:gside(125,{queuedKw:4022,queue:'context'}),own:false}}));
+  assert.equal(ctx.row.nameplate,409);assert.deepEqual(ctx.row.circuit.gen,{kw:125,leftKw:125,queuedKw:4022,queue:'context'});assert.equal(ctx.row.published.Feeder_Q,4022,'said beside, whatever its rule');
+  /* A RANGE on the load side: its low end, and the range rides on the row. BGE, where load is the smaller side and where it is not. */
+  var lb={minKw:1909,maxKw:6746,text:'1,909 kW to 6,746 kW across this grid cell'},gb={minKw:4251,maxKw:8956,text:'4,251 kW to 8,956 kW across this grid cell'};
+  var bge=lay(sided('bge','BGE',{id:'',name:'BGE grid block T1',ledgerId:'bge:16RT756',publishedKw:1909,queuedKw:null,basis:'storage',genKw:4251,loadKw:1909,storageKw:1909,band:lb,sides:{load:side(1909,{band:lb}),gen:gside(4251,{band:gb}),own:false}},{source:{addressResolved:false,grain:'grid-cell'}}));
+  assert.equal(bge.row.nameplate,1909);assert.deepEqual(bge.row.circuit.band,{lo:1909,hi:6746,t:lb.text});assert.deepEqual(bge.row.circuit.verify,['feeder','range']);assert.deepEqual(bge.row.circuit.gen.band,{lo:4251,hi:8956,t:gb.text});
+  var gsm={minKw:300,maxKw:900,text:'300 kW to 900 kW across this grid cell'};
+  var bge2=lay(sided('bge','BGE',{id:'',name:'BGE grid block T2',ledgerId:'bge:16RT757',publishedKw:300,queuedKw:null,basis:'storage',genKw:300,loadKw:1909,storageKw:300,band:gsm,sides:{load:side(1909,{band:lb}),gen:gside(300,{band:gsm}),own:false}},{source:{addressResolved:false,grain:'grid-cell'}}));
+  assert.equal(bge2.row.nameplate,1909,'generation is the smaller side: the row still stands on load');assert.deepEqual(bge2.row.circuit.band,{lo:1909,hi:6746,t:lb.text},'and carries the LOAD side\'s range, which the door\'s one figure did not');
+  /* a range on the generation side only (DTE: "1,000 kW or more") is not the row's range */
+  var dte=lay(sided('dte','DTE Electric',{id:'1739836',ledgerId:'dte:1739836',publishedKw:1000,queuedKw:null,basis:'storage',genKw:1000,loadKw:2400,storageKw:1000,band:{minKw:1000,maxKw:null,text:'1,000 kW or more'},
+    sides:{load:side(2400),gen:gside(1000,{band:{minKw:1000,maxKw:null,text:'1,000 kW or more'},queuedKw:0,queue:'context'}),own:false}}));
+  assert.equal(dte.row.nameplate,2400);assert.equal(dte.row.circuit.band,null);assert.deepEqual(dte.row.circuit.verify,[],'a figure, not the low end of a range');assert.deepEqual(dte.row.circuit.gen.band,{lo:1000,hi:null,t:'1,000 kW or more'});
+  /* A QUEUE OF LOAD. Duke Energy Ohio shows its queue beside the figure; nothing comes off. */
+  var db2={minKw:900,maxKw:2700,text:'900 kW to 2,700 kW across this grid cell'};
+  var duke=lay(sided('duke-ohio','Duke Energy Ohio',{id:'',ledgerId:'duke-ohio:@39.228,-84.388',substation:'DEER PARK',publishedKw:900,queuedKw:null,basis:'storage',genKw:5400,loadKw:900,storageKw:900,band:db2,
+    sides:{load:side(900,{band:db2,queuedKw:300,queue:'context'}),gen:gside(5400,{queuedKw:40,queue:'context'}),own:false}},{source:{addressResolved:false,grain:'grid-cell'}}));
+  assert.equal(duke.row.nameplate,900);assert.equal(duke.row.queue,0,'shown beside, not taken off');assert.equal(duke.row.circuit.loadQueuedKw,300);assert.equal(duke.row.circuit.loadQueue,'context');
+  assert.equal(duke.row.published.Load_Q,300,'a queue of load has its own name on the record');assert.equal(duke.row.published.Feeder_Q,40,'Feeder_Q is generation, as every reader takes it');
+  assert.ok(JSON.stringify(duke.rd.circuit).length<700,'the fullest reading is still small: '+JSON.stringify(duke.rd.circuit).length+' bytes');
+  /* charge and discharge (Rockland, United Illuminating): charging is the load side, with its own queue */
+  var ui=lay(sided('ui','United Illuminating',{id:'3625',ledgerId:'ui:3625',publishedKw:0,queuedKw:null,basis:'storage',genKw:6297,loadKw:0,storageKw:0,sides:{load:side(0,{queuedKw:150,queue:'context'}),gen:gside(6297,{queuedKw:0,queue:'context'}),own:false}}));
+  assert.equal(ui.row.nameplate,0,'no charging capacity is a figure');assert.equal(ui.row.circuit.sized,'load');assert.equal(ui.row.circuit.loadQueuedKw,150);assert.equal(ui.row.circuit.gen.leftKw,6297);assert.equal(ui.row.circuit.both,null);
+  /* load only (PECO, LADWP): the figure already was the load side, and says so now */
+  var peco=lay(sided('peco','PECO',{id:'',name:'152E6H7',ledgerId:'peco:152E6H7',publishedKw:3900,queuedKw:null,basis:'load',loadKw:3900,sides:{load:side(3900),gen:null,own:false}}));
+  assert.equal(peco.row.nameplate,3900);assert.equal(peco.row.circuit.sized,'load');assert.equal(peco.row.circuit.gen,null,'no generation side is published');assert.deepEqual(peco.row.published,{FEEDER:'',SS_N:'',EV_HC_kW:3900,BUFF_DIST:75});
+  /* a circuit with no load figure, from a utility that publishes one: the door's own figure, and the row does not claim the load side */
+  var genOnly=lay(sided('pepco','Pepco',{id:'9',ledgerId:'pepco:9',publishedKw:700,queuedKw:100,basis:'gen',genKw:700,sides:{load:null,gen:gside(700,{queuedKw:100,queue:'subtract'}),own:false}},{net:600}));
+  assert.equal(genOnly.rd.circuit.ls,null,'asked, and no load side on this circuit');assert.equal(genOnly.row.nameplate,700);assert.equal(genOnly.row.queue,100);assert.equal(genOnly.row.circuit.sized,'');assert.equal(genOnly.row.circuit.loadPending,undefined);assert.equal(LC.unsized(genOnly.rd),false);
+});
+
+test('a side whose map did not answer is never "none published", and a stand-in map without the load side is asked again',function(){
+  var gen=sided('pepco','Pepco',{id:'14859',ledgerId:'pepco:14859',publishedKw:3130,queuedKw:null,basis:'load',loadKw:3130,sides:{load:side(3130),gen:null,own:false}},{body:{sideUnanswered:true}});
+  assert.equal(LC.storable(gen),false,'never kept');var g=lay(gen);
+  assert.equal(g.rd.circuit.un,'gen');assert.equal('gs' in g.rd.circuit,false);assert.equal(g.row.nameplate,3130);assert.equal(g.row.circuit.sized,'load');assert.equal(g.row.circuit.gen,null);assert.equal(g.row.circuit.genUnanswered,true,'the card says its generation side did not answer');
+  var load=sided('pepco','Pepco',{id:'14859',ledgerId:'pepco:14859',publishedKw:900,queuedKw:100,basis:'gen',genKw:900,sides:{load:null,gen:gside(900,{queuedKw:100,queue:'subtract'}),own:false}},{body:{sideUnanswered:true},net:800});
+  assert.equal(LC.storable(load),false);var l=lay(load);
+  assert.equal(l.rd.circuit.un,'load');assert.equal('ls' in l.rd.circuit,false);assert.equal(l.row.nameplate,900,'the door\'s own figure, for now');assert.equal(l.row.circuit.sized,'');assert.equal(l.row.circuit.loadPending,true);
+  /* Eversource's legacy map carries no load side. Read because the navigator FAILED: pending, kept, and asked again. Read because the navigator has no parcel here: generation only, here. */
+  function legacy(after){return sided('eversource-ma','Eversource (Massachusetts)',{id:'12-34',ledgerId:'eversource-ma:12-34',publishedKw:5000,queuedKw:null,basis:'gen',genKw:5000,sides:{load:null,gen:gside(5000),own:false}},
+    {lat:42.4501,lng:-73.2454,source:{afterFailure:after,label:'Eversource (Massachusetts)\'s published hosting capacity, from the legacy circuit map'}});}
+  var failed=lay(legacy(true));assert.equal(LC.storable(legacy(true)),true);assert.equal(failed.rd.circuit.un,'load');assert.equal(failed.row.circuit.loadPending,true);assert.equal(failed.row.circuit.sized,'');assert.equal(LC.unsized(failed.rd),true);
+  var empty=lay(legacy(false));assert.equal(empty.rd.circuit.un,undefined);assert.equal(empty.rd.circuit.ls,null);assert.equal(empty.row.circuit.loadPending,undefined);assert.equal(LC.unsized(empty.rd),false);
+});
+
+test('FirstEnergy Ohio publishes the load side on a map of its own: the door is asked its load question beside, and the row stands on the load map\'s circuit',function(){
+  var P={lat:41.0814,lng:-81.519};
+  function batt(c){return sided('ohio-edison','Ohio Edison',c===null?null:Object.assign({id:'AETNA # COLLEGE',ledgerId:'ohio-edison:AETNA # COLLEGE',substation:'AETNA',publishedKw:160,queuedKw:610,basis:'storage',storageKw:160,distanceM:0,refreshed:'2026-12-18',
+    sides:{load:null,gen:null,own:true}},c||{}),Object.assign({net:0,source:{addressResolved:false,grain:'grid-cell',distanceM:0}},P));}
+  function loadMap(c,o){return sided('ohio-edison','Ohio Edison',c===null?null:Object.assign({id:'CARROLL # BEACON JOURNAL',ledgerId:'ohio-edison:CARROLL # BEACON JOURNAL',substation:'CARROLL',publishedKw:2780,queuedKw:0,basis:'load',loadKw:2780,distanceM:0,refreshed:'2026-12-18',
+    sides:{load:side(2780,{queuedKw:0,queue:'subtract'}),gen:null,own:false}},c||{}),Object.assign({mode:'load',source:{addressResolved:false,grain:'grid-cell',distanceM:0}},P,o||{}));}
+  assert.equal(LC.asksLoad(batt()),true);assert.equal(LC.asksLoad(batt(null)),true,'a battery map with nothing here: the load map may still have a figure');
+  assert.equal(LC.asksLoad(sided('pepco','Pepco',{id:'1',ledgerId:'pepco:1',publishedKw:1,basis:'storage'})),false,'every other utility answers with its load side on the same reading');
+  assert.equal(LC.asksLoad(Object.assign(batt(),{coverage:'unreachable'})),false,'an answer that is not kept is not worth a second lookup');
+  /* 1. the two maps name different feeders (Akron): the row is the load map's circuit, the battery map's rides beside */
+  var x=lay(batt(),loadMap());
+  assert.deepEqual(x.rd.circuit.ls,{kw:2780,q:0,qm:'subtract',id:'CARROLL # BEACON JOURNAL',lid:'ohio-edison:CARROLL # BEACON JOURNAL',sub:'CARROLL',d:0,on:'2026-12-18',ar:0});assert.equal(x.rd.circuit.own,1);
+  assert.equal(x.row.feederId,'ohio-edison:CARROLL # BEACON JOURNAL','the ledger is the wire the figure belongs to');assert.equal(x.row.sub,'CARROLL');assert.equal(x.row.nameplate,2780,'it was 160, less 610 queued: 0');assert.equal(x.row.queue,0);
+  assert.equal(x.row.circuit.sized,'load');assert.equal(x.row.circuit.basis,'load');assert.equal(x.row.circuit.id,'CARROLL # BEACON JOURNAL');assert.equal(x.row.circuit.gen,null);
+  assert.deepEqual(x.row.circuit.both,{kw:160,leftKw:0,queuedKw:610,queueNetted:false,other:true,id:'AETNA # COLLEGE',sub:'AETNA',name:''},'FirstEnergy\'s own battery figure, on the feeder its battery map names');
+  assert.deepEqual(x.row.published,{FEEDER:'CARROLL # BEACON JOURNAL',SS_N:'CARROLL',BUFF_DIST:0,EV_HC_kW:2780,Load_Q:0},'nothing of the other feeder is on this circuit\'s record');
+  assert.deepEqual(x.row.circuit.verify,['feeder'],'a grid cell\'s figure');assert.equal(LC.unsized(x.rd),false);
+  /* 2. both maps name one feeder (Toledo), and load is waiting in the queue: FirstEnergy's rule takes a queue off, so it comes off the load side */
+  var same={id:'DETROIT AVENUE # 1257DT',ledgerId:'ohio-edison:DETROIT AVENUE # 1257DT',substation:'DETROIT AVENUE'};
+  var t=lay(sided('ohio-edison','Ohio Edison',Object.assign({publishedKw:1660,queuedKw:10,basis:'storage',storageKw:1660,sides:{load:null,gen:null,own:true}},same),Object.assign({net:1650,source:{addressResolved:false,grain:'grid-cell'}},P)),
+    loadMap(Object.assign({publishedKw:5000,queuedKw:200,loadKw:5000,sides:{load:side(5000,{queuedKw:200,queue:'subtract'}),gen:null,own:false}},same),{net:4800}));
+  assert.equal(t.row.feederId,'ohio-edison:DETROIT AVENUE # 1257DT');assert.equal(t.row.nameplate,5000);assert.equal(t.row.queue,200,'load in queue comes off the load side');assert.equal(t.row.circuit.basis,'storage');
+  assert.equal(t.row.circuit.loadQueuedKw,200);assert.equal(t.row.circuit.loadQueue,'subtract');assert.deepEqual(t.row.circuit.both,{kw:1660,leftKw:1650,queuedKw:10,queueNetted:false});
+  assert.deepEqual(t.row.published,{FEEDER:'DETROIT AVENUE # 1257DT',SS_N:'DETROIT AVENUE',BESS_HC:1660,Feeder_Q:10,BUFF_DIST:75,EV_HC_kW:5000,Load_Q:200});
+  /* 3. only the load map has a figure here: the circuit is the load map's */
+  var only=lay(batt(null),loadMap());
+  assert.equal(only.rd.coverage,'read');assert.equal(only.rd.circuit.basis,'load');assert.equal(only.row.feederId,'ohio-edison:CARROLL # BEACON JOURNAL');assert.equal(only.row.nameplate,2780);assert.equal(only.row.circuit.sized,'load');assert.equal(only.row.circuit.both,null);assert.equal(LC.valid(only.rd),true);
+  /* 4. only the battery map has one: the door's own figure, and the load map was asked (no figure there) */
+  var none2=lay(batt(),loadMap(null));
+  assert.equal(none2.rd.circuit.ls,null);assert.equal(none2.row.feederId,'ohio-edison:AETNA # COLLEGE');assert.equal(none2.row.nameplate,160);assert.equal(none2.row.queue,160);assert.equal(none2.row.circuit.sized,'');assert.equal(none2.row.circuit.loadPending,undefined);assert.equal(LC.unsized(none2.rd),false);
+  /* 5. the load map did not answer: the battery map's figure for now, said to be waiting, and asked again */
+  [null,Object.assign(loadMap(),{coverage:'unreachable',circuits:[],best:null}),undefined].forEach(function(la){var w=lay(batt(),la);
+    assert.equal('ls' in w.rd.circuit,false);assert.equal(w.row.nameplate,160);assert.equal(w.row.circuit.sized,'');assert.equal(w.row.circuit.loadPending,true);assert.equal(LC.unsized(w.rd),true);});
+  /* 6. neither map has a figure: asked once; a load map that did not answer leaves the listing to be asked again */
+  var neither=LC.reading(batt(null),AT,loadMap(null));assert.equal(neither.circuit,null);assert.equal(neither.lm,1);assert.equal(LC.unsized(neither),false);assert.equal(LC.valid(neither),true);
+  var half=LC.reading(batt(null),AT,null);assert.equal(half.circuit,null);assert.equal(half.lm,undefined);assert.equal(LC.unsized(half),true);
+  /* 7. a load answer that is not this utility's, or not this point's, is no answer */
+  var foreign=loadMap();foreign.utility={key:'cei',display:'The Illuminating Company'};assert.equal('ls' in LC.reading(batt(),AT,foreign).circuit,false);
+  assert.equal('ls' in LC.reading(batt(),AT,loadMap(undefined,{lat:41.2})).circuit,false);
+  /* 8. a load answer handed to a utility that is not asked one changes nothing */
+  var pp=sided('pepco','Pepco',{id:'1',ledgerId:'pepco:1',publishedKw:500,basis:'storage',genKw:500,loadKw:900,storageKw:500,sides:{load:side(900),gen:gside(500),own:false}},P);
+  assert.deepEqual(LC.reading(pp,AT,loadMap()).circuit,LC.reading(pp,AT).circuit);
+});
+
+test('a reading kept before the sides were: sized on the load side at once where that side is one figure, and read again where it is not',function(){
+  function old(key,display,c,net){var a=sided(key,display,c,{net:net});delete a.circuits[0].sides;return lay(a);}
+  /* Ameren Illinois: 500 kW of generation, 3,660 kW of load */
+  var am=old('ameren-il','Ameren Illinois',{id:'K94601',ledgerId:'ameren-il:K94601',publishedKw:500,queuedKw:null,basis:'storage',genKw:500,loadKw:3660,storageKw:500});
+  assert.equal('ls' in am.rd.circuit,false);assert.equal(am.row.nameplate,3660);assert.equal(am.row.queue,0);assert.equal(am.row.circuit.sized,'load');assert.deepEqual(am.row.circuit.gen,{kw:500,leftKw:500,queuedKw:null,queue:''});assert.equal(LC.unsized(am.rd),false,'nothing more to read');
+  /* a utility that subtracts its queue: generation the smaller side (the door's net IS what is left on it) ... */
+  var a=old('pepco','Pepco',{id:'1',ledgerId:'pepco:1',publishedKw:1000,queuedKw:400,basis:'storage',genKw:1000,loadKw:3000,storageKw:1000},600);
+  assert.equal(a.row.nameplate,3000);assert.deepEqual(a.row.circuit.gen,{kw:1000,leftKw:600,queuedKw:400,queue:'subtract'});
+  /* ... load the smaller side, the queue leaving more than it (the door subtracted nothing) ... */
+  var c=old('pepco','Pepco',{id:'1',ledgerId:'pepco:1',publishedKw:3000,queuedKw:4000,queueNetted:true,basis:'storage',genKw:10000,loadKw:3000,storageKw:3000},3000);
+  assert.equal(c.row.nameplate,3000);assert.equal(c.row.queue,0);assert.deepEqual(c.row.circuit.gen,{kw:10000,leftKw:6000,queuedKw:4000,queue:'subtract'});
+  /* ... and a restriction that bound: the reading holds only the restricted figure, and the door's net is what is left */
+  var r=old('ace','Atlantic City Electric',{id:'NJ0748',ledgerId:'ace:NJ0748',publishedKw:50,queuedKw:2438,queueNetted:true,basis:'storage',genKw:50,loadKw:5860,storageKw:50},50);
+  assert.equal(r.row.nameplate,5860);assert.deepEqual(r.row.circuit.gen,{kw:50,leftKw:50,queuedKw:2438,queue:'subtract'},'never 50 less 2,438');
+  var n=old('pseg','PSE&G',{id:'',ledgerId:'pseg:@1,2',publishedKw:1270,queuedKw:54,queueNetted:true,basis:'storage',genKw:4573,loadKw:1270,storageKw:1270},1270);
+  assert.deepEqual(n.row.circuit.gen,{kw:4573,leftKw:4573,queuedKw:54,queue:'netted'});
+  /* a figure that already was the load side: itself, with its own range (LADWP) */
+  var la=old('ladwp','LADWP',{id:'',name:'DS-1',ledgerId:'ladwp:DS-1',publishedKw:7500,queuedKw:null,basis:'load',loadKw:7500,band:{minKw:7500,maxKw:null,text:'>7500'}});
+  assert.equal(la.row.nameplate,7500);assert.equal(la.row.circuit.sized,'load');assert.deepEqual(la.row.circuit.band,{lo:7500,hi:null,t:'>7500'});assert.equal(la.row.circuit.gen,null);
+  /* BGE's load side may be a range this reading does not hold (generation was the smaller side): the door's figure, said to be waiting, read again */
+  var b=old('bge','BGE',{id:'',name:'T1',ledgerId:'bge:T1',publishedKw:1000,queuedKw:null,basis:'storage',genKw:1000,loadKw:1909,storageKw:1000});
+  assert.equal(b.row.nameplate,1000);assert.equal(b.row.circuit.sized,'');assert.equal(b.row.circuit.loadPending,true);assert.equal(LC.unsized(b.rd),true);
+  /* ... but where its figure already was the load side, there is nothing more to learn */
+  var b2=old('jcpl','JCP&L',{id:'',ledgerId:'jcpl:@1,2',publishedKw:0,queuedKw:null,basis:'load',loadKw:0,band:{minKw:0,maxKw:100,text:'Less than 100 kW AC'}});
+  assert.equal(b2.row.circuit.sized,'load');assert.deepEqual(b2.row.circuit.band,{lo:0,hi:100,t:'Less than 100 kW AC'});assert.equal(LC.unsized(b2.rd),false);
+  /* the background pass comes back for exactly those, a day after they were taken */
+  var now=Date.parse('2026-12-31T12:00:00Z');
+  function row2(id,st){return {id:id,lat:39.7029,lon:-75.1118,state:st,geocode:{status:'matched'}};}
+  function at(rd,when){return Object.assign({},rd,{at:when});}
+  var due=LC.due([row2('bge-old','MD'),row2('bge-today','MD'),row2('pepco-old','MD'),row2('bge-whole','MD')],
+    {'bge-old':at(b.rd,'2026-12-29T10:00:00.000Z'),'bge-today':at(b.rd,'2026-12-31T08:00:00.000Z'),'pepco-old':at(a.rd,'2026-12-29T10:00:00.000Z'),
+     'bge-whole':at(lay(sided('bge','BGE',{id:'',name:'T1',ledgerId:'bge:T1',publishedKw:1000,queuedKw:null,basis:'storage',genKw:1000,loadKw:1909,storageKw:1000,sides:{load:side(1909),gen:gside(1000),own:false}})).rd,'2026-12-29T10:00:00.000Z')},now);
+  assert.deepEqual(due.map(function(x){return x.id;}),['bge-old'],'a reading that cannot be sized on the load side yet is read again; one that can, and one read today, wait');
+});
+
 test('the background pass reads only states whose wired utilities are all on the allowlist, and comes back to what is stale or unanswered',function(){
   var states=LC.bulkStates();['DC','DE','IN','MD','MI','NC','NJ','OH','PA','VA'].forEach(function(st){assert.ok(states.indexOf(st)>=0,st+': every wired map there is on the allowlist');});
   /* 2026-12-10: BGE, PECO and Dominion are read, on the owner's decision */
@@ -194,7 +405,7 @@ function endpoint(db,door,ctx){
     if(n==='./_lib/parcel-locate')return require('../api/_lib/parcel-locate');
     if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');
     if(n==='./hosting-capacity')return {_helpers:{MODULES:['sitefinder'],PER_MINUTE:30,liveFetchJson:function(){throw Error('the live transport is never used here');},
-      run:async function(input){asked.push([input.lat,input.lng,input.mode]);var a=door(input.lat,input.lng);if(a instanceof Error)throw a;return a;}}};
+      run:async function(input){asked.push([input.lat,input.lng,input.mode]);var a=door(input.lat,input.lng,input.mode);if(a instanceof Error)throw a;return a;}}};
     if(n==='./_lib/package-access')return {withCaller:async function(c,mods){assert.deepEqual(Array.from(mods),['sitefinder']);if(!gate.ok)throw Object.assign(Error('Not on your plan'),{status:403});}};
     if(n==='./_lib/embed')return {rateLimit:function(key,per){gate.limited.push([key,per]);}};
     return C;
@@ -252,6 +463,55 @@ test('a map that did not answer is never kept: the listing still reads "not read
   var d=await h.post({action:'circuit',set:'voltus-md',id:'crexi:1'});
   assert.equal(d.stored,false);assert.equal(d.fields,null);assert.equal(d.answer.coverage,'unreachable');
   assert.equal((await h.post({action:'pins',set:'voltus-md'})).pins[0][6],0);
+});
+
+test('FirstEnergy Ohio through the catalogue: the card and the background pass ask the door twice for its listings and once for any other, and come back when the load map did not answer',async function(){
+  var db=fakeDB();
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'oh',set:'voltus-oh',label:'Ohio',network:'Voltus Battery Network'},
+    rows:[row(1,'OH',41.0814,-81.519),row(2,'OH',41.4048,-81.7229),row(3,'OH',39.228,-84.388),row(4,'OH',41.6639,-83.5552)]});
+  var loadDown=false;
+  function fe(lat,lng,mode){
+    var src={addressResolved:false,grain:'grid-cell',distanceM:0};
+    if(mode==='load'){
+      if(loadDown&&lat===41.4048)return Error('the load map timed out');
+      if(lat===41.6639)return sided('ohio-edison','Ohio Edison',null,{lat:lat,lng:lng,mode:'load'});
+      return sided('ohio-edison','Ohio Edison',{id:'CARROLL # BEACON JOURNAL',ledgerId:'ohio-edison:CARROLL # BEACON JOURNAL',substation:'CARROLL',publishedKw:2780,queuedKw:80,basis:'load',loadKw:2780,distanceM:0,refreshed:'2026-12-18',
+        sides:{load:side(2780,{queuedKw:80,queue:'subtract'}),gen:null,own:false}},{lat:lat,lng:lng,mode:'load',net:2700,source:src});}
+    if(lat===41.6639)return sided('ohio-edison','Ohio Edison',null,{lat:lat,lng:lng});
+    return sided('ohio-edison','Ohio Edison',{id:'AETNA # COLLEGE',ledgerId:'ohio-edison:AETNA # COLLEGE',substation:'AETNA',publishedKw:160,queuedKw:610,basis:'storage',storageKw:160,distanceM:0,refreshed:'2026-12-18',sides:{load:null,gen:null,own:true}},{lat:lat,lng:lng,net:0,source:src});}
+  var h=endpoint(db,function(lat,lng,mode){
+    if(lat===39.228){assert.equal(mode,'storage','Duke Energy Ohio answers a battery question with its load side on it');
+      return sided('duke-ohio','Duke Energy Ohio',{id:'',ledgerId:'duke-ohio:@39.228,-84.388',substation:'DEER PARK',publishedKw:900,queuedKw:null,basis:'storage',genKw:5400,loadKw:900,storageKw:900,sides:{load:side(900,{queuedKw:300,queue:'context'}),gen:gside(5400),own:false}},{lat:lat,lng:lng});}
+    return fe(lat,lng,mode);});
+  /* the card */
+  var d=await h.post({action:'circuit',set:'voltus-oh',id:'crexi:1'});
+  assert.deepEqual(h.asked,[[41.0814,-81.519,'storage'],[41.0814,-81.519,'load']],'the battery map, then the load map, at the listing\'s own point');
+  assert.deepEqual(h.gate.limited,[['hosting:u1',30]],'one gate, one count against the person\'s thirty a minute');
+  assert.equal(d.stored,true);assert.equal(d.fields.feederId,'ohio-edison:CARROLL # BEACON JOURNAL');assert.equal(d.fields.nameplate,2780);assert.equal(d.fields.queue,80,'load in queue, off the load side');
+  assert.equal(d.fields.circuit.sized,'load');assert.equal(d.fields.circuit.both.other,true);assert.equal(d.fields.circuit.both.id,'AETNA # COLLEGE');assert.equal(d.answer.mode,'storage','the answer handed to the page is still the battery answer');
+  var pin=(await h.post({action:'pins',set:'voltus-oh'})).pins[0];
+  assert.equal(pin[4],2700,'what is left of the load side: it was 0');assert.equal(pin[6],2);assert.equal(pin[9],1);assert.equal(pin[13],0);assert.equal(pin[14],null);assert.equal(pin[15],1,'the pin says its figure is the load side');assert.equal(pin[16],null,'no generation figure on this circuit');
+  var sheet=await h.post({action:'export',set:'voltus-oh'}),x=sheet.rows[0],col=function(n){return x[sheet.columns.indexOf(n)];};
+  assert.equal(col('Circuit'),'ohio-edison:CARROLL # BEACON JOURNAL');assert.equal(col('Published hosting capacity kW'),2780);assert.equal(col('Available kW'),2700);assert.equal(col('Queued kW'),'','Queued kW is generation; none is published on this circuit');
+  assert.match(col('Capacity read'),/load capacity, generation side not published; 80 kW of load in queue, taken off the capacity; the utility's own battery figure, both ways, 160 kW on AETNA # COLLEGE$/);
+  assert.doesNotMatch(col('Capacity read'),/net load|net generation/,'"net" is ComEd\'s word');
+  /* the background pass: the two listings not read yet, FirstEnergy's twice and Duke's once */
+  loadDown=true;h.asked.length=0;
+  var pass=await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000,concurrency:1});
+  assert.deepEqual(h.asked,[[41.4048,-81.7229,'storage'],[41.4048,-81.7229,'load'],[39.228,-84.388,'storage'],[41.6639,-83.5552,'storage'],[41.6639,-83.5552,'load']]);
+  assert.equal(pass.asked,3);assert.equal(pass.read,2);assert.equal(pass.none,1);assert.equal(pass.failed,0,'a load map that did not answer does not lose the battery map\'s figure');assert.equal(pass.done,true);
+  var rows=(await h.post({set:'voltus-oh'})).rows,by={};rows.forEach(function(r){by[r.id]=r;});
+  assert.equal(by['crexi:2'].nameplate,160);assert.equal(by['crexi:2'].circuit.sized,'');assert.equal(by['crexi:2'].circuit.loadPending,true,'the battery map\'s figure, said to be waiting for the load map');
+  assert.equal(by['crexi:3'].nameplate,900);assert.equal(by['crexi:3'].circuit.sized,'load');assert.equal(by['crexi:3'].circuit.loadQueuedKw,300);assert.equal(by['crexi:3'].queue,0);
+  assert.equal(by['crexi:4'].circuit.status,'none','neither map has a figure here');
+  var m=db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh');assert.equal(m.readsDone,true);assert.equal(m.readsWaiting,1,'one listing\'s load map has still to answer');assert.equal(m.readsFor,LC.signature());
+  /* not again today; tomorrow, when the load map answers, the listing moves onto the load map's circuit */
+  h.asked.length=0;assert.equal((await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000})).asked,0);
+  var held=await LC.load(db,'example.com','voltus-oh');held['crexi:2'].at=new Date(Date.now()-2*86400000).toISOString();await LC.saveMany(db,'example.com','voltus-oh',{'crexi:2':held['crexi:2']});
+  loadDown=false;var again=await h.H.readListings(db,'example.com',{set:'voltus-oh',budgetMs:5000});
+  assert.deepEqual(h.asked,[[41.4048,-81.7229,'storage'],[41.4048,-81.7229,'load']]);assert.equal(again.read,1);
+  var moved=(await h.post({set:'voltus-oh',id:'crexi:2'})).rows[0];assert.equal(moved.feederId,'ohio-edison:CARROLL # BEACON JOURNAL');assert.equal(moved.nameplate,2780);assert.equal(moved.circuit.sized,'load');
+  assert.equal(db.docs.get('toolData/example.com/tools/sitefinderCatalog__voltus-oh').readsWaiting,0);
 });
 
 test('the background pass reads every due listing the same way, moves past a map that did not answer, and marks nothing when nothing answers',async function(){

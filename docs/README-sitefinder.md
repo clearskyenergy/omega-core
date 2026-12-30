@@ -811,10 +811,49 @@ park.
    at the existing `target` stage. Existing county-PIN CRM rows are not merged
    speculatively into coordinate-keyed records.
 
-5. **Which hosting-capacity field is authoritative for a BESS claim?**
-   `BESS_HC` is used as nameplate. If load-side interconnection should net
-   against `PV_HC_kW` or the load figure instead, the `setFeeder` call in
-   `ingest()` is the single place to change it.
+5. **Resolved (2026-12-29): which hosting-capacity field a BESS claim rests
+   on.** ComEd's net load capacity, `EV_HC_kW`: the owner's call ("Use net
+   load"), asked after ComEd's H321 read 0 kW here beside 2,810 kW of net
+   load capacity on ComEd's own map. The queue is generation waiting to
+   connect and is not taken off the load side; where ComEd publishes no load
+   side the figure is `BESS_HC` less the queue, as it always was. Until that
+   day a claim rested on `BESS_HC`, the smaller of ComEd's net generation
+   capacity (`PV_HC_kW`) and its net load capacity. The card still says each
+   of the three figures under ComEd's own name (2026-12-23; it used to print
+   `BESS_HC` under "Estimated Net Load Capacity"), and what the generation
+   side has rides under the battery's figure, in amber where it is zero or
+   taken by the queue: a battery that discharges to the grid uses that side
+   too. The same day the rule was extended to every utility the registry
+   reads a load side from (25: `listing-circuit.js LOAD_SIZED`); a utility
+   that publishes generation only keeps its figure and says so. See
+   `docs/HOSTING-PJM.md`, seventh to ninth passes; the eighth carries what
+   the rule moves on ComEd (5,266 circuits with a figure where 2,651 had
+   one, 2,580 of them with no generation capacity left).
+
+   **Nothing a published figure says is a stop** (2026-12-29, the owner's
+   rule: hosting capacity is verified manually first, and the tool never
+   declares a site No-Go from it alone). A circuit with nothing published,
+   with no load capacity, or taken by the utility's queue reads *Under
+   review*, in amber, with what was read, what to ask, and **Verify on ComEd
+   map**. Only a circuit our own claims hold says so as a fact of ours. One
+   line on the card, the **storage verdict**, says which battery the two
+   sides describe: export-capable up to the smaller side, non-export or
+   limited-export behind the meter up to the load side (export needs the
+   utility's study), or the utility's pre-application report where nothing
+   is published on the load side.
+
+   **The names are ComEd's.** The card's substation is ComEd's `SS`
+   (TDC457) with its alias `SS_N` (S0589) beside it; the row's `sub` is the
+   alias and was printed as "Substation". The feeder's alias (`FDR_N`) and
+   "Battery Profile exists?" (`FDR_BP`) are shown too. What every ComEd
+   field means, confirmed from ComEd's own map configuration, is in
+   `docs/HOSTING-CAPACITY.md`, *ComEd's fields, confirmed*.
+
+   **What a saved site and an export keep.** `loadCapacityKw`,
+   `generationCapacityKw`, `hostingCapacityKw` and `capacityBasis` on the
+   saved site; `load_capacity_kw`, `generation_capacity_kw`, `both_ways_kw`,
+   `published_queue_kw`, `capacity_basis`, `feeder_alias`,
+   `substation_name`, `substation_alias` and `battery_profile` in the CSVs.
 
 ## Known gaps
 

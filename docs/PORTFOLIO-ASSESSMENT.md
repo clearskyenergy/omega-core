@@ -60,6 +60,38 @@ together, and the page says so.
   figure and no public source carries it.
 - The utility's published hosting figure, where the screen read one, rides
   beside the site's own number and flags a size above it.
+- **A battery is sized on the load side** where the utility publishes one
+  (2026-12-29, Tommy: "Yes, use net load"). The hosting door says how a
+  battery is sized at the circuit it answered with (`battery`), the screen
+  keeps it, and the card reads "battery sized on the load side: 790 kW,
+  nothing to send back". A size the generation side does not carry is
+  flagged as what the battery sends back ("does not export, or limits its
+  export, unless the utility's study allows more"), never as the battery's
+  own figure. A site screened before then has both sides on file and no
+  block: the load side is the size and the generation side as published is
+  what may be sent back, said so on the card, until it is screened again,
+  and only at a utility whose answer to the screen is the battery's own
+  load side (by the utility key on the record; a record that names none is
+  not guessed at). Only those assessments are run again; no site is
+  screened again for it.
+- **The screen asks the utility's map about a LOAD, once.** A map answers a
+  question from the layers that belong to it, so what the screen can say of
+  a battery goes by what its question read (`listing-circuit.js
+  questionReads`; the table is in `docs/HOSTING-PJM.md`, tenth pass):
+  - ComEd, PECO, PG&E, SCE, SDG&E, LADWP and Eversource's navigator: both
+    sides are read and the card says what the battery can send back.
+  - A utility that publishes the generation side on layers of its own
+    (Ameren Illinois, PSE&G, JCP&L, Atlantic City Electric, Pepco,
+    Delmarva, BGE, the Ohio utilities, Indiana Michigan Power, DTE): the
+    card reads "battery sized on the load side: 5,860 kW, the generation
+    side is not read at the screen, so what it can send back is the
+    utility's map to say". Never "not published", never "did not answer".
+    Omega Prime, Grid Check and Grid Atlas at the site read it.
+  - Rockland and United Illuminating answer a load from an EV map, which is
+    not the charging side their battery maps publish: no battery line, and
+    the site reads as it did.
+  The feasibility study asks the same question and follows the same rule
+  (`feasibility.js powerOf`).
 
 The register's **Power** cell prints the free kW, its basis, and the
 transformer's kVA (or "kVA not on file").

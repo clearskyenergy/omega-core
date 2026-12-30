@@ -172,6 +172,85 @@ test('circuit attribution: reads matched rows once, publishes with the circuits 
   var tick=await H.attributeNextCatalogue(db2,5000);assert.equal(tick.orgId,'example.com','the worker keeps trying a catalogue the service refused');assert.equal(tick.attempted,0);assert.match(tick.transportError,/403/);
 });
 
+/* BOTH SIDES OF A COMED CIRCUIT RIDE ON THE ROW (2026-12-23, Tommy, of H321 in Albany: "we need to properly reflect the net
+   load capcity for bess"). The pass kept ComEd's battery figure alone, so a listing on a circuit with no generation capacity
+   and 2,810 kW of load capacity read "No capacity" and could not say which side was zero. */
+test('circuit attribution keeps what ComEd publishes for the circuit; an upload cannot name it; a catalogue read before that is read again, over as many calls as it takes',async function(){
+  function row(n,lat,extra){return Object.assign({id:'crexi:'+n,addr:n+' B St',city:'Albany',state:'IL',zip:'61230',fullAddress:n+' B St, Albany, IL 61230',lat:lat,lon:-90.2,listed:{url:'https://www.crexi.com/properties/'+n+'/x',askPrice:null},geocode:{status:'matched',source:'US Census',accuracy:'street-interpolated'}},extra||{});}
+  var was={attempted:true,status:'attributed',at:'T0',source:'s',service:'v',ladder:3,layer:75,addressResolved:true,grain:'g'};
+  /* what a publish keeps: figures only, the names from the row itself, and only on a row a server pass attributed */
+  var kept=C.validate({manifest:{orgId:'example.com'},rows:[
+    row(1,41.78,{circuit:was,feederId:'H321',sub:'S0662',nameplate:0,queue:34.18,published:{FEEDER:'forged',SS_N:'forged',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18,Queue_RD:'x',note:'<b>'}}),
+    row(2,41.79,{circuit:was,feederId:'X2',nameplate:10,published:{PV_HC_kW:'10',EV_HC_kW:-5,BESS_HC:NaN}}),
+    row(3,41.80,{circuit:{attempted:true,status:'none',ladder:3},published:{PV_HC_kW:1,EV_HC_kW:2,BESS_HC:1}})]},'example.com',{keepCircuits:true});
+  assert.deepEqual(kept.rows[0].published,{PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18,FEEDER:'H321',SS_N:'S0662'});
+  assert.equal(kept.rows[1].published,undefined,'nothing that is not a figure');assert.equal(kept.rows[2].published,undefined,'a row with no circuit carries none');
+  assert.equal(kept.manifest.circuits,2);assert.equal(kept.manifest.circuitsDue,3,'every row an earlier ladder read is still to ask: H321 (its sides are kept, its figure is still the both-ways one), X2 and the miss');
+  /* which published figure the nameplate is: the pass's own word, kept only as one of its two values and only on an attributed row */
+  assert.equal(kept.rows[0].circuit.sized,undefined,'a row read before the rule says nothing');
+  var word=C.validate({manifest:{orgId:'example.com'},rows:[
+    row(1,41.78,{circuit:Object.assign({},was,{ladder:4,sized:'load'}),feederId:'H321',sub:'S0662',nameplate:2810,queue:0}),
+    row(2,41.79,{circuit:Object.assign({},was,{ladder:4,sized:'storage'}),feederId:'X2',nameplate:10}),
+    row(3,41.80,{circuit:Object.assign({},was,{ladder:4,sized:'<b>forged'}),feederId:'X3',nameplate:10}),
+    row(4,41.81,{circuit:{attempted:true,status:'none',ladder:4,sized:'load'}})]},'example.com',{keepCircuits:true});
+  assert.deepEqual(word.rows.map(function(r){return r.circuit.sized;}),['load','storage',undefined,undefined]);
+  assert.equal(word.manifest.circuitsDue,0,'and rows this ladder read are not owed again');
+  var upload=C.validate({manifest:{orgId:'example.com'},rows:[row(1,41.78,{circuit:was,feederId:'H321',nameplate:0,published:{PV_HC_kW:0,EV_HC_kW:9999,BESS_HC:0}})]},'example.com');
+  assert.equal(upload.rows[0].published,undefined,'a staff import never names a circuit or its capacity');assert.equal(upload.rows[0].feederId,'');
+  /* a catalogue ComEd's pass finished under the earlier ladder: three listings on circuits, none with its sides */
+  var db=fakeDB(),rows=[row(1,41.78,{circuit:was,feederId:'H321',sub:'S0662',nameplate:0,queue:34.18}),row(2,41.79,{circuit:was,feederId:'C1',sub:'S1',nameplate:400,queue:0}),row(3,41.80,{circuit:was,feederId:'C2',sub:'S1',nameplate:900,queue:100})];
+  await C.publish(db,'example.com',{manifest:{orgId:'example.com',source:'test'},rows:rows},{keepCircuits:true});
+  var mref=db.collection('toolData').doc('example.com').collection('tools').doc('sitefinderCatalog');
+  await mref.set({matchingDone:true,circuitsDone:true,circuitsLadder:3,utilitiesDone:true},{merge:true});
+  db.collection=(function(orig){return function(k){var r=orig(k);if(k==='toolData')r.listDocuments=async()=>[orig('toolData/example.com')];return r;};})(db.collection);
+  var box={module:{exports:{}},require:function(n){if(n==='./_lib/listing-circuit')return require('../api/_lib/listing-circuit');if(n==='../omega-iso-market.js')return require('../omega-iso-market.js');if(n==='./_lib/parcel-locate')return PARCELS;if(n==='./_lib/admin')return {httpError:(s,m)=>Object.assign(Error(m),{status:s}),handler:f=>f};if(n==='./site-score')return {_helpers:{entitle:async()=>{}}};if(n==='./_lib/geocode-listings')return require('../api/_lib/geocode-listings');if(n==='./_lib/circuit-attribution')return require('../api/_lib/circuit-attribution');if(n==='./_lib/utility-attribution')return require('../api/_lib/utility-attribution');if(n==='./_lib/comed-service')return Object.assign({},require('../api/_lib/comed-service'),{fetchJson:async()=>({error:{code:403,message:'Access denied'}})});return C;},Date,Number,Object,Array,JSON,Math,Promise,console,setTimeout,String};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../api/site-catalog'),'utf8'),box);
+  var H=box.module.exports._helpers,CA=require('../api/_lib/circuit-attribution'),n=0;
+  assert.equal(await H.nextCatalogueToAttribute(db),'example.com','a catalogue finished under the earlier ladder is read again');
+  var feats={'41.78':{FDR:'H321',FDR_N:'F3863',FDR_Q:34.18,SS:'TSS132',FDR_BP:'No',SS_N:'S0662',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0},'41.79':{FDR:'C1',SS_N:'S1',PV_HC_kW:400,EV_HC_kW:1200,BESS_HC:400,FDR_Q:0},'41.8':{FDR:'C2',SS_N:'S1',PV_HC_kW:2000,EV_HC_kW:900,BESS_HC:900,FDR_Q:100}};
+  function answer(u){var k=Object.keys(feats).filter(function(x){return u.indexOf('%2C'+x+'&')>=0||u.indexOf(','+x+'&')>=0;})[0];return {features:k?[{attributes:JSON.parse(JSON.stringify(feats[k]))}]:[]};}
+  /* the first call is cut short (ComEd stops answering after one listing): what it read is published, the rest is still owed */
+  var first=await H.attributeCircuits(db,'example.com',{_fetchJson:async function(u){if(n++)throw Error('socket hang up');return answer(u);}});
+  assert.equal(first.attempted,1);assert.equal(first.done,false);assert.equal(first.remainingToTry,2);
+  var m1=db.docs.get('toolData/example.com/tools/sitefinderCatalog');
+  assert.equal(m1.circuitsDone,undefined,'the fresh manifest is not marked done');assert.equal(m1.circuitsTried,3,'and every row still counts as tried');assert.equal(m1.circuitsDue,2);
+  assert.equal(await H.nextCatalogueToAttribute(db),'example.com','so the rows still owed bring the worker back (it stopped here, and the utility pass waited on a mark that never came)');
+  var second=await H.attributeCircuits(db,'example.com',{_fetchJson:async function(u){return answer(u);}});
+  assert.equal(second.attempted,2);assert.equal(second.done,true);
+  var m2=db.docs.get('toolData/example.com/tools/sitefinderCatalog'),page=db.docs.get('toolData/example.com/tools/sitefinderCatalog_'+m2.version+'_0').rows;
+  assert.equal(m2.circuitsDone,true);assert.equal(m2.circuitsLadder,CA.VERSION);assert.equal(m2.circuitsDue,0);assert.equal(m2.matchingDone,true);
+  /* ... with ComEd's second names for the circuit and its substation, and its battery profile (2026-12-29): the row's
+     `sub` is ComEd's Substation ALIAS, and the card names the substation as ComEd's map does */
+  assert.deepEqual(page[0].published,{PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18,FEEDER:'H321',SS_N:'S0662',Feeder_N:'F3863',SS:'TSS132',FDR_BP:'No'},'H321: no generation capacity, 2,810 kW of load capacity');
+  assert.equal(page[0].sub,'S0662','the key a circuit is filed under is unchanged');
+  assert.deepEqual(page[1].published,{PV_HC_kW:400,EV_HC_kW:1200,BESS_HC:400,Feeder_Q:0,FEEDER:'C1',SS_N:'S1'},'a name ComEd did not send is not written');
+  /* THE BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, "Use net load"): H321 was a 0 kW circuit and is 2,810 kW, the
+     figure ComEd's own map prints; its queue (generation) comes off nothing. The word survives the worker's publish. */
+  assert.equal(page[0].nameplate,2810,'H321: its net load capacity');assert.equal(page[0].queue,0);assert.equal(page[0].circuit.sized,'load');assert.equal(page[0].circuit.ladder,CA.VERSION);
+  assert.equal(page[1].published.EV_HC_kW,1200);assert.equal(page[1].nameplate,1200,'C1: 1,200 kW of load beside 400 kW of generation; it was 400');
+  assert.equal(page[2].published.PV_HC_kW,2000);assert.equal(page[2].nameplate,900);assert.equal(page[2].queue,0,'C2: the queue is no longer taken off the load side; it was 900 less 100');assert.equal(page[2].published.Feeder_Q,100,'and is still on the record');
+  assert.equal(await H.nextCatalogueToAttribute(db),null,'and a finished catalogue is not read a third time');
+  /* the list the page asks for carries it, so the card can say which side a zero is without opening it */
+  var listed=H.select(await H.catalog(db,'example.com'),{});assert.equal(listed.rows[0].published.EV_HC_kW,2810);
+  /* the search sorts and filters on it, the pins show it, and the export says what the figure is */
+  var byCap=H.select(await H.catalog(db,'example.com'),{sort:'capacity'});assert.equal(byCap.rows.map(function(r){return r.feederId;}).join(),'H321,C1,C2');
+  assert.equal(H.select(await H.catalog(db,'example.com'),{minKw:1000}).rows.map(function(r){return r.feederId;}).sort().join(),'C1,H321','a 1,000 kW search finds H321 now');
+  var ex=H.exportRows(await H.catalog(db,'example.com'),{}),head=ex.columns,h321=ex.rows.filter(function(x){return x.indexOf('H321')>=0;})[0];
+  function col(name){var i=head.indexOf(name);assert.ok(i>=0,'the export has a "'+name+'" column: '+head.join(' | '));return h321[i];}
+  assert.match(ex.note,/Estimated Net Load Capacity/);assert.match(ex.note,/not taken off/);
+  assert.equal(col('Published hosting capacity kW'),2810);assert.equal(col('Queued kW'),34.18,'the queue ComEd publishes, shown and not subtracted');assert.equal(col('Available kW'),2810);
+  assert.match(String(col('Capacity read')),/net load capacity, net generation capacity 0 kW/);
+  /* the circuit as ComEd names it, both published sides and which one the capacity is: the last eight columns, so
+     nothing a sheet already reads has moved */
+  assert.deepEqual(Array.from(head.slice(-8)),['Feeder alias','Substation name','Substation alias','Battery profile exists?','Load capacity kW','Generation capacity kW','Both ways kW','Capacity basis']);
+  assert.equal(col('Circuit'),'H321');assert.equal(col('Substation'),'S0662','the key column is as it was');
+  assert.deepEqual(Array.from(h321.slice(-8)),['F3863','TSS132','S0662','No',2810,0,0,'load']);
+  var c1=ex.rows.filter(function(x){return x.indexOf('C1')>=0;})[0];
+  assert.deepEqual(Array.from(c1.slice(-8)),['','','S1','',1200,400,400,'load'],'a row with only the alias has no substation name: a blank, never the alias under the wrong heading');
+  assert.match(ex.note,/verified with the utility before a site on it is ruled out/);
+  ex.rows.forEach(function(x){assert.equal(x.length,head.length,'a cell for every column');});
+});
+
 /* ── statewide catalogue: lease listings, a second file, the utility and the list ── */
 function leaseRow(n,extra){return Object.assign({id:'crexi:lease-'+n,addr:n+' Lease Ave',city:'Peoria',state:'IL',zip:'61602',fullAddress:n+' Lease Ave, Peoria, IL 61602',lat:null,lon:null,listed:{url:'https://www.crexi.com/lease/properties/'+n+'/x',askRate:'$14/SF/YR',forSale:true}},extra||{});}
 test('a lease listing is read off its own address: id, sale/lease and rate; a forged flag or a mismatched id is refused',function(){
@@ -280,6 +359,42 @@ test('pins: every placed listing as a bare dot with what is left on its circuit;
     {id:'crexi:21',lat:39.08,lon:-77.15,state:'MD',geocode:{status:'matched'},circuit:{attempted:true,national:true,status:'attributed',addressResolved:true,verify:[]},feederId:'pepco:14859',nameplate:3130,queue:0,listed:{forSale:true,url:'u'}},
     {id:'crexi:22',lat:38.35,lon:-81.63,state:'WV',geocode:{status:'matched'},circuit:{attempted:true,national:true,status:'none',verify:['station'],station:{name:'EXAMPLE STREET',loadMw:81.4}},nameplate:null,listed:{forSale:true,url:'u'}}]});
   assert.equal(JSON.stringify(nat.pins.map(function(p){return [p[6],p[4],p[11],p[12]];})),JSON.stringify([[2,4000,1,null],[2,3130,0,null],[1,null,1,81.4]]));
+  /* [13],[14] one side at zero (2026-12-23, H321: ComEd publishes 0 kW of net generation capacity and 2,810 kW of net
+     load capacity). The pin says which side still has capacity and its kW, only where nothing is left for a battery
+     and the other side has some; every other pin is the thirteen elements it was. */
+  function sidedPins(list){return H.pinsOf({manifest:{version:'v'},rows:list.map(function(x,i){return Object.assign({id:'s:'+i,lat:41.7+i/100,lon:-90.2,geocode:{status:'matched'},listed:{forSale:true,url:'u'},
+    circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true}},x);})}).pins.map(function(p){return p.slice(4,5).concat(p.slice(13));});}
+  assert.equal(JSON.stringify(sidedPins([
+    {feederId:'H321',nameplate:0,queue:34.18,published:{FEEDER:'H321',SS_N:'S0662',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18}},          /* no generation, load 2,810 */
+    {feederId:'DE0143',nameplate:0,queue:0,circuit:{attempted:true,national:true,status:'attributed',basis:'storage',verify:[]},published:{FEEDER:'DE0143',PV_HC_kW:3893.4,EV_HC_kW:0,BESS_HC:0}}, /* no load */
+    {feederId:'C1713',nameplate:260,queue:400,published:{FEEDER:'C1713',PV_HC_kW:591.83,EV_HC_kW:260,BESS_HC:260,Feeder_Q:400}},                /* the queue left generation room: an empty circuit by today's rule */
+    {feederId:'Q1',nameplate:300,queue:500,published:{FEEDER:'Q1',PV_HC_kW:450,EV_HC_kW:300,BESS_HC:300,Feeder_Q:500}},                        /* the queue is the whole generation side */
+    {feederId:'D1',nameplate:0,queue:0,published:{FEEDER:'D1',PV_HC_kW:0,EV_HC_kW:0,BESS_HC:0}},                                               /* nothing either way */
+    {feederId:'R1',nameplate:420,queue:0,published:{FEEDER:'R1',PV_HC_kW:420,EV_HC_kW:4910,BESS_HC:420}},                                      /* a battery fits */
+    {feederId:'O1',nameplate:0,queue:0},                                                                                                        /* read before the sides were kept */
+    {feederId:'W109',nameplate:232.2,queue:300,published:{FEEDER:'W109',PV_HC_kW:232.2,EV_HC_kW:0,BESS_HC:232.2,Feeder_Q:300}},                /* a battery figure that is not the smaller side */
+    {feederId:'G1',nameplate:0,queue:0,circuit:{attempted:true,national:true,status:'attributed',basis:'gen',verify:[]},published:{FEEDER:'G1',PV_HC_kW:0,EV_HC_kW:900,BESS_HC:0}}, /* a generation-only map */
+    {feederId:'B1',nameplate:0,queue:0,published:{FEEDER:'B1',PV_HC_kW:900,BESS_HC:0}}                                                         /* a blank side is not a zero: no load figure, so no "no load capacity" */
+  ])),JSON.stringify([[0,1,2810],[0,2,3893],[0],[0,1,300],[0],[420],[0],[0],[0],[0]]));
+  /* [15],[16] the figure is the LOAD SIDE (2026-12-29, "Use net load": a ComEd battery is sized on its net load
+     capacity). A pin whose row the server sized that way says so and carries what the generation side publishes, so
+     the map can say "2,810 kW of net load capacity · no net generation capacity". [13],[14] are then fillers (0,
+     null) unless a side stands at zero; a row not sized on the load side is the length it was. */
+  var loadSizedPins=sidedPins([
+    {feederId:'H321',nameplate:2810,queue:0,circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true,sized:'load'},published:{FEEDER:'H321',SS_N:'S0662',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18}},   /* ComEd's own pass */
+    {feederId:'H321',nameplate:2810,queue:0,circuit:{attempted:true,national:true,status:'attributed',basis:'storage',sized:'load',verify:[]},published:{FEEDER:'H321',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18}},      /* ComEd through the utility lookup */
+    {feederId:'R1',nameplate:4910,queue:0,circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true,sized:'load'},published:{FEEDER:'R1',PV_HC_kW:420.4,EV_HC_kW:4910,BESS_HC:420.4}},                          /* generation has some */
+    {feederId:'N1',nameplate:1500,queue:0,circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true,sized:'load'},published:{FEEDER:'N1',EV_HC_kW:1500,BESS_HC:1500}},                                          /* no generation figure published: null, never 0 */
+    {feederId:'W109',nameplate:0,queue:0,circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true,sized:'load'},published:{FEEDER:'W109',PV_HC_kW:232.2,EV_HC_kW:0,BESS_HC:232.2}},                             /* no load capacity: the standing side is generation */
+    {feederId:'B2',nameplate:160,queue:0,circuit:{attempted:true,status:'attributed',ladder:4,addressResolved:true,sized:'storage'},published:{FEEDER:'B2',PV_HC_kW:900,BESS_HC:160}},                                           /* no load side published: sized on the battery figure, as before */
+    {feederId:'P1',nameplate:0,queue:0,circuit:{attempted:true,national:true,status:'attributed',basis:'storage',sized:'',verify:[]},published:{FEEDER:'P1',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0}}                                /* another utility: the smaller side, as before */
+  ]);
+  assert.equal(JSON.stringify(loadSizedPins),JSON.stringify([[2810,0,null,1,0],[2810,0,null,1,0],[4910,0,null,1,420],[1500,0,null,1,null],[0,2,232,1,232],[160],[0,1,2810]]));
+  var CA=require('../api/_lib/circuit-attribution');
+  assert.deepEqual(CA.standing({circuit:{status:'attributed'},published:{PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0}},0),{side:'load',kw:2810});
+  assert.equal(CA.standing({circuit:{status:'attributed'},published:{PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0}},1),null,'a circuit with something left for a battery has no standing side to speak of');
+  assert.equal(CA.standing({circuit:{status:'none'},published:{PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0}},0),null);
+  assert.equal(CA.standing({circuit:{status:'attributed'}},0),null);assert.equal(CA.standing(null,0),null);
   assert.equal(JSON.stringify(out).indexOf('A St'),-1,'a pin carries no address');
   var one=H.select({manifest:null,rows:rows},{id:'crexi:lease-2'});assert.equal(one.total,1);assert.equal(one.rows[0].id,'crexi:lease-2');
   assert.throws(()=>H.pinsOf({manifest:null,rows:[]}),/No listing snapshot/);

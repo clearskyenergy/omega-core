@@ -106,11 +106,13 @@ function screenRow(row, terms) {
      battery at this point, where it publishes one. It orders the list and is said in words; it is never a
      verdict, because a hosting-capacity map is a screening figure and the utility's study is the answer. */
   var hostKw = num(row.hostingKw), power = { checked: !!str(row.powerAt), word: '', rank: 1 };
+  /* which side the figure is on, said where a battery is sized on the load side (land-power.js, 2026-12-29) */
+  var pub = hostKw == null ? '' : 'published ' + Math.round(hostKw) + ' kW' + (str(row.hostingSide) === 'load' ? ' on the load side' : '');
   if (!power.checked) power.word = 'power not checked';
   else if (hostKw == null) power.word = str(row.hostingNote) ? 'no published figure read' : 'no published figure';
-  else if (T.screen.minSiteKw == null) power.word = 'published ' + Math.round(hostKw) + ' kW';
-  else if (hostKw >= T.screen.minSiteKw) { power.word = 'published ' + Math.round(hostKw) + ' kW covers ' + T.screen.minSiteKw + ' kW'; power.rank = 0; }
-  else { power.word = 'published ' + Math.round(hostKw) + ' kW is under ' + T.screen.minSiteKw + ' kW (a study decides)'; power.rank = 2; }
+  else if (T.screen.minSiteKw == null) power.word = pub;
+  else if (hostKw >= T.screen.minSiteKw) { power.word = pub + ' covers ' + T.screen.minSiteKw + ' kW'; power.rank = 0; }
+  else { power.word = pub + ' is under ' + T.screen.minSiteKw + ' kW (a study decides)'; power.rank = 2; }
 
   var verdict = reasons.length ? 'out' : (missing.length ? 'needs-facts' : 'screen-pass');
   var through = z.zone && T.leaseThrough[z.zone] ? str(T.leaseThrough[z.zone]) : '';

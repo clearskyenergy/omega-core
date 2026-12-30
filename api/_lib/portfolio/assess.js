@@ -51,6 +51,7 @@
 var B = require('./assess-bess'), T = require('./assess-supercharger');
 var CM = require('../omega-compute-model'), CC = require('../compute-contract'), D = require('./diligence'), UR = require('../utility-rates'), PS = require('../pod-spec'), SP = require('./assess-space');
 var ISO = require('../../../omega-iso-market.js');   /* the ONE market resolver (state + utility → ISO/RTO) */
+var LC = require('../listing-circuit');              /* whose battery is sized on the load side, and what the screen's load question reads of it: the ONE list */
 
 var VERSION = 1, CONFIG_KEY = 'portfolioAssessment', CONTINUOUS = 0.8;
 /* the modular shelf, by IT load. The 75 kW unit is the Omega-Core skid as the
@@ -182,9 +183,16 @@ function powerOf(site, screen) {
      restrictions as notes). A site with no figure from the utility's own feed
      says so and says to verify: a utility named off a map is not a feed. */
   if (h && h.coverage === 'read' && (num(h.loadKw) != null || num(h.genKw) != null || num(h.storageKw) != null)) {
-    out.hosting = { loadKw: num(h.loadKw), genKw: num(h.genKw), storageKw: num(h.storageKw), circuit: h.circuit || null, substation: h.substation || null, storageCircuit: h.storageCircuit || null, storageSubstation: h.storageSubstation || null, circuitsAt: num(h.circuitsAt), source: h.source || null,
+    /* the second name a utility publishes for the circuit and its substation, and whether a battery profile
+       exists (2026-12-29, ComEd: Feeder Alias, Substation beside Substation Alias, Battery Profile exists?):
+       `substation` is what it always was, which on ComEd is the ALIAS, so the name rides beside it */
+    out.hosting = { loadKw: num(h.loadKw), genKw: num(h.genKw), storageKw: num(h.storageKw), circuit: h.circuit || null, substation: h.substation || null, source: h.source || null,
+      circuitAlias: h.circuitAlias || null, substationName: h.substationName || null, batteryProfile: h.batteryProfile || null,
       band: h.band && h.band.text ? String(h.band.text).slice(0, 80) : null, notes: Array.isArray(h.notes) ? h.notes.slice(0, 4) : [], refreshed: h.refreshed || null,
-      verify: h.verify || null, link: h.link || null, direct: true };
+      verify: h.verify || null, link: h.link || null, direct: true,
+      /* A BATTERY IS SIZED ON THE LOAD SIDE where the screen says so (grid-screen.js batteryOf, 2026-12-29: "Yes,
+         use net load"): the room on that side and what the generation side has left to send back */
+      battery: batteryOf(h, screen.utility && screen.utility.key) };
     if (h.verify) flags.push(h.verify);
   } else if (h && h.verify) {
     out.hostingVerify = { coverage: h.coverage || null, words: h.verify, note: h.note || null, link: h.link || null };
@@ -194,13 +202,51 @@ function powerOf(site, screen) {
     if (out.availableKw != null && out.availableKw > num(h.loadKw)) flags.push('The circuit’s published load hosting figure (' + fmt(num(h.loadKw)) + ' kW' + (h.circuit ? ', ' + h.circuit : '') + ') is below the ' + fmt(out.availableKw) + ' kW sized here: the utility may limit the load.');
   }
   if (out.hosting && out.availableKw != null) {
-    var ex = out.hosting.storageKw != null ? out.hosting.storageKw : out.hosting.genKw;
-    if (ex != null && out.availableKw > ex) flags.push('The circuit’s published ' + (out.hosting.storageKw != null ? 'storage' : 'generation') + ' hosting figure (' + fmt(ex) + ' kW' + (h.storageCircuit || h.circuit ? ', ' + (h.storageCircuit || h.circuit) : '') + ') is below the ' + fmt(out.availableKw) + ' kW sized here: the utility may limit what a battery sends back.');
+    var bt = out.hosting.battery;
+    if (bt) {
+      /* sized on the load side: a short load side is the flag above. The generation side is what SENDING POWER BACK
+         has, so it is the condition on export and never the battery's size */
+      if (bt.exportKw != null && out.availableKw > bt.exportKw) flags.push('A battery here is sized on the load side. The circuit’s generation side has ' +
+        (bt.exportKw > 0 ? 'about ' + fmt(bt.exportKw) + ' kW of room' : 'no room') + (h.circuit ? ' (' + h.circuit + ')' : '') + ', below the ' + fmt(out.availableKw) +
+        ' kW sized here: a battery that size ' + (bt.exportKw > 0 ? 'sends back no more than that' : 'does not export, or limits its export,') + ' unless the utility’s study allows more.');
+    } else {
+      var ex = out.hosting.storageKw != null ? out.hosting.storageKw : out.hosting.genKw;
+      if (ex != null && out.availableKw > ex) flags.push('The circuit’s published ' + (out.hosting.storageKw != null ? 'storage' : 'generation') + ' hosting figure (' + fmt(ex) + ' kW' + (h.circuit ? ', ' + h.circuit : '') + ') is below the ' + fmt(out.availableKw) + ' kW sized here: the utility may limit what a battery sends back.');
+    }
   }
   var sub = screen && screen.power;
   if (sub) out.substation = { name: sub.substation || null, kv: num(sub.kv), distanceMi: num(sub.distanceMi) };
   if (screen && screen.utility) out.utility = screen.utility.name || null;
   return out;
+}
+
+/* A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, Tommy: "Yes, use net load").
+   The screen's own block where it kept one (grid-screen.js batteryOf: the
+   room on the load side, and what the generation side has left by its
+   utility's queue rule; the door gives it only where the screen's question
+   read the load figure a battery is sized on). A screen taken before that
+   keeps both sides and no block. There the load side is the size and the
+   generation side AS PUBLISHED is what may be sent back (its queue is not on
+   that record, and is said not to be), but only at a utility whose battery
+   is sized on the load side AND whose load figure on a screen is the one a
+   battery is sized on (listing-circuit.js questionReads: the screen asks the
+   door about a LOAD, and Rockland's answer to that is its EV headroom, not
+   the charging side its battery map publishes). null everywhere else: the
+   figures stand as they were. */
+function batteryOf(h, utilityKey) {
+  var b = h && h.battery && typeof h.battery === 'object' ? h.battery : null;
+  if (b && b.sizedOn === 'load' && num(b.kw) != null) {
+    var out = { sizedOn: 'load', kw: num(b.kw), publishedKw: num(b.publishedKw), queuedKw: num(b.queuedKw),
+      exportKw: num(b.exportKw), genKw: num(b.genKw), genQueuedKw: num(b.genQueuedKw), capKw: num(b.capKw), queueRead: true };
+    /* the generation side's map did not answer at the screen, or the screen's question does not read it: said so,
+       never "not published" */
+    if (b.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+    if (b.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
+    return out;
+  }
+  if (h && num(h.loadKw) != null && num(h.genKw) != null && LC.questionReads(utilityKey, 'load').load) return { sizedOn: 'load', kw: num(h.loadKw), publishedKw: num(h.loadKw), queuedKw: null,
+    exportKw: num(h.genKw), genKw: num(h.genKw), genQueuedKw: null, capKw: null, queueRead: false };
+  return null;
 }
 
 /* ── what electricity costs HERE (2026-11-09, Tommy: "that utility cost is
@@ -630,11 +676,8 @@ function evidenceFor(key, c) {
     return hint(p.words);
   }
   if (key === 'power-interconnection' && c.upgrade && c.upgrade.status === 'requested') return scr('A utility-side upgrade to ' + fmt(c.upgrade.targetKw) + ' kW is requested' + (c.upgrade.askedBy ? ' through ' + c.upgrade.askedBy : '') + '; the utility’s answer is not on file', 'Site record');
-  if (key === 'power-interconnection' && p.hosting) {
-    var hh = p.hosting, apart = !!(hh.loadKw != null && hh.storageCircuit && hh.circuit && hh.storageCircuit !== hh.circuit), onC = function (c) { return c ? ' on circuit ' + c : ''; };
-    var lp = hh.loadKw != null ? [fmt(hh.loadKw) + ' kW of load hosting'] : [], bp = [hh.genKw != null ? fmt(hh.genKw) + ' kW of generation hosting' : null, hh.storageKw != null && hh.storageKw !== hh.genKw ? fmt(hh.storageKw) + ' kW for storage' : null].filter(Boolean);
-    return scr('The utility publishes ' + (apart && bp.length ? lp.join(', ') + onC(hh.circuit) + ' and ' + bp.join(', ') + onC(hh.storageCircuit) : lp.concat(bp).join(', ') + onC(hh.circuit)) + '; no application is on file', hh.source || 'Utility hosting capacity');
-  }
+  if (key === 'power-interconnection' && p.hosting) return scr('The utility publishes ' + [p.hosting.loadKw != null ? fmt(p.hosting.loadKw) + ' kW of load hosting' : null, p.hosting.genKw != null ? fmt(p.hosting.genKw) + ' kW of generation hosting' : null, p.hosting.storageKw != null && p.hosting.storageKw !== p.hosting.genKw ? fmt(p.hosting.storageKw) + ' kW for storage' : null].filter(Boolean).join(', ') + (p.hosting.circuit ? ' on circuit ' + p.hosting.circuit : '') +
+    (p.hosting.battery ? ' (a battery is sized on the load side: ' + fmt(p.hosting.battery.kw) + ' kW)' : '') + '; no application is on file', p.hosting.source || 'Utility hosting capacity');
   if (key === 'power-net' && p.transformerKva) return scr(fmt(p.transformerKva) + ' kVA × ' + CONTINUOUS + ' continuous = ' + fmt(p.transformerKva * CONTINUOUS) + ' kW, before the site’s own load', 'Site record');
   if (key === 'power-evidence' && p.substation && p.substation.name) return scr('Nearest substation: ' + p.substation.name + (p.substation.kv ? ', ' + p.substation.kv + ' kV' : '') + (p.substation.distanceMi != null ? ', ' + p.substation.distanceMi + ' mi' : '') + (p.utility ? ' · ' + p.utility : '') + '; a will-serve letter is the evidence', 'Grid Atlas');
   var su = c.space && c.space.uses && c.space.uses.compute;
@@ -1136,6 +1179,9 @@ function inputHashOf(site, screen, parcel, cfg, upgrade, pick) {
     num(site.availablePowerMw), stateOf(site), zipOf(site), num(site.powerPricePerKwh), num(site.termYearsRemaining), screen ? screen.at || null : null, parcel ? parcel.at || null : null, cfg || null, up];
   if (chipsBasis(cfg) || (pick && pick.key === 'runware')) facts.push(PS.VERSION);   /* the pod's sheet, only where it is read: every other workspace's answers keep their hash */
   if (pick && solution(pick.key)) facts.push(['solution', pick.key, pick.chip || null]);
+  /* a battery sized on the load side (2026-12-29), only where the screen read a load side beside a generation side:
+     those answers are run again, every other answer keeps its hash */
+  if (batteryOf(screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, screen && screen.utility && screen.utility.key)) facts.push('battery-on-load');
   return hash(JSON.stringify(facts));
 }
 

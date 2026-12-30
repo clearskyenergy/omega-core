@@ -131,62 +131,34 @@ function fromNetwork(r) {
    range as the utility's own range, its restrictions as notes, and whether
    the figure is the utility's own feed at this point. Where no figure is
    read the record says so and says to verify with the utility: a utility
-   named off a territory map is not a feed. Nothing is estimated. */
+   named off a territory map is not a feed. Nothing is estimated.
+
+   A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, Tommy, asked whether
+   Omega Prime, Grid Check and the portfolio screen should judge a battery
+   on net load as the Site Finder does: "Yes, use net load"). The door says
+   how a battery is sized at the circuit it answers with (`battery`, whatever
+   the question asked: the room on the load side and what the generation
+   side has left to send back, each by the verdict engine's own rule), and
+   the record keeps it. null where the door does not say so; the three
+   figures above are as they were. Nothing is worked out here: this library
+   still requires only the rate book and the market resolver. The assessment
+   reads it (assess.js powerOf). */
+function batteryOf(b) {
+  var x = b && b.battery && typeof b.battery === 'object' && b.battery.sizedOn === 'load' ? b.battery : null;
+  if (!x || num(x.kw) == null) return null;
+  var out = { sizedOn: 'load', kw: num(x.kw), publishedKw: num(x.publishedKw), queuedKw: num(x.queuedKw), queue: str(x.queue, 12) || null,
+    exportKw: num(x.exportKw), genKw: num(x.genKw), genQueuedKw: num(x.genQueuedKw), genQueue: str(x.genQueue, 12) || null, capKw: num(x.capKw) };
+  /* the generation side is published and its map did not answer this time, or the screen's question does not read
+     it (the screen asks about a LOAD, and some utilities publish the generation side on layers of its own): said
+     so, never "not published" */
+  if (x.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+  if (x.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
+  return out;
+}
 function bestOf(b) {
   if (b.best && typeof b.best === 'object') return b.best;
   var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
   return i != null && cc[i] && typeof cc[i] === 'object' ? cc[i] : null;
-}
-/* MANY CIRCUITS AT ONE POINT (2026-12-29, 6100 S King Dr: ComEd publishes
-   twelve). The door ranks them for the side it is asked about, so `best` of a
-   load question is the circuit with the most LOAD and says nothing true about
-   a battery (there: 950 kW of load, 0 kW for storage, beside a circuit with
-   560). These are the ONE way a circuit is picked for a side: the screen
-   below and the feasibility study (api/site-catalog.js) both use them. */
-function ckt(v) { return String(str(v, 80) || '').toUpperCase().replace(/\s+/g, ''); }
-function picked(resp, i) { return { status: resp.status, body: Object.assign({}, resp.body, { best: i }) }; }
-/* the door's answer with `best` moved to the circuit named, when the utility
-   publishes that circuit at the point; else the answer as it came */
-function circuitFor(resp, id) {
-  var b = resp && resp.body, cc = b && Array.isArray(b.circuits) ? b.circuits : [], want = ckt(id), i;
-  if (!want || !b || b.coverage !== 'read') return { resp: resp, count: cc.length, card: want ? 'not-published' : '' };
-  for (i = 0; i < cc.length; i++) if (cc[i] && (ckt(cc[i].id) === want || ckt(cc[i].name) === want)) return { resp: picked(resp, i), count: cc.length, card: 'used' };
-  return { resp: resp, count: cc.length, card: cc.length ? 'not-published' : '' };
-}
-/* the answer with `best` moved to the circuit with the most of one side */
-function mostOf(resp, field) {
-  var b = resp && resp.body, cc = b && Array.isArray(b.circuits) ? b.circuits : [], at = -1, i, k;
-  if (!b || b.coverage !== 'read') return resp;
-  for (i = 0; i < cc.length; i++) { k = cc[i] ? num(cc[i][field]) : null; if (k != null && (at < 0 || k > num(cc[at][field]))) at = i; }
-  return at < 0 ? resp : picked(resp, at);
-}
-/* the load side's answer read for a battery, when the storage side did not
-   answer: the circuit named, else the one with the most for storage */
-function batteryCircuit(resp, id) {
-  var p = circuitFor(resp, id);
-  return p.card === 'used' ? p : { resp: mostOf(resp, 'storageKw'), count: p.count, card: p.card };
-}
-/* The screen's one hosting record from the two questions. The load figure is
-   the load circuit's; what a battery can use (storage, generation, the queue)
-   is the battery circuit's, and each keeps its circuit's name. Where one
-   question is not answered its side is found among the circuits the other one
-   read. `sidesApart` marks a record made this way (hostingCurrent). */
-function hostingOf(rLoad, rStor) {
-  function got(x) { return x.ok && x.hosting.coverage === 'read'; }
-  var L = fromHosting(rLoad), S = fromHosting(rStor), base, src;
-  if (!got(L) && !got(S)) return L.ok ? L : S.ok ? S : L;
-  if (!got(L)) L = fromHosting(mostOf(rStor, 'loadKw'));
-  else if (!got(S)) S = fromHosting(batteryCircuit(rLoad).resp);
-  src = got(fromHosting(rStor)) ? rStor : rLoad;
-  /* a utility that publishes no load figure: the record is the battery's circuit, whole */
-  base = L.hosting.loadKw != null ? L : S;
-  var h = Object.assign({}, base.hosting), s = S.hosting;
-  h.genKw = s.genKw; h.storageKw = s.storageKw;
-  h.storageCircuit = s.circuit; h.storageSubstation = s.substation; h.storageQueuedKw = s.queuedKw; h.storageQueueNetted = s.queueNetted;
-  if (base !== S && ckt(s.circuit) !== ckt(h.circuit)) h.notes = h.notes.concat(s.notes.filter(function (n) { return h.notes.indexOf(n) < 0; })).slice(0, 4);
-  h.circuitsAt = Array.isArray(src.body.circuits) ? src.body.circuits.length : null;
-  h.sidesApart = true;
-  return { ok: true, utility: base.utility || S.utility || L.utility, hosting: h };
 }
 function fromHosting(r) {
   var b = r && r.body || {};
@@ -212,6 +184,12 @@ function fromHosting(r) {
       addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
       notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
       source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
+      /* the second name a utility publishes for the circuit and for its substation, and whether a battery profile
+         exists (ComEd: Feeder Alias, Substation, Battery Profile exists?). `substation` stays what it always was,
+         which on ComEd is the Substation ALIAS (S0589); the name ComEd's map leads with (TDC457) rides beside it,
+         so no reader has to call the alias the substation. Null where the utility publishes none. */
+      circuitAlias: c.alias ? str(c.alias, 40) : null, substationName: c.substationName ? str(c.substationName, 40) : null, batteryProfile: c.batteryProfile ? str(c.batteryProfile, 8) : null,
+      battery: batteryOf(b),
       /* the utility's own feed, but a figure is not a will-serve letter; where
          the territory maps name more than one utility here the bill settles it */
       verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };
@@ -226,9 +204,8 @@ function fromHosting(r) {
 }
 /* A screen taken before 2026-12-10 kept no hosting figure even where the
    utility publishes one (the reader above was wrong), so it is not fresh:
-   the next run reads it again. So is one read before 2026-12-29, whose
-   storage figure could be another circuit's (hostingOf above). */
-function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || (typeof h.direct === 'boolean' && (h.coverage !== 'read' || h.sidesApart === true)); }
+   the next run reads it again. */
+function hostingCurrent(sc) { var h = sc && sc.hosting; return !h || typeof h.direct === 'boolean'; }
 /* the utility by ZIP, only when the rate book truly knows the ZIP */
 function utilityByZip(zip) {
   var z = String(zip || '').replace(/\D/g, '').slice(0, 5);
@@ -275,10 +252,8 @@ function step(site, prior, deps, opts) {
     var pt = { lat: s.located.lat, lng: s.located.lng }, fcc = deps.fcc || {}, spendFcc = !!fcc.keySet, overBudget = spendFcc && !(num(fcc.left) > 0);
     var net = overBudget ? Promise.resolve({ status: 0, body: { error: 'skipped' } }) : safe(deps.network, pt);
     var host = safe(deps.hosting, { lat: pt.lat, lng: pt.lng, mode: 'load', unit: { kw: num(opts.unitKw) > 0 ? num(opts.unitKw) : 75, kwh: 0, name: 'Compute load' } });
-    /* and the battery's side, a question of its own: the door ranks the circuits at a point for the side it is asked about */
-    var stor = safe(deps.hosting, { lat: pt.lat, lng: pt.lng, mode: 'storage' });
-    return Promise.all([net, host, stor]).then(function (rr) {
-      var n = overBudget ? null : fromNetwork(rr[0]), h = hostingOf(rr[1], rr[2]);
+    return Promise.all([net, host]).then(function (rr) {
+      var n = overBudget ? null : fromNetwork(rr[0]), h = fromHosting(rr[1]);
       if (overBudget) { s.fiber = { carriers: [], carriersRead: false, carriersStatus: 'limit', carriersNote: 'the FCC lookups for today are used up: carrier names on the next run', symmetric1g: null, lateralMi: null, carrierHotel: null, carrierHotelMi: null }; }
       else if (n.ok) { s.fiber = n.fiber; if (n.sources.fcc) s.sources.fcc = n.sources.fcc; if (n.sources.peeringdb) s.sources.peeringdb = n.sources.peeringdb; s.fccSpent = spendFcc; }
       else s.errors.push({ source: 'network-proximity', message: n.error });
@@ -311,5 +286,5 @@ function run(site, deps, opts) {
   return step(site, null, deps, opts).then(function (a) { return a.done ? a.screen : step(site, a.screen, deps, opts).then(function (b) { return b.screen; }); });
 }
 
-module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingOf: hostingOf, circuitFor: circuitFor, batteryCircuit: batteryCircuit, hostingCurrent: hostingCurrent,
+module.exports = { VERSION: VERSION, FCC_DAILY_CAP: FCC_DAILY_CAP, TIMEOUT: TIMEOUT, invoke: invoke, locationOf: locationOf, fromAtlas: fromAtlas, fromNetwork: fromNetwork, fromHosting: fromHosting, hostingCurrent: hostingCurrent,
   utilityByZip: utilityByZip, step: step, run: run, finish: finish };

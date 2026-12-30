@@ -710,6 +710,17 @@ function setSurvey(d, input, ctx) {
    hotel or a lateral estimate alone is not). */
 function sNum(v, max) { var n = v == null || v === '' ? NaN : Number(v); return isFinite(n) && Math.abs(n) <= (max || 1e9) ? n : null; }
 function sStr(v, n) { return v == null ? null : (String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n || 160) || null); }
+/* how the door sizes a battery at the circuit it answered with (grid-screen.js batteryOf; 2026-12-29, the owner: "Yes,
+   use net load"): the room on the load side, and what the generation side has left to send back. A generation side
+   whose map did not answer, or that the screen's question does not read, keeps its mark. null where the answer had none */
+function cleanBattery(b) {
+  if (!b || typeof b !== 'object' || b.sizedOn !== 'load' || sNum(b.kw, 1e7) == null) return null;
+  var out = { sizedOn: 'load', kw: sNum(b.kw, 1e7), publishedKw: sNum(b.publishedKw, 1e7), queuedKw: sNum(b.queuedKw, 1e7), queue: sStr(b.queue, 12),
+    exportKw: sNum(b.exportKw, 1e7), genKw: sNum(b.genKw, 1e7), genQueuedKw: sNum(b.genQueuedKw, 1e7), genQueue: sStr(b.genQueue, 12), capKw: sNum(b.capKw, 1e7) };
+  if (b.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+  if (b.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
+  return out;
+}
 function cleanScreen(x) {
   var lo = x.located || null, pw = x.power || null, fb = x.fiber || null, ho = x.hosting || null, ut = x.utility || null, src = x.sources || {};
   return { v: 1, at: sStr(x.at, 40), complete: x.complete === true,
@@ -724,9 +735,9 @@ function cleanScreen(x) {
       /* every side the utility publishes, its range and restrictions, and whether the figure is the
          utility's own feed at this point (grid-screen.js fromHosting; 2026-12-10) */
       genKw: sNum(ho.genKw, 1e7), publishedKw: sNum(ho.publishedKw, 1e7), side: sStr(ho.side, 20), queuedKw: sNum(ho.queuedKw, 1e7), queueNetted: ho.queueNetted === true,
-      /* the battery's own circuit, where many are published at the point (grid-screen.js hostingOf; 2026-12-29) */
-      storageCircuit: sStr(ho.storageCircuit, 80), storageSubstation: sStr(ho.storageSubstation, 120), storageQueuedKw: sNum(ho.storageQueuedKw, 1e7), storageQueueNetted: ho.storageQueueNetted === true,
-      circuitsAt: sNum(ho.circuitsAt, 1000), sidesApart: ho.sidesApart === true,
+      /* the second name a utility publishes for the circuit and its substation (ComEd: Feeder Alias, and Substation
+         beside the Substation Alias that `substation` is), whether a battery profile exists, and the battery's sizing */
+      circuitAlias: sStr(ho.circuitAlias, 80), substationName: sStr(ho.substationName, 120), batteryProfile: sStr(ho.batteryProfile, 8), battery: cleanBattery(ho.battery),
       band: ho.band && typeof ho.band === 'object' ? { loKw: sNum(ho.band.loKw, 1e7), hiKw: sNum(ho.band.hiKw, 1e7), text: sStr(ho.band.text, 80) } : null,
       distanceM: sNum(ho.distanceM, 1e6), addressResolved: ho.addressResolved === true, grain: sStr(ho.grain, 60),
       notes: (Array.isArray(ho.notes) ? ho.notes : []).map(function (n) { return sStr(n, 240); }).filter(Boolean).slice(0, 4),
@@ -1152,6 +1163,16 @@ function fileName(files, id) { var f = (Array.isArray(files) ? files : []).filte
    thing to do next where there is one ({ key, label, task, moves }: the
    door logs the task and moves the gate to In progress). Every part that
    is not on the record says so. */
+/* A circuit's names as its utility prints them (2026-12-29, the owner, with ComEd's own map beside ours: "we show the
+   subtation and the feeder etc we are not giving accurate deatils"). ComEd names a circuit and its substation twice, and
+   the `substation` every record keeps is the ALIAS: it is never printed as the substation. A screen kept before the
+   names were carried says "alias". Every other utility reads as it did. The rule is omega-grid-verdict.js names(); this
+   library requires nothing outside the register (tdiligence.js D03), so the test holds the two together. */
+function onCircuit(h, utilityKey) {
+  var alias = h.circuitAlias && h.circuitAlias !== h.circuit ? h.circuitAlias : null, name = h.substationName || null, sub = h.substation && h.substation !== name ? h.substation : null;
+  return (h.circuit ? ' on ' + h.circuit + (alias ? ' (alias ' + alias + ')' : '') : '') +
+    (name ? ', substation ' + name + (sub ? ' (alias ' + sub + ')' : '') : !sub ? '' : utilityKey === 'comed' ? ', substation alias ' + sub : ' (' + sub + ')');
+}
 function linesOf(v, d, site, cfg, files) {
   var out = {}, sc = d.screen || null, pw = v.power, off = v.offtake, econ = v.economics, partner = off.partner ? off.partner.name : null;
   var util = (gateOf(d, 'interconnection').value.utility) || (sc && sc.utility ? sc.utility.name : null), utilBasis = sc && sc.utility ? sc.utility.basis : null;
@@ -1185,13 +1206,13 @@ function linesOf(v, d, site, cfg, files) {
   else if (ix.state === 'fails') i.push('Fails: ' + (iv.reason || ''));
   else i.push('Will-serve not requested');
   if (hosting && ix.state !== 'confirmed') {
-    var hparts = [];
+    var hparts = [], hb = hosting.battery && hosting.battery.sizedOn === 'load' ? hosting.battery : null;
     if (hosting.loadKw != null) hparts.push(fmt(hosting.loadKw) + ' kW of load hosting');
-    var split = !!(hosting.loadKw != null && hosting.storageCircuit && hosting.circuit && hosting.storageCircuit !== hosting.circuit), on = function (c, sub) { return (c ? ' on ' + c : '') + (sub ? ' (' + sub + ')' : ''); }, bparts = split ? [] : hparts;
-    if (hosting.genKw != null) bparts.push(fmt(hosting.genKw) + ' kW of generation hosting');
-    if (hosting.storageKw != null && hosting.storageKw !== hosting.genKw) bparts.push(fmt(hosting.storageKw) + ' kW for storage');
-    i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hparts.length ? hparts.join(', ') : 'no figure') + (hosting.loadKw == null && hparts.length ? ' (no load figure published)' : '') + on(hosting.circuit, hosting.substation) +
-      (split && bparts.length ? '; ' + bparts.join(', ') + on(hosting.storageCircuit, hosting.storageSubstation) : ''));
+    if (hosting.genKw != null) hparts.push(fmt(hosting.genKw) + ' kW of generation hosting');
+    /* the both-ways figure is not the battery's where a battery is sized on the load side */
+    if (!hb && hosting.storageKw != null && hosting.storageKw !== hosting.genKw) hparts.push(fmt(hosting.storageKw) + ' kW for storage');
+    i.push((util ? util + ' hosting map: ' : 'Hosting map: ') + (hparts.length ? hparts.join(', ') : 'no figure') + (hosting.loadKw == null && hparts.length ? ' (no load figure published)' : '') + onCircuit(hosting, sc.utility && sc.utility.key) +
+      (hb ? '; a battery is sized on the load side: ' + fmt(hb.kw) + ' kW' : ''));
     if (hosting.verify) i.push(hosting.verify);
     isrc.push(hosting.source || 'Hosting capacity map');
   }

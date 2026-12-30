@@ -1800,24 +1800,48 @@ function hcEnsure(ll){
 function kvOf(v){ v=+v; return v>0&&isFinite(v)?v:0; }
 function hcKw(v){ return Math.round(v).toLocaleString()+" kW"; }
 function hcHttps(u){ return /^https:\/\/[^\s"'<>]+$/i.test(String(u||""))?String(u):""; }
+/* the storage figure is the SMALLER of the two sides wherever a utility publishes both and the figure equals the
+   smaller (ComEd's BESS_HC, and every figure the door works out from two sides): it is then one of the two
+   numbers already shown, never a third reading */
+function hcBothWays(c){ return !!c&&c.storageKw!=null&&c.genKw!=null&&c.loadKw!=null&&c.storageKw===Math.min(c.genKw,c.loadKw); }
 /* the door's answer in the few facts the panel, the glance line and the
-   checklist read: { read, utility, kw, words, unsure, c } */
+   checklist read: { read, utility, kw, words, unsure, c, loadKw, genKw }.
+   THE TWO SIDES, EACH NAMED (2026-12-29, Tommy, of ComEd's F575 in Chicago Heights, 790 kW of net load capacity
+   beside no net generation capacity: "we need to make sure the details of net load capacity is correct"). The
+   words led with the storage figure and left the generation side out when the two were equal, so that circuit
+   read "0 kW storage, 790 kW load" and the checklist called it "no remaining capacity". The load side and the
+   generation side are now said first, each by name; a storage figure is added only where it is a figure of its
+   own.
+   A BATTERY IS SIZED ON THE LOAD SIDE where the door judges it there (2026-12-29, Tommy, asked whether the
+   other tools should judge a battery on net load as the Site Finder does: "Yes, use net load"). The door's
+   own verdict says so (its circuit's `sized`), and `kw`, the figure the battery checklist reads, is then the
+   room the door judged on that side, with what the generation side has left to send back riding beside it
+   (sized, exportKw, exportState, v). Everywhere else `kw` is the storage figure as before. The server's
+   figures; the page works nothing out. */
+function hcSized(res,c){
+  var vc=res&&res.verdict&&res.verdict.circuit||null;
+  return c&&vc&&vc.sized==="load"&&vc.netKw!=null&&(!vc.id||!c.id||vc.id===c.id)?vc:null;
+}
 function hcSummary(res){
   if(!res) return null;
   var u=res.utility&&(res.utility.display||res.utility.key)||"", t=res.territory||{};
   var c=(res.coverage==="read"&&res.circuits&&res.best!=null)?res.circuits[res.best]:null;
-  var parts=[], kw=null;
+  var parts=[], kw=null, vc=hcSized(res,c);
   if(c){
-    if(c.storageKw!=null){ parts.push(hcKw(c.storageKw)+" storage"); kw=c.storageKw; }
-    if(c.genKw!=null&&c.genKw!==c.storageKw){ parts.push(hcKw(c.genKw)+" generation"); if(kw==null) kw=c.genKw; }
-    if(c.loadKw!=null){ parts.push(hcKw(c.loadKw)+" load"); if(kw==null) kw=c.loadKw; }
+    if(c.loadKw!=null) parts.push(hcKw(c.loadKw)+" load");
+    if(c.genKw!=null) parts.push(hcKw(c.genKw)+" generation");
+    if(c.storageKw!=null&&!hcBothWays(c)) parts.push(hcKw(c.storageKw)+" storage");
+    kw=c.storageKw!=null?c.storageKw:(c.genKw!=null?c.genKw:(c.loadKw!=null?c.loadKw:null));
     if(!parts.length&&c.publishedKw!=null){ parts.push(hcKw(c.publishedKw)); kw=c.publishedKw; }
+    if(vc) kw=vc.netKw;
   }
   /* a figure the utility does not tie to this address (its nearest transformer
      point, grid cell or line) is the utility's own, and still to verify here */
   var srcv=res.source||{}, verify=!!c&&srcv.addressResolved!==true;
   if(c&&parts.length) return {read:true,utility:u,kw:kw,c:c,unsure:t.confident!==true,verify:verify,
-    words:(u?u+": ":"")+parts.join(", ")+((c.id||c.name)?" on "+(c.id||c.name):"")};
+    loadKw:c.loadKw==null?null:c.loadKw,genKw:c.genKw==null?null:c.genKw,
+    sized:vc?"load":"",exportKw:vc&&vc.exportKw!=null?vc.exportKw:null,exportState:vc?(vc["export"]||""):"",restricted:!!(vc&&vc.gen&&vc.gen.capBinds),v:vc,
+    words:(u?u+": ":"")+parts.join(", ")+((c.id||c.name)?" on "+(c.id||c.name):"")+(vc?"; a battery is sized on the load side, "+hcKw(vc.netKw):"")};
   return {read:false,utility:u,kw:null,c:null,unsure:t.confident!==true,
     words:"Verify with "+(u||"the utility")+": no hosting capacity figure was read from the utility’s own feed at this point."};
 }
@@ -1831,13 +1855,36 @@ function hcBlock(){
   var src=res.source||{}, c=sm.c;
   if(sm.read){
     h+='<div class="hint" style="margin:2px 0">'+esc(sm.utility||"The utility")+' publishes, at this point:</div>';
-    if(c.storageKw!=null) h+=infoRow("var(--amp)","Storage hosting","the utility’s own figure",hcKw(c.storageKw));
-    if(c.genKw!=null) h+=infoRow("var(--amp)","Generation hosting","the utility’s own figure",hcKw(c.genKw));
-    if(c.loadKw!=null) h+=infoRow("var(--amp)","Load hosting","the utility’s own figure",hcKw(c.loadKw));
+    /* each side by name, the load side first: it is what a battery charges from. The storage figure says what
+       it is: the smaller of the two sides, or a figure of the utility's own */
+    if(c.loadKw!=null) h+=infoRow("var(--amp)","Load hosting · charging","the utility’s own figure",hcKw(c.loadKw));
+    if(c.genKw!=null) h+=infoRow("var(--amp)","Generation hosting · discharging","the utility’s own figure",hcKw(c.genKw));
+    if(c.storageKw!=null) h+=infoRow("var(--amp)",hcBothWays(c)?"Storage, both ways":"Storage hosting",hcBothWays(c)?"the smaller of the two sides":"the utility’s own figure",hcKw(c.storageKw));
+    /* A BATTERY IS SIZED ON THE LOAD SIDE where the door judged it there: the room it judged, then what the
+       generation side has left to send back, as a condition and never as the stop */
+    var vz=sm.v||null;
+    if(vz){
+      h+=infoRow("var(--amp)","A battery is sized on","the load side"+(vz.queuedKw!=null&&!vz.queueNetted?", less the load queued":""),hcKw(vz.netKw));
+      var gz=vz.gen||null, exz=vz["export"]||"";
+      h+='<div class="hint" style="margin:3px 0;color:'+(exz==="none"||exz==="unknown"?"var(--warn)":"var(--muted)")+'"><b>A battery here is sized on the load side: '+hcKw(vz.netKw)+'.</b> '+
+        (!gz?(vz.genUnanswered?'The generation side did not answer this time, so what the circuit can take back is not known yet; check again.':'No generation figure was read for this circuit, so sending power back to the grid needs the utility’s study.')
+          :(gz.leftKw>0?'The generation side has about '+hcKw(gz.leftKw)+' of room to send power back; more than that needs the utility’s study.'
+          :'The generation side has no room: a battery that does not export, or limits its export, fits, and sending power back to the grid needs the utility’s study.'))+
+        /* the utility's own restriction on new DER binds: whether it also holds a battery that never exports is the utility's to say */
+        (gz&&gz.capBinds?' The utility restricts new DER on this circuit to '+hcKw(gz.capKw)+': ask it whether that also holds a battery that does not export.':'')+'</div>';
+    }
+    /* one side short is not "nothing here": a battery that does not export charges on the load side */
+    else if(hcBothWays(c)&&c.loadKw>c.genKw) h+='<div class="hint" style="margin:3px 0;color:var(--warn)"><b>A battery charges on the load side.</b> '+esc(sm.utility||"The utility")+' publishes '+hcKw(c.loadKw)+' of load capacity and '+hcKw(c.genKw)+' of generation capacity here: a battery that does not export, or limits its export, could charge at up to '+hcKw(c.loadKw)+'; exporting to the grid needs the utility’s study.</div>';
     if(c.storageKw==null&&c.genKw==null&&c.loadKw==null&&c.publishedKw!=null) h+=infoRow("var(--amp)","Published capacity","the utility’s own figure",hcKw(c.publishedKw));
     if(c.band&&c.band.text) h+=infoRow("var(--amp)","The utility’s range",c.band.text,"");
     h+=infoRow("var(--amp)","Circuit",(c.id||c.name||"not named")+(c.substation?" · "+c.substation:""),c.kv?c.kv+" kV":"");
-    h+=infoRow("var(--amp)","Queue on the circuit",c.queuedKw==null?"not published":(c.queueNetted?"already inside the figure":"ahead in the queue"),c.queuedKw==null?"—":hcKw(c.queuedKw));
+    if(vz){
+      /* each queue on its own side: load queued where the utility publishes it, and the DER queue as generation */
+      if(vz.queuedKw!=null) h+=infoRow("var(--amp)","Load queued on the circuit",vz.queueNetted?"already inside the load figure":"taken off the load side",hcKw(vz.queuedKw));
+      else if(vz.loadQueueBesideKw!=null) h+=infoRow("var(--amp)","Load queued on the feeder","shown beside the figure; not subtracted",hcKw(vz.loadQueueBesideKw));
+      var gq=vz.gen||null;
+      h+=infoRow("var(--amp)","DER queued on the circuit",!gq||gq.queuedKw==null?"not published":(gq.queue==="netted"?"already inside the generation figure":(gq.queue==="context"?"on the whole feeder; beside the generation figure":"generation waiting to connect; off the generation side, never the load side")),!gq||gq.queuedKw==null?"—":hcKw(gq.queuedKw));
+    } else h+=infoRow("var(--amp)","Queue on the circuit",c.queuedKw==null?"not published":(c.queueNetted?"already inside the figure":"ahead in the queue"),c.queuedKw==null?"—":hcKw(c.queuedKw));
     if(c.notes&&c.notes.length) for(var ni=0;ni<c.notes.length&&ni<4;ni++) h+='<div class="hint" style="margin:2px 0;color:var(--warn)">'+esc(c.notes[ni])+'</div>';
     h+='<div class="hint" style="margin:3px 0;color:var(--muted)">Source: '+esc(src.label||sm.utility||"the utility’s map")+(src.refreshed?" · refreshed "+esc(src.refreshed):"")+(src.distanceM!=null?" · "+Math.round(src.distanceM)+" m from the pin":"")+
        '. A direct read of the utility’s own published map. NOT a will-serve letter or a study.</div>';
@@ -2536,7 +2583,7 @@ function analyze(ll){
       txKm: tx?tx.km:null, txKv: txV2||null,
       lineKvMax: lineV||null, mwBand: mwBand, mwLow: mwLow,
       utilityMeasured: !!(LAYERS.utility_terr.on||uFromDoor), utility: uName||null,
-      hosting: hcSm?{read:hcSm.read,kw:hcSm.kw,words:hcSm.words,unsure:hcSm.unsure}:undefined,
+      hosting: hcSm?{read:hcSm.read,kw:hcSm.kw,words:hcSm.words,unsure:hcSm.unsure,loadKw:hcSm.loadKw,genKw:hcSm.genKw,sized:hcSm.sized||"",exportKw:hcSm.exportKw==null?null:hcSm.exportKw,exportState:hcSm.exportState||"",restricted:hcSm.restricted===true}:undefined,
       isoMeasured: !!LAYERS.iso_rto.on, iso: iso?LAYERS.iso_rto.label(iso.props):null,
       evMeasured: !!LAYERS.ev.on, evWithin15: evN, dcWithin40: dcN,
       fiberMeasured: fiberLayersOn, fiberKm: fiber?fiber.km:null, fiberScreen: fsEv,

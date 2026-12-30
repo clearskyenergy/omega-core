@@ -31,7 +31,7 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
 (async function () {
   /* 1 an address that is the property: the study, the memo and the deck, in a folder of its own */
   var e = engines(), r = await FR.run({ address: '1 Main St, Columbus, OH 43215', brand: 'Stand-in Dev Co', out: out, image: noImage, now: '2026-01-05T00:00:00Z' }, e);
-  ok(e.calls.geocode === 1 && e.calls.atlas === 1 && e.calls.hosting === 2 && e.calls.parcel === 1 && e.calls.network === 1 && e.calls.water === 1 && e.calls.vicinity === 1, 'every engine is asked once (the hosting door twice: the battery\'s side and the load side), through the hands it was given');
+  ok(e.calls.geocode === 1 && e.calls.atlas === 1 && e.calls.hosting === 1 && e.calls.parcel === 1 && e.calls.network === 1 && e.calls.water === 1 && e.calls.vicinity === 1, 'every engine is asked once, through the hands it was given');
   ok(r.level === 1 && /2026-01-05-1-main-st-columbus-oh-43215$/.test(r.dir) && fs.existsSync(path.join(r.dir, 'study.json')) && fs.existsSync(path.join(r.dir, 'go-no-go.md')), 'the folder, the study and the memo');
   ok(r.deck && /Feasibility 1 - 1 Main St, Columbus, OH 43215\.pptx$/.test(r.deck) && fs.readFileSync(r.deck).slice(0, 2).toString() === 'PK' && r.slides > 20, 'the deck is a PowerPoint file: ' + r.slides + ' slides');
   var st = JSON.parse(fs.readFileSync(path.join(r.dir, 'study.json'), 'utf8'));

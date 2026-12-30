@@ -2,8 +2,9 @@
    tbessqualification.js — the three gates a battery site is taken through (api/_lib/bess-qualification.js) and the
    battery's own Feasibility 0 study built on them (api/_lib/feasibility.js, scope 'bess').
 
-   What is held: every check answers from what was READ and says so when it was not; a No-Go only on a figure that was
-   read; a moratorium holds a site only when the lot is inside the jurisdiction that adopted it; the row the board
+   What is held: every check answers from what was READ and says so when it was not; a No-Go only on a lot that was
+   read whole and fits no enclosure, NEVER on the utility's published capacity (2026-12-29: a capacity figure under
+   the floor is verified with the utility, and the site stays in screening); a moratorium holds a site only when the lot is inside the jurisdiction that adopted it; the row the board
    takes carries only the board's own labels; and no commercial term (a rent, a contract price, a customer) is in core. */
 'use strict';
 var fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..', '..');
@@ -45,6 +46,7 @@ ok('every check says what it is, where it stands and why', q.gates.every(functio
 ok('the tally adds up', q.gates.every(function (G) { var t = G.tally; return t.pass + t.conditional + t.risk + t.open + t.unknown === G.checks.length; }));
 ok('the verdict is a Conditional Go into Gate 1', q.verdict.key === 'conditional' && q.verdict.label === 'Conditional Go' && q.verdict.group === 'g1' && q.verdict.groupTitle === B.groups.g1 && q.verdict.next.length >= 3, q.verdict);
 var VERDICTS = (SRC.slice(SRC.indexOf('function verdictOf'), SRC.indexOf('function crmOf')).match(/label = '[^']+'/g) || []).map(function (x) { return x.slice(9, -1); });
+VERDICTS = VERDICTS.filter(function (x, i) { return VERDICTS.indexOf(x) === i; });
 ok('no verdict the library can give is a plain Go (the board\'s Go label is a person\'s to set)', VERDICTS.sort().join('|') === 'Active / Screening|Conditional Go|No-Go|On Hold', VERDICTS);
 ok('capacity is the utility\'s published figure, and is said not to be a commitment', g.capacity.status === 'pass' && /3,500 kW/.test(g.capacity.value) && /not a commitment/.test(g.capacity.note));
 ok('the lot is unincorporated Kane County, under the state\'s siting statute', q.jurisdiction.type === 'unincorporated' && q.jurisdiction.ahj === 'Kane County' && q.jurisdiction.statute && /5-12024/.test(q.jurisdiction.statute.cite));
@@ -88,9 +90,53 @@ var half = Q.judge(inp({ vicinity: BF.vicinity({ around: BF.failed('OpenStreetMa
 ok('a part that failed leaves its checks unread, with the service\'s own reason', gh.hydrant.status === 'unknown' && gh.access.status === 'unknown' && /did not answer/.test(gh.hydrant.note) && half.verdict.key === 'conditional');
 ok('and the environmental check says what it could not read', /wetland/i.test(gh.environmental.note) && gh.environmental.status !== 'pass');
 
-/* 5. a No-Go only on a figure that was read */
-var low = Q.judge(inp({ power: Object.assign({}, POWER, { storageKw: 60, loadKw: 60 }) }));
-ok('capacity under the floor is a No-Go, with the figure', low.verdict.key === 'no-go' && low.verdict.group === 'hold' && /60 kW/.test(low.verdict.reasons.join(' ')) && row(low, 'Go/No-Go status') === 'No-Go');
+/* 5. HOSTING CAPACITY IS NEVER A NO-GO ON ITS OWN (2026-12-29, Tommy: "the tool must never auto-declare a site No-Go
+   from hosting capacity alone. Hosting capacity is verified manually first"). A figure that was read and is under
+   the floor is a condition a person clears with the utility, and the site stays in screening. */
+var low = Q.judge(inp({ power: Object.assign({}, POWER, { storageKw: 60, loadKw: 60 }) })), gl = by(low).capacity;
+ok('capacity under the floor is verified with the utility, with the figure, and is never a No-Go', low.verdict.key === 'verify' && low.verdict.label === 'Active / Screening' && low.verdict.group === 'intake' && /60 kW/.test(low.verdict.reasons.join(' ')) &&
+  /does not rule a site out on its own/.test(low.verdict.reasons.join(' ')) && row(low, 'Go/No-Go status') === 'Active / Screening' && /verified with the utility before a site is ruled in or out/.test(low.verdict.words), low.verdict);
+ok('its check is a condition, never a fail, and says what clears it', gl.status === 'conditional' && gl.short === true && row(low, 'G1: Utility capacity map') === 'Conditional' && /Verify it with ComEd: its own hosting-capacity map at the address, then a pre-application report on circuit W4512\./.test(gl.note), gl);
+ok('and the first next step is that verification', /^Verify it with ComEd/.test(low.verdict.next[0]) && low.verdict.next.filter(function (x) { return /pre-application/.test(x); }).length === 1, low.verdict.next);
+/* no capacity figure, on either side, on any reading, reaches No-Go or a failed check */
+var caps = [];
+[0, 1, 50, 99, 100, 5000].forEach(function (kw) {
+  [{ storageKw: kw, loadKw: kw }, { storageKw: 0, loadKw: kw }, { storageKw: kw, loadKw: 0 }, { storageKw: null, loadKw: kw },
+   { storageKw: 0, loadKw: kw, genKw: 0, genFreeKw: 0, batteryKw: kw, sizedOn: 'load' }, { storageKw: kw, loadKw: 0, genKw: kw, genFreeKw: kw, batteryKw: 0, sizedOn: 'load' }].forEach(function (pw) {
+    var j = Q.judge(inp({ power: Object.assign({}, POWER, pw) })); caps.push([kw, by(j).capacity.status, j.verdict.label, row(j, 'Go/No-Go status'), row(j, 'G1: Utility capacity map')]);
+  });
+});
+ok('no capacity figure makes a No-Go or a failed capacity check', caps.every(function (x) { return x[1] !== 'risk' && x[2] !== 'No-Go' && x[3] !== 'No-Go' && x[4] !== 'Fail'; }), caps.filter(function (x) { return x[1] === 'risk' || x[2] === 'No-Go' || x[4] === 'Fail'; }));
+ok('the gates\' own source gives a No-Go to the lot alone', /if \(sp\.status === 'risk'\) \{\s*key = 'no-go'/.test(SRC) && !/cap0\.status === 'risk'/.test(SRC));
+
+/* 5a. THE SIDE A BATTERY IS JUDGED ON, AND BOTH SIDES SAID. The regression fixture: ComEd's F575 / F3563 at TDC457 /
+   S0589 (480-484 W 16th St, Chicago Heights): net load capacity 790 kW, net generation capacity 0 kW, queue 0. The
+   study read its both-ways figure (0 kW) and called the site a No-Go. */
+var COMED = { name: 'ComEd', key: 'comed', basis: 'territory' };
+function comedScreen(h) { return Object.assign(BF.screen(), { utility: COMED, hosting: Object.assign({ coverage: 'read', queuedKw: 0, direct: true, confident: true }, h) }); }
+function gatesOn(h, card) { var sc = comedScreen(h), c = card || BF.card({ county: 'Kane', countyFips: '17089', size: null }); return Q.judge(inp({ screen: sc, card: c, power: F.powerOf(sc, c) })); }
+var F575 = { loadKw: 790, genKw: 0, storageKw: 0, circuit: 'F575', circuitAlias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes' };
+var f575 = gatesOn(F575), g575 = by(f575).capacity;
+ok('F575: the gates judge the battery on its 790 kW of net load capacity, not the 0 kW both ways', /^790 kW of load capacity \u00b7 0 kW of generation capacity/.test(g575.value) && row(f575, 'Available hosting capacity (MW)') === 0.79, g575.value);
+ok('F575: amber, a battery that does not export or limits its export up to the load capacity; export needs ComEd\'s study', g575.status === 'conditional' && g575.short === false && row(f575, 'G1: Utility capacity map') === 'Conditional' &&
+  /does not export, or limits its export, up to the load capacity: export needs ComEd\'s study/.test(g575.note), g575.note);
+ok('F575: a Conditional Go into Gate 1, never a No-Go', f575.verdict.key === 'conditional' && f575.verdict.label === 'Conditional Go' && row(f575, 'Go/No-Go status') === 'Conditional Go', f575.verdict);
+ok('F575: the circuit and the substation under both of their names', /circuit F575 \(alias F3563\) \u00b7 TDC457 \(alias S0589\)/.test(g575.value) && row(f575, 'Substation') === 'TDC457 (alias S0589)' && /on circuit F575 \(alias F3563\)/.test(f575.verdict.next[0]), [g575.value, f575.verdict.next[0]]);
+/* the queue beside the figure: the study asks about a LOAD, whose own queue ComEd does not publish, so the DER queue
+   ComEd prints on its map is the one the door carries with the battery (F573: 11,610 kW, once "queue not published") */
+function queueSaid(bt, over) { return by(gatesOn(Object.assign({}, F575, { queuedKw: null, battery: Object.assign({ sizedOn: 'load', kw: 790, publishedKw: 790, queuedKw: null, queue: null, exportKw: 0, genKw: 0, genQueuedKw: null, genQueue: null, capKw: null }, bt) }, over))).capacity.value.split(' \u00b7 ').slice(4).join(' \u00b7 '); }
+ok('F573: ComEd\'s DER queue is said, never "not published"', queueSaid({ genQueuedKw: 11610, genQueue: 'subtract' }) === 'DER queue 11,610 kW', queueSaid({ genQueuedKw: 11610, genQueue: 'subtract' }));
+ok('F575: a queue of nothing is a queue of nothing', queueSaid({ genQueuedKw: 0, genQueue: 'subtract' }) === 'DER queue 0 kW');
+ok('a figure already net of its queue, and a feeder\'s queue beside a section\'s figure, say so', queueSaid({ genQueuedKw: 500, genQueue: 'netted' }) === 'DER queue 500 kW (already netted)' && queueSaid({ genQueuedKw: 500, genQueue: 'context' }) === 'DER queue 500 kW (the feeder\'s, beside this figure)');
+ok('a queue the question did not read is not "not published"', queueSaid({ exportKw: null, genKw: null, genNotAsked: true }) === 'DER queue not read' && queueSaid({ exportKw: null, genKw: null, genUnanswered: true }) === 'DER queue not read' && queueSaid({}) === 'DER queue not published');
+ok('a queue of load is said beside it where the utility publishes one', queueSaid({ genQueuedKw: 40, genQueue: 'subtract', queuedKw: 120, queue: 'subtract' }) === 'DER queue 40 kW \u00b7 load queue 120 kW' && /load queue 120 kW \(the feeder's, beside this figure\)$/.test(queueSaid({ genQueuedKw: 40, genQueue: 'context', queuedKw: 120, queue: 'context' })));
+ok('an answer with no word for a battery reads as it always did', queueSaid({ sizedOn: 'both' }, { queuedKw: 34 }) === 'queue 34 kW' && queueSaid({ sizedOn: 'both' }, { queuedKw: 34, queueNetted: true }) === 'queue 34 kW (already netted)' && queueSaid({ sizedOn: 'both' }) === 'queue not published');
+var z137 = gatesOn({ loadKw: 2160, genKw: 356.52, storageKw: 356.52, circuit: 'Z13783', circuitAlias: 'F5715', substation: 'S0667', substationName: 'TSS137' }), gz = by(z137).capacity;
+ok('Z13783: both sides above zero is a pass on the load side, and the export limit is the generation side', gz.status === 'pass' && /^2,160 kW of load capacity \u00b7 357 kW of generation capacity/.test(gz.value) && /a battery that exports is held to that, one that does not to the load capacity/.test(gz.note) && row(z137, 'Available hosting capacity (MW)') === 2.16, gz);
+var dead = gatesOn({ loadKw: 0, genKw: 0, storageKw: 0, circuit: 'X900', substation: 'S1' }), gd = by(dead).capacity;
+ok('nothing on either side: verify with ComEd, the site stays in screening, never a No-Go', dead.verdict.key === 'verify' && row(dead, 'Go/No-Go status') === 'Active / Screening' && gd.status === 'conditional' && /0 kW of load capacity, under the 100 kW floor/.test(gd.note) && /Verify it with ComEd/.test(gd.note), dead.verdict);
+var big = gatesOn(F575, BF.card({ county: 'Kane', countyFips: '17089', size: { kw: 2000, kwh: 8000 } }));
+ok('a planned battery larger than the load capacity is sized to the circuit, in those words', by(big).capacity.status === 'conditional' && /The planned battery \(2,000 kW\) is more than the 790 kW of load capacity the circuit shows/.test(by(big).capacity.note), by(big).capacity.note);
 var TINY = BF.ring(24, 24), SPT = plain(SP.measure(TINY, { ok: true, list: [], source: 'test' }, {}));
 var tight = Q.judge(inp({ space: SPT, spaceStatute: null }));
 ok('a lot no enclosure fits is a No-Go on space', by(tight).space.status === 'risk' && tight.verdict.key === 'no-go', by(tight).space);
@@ -150,7 +196,13 @@ ok('the gaps say what was read as a desktop screen and who still produces the re
 ok('the test fit is the battery\'s: the planning layout, no compute', s.testfit.compute.length === 0 && /Planning layout: room for \d+/.test(s.testfit.bess.join(' ')) && s.testfit.totals.length === 1);
 ok('nothing is listed as not read when everything was', s.notRead.length === 0, s.notRead);
 var sLow = study({ screen: Object.assign(BF.screen(), { hosting: { coverage: 'read', loadKw: 60, storageKw: 60, circuit: 'W1' } }) });
-ok('a capacity No-Go reads No-Go on the card and the headline', sLow.recommendation.words === 'No-Go' && sLow.recommendation.decision === 'no-go' && sLow.decisions[0].decision === 'no-go' && sLow.decisions[0].words === 'No-Go');
+ok('capacity under the floor reads Active / Screening on the card and the headline: to verify, never a No-Go', sLow.recommendation.words === 'Active / Screening' && sLow.recommendation.decision === 'verify' && sLow.decisions[0].decision === 'verify' && sLow.decisions[0].words === 'Active / Screening' &&
+  /verified with the utility before a site is ruled in or out/.test(sLow.recommendation.text) && !/No-?Go/i.test(JSON.stringify([sLow.recommendation, sLow.decisions[0].words, sLow.qualification.verdict.label, sLow.qualification.crm.row])), sLow.recommendation);
+ok('and the summary names it as something to verify', sLow.summary.challenges.some(function (x) { return /60 kW/.test(x) && /To verify with ComEd, not a no-go\./.test(x); }), sLow.summary.challenges);
+var s575 = study({ screen: comedScreen(F575), card: BF.card({ county: 'Kane', countyFips: '17089', size: { kw: 790, kwh: 3160 } }) });
+ok('F575 through the battery\'s own study: a Conditional Go on 790 kW of load capacity', s575.recommendation.words === 'Conditional Go' && s575.decisions[0].decision === 'conditions' && s575.decisions[0].freeKw === 790 && s575.decisions[0].sizedOn === 'load' &&
+  s575.facts.batteryKw === 790 && s575.facts.genKw === 0 && s575.facts.circuit === 'F575 (alias F3563)', [s575.recommendation, s575.facts.circuit]);
+ok('with export as a condition, in the utility\'s name', s575.decisions[0].conditions.some(function (x) { return /No generation capacity is free on this circuit: ask the utility what discharging to the grid would take/.test(x); }), s575.decisions[0].conditions);
 var sTight = study({ space: SPT, spaceStatute: null });
 ok('a space No-Go overrides a battery that cleared capacity, and says why', sTight.recommendation.decision === 'no-go' && sTight.decisions[0].decision === 'no-go' && /fits the lot/.test(sTight.decisions[0].reasons.join(' ')) && sTight.summary.challenges.some(function (x) { return /fits the lot/.test(x); }), sTight.decisions[0]);
 var sHold = study({ card: BF.card({ county: 'DuPage', countyFips: '17043', city: 'West Chicago' }), vicinity: BF.vicinity({ jurisdiction: WC }) });
