@@ -53,6 +53,10 @@ var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to 
   r = C.shared([C.judge({ id: 'A', kw: 200, meter: 'FTM' }, read([BOTH])), C.judge({ id: 'B', kw: 200, meter: 'FTM' }, read([BOTH]))]);
   ok(codes(r[0]).indexOf('shared-over') >= 0, 'two sites on one line share what it carries both ways');
 
+  r = C.judge({ kw: 280, kwh: 1120, meter: 'FTM', decision: { line: 'ZZ1', basis: 'net-load', by: 'A Person', date: '2099-01-01', note: 'size it on net load' } }, read([ON]));
+  eq([r.status, r.basis], ['clear', 'net-load'], 'a person may size it on net load');
+  ok(/^NET LOAD CAPACITY/.test(r.notes[0]) && /NEEDS COMED EXPORT APPROVAL/.test(r.notes[0]) && /NET LOAD CAPACITY, needs/.test(C.markdown([r], 'now')), 'and it is never read as a size ComEd lets out');
+
   /* 3 a person's decision clears it, whole, and the documents\' warnings come with it */
   r = C.judge({ id: 'S1', kw: 1500, kwh: 6000, decision: DEC }, read([ON, NEAR]));
   eq([r.status, r.sizedOn.line], ['clear', 'ZZ2'], 'decided, by the alias in any case');
