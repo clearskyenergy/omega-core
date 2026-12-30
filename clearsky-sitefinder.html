@@ -8669,7 +8669,7 @@
       '.cv h1{font-size:36px;line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.4px}.cv .k{font-size:21px;margin:0 0 34px}.cv .p{font-size:19px;margin:0 0 6px}.cv .q{font-size:18px;margin:0 0 44px}.cv .r{font:400 17px/1.9 "Inter","Segoe UI",Helvetica,Arial,sans-serif;margin:0}' +
       '.nt1{position:absolute;left:62px;top:262px;width:600px;font-size:16.5px;line-height:1.25}.nt1 p{margin:0 0 14px}.nt2{position:absolute;left:62px;top:548px}.nt2 b{display:block;font:700 42px "Poppins","Segoe UI",Helvetica,Arial,sans-serif;letter-spacing:.2px}.nt2 i{font-size:11px;display:block;margin-top:26px}' +
       'table.lt{width:100%;border-collapse:separate;border-spacing:0 2px}table.lt th{width:var(--lw,165px);background:var(--tint,#d9dbff);text-align:left;font:700 13.5px/1.25 "Poppins","Segoe UI",Helvetica,Arial,sans-serif;padding:7px 10px;vertical-align:middle}' +
-      'table.lt td{background:#fff;padding:6px 10px;vertical-align:middle}table.lt td p{margin:0 0 5px}table.lt td p:last-child{margin:0}table.lt tr{break-inside:avoid}' +
+      'table.lt td{background:#fff;padding:6px 10px;vertical-align:middle}table.lt td p{margin:0 0 5px}table.lt td p:last-child{margin:0}table.lt tr{break-inside:avoid}.tight table.lt td{padding:4px 10px}.tight table.lt li{margin-bottom:1px}' +
       'table.lt.c{font-size:10.5px;line-height:1.3}table.lt.c th{font-size:12px;padding:3px 10px}table.lt.c td{padding:3px 10px}table.lt.c small{font-size:10px}' +
       'ul{margin:2px 0 0;padding:0 0 0 18px}li{margin:2.5px 0}.nr{color:#9aa0a8;font-style:italic}small{display:block;color:#5f6670;font-size:10.5px;line-height:1.35;margin-top:1px}' +
       '.two{display:grid;grid-template-columns:var(--cols,1fr 1fr);gap:14px;align-items:start}' +
@@ -8749,7 +8749,7 @@
         (d.conditions.length ? '<h4>Conditions to clear</h4><div class="cn">' + ul(d.conditions) + '</div>' : '') + '</div>'; }).join('') + '</div>' +
       '<div class="rec ' + esc(st.recommendation.decision) + '"><b>Recommendation:</b> ' + esc(st.recommendation.text) + '</div>');
     var review = slide('Site Review', place, lt(st.review.map(function (x) { return [x.label, (x.value === 'Not read' ? '<span class="nr">Not read</span>' : '<b>' + esc(x.value) + '</b>') + (x.note ? '<small>' + esc(x.note) + '</small>' : '')]; }), 190, '', true));
-    var infra = slide('Site Review: Utilities', '', '<div class="two" style="--cols:520px 1fr">' + lt(st.infra.map(function (g) { return [g.title, ul(g.points)]; }), 120) +
+    var infra = slide('Site Review: Utilities', '', '<div class="two tight" style="--cols:640px 1fr">' + lt(st.infra.map(function (g) { return [g.title, ul(g.points)]; }), 120) +
       '<div>' + map(maps.region, 'The site') + (maps.region ? '<p class="cap">About ' + esc(maps.region.widthMi) + ' mi across. Substations from federal data.</p>' : '') + '</div></div>');
     var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)]].concat(tf.compute && tf.compute.length ? [['Compute basis of design', ul(tf.compute)]] : []).concat([['Totals', ul(tf.totals)]]), 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
       '<div>' + map(maps.site, '') + (maps.site ? '<p class="cap">About ' + fmt(maps.site.widthFt) + ' ft across.' + (maps.site.lot ? ' Lot line from the parcel record.' : ' The lot line was not read.') + '</p>' : '') + '</div></div>');

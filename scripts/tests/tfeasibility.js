@@ -228,6 +228,7 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
     parcel: function () { return Promise.reject(new Error('county layer down')); },
     network: function () { return Promise.resolve({ status: 200, body: { fcc: { status: 'ok', providers: [{ name: 'Carrier A', down: 1000, up: 1000 }] }, fiber: { verdict: 'likely' } } }); },
     water: function () { return Promise.resolve({ whole: true, system: WATER.system, flood: WATER.flood, surface: WATER.surface, sources: { system: 'EPA', flood: 'FEMA', surface: 'USGS' } }); },
+    gas: function () { seen.gas = (seen.gas || 0) + 1; return Promise.resolve({ status: 'read', source: 'a stand-in record', radiusKm: 25, pipelines: [{ gas: true, distanceKm: 3.218, operator: 'Stand-in Gas' }] }); },
     /* what stands on and around the lot (site-vicinity.js): a stand-in, so this test never reaches a network */
     vicinity: function (lat, lng, opts, deadline) { seen.vicinity = { lat: lat, lng: lng, ring: opts && opts.ring, built: opts && opts.built, deadline: deadline }; return Promise.resolve(BF.vicinity()); }
   }, seen = {};
@@ -247,6 +248,12 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   ok('the review answers wetlands, topography and access from what was read', s.review.filter(function (x) { return /^(Wetlands|Topography|Site access)$/.test(x.label) && x.value !== 'Not read'; }).length === 3, s.review);
   var down = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH' } }, caller, { headers: {} }, Object.assign({}, deps, { vicinity: function () { return Promise.reject(new Error('the mirror is down')); } }));
   ok('a vicinity that fails is said and never fails the study', down.study.decisions.length === 3 && /around the lot: the mirror is down/.test(down.study.notRead.join(' | ')), down.study.notRead);
+  /* the Grid Atlas with no pipeline map: the federal record is asked, and only then (osm-backup.js) */
+  ok('no pipeline map: the gas backup is read and named', seen.gas > 0 && /Stand-in Gas, 2 mi\./.test(JSON.stringify(down.study.infra)) && /a stand-in record/.test(JSON.stringify(down.study.infra)));
+  var c2 = { uid: 'u2', email: 'b@x.example', orgId: 'x.example' }, n0 = seen.gas, withPipes = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH' } }, c2, { headers: {} }, Object.assign({}, deps, { atlas: function () { return Promise.resolve({ status: 200, body: { substations: [], pipelines: [] } }); } }));
+  ok('a pipeline map that answered with none: no backup asked', seen.gas === n0 && !/Stand-in Gas/.test(JSON.stringify(withPipes.study.infra)));
+  var noAtlas = await H.readFeasibility(null, 'x.example', 0, { lat: 40, lng: -83, card: { address: '1 Main St', state: 'OH' } }, c2, { headers: {} }, Object.assign({}, deps, { atlas: function () { return Promise.reject(new Error('atlas down')); } }));
+  ok('the Grid Atlas down altogether: gas is still read, and the atlas is still said not to have answered', /Stand-in Gas/.test(JSON.stringify(noAtlas.study.infra)) && /atlas down/.test(noAtlas.study.notRead.join('|')), noAtlas.study.notRead);
   /* 5c. the battery's own study: scope bess */
   var bdeps = Object.assign({}, deps, { hosting: function () { return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, best: { loadKw: 2800, storageKw: 3500, id: 'W4512' } } }); },
     parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, ring: BF.ring(), apn: '11-05-100-001', acres: 2.75, county: 'Kane', owner: 'Stand-in Farms LLC', source: 'county' } }); },

@@ -402,13 +402,18 @@ function ckUnderground(c) {
   return check(3, 'underground', 'Underground facilities: the desktop review', 'Visible easements, pipelines, utility corridors', st, value, note, 'The one-call system, the surveyor and a private locator', [col('G1: Underground / Google Earth', G1_LABEL[st])]);
 }
 
+/* the lot's surroundings for ONE part of them: the map, else the public record read in its place (osm-backup.js) when that holds the part */
+function aroundFor(c, key) {
+  var a = c.vic && c.vic.around, b = c.vic && c.vic.aroundBackup;
+  return a && a.status === 'read' ? a : b && b.status === 'read' && b[key] ? b : a;
+}
 function ckHydrant(c) {
-  var a = c.vic && c.vic.around, st, value = '', note, tail = ' The rule is measured along the fire apparatus route to every part of the facility, and the adopted code is the fire marshal\'s: this is a straight line to the ' + (a && a.basis === 'lot' ? 'lot line' : 'point') + '.';
-  if (!a || a.status !== 'read') { st = 'unknown'; note = why(a, 'The hydrants around the lot were not read.') + ' The water utility\'s map, or a look along the street, answers it.'; }
+  var a = aroundFor(c, 'hydrants'), bk = c.vic && c.vic.aroundBackup, by = a && a.hydrantsBy ? 'Published by ' + a.hydrantsBy + ', which confirms it.' : 'Mapped by OpenStreetMap contributors.', st, value = '', note, tail = ' The rule is measured along the fire apparatus route to every part of the facility, and the adopted code is the fire marshal\'s: this is a straight line to the ' + (a && a.basis === 'lot' ? 'lot line' : 'point') + '.';
+  if (!a || a.status !== 'read') { st = 'unknown'; note = why(a, 'The hydrants around the lot were not read.') + (bk && bk.hydrantNote ? ' ' + bk.hydrantNote : '') + ' The water utility\'s map, or a look along the street, answers it.'; }
   else {
     var h = a.hydrants;
     if (!h.mapped) { st = 'open'; value = 'None mapped' + (h.searchedFt > 0 ? ' within ' + fmt(h.searchedFt) + ' ft' : ' near the lot'); note = 'No hydrant is mapped near the lot. OpenStreetMap carries a hydrant only where somebody has added it, so this is NOT evidence there is none: check the water utility\'s map or the street, and ask the fire marshal whether an on-site hydrant would be required.'; }
-    else if (h.nearestFt <= CODE.hydrantFt) { st = 'pass'; value = 'Nearest mapped hydrant ' + fmt(h.nearestFt) + ' ft · ' + h.within + ' within ' + CODE.hydrantFt + ' ft'; note = 'Inside the model fire code\'s ' + CODE.hydrantFt + ' ft (IFC 507.5.1). Mapped by OpenStreetMap contributors.' + tail; }
+    else if (h.nearestFt <= CODE.hydrantFt) { st = 'pass'; value = 'Nearest mapped hydrant ' + fmt(h.nearestFt) + ' ft · ' + h.within + ' within ' + CODE.hydrantFt + ' ft'; note = 'Inside the model fire code\'s ' + CODE.hydrantFt + ' ft (IFC 507.5.1). ' + by + tail; }
     else { st = 'conditional'; value = 'Nearest mapped hydrant ' + fmt(h.nearestFt) + ' ft'; note = 'Past the model fire code\'s ' + CODE.hydrantFt + ' ft (IFC 507.5.1): an on-site hydrant or a main extension may be asked for. A nearer hydrant may simply not be mapped.' + tail; }
     /* other mapped fire water never passes the check: it is said, so the question to the fire marshal is the right one */
     var fw = (a.fireWater || [])[0];
@@ -418,7 +423,7 @@ function ckHydrant(c) {
 }
 
 function ckAccess(c) {
-  var a = c.vic && c.vic.around, st, value = '', note;
+  var a = aroundFor(c, 'roads'), bk = c.vic && c.vic.aroundBackup === a, st, value = '', note;
   var rule = 'The model fire code asks for a road ' + CODE.laneFt + ' ft wide (' + CODE.laneHydrantFt + ' ft where a hydrant is on it), ' + CODE.laneClearFtIn + ' clear overhead, within ' + CODE.laneReachFt + ' ft of the equipment, carrying ' + fmt(CODE.laneLb) + ' lb, with a turnaround on a dead end over ' + CODE.deadEndFt + ' ft (IFC 503, Appendix D).';
   if (!a || a.status !== 'read') { st = 'unknown'; note = why(a, 'The roads at the lot were not read.') + ' ' + rule; }
   else {
@@ -437,8 +442,8 @@ function ckAccess(c) {
       var limit = (a.roads.frontage || []).filter(function (x) { return x.maxWeight || x.maxHeight || x.bridge; })[0];
       if (limit) note += ' ' + (limit.name || 'A road at the lot') + ' is mapped with ' + [limit.maxWeight ? 'a weight limit of ' + limit.maxWeight : '', limit.maxHeight ? 'a height limit of ' + limit.maxHeight : '', !limit.maxWeight && !limit.maxHeight ? 'a bridge' : ''].filter(Boolean).join(' and ') + ': check it against the fire engine and the delivery.';
     }
-    if (a.fireStation) note += ' Nearest mapped fire station: ' + (a.fireStation.name || 'unnamed') + ', ' + a.fireStation.mi + ' mi.';
-    note += ' A ' + PLAN.label + ' ships at about ' + fmt(CODE.containerLb[0]) + ' to ' + fmt(CODE.containerLb[1]) + ' lb, above a fire lane\'s ' + fmt(CODE.laneLb) + ' lb: the delivery route and the crane are checked on their own. Mapped by OpenStreetMap contributors.';
+    if (a.fireStation) note += (bk ? ' Nearest fire or ambulance station on record: ' : ' Nearest mapped fire station: ') + (a.fireStation.name || 'unnamed') + ', ' + a.fireStation.mi + ' mi.';
+    note += ' A ' + PLAN.label + ' ships at about ' + fmt(CODE.containerLb[0]) + ' to ' + fmt(CODE.containerLb[1]) + ' lb, above a fire lane\'s ' + fmt(CODE.laneLb) + ' lb: the delivery route and the crane are checked on their own. ' + (bk ? 'Read from ' + a.sources.filter(function (x) { return !/^hydrants/.test(x); }).join(' and ') + ': OpenStreetMap did not answer, and this record has no road widths or posted limits.' : 'Mapped by OpenStreetMap contributors.');
   }
   return check(5, 'access', 'Fire truck access', 'Access road width, reach, turnaround', st, value, note, 'The fire marshal, on the site plan', [col('G1: Fire truck access', G1_LABEL[st])]);
 }

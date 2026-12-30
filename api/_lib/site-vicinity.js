@@ -51,6 +51,7 @@
    only: the browser gets the answer, never a service or a field name. */
 'use strict';
 
+var BK = require('./osm-backup');  /* what other public records hold of it when the map does not answer */
 var OSM = require('./osm');        /* the ONE record of OpenStreetMap's credit and licence */
 
 var VERSION = 2;                   /* 2: other fire water, waterways, community places, a road's height limit, the credit */
@@ -58,6 +59,7 @@ var FT = 3.28084, M_LAT = 110540, M_LNG = 111320;
 /* how long each part may take. The elevation service answered in 13 to 29 s a point on the day it was checked
    (2026-12-27; a second or two is its usual), so it has as long as the map has: at 8 s it was simply never read. */
 var WAIT = { jurisdiction: 9000, around: 20000, wetlands: 10000, soils: 9000, terrain: 20000, records: 9000 };
+var BACKUP_MS = 8000;
 var NEAR_FT = 100;                 /* "beside the lot": a wetland, a pipeline or a line this close is said */
 var HYDRANT_FT = 400;              /* the model fire code's distance; the rule itself is bess-qualification.js's */
 var NEIGHBOUR_FT = 300;            /* how far past the lot line the buildings are read */
@@ -468,16 +470,22 @@ function read(lat, lng, opts, deps) {
     });
   }
   function need(name) { if (!deps[name]) throw new Error('no client'); return deps[name]; }
+  var aroundP = part('around', 'OpenStreetMap', function (ms, fr) {
+    return Promise.resolve(need('overpass')(aroundQuery(fr), ms)).then(function (els) {
+      /* roads within reach of the lot and a fire station within five miles: an answer with NOTHING in it is a mirror
+         that answered empty, not open country, and is never read as "no hydrant, no road" */
+      if (!Array.isArray(els) || !els.length) throw new Error('an empty answer, which is not believed');
+      return aroundOf(els, fr);
+    });
+  }, frame0);
+  /* asked only after the map failed; `around` stays failed, so what only the map holds still reads "not read" */
+  var backupP = skip.around ? Promise.resolve(null) : Promise.all([aroundP, frame0]).then(function (x) {
+    var ms = left(BACKUP_MS); if (x[0].status === 'read' || ms < 400 || !deps.fetchJson) return null;
+    return BK.around(x[1], ms, { fetchJson: deps.fetchJson, radii: aroundRadii, aroundOf: aroundOf });
+  }).catch(function () { return null; });
   return Promise.all([
     part('jurisdiction', 'The Census boundary service', function (ms) { need('fetchJson'); return readJurisdiction(lat, lng, deps, ms); }),
-    part('around', 'OpenStreetMap', function (ms, fr) {
-      return Promise.resolve(need('overpass')(aroundQuery(fr), ms)).then(function (els) {
-        /* roads within reach of the lot and a fire station within five miles: an answer with NOTHING in it is a mirror
-           that answered empty, not open country, and is never read as "no hydrant, no road" */
-        if (!Array.isArray(els) || !els.length) throw new Error('an empty answer, which is not believed');
-        return aroundOf(els, fr);
-      });
-    }, frame0),
+    aroundP,
     part('neighbours', 'FEMA\'s building footprints', function (ms, fr) { return Promise.resolve(opts.built).then(function (b) { return neighboursOf(b, fr); }); }, frame0),
     part('wetlands', 'The National Wetlands Inventory', function (ms, fr) { return need('fetchJson')(wetlandsUrl(fr), { timeoutMs: ms }).then(function (j) { return wetlandsOf(j, fr); }); }, frame0),
     part('soils', 'The soil survey', function (ms) { return (deps.postJson || livePostJson)(SDA, { query: soilsQuery(lat, lng), format: 'JSON+COLUMNNAME' }, { timeoutMs: ms }).then(soilsOf); }),
@@ -490,12 +498,12 @@ function read(lat, lng, opts, deps) {
       return Promise.all(EPA_LAYERS.map(function (L) { return f(recordsUrl(L, lat, lng), { timeoutMs: ms }).then(function (j) { return { layer: L, json: j }; }, function () { return { layer: L, json: null }; }); }))
         .then(function (a) { return frame0.then(function (fr) { return recordsOf(a, fr); }); });
     }),
-    frame0
+    frame0, backupP
   ]).then(function (r) {
     /* a credit a source's licence asks for rides with the facts it covers, and only with them: a map that did not
        answer left no fact behind and is not credited */
     var credits = [r[1] && r[1].status === 'read' ? r[1].credit : null].filter(Boolean);
-    return { v: VERSION, at: new Date(now()).toISOString(), basis: r[7].ring ? 'lot' : 'point', jurisdiction: r[0], around: r[1], neighbours: r[2], wetlands: r[3], soils: r[4], terrain: r[5], records: r[6], sources: SOURCES, credits: credits };
+    return { v: VERSION, at: new Date(now()).toISOString(), basis: r[7].ring ? 'lot' : 'point', jurisdiction: r[0], around: r[1], aroundBackup: r[8] || null, neighbours: r[2], wetlands: r[3], soils: r[4], terrain: r[5], records: r[6], sources: SOURCES, credits: credits };
   });
 }
 
