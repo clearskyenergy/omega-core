@@ -658,7 +658,7 @@ const standins = [
     await page.locator('#legendBar').dblclick({position:{x:40,y:8}});
     /* The list as a sheet, sale or lease said, the place from the air where there is no photo, and the tools as tabs. */
     await page.locator('[data-view="list"]').click();
-    assert.ok(await page.locator('.card .ph img[alt^="Aerial"], .card .ph.noAir').count()>0,'a card with no photo shows where it is');
+    assert.ok(await page.locator('.card .ph .airImg, .card .ph.noAir').count()>0,'a card with no photo shows where it is');
     await page.locator('#listBar [data-list-view="table"]').click(); await page.locator('.ltTable tbody tr').first().waitFor();
     assert.equal(await page.locator('.ltTable thead th').count(),15);
     assert.ok((await page.locator('.ltTable td.deal').allInnerTexts()).some(t=>/^(For sale|For lease|Sale or lease)$/.test(t)),'the sheet says sale or lease');

@@ -2398,8 +2398,8 @@ CRM.
 Portfolio & IRR and Grid Atlas, each the tool's own page in a same-origin
 frame under the tabs (`openTool`; loaded when first asked for; Grid Atlas at
 the site that is open), never a second copy of either. A card with no
-photograph shows the place from the air (`aerialHtml`: one Esri World
-Imagery export, credited, drawn over the words or the illustration, which
+photograph shows the place from the air (`aerialHtml`: the satellite
+map's own World Imagery tiles, never the export, credited, drawn over the words or the illustration, which
 show again if it does not load; an approximate position says so and carries
 no pin). `dealOf(r)` is the ONE reading of For sale / For lease / Sale or
 lease and its price, on the card's third tile and the list's Table view

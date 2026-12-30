@@ -184,7 +184,8 @@
   .card .ph .airPin{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
     background:#e5484d;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
   /* no z-index: painted in document order, over the fallback before it and under the star and status after it */
-  .card .ph img.airImg{position:absolute;left:0;top:0}
+  .card .ph .airMap{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden}
+  .card .ph img.airImg{position:absolute;width:128px;height:128px;max-width:none}
   .card .ph .airCap{position:absolute;bottom:5px;left:8px;background:rgba(255,255,255,.92);padding:2px 5px;font-size:10px;border-radius:3px}
   .card .ph.noAir .airPin,.card .ph.noAir .airCap{display:none}
   .card .ph img,.card .ph svg{width:100%;height:100%;object-fit:cover;display:block}
@@ -5140,20 +5141,26 @@
     return out;
   }
 
-  /* The aerial under a site's point: Esri World Imagery, one export a card,
-     about 190 m across at 40° north. An approximate position says so and
-     is drawn wider, without a pin claiming a building. */
+  /* The aerial under a site's point: the same World Imagery tiles the
+     satellite map draws, laid round the middle of the card in pixels (never
+     the service's one-picture export: 2026-12-29, "the aerial photo isn't
+     showing"), each at half its size so it is sharp on a phone. Zoom 17, about
+     600 m across; an approximate position says so and is drawn wider, without
+     a pin claiming a building. */
   function aerialHtml(r) {
     var lat = Number(r.lat), lon = Number(r.lon);
-    if (r.lat == null || r.lon == null || !isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0)) return '';
-    var approx = !!r.approx, half = approx ? 0.006 : 0.0011, k = Math.cos(lat * Math.PI / 180) || 1;
-    var dx = half / k * (320 / 132) , dy = half;
-    var box = [lon - dx, lat - dy, lon + dx, lat + dy].map(function (v) { return v.toFixed(6); }).join(',');
-    /* drawn OVER the words or the drawing, which show again if the image does not load */
-    return '<img class="airImg" loading="lazy" referrerpolicy="no-referrer" alt="Aerial view of ' + esc(r.addr) + '" ' +
-      'src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=' + box +
-      '&amp;bboxSR=4326&amp;imageSR=3857&amp;size=640,264&amp;format=jpg&amp;f=image" ' +
-      'onerror="this.parentNode.className+=\' noAir\';this.remove()">' +
+    if (r.lat == null || r.lon == null || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 85 || (lat === 0 && lon === 0)) return '';
+    var approx = !!r.approx, z = approx ? 15 : 17, n = Math.pow(2, z), side = 128, halfW = 380, halfH = 66, out = '', x, y;
+    var px = (lon + 180) / 360 * n * side, rad = lat * Math.PI / 180;
+    var py = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n * side;
+    for (y = Math.floor((py - halfH) / side); y * side < py + halfH; y++)
+      for (x = Math.floor((px - halfW) / side); x * side < px + halfW; x++)
+        out += '<img class="airImg" loading="lazy" referrerpolicy="no-referrer" alt="" ' +
+          'src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x + '" ' +
+          'style="left:calc(50% + ' + Math.round(x * side - px) + 'px);top:' + Math.round(halfH + y * side - py) + 'px" ' +
+          'onerror="var m=this.parentNode;this.remove();if(!m.firstChild)m.parentNode.className+=\' noAir\'">';
+    /* drawn OVER the words or the drawing, which show again where the image does not load */
+    return '<span class="airMap" role="img" aria-label="Aerial view of ' + esc(r.addr) + '">' + out + '</span>' +
       (approx ? '' : '<i class="airPin" aria-hidden="true"></i>') +
       '<span class="airCap">' + (approx ? 'Approximate location' : 'Aerial') + ' · Imagery © Esri</span>';
   }
