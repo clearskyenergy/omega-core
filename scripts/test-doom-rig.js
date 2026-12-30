@@ -1,7 +1,7 @@
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential. */
 'use strict';
 var assert=require('assert'),fs=require('fs'),vm=require('vm'),T=require('../assets/vendor/three-r128/three.min.js');
-var bytes=fs.readFileSync('assets/doom/dr-doom-v2.glb');
+var bytes=fs.readFileSync('api/_lib/figures/dr-doom-v2.glb');
 assert.strictEqual(bytes.readUInt32LE(0),0x46546c67);assert.strictEqual(bytes.readUInt32LE(8),bytes.length);
 var g=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
 var joints=new Set(g.skins[0].joints);assert.strictEqual(joints.size,151);assert.strictEqual((g.animations||[]).length,0);

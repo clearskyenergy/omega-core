@@ -192,12 +192,12 @@ return {step:poseRig,joints:all.length,reset:function(){all.forEach(function(j){
    licence requires, how the camera frames it and how it moves when it has no
    rig. Pages read label and credit from here rather than carrying copies. */
 var FIGURES={
-rigged:{label:'Victor von Doom · animated 3D',asset:'/assets/doom/victor-von-doom.glb',title:'Victor von Doom',author:'Little Cammie',url:'https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
-v2:{label:'Dr Doom V2 · previous 3D',asset:'/assets/doom/dr-doom-v2.glb',title:'Dr Doom V2',author:'Visiion',url:'https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
-mask:{label:"Doctor Doom's Mask · talking bust",asset:'/assets/doom/doctor-dooms-mask.glb',title:"Doctor Doom's Mask",author:'Nicolas_Laube',url:'https://sketchfab.com/3d-models/doctor-dooms-mask-8db5464072f341a994ad1c729d9080f7',license:'CC BY 4.0',note:'speech jaw adaptation',distance:6.4,mask:true},
-ironman:{label:'Iron Man · armour statue',asset:'/assets/doom/iron-man.glb',title:'Iron Man',author:'Grant Riley',url:'https://sketchfab.com/3d-models/iron-man-69dde1ad49e94852984e3d83928efd65',license:'CC BY-NC 4.0',note:'speech glow adaptation',distance:5.2,statue:true,glow:[.16,.62,1],glowMax:.45},
-witchking:{label:'Witch-king of Angmar · statue',asset:'/assets/doom/witch-king.glb',title:'The Witch-king of Angmar',author:'AndreOrla',url:'https://sketchfab.com/3d-models/lord-of-the-rings-the-witch-king-of-angmar-063e0e96abea42c3a25b0fa64ba1440a',license:'CC BY 4.0',note:'speech glow adaptation',distance:5.4,statue:true,glow:[.42,.9,.72],glowMax:.22},
-onering:{label:'The One Ring · turning',asset:'/assets/doom/the-one-ring.glb',title:'The One Ring (Lord of The Rings)',author:'Anthony Yanez',url:'https://sketchfab.com/3d-models/the-one-ring-lord-of-the-rings-39eb401be92c49d39520fadd5ecff8d3',license:'CC BY 4.0',note:'speech-driven turn',distance:5.6,spin:true,fit:'max',glow:[1,.72,.28],glowMax:1.1}
+rigged:{label:'Victor von Doom · animated 3D',title:'Victor von Doom',author:'Little Cammie',url:'https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
+v2:{label:'Dr Doom V2 · previous 3D',title:'Dr Doom V2',author:'Visiion',url:'https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
+mask:{label:"Doctor Doom's Mask · talking bust",title:"Doctor Doom's Mask",author:'Nicolas_Laube',url:'https://sketchfab.com/3d-models/doctor-dooms-mask-8db5464072f341a994ad1c729d9080f7',license:'CC BY 4.0',note:'speech jaw adaptation',distance:6.4,mask:true},
+ironman:{label:'Iron Man · armour statue',title:'Iron Man',author:'Grant Riley',url:'https://sketchfab.com/3d-models/iron-man-69dde1ad49e94852984e3d83928efd65',license:'CC BY-NC 4.0',note:'speech glow adaptation',distance:5.2,statue:true,glow:[.16,.62,1],glowMax:.45},
+witchking:{label:'Witch-king of Angmar · statue',title:'The Witch-king of Angmar',author:'AndreOrla',url:'https://sketchfab.com/3d-models/lord-of-the-rings-the-witch-king-of-angmar-063e0e96abea42c3a25b0fa64ba1440a',license:'CC BY 4.0',note:'speech glow adaptation',distance:5.4,statue:true,glow:[.42,.9,.72],glowMax:.22},
+onering:{label:'The One Ring · turning',title:'The One Ring (Lord of The Rings)',author:'Anthony Yanez',url:'https://sketchfab.com/3d-models/the-one-ring-lord-of-the-rings-39eb401be92c49d39520fadd5ecff8d3',license:'CC BY 4.0',note:'speech-driven turn',distance:5.6,spin:true,fit:'max',glow:[1,.72,.28],glowMax:1.1}
 };
 function creditLine(key){var f=FIGURES[key];return f?f.title+' · '+f.author+' · '+f.license+' · '+f.note:'';}
 
@@ -279,9 +279,19 @@ canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove
 return {ready:ready,canvas:canvas,setState:function(v){state=v;chooseClip();},setEnergy:function(v){target=Math.max(0,Math.min(1,Number(v)||0));},setPaused:function(v){paused=!!v;},setSolid:function(v){solid=!!v;materials.forEach(function(m){if(!m.emissive)return;if(!m.userData.doomEmissive)m.userData.doomEmissive=m.emissive.clone();m.emissive.copy(m.userData.doomEmissive);if(!solid)m.emissive.add(new T.Color(.015,.12,.09));});},reset:function(){yaw=0;},destroy:function(){dead=true;root.cancelAnimationFrame(raf);if(mixer){mixer.stopAllAction();mixer.uncacheRoot(object);}maskGlow.forEach(function(m){m.dispose();});disposeObject(object);env.dispose();renderer.dispose();root.removeEventListener('pointermove',track);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);if(canvas.parentNode)canvas.parentNode.removeChild(canvas);}};
 }
 
-function loadAsset(path){return fetch(path).then(function(r){if(!r.ok)throw new Error('Doom model HTTP '+r.status);return r.arrayBuffer();});}
+/* The models are for signed-in ClearSky staff: they come from /api/figure in
+   parts, never from a public address. A page says once how to get the caller's
+   token (OmegaDoom.signIn); a figure asked for before that waits for it. */
+var giveSignIn,signedIn=new Promise(function(r){giveSignIn=r;});
+function loadAsset(key){
+return signedIn.then(function(getToken){return getToken();}).then(function(token){
+if(!token)throw new Error('Sign in to load this figure');
+function part(n){return fetch('/api/figure?key='+encodeURIComponent(key)+'&part='+n,{headers:{Authorization:'Bearer '+token}}).then(function(r){if(!r.ok)throw new Error('Figure HTTP '+r.status);return r.arrayBuffer().then(function(b){return {bytes:b,parts:Number(r.headers.get('X-Figure-Parts'))||1};});});}
+return part(0).then(function(first){var rest=[];for(var i=1;i<first.parts;i++)rest.push(part(i));
+return Promise.all(rest).then(function(more){var all=[first].concat(more),size=0,at=0;all.forEach(function(p){size+=p.bytes.byteLength;});var out=new Uint8Array(size);all.forEach(function(p){out.set(new Uint8Array(p.bytes),at);at+=p.bytes.byteLength;});return out.buffer;});});
+});}
 function createDefault(host){return createFigure(host,'rigged');}
-function createFigure(host,key){var f=FIGURES[key];if(!f)throw new Error('Unknown character: '+key);return createModel(host,loadAsset(f.asset),f);}
+function createFigure(host,key){var f=FIGURES[key];if(!f)throw new Error('Unknown character: '+key);return createModel(host,loadAsset(key),f);}
 function createMask(host){return createFigure(host,'mask');}
-root.OmegaDoom={createModel:createModel,createPortrait:createPortrait,create:createDefault,createMask:createMask,createFigure:createFigure,figures:FIGURES,credit:creditLine,createMotion:createMotion,createDoomRig:createDoomRig,version:"20261229-figures-9"};
+root.OmegaDoom={signIn:function(getToken){giveSignIn(getToken);},loadAsset:loadAsset,createModel:createModel,createPortrait:createPortrait,create:createDefault,createMask:createMask,createFigure:createFigure,figures:FIGURES,credit:creditLine,createMotion:createMotion,createDoomRig:createDoomRig,version:"20261229-figures-10"};
 })(window);
