@@ -298,6 +298,7 @@
     }
   ],
   "functions": {
+    "api/figure.js": { "maxDuration": 30, "includeFiles": "api/_lib/figures/*.glb" },
     "api/portfolio-screening.js": { "maxDuration": 30, "includeFiles": "omega-site-intel.js" },
     "api/portfolio-enrich.js": { "maxDuration": 60 },
     "api/helios-intake.js": { "maxDuration": 30, "includeFiles": "{forms/helios-first-pass.pdf,vendor/pdf-lib/1.17.1/pdf-lib.min.js}" },

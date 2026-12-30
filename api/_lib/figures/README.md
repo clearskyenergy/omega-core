@@ -122,3 +122,11 @@ dropped, 44 MB to 13 MB; geometry and skeleton untouched. The file has bones
 but no clips, so `createMixamoRig` in omega-doom.js poses it. The previous
 figure stays as `dr-doom-v2.glb` under the `v2` key. Doom is a Marvel likeness
 regardless of the model licence; internal use only.
+
+## Where these files live (2026-12-29)
+
+The models moved here from `assets/doom/`, which was public. Vercel does not
+serve `api/_lib/`; `api/figure.js` hands a model out in parts to verified
+ClearSky staff only, from the list in `api/_lib/figure-files.js`. A new model
+goes in this folder and on that list, never under `assets/`. Copies from
+before the move are still in the repository's history.

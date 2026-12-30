@@ -2,7 +2,7 @@
 /* Optional authoring script: writes a portable animated copy, no deployment build. */
 'use strict';
 var fs=require('fs'),vm=require('vm'),T=require('../assets/vendor/three-r128/three.min.js');
-var source=fs.readFileSync('assets/doom/dr-doom-v2.glb'),jsonLength=source.readUInt32LE(12),g=JSON.parse(source.subarray(20,20+jsonLength)),binOffset=20+jsonLength;
+var source=fs.readFileSync('api/_lib/figures/dr-doom-v2.glb'),jsonLength=source.readUInt32LE(12),g=JSON.parse(source.subarray(20,20+jsonLength)),binOffset=20+jsonLength;
 var parts=[source.subarray(binOffset+8,binOffset+8+source.readUInt32LE(binOffset))],byteLength=parts[0].length;
 var nodeIndex=new Map(),jointSet=new Set(g.skins[0].joints);
 var nodes=g.nodes.map(function(n,i){var o=jointSet.has(i)?new T.Bone():new T.Object3D();o.name=n.name;nodeIndex.set(o,i);if(n.matrix)o.applyMatrix4(new T.Matrix4().fromArray(n.matrix));else{if(n.translation)o.position.fromArray(n.translation);if(n.rotation)o.quaternion.fromArray(n.rotation);if(n.scale)o.scale.fromArray(n.scale);}return o;});
@@ -25,4 +25,4 @@ var sampler=anim.samplers.length;anim.samplers.push({input:input,output:accessor
 });g.animations.push(anim);console.log(spec[0]+': '+anim.channels.length+' joint tracks');
 });
 g.asset.extras.modifications='Procedural Idle, Walk (in-place), Talk animation and rigid accessory binding added by ClearSky. Original model by Visiion, CC BY 4.0.';
-g.buffers[0].byteLength=byteLength;var bin=Buffer.concat(parts);if(bin.length%4)bin=Buffer.concat([bin,Buffer.alloc(4-bin.length%4)]);var json=Buffer.from(JSON.stringify(g));if(json.length%4)json=Buffer.concat([json,Buffer.alloc(4-json.length%4,32)]);var header=Buffer.alloc(12),jc=Buffer.alloc(8),bc=Buffer.alloc(8);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(28+json.length+bin.length,8);jc.writeUInt32LE(json.length,0);jc.writeUInt32LE(0x4e4f534a,4);bc.writeUInt32LE(bin.length,0);bc.writeUInt32LE(0x004e4942,4);fs.writeFileSync('assets/doom/dr-doom-v2-animated.glb',Buffer.concat([header,jc,json,bc,bin]));
+g.buffers[0].byteLength=byteLength;var bin=Buffer.concat(parts);if(bin.length%4)bin=Buffer.concat([bin,Buffer.alloc(4-bin.length%4)]);var json=Buffer.from(JSON.stringify(g));if(json.length%4)json=Buffer.concat([json,Buffer.alloc(4-json.length%4,32)]);var header=Buffer.alloc(12),jc=Buffer.alloc(8),bc=Buffer.alloc(8);header.writeUInt32LE(0x46546c67,0);header.writeUInt32LE(2,4);header.writeUInt32LE(28+json.length+bin.length,8);jc.writeUInt32LE(json.length,0);jc.writeUInt32LE(0x4e4f534a,4);bc.writeUInt32LE(bin.length,0);bc.writeUInt32LE(0x004e4942,4);fs.writeFileSync('api/_lib/figures/dr-doom-v2-animated.glb',Buffer.concat([header,jc,json,bc,bin]));

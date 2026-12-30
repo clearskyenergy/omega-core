@@ -312,6 +312,11 @@ var server = http.createServer(function (req, res) {
     var lq = {}; u.searchParams.forEach(function (v, k) { lq[k] = v; });
     return landSites({ method: req.method, query: lq, headers: req.headers, body: {} }, { statusCode: 200, status: function (st) { this.statusCode = st; return this; }, json: function (j) { res.writeHead(this.statusCode, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); }, setHeader: function () {} });
   }
+  if (u.pathname === '/api/figure') {   /* the parts, without the sign-in: tfigure.js holds that */
+    var FF = require('../api/_lib/figure-files'), fig = fs.readFileSync(path.join(ROOT, 'api/_lib/figures', FF.fileOf(u.searchParams.get('key')))), fp = Number(u.searchParams.get('part')) || 0;
+    res.writeHead(req.headers.authorization ? 200 : 401, { 'Content-Type': 'model/gltf-binary', 'X-Figure-Parts': String(Math.ceil(fig.length / FF.PART)) });
+    return res.end(fig.subarray(fp * FF.PART, (fp + 1) * FF.PART));
+  }
   if (u.pathname === '/api/sales') {
     var body = '';
     req.on('data', function (c) { body += c; });

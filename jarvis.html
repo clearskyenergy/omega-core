@@ -205,7 +205,7 @@ button.send:disabled{background:#A8B6C6;cursor:default}
 <div id="doom-avatar" aria-label="Doom voice companion"><a class="doom-credit" href="https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a" target="_blank" rel="noopener noreferrer">Victor von Doom · Little Cammie · CC BY 4.0 · animated adaptation</a></div>
 <script src="assets/vendor/three-r128/three.min.js"></script>
 <script src="assets/vendor/three-r128/GLTFLoader.js"></script>
-<script src="omega-doom.js?v=20261229-figures-9"></script>
+<script src="omega-doom.js?v=20261229-figures-10"></script>
 
 <div class="captions" id="captions">
   <div class="who" id="capWho">LISTENING</div>
@@ -251,6 +251,9 @@ const [appMod, authMod] = await Promise.all([
 
 const app  = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(FIREBASE_CONFIG);
 const auth = authMod.getAuth(app);
+/* The character models are staff-only (/api/figure): hand the viewer a token
+   once somebody is signed in. */
+if(window.OmegaDoom) OmegaDoom.signIn(()=>new Promise((ok,no)=>{ let off=null, done=false; off=authMod.onAuthStateChanged(auth,u=>{ if(!u||done) return; done=true; if(off) off(); u.getIdToken().then(ok,no); }); if(done) off(); }));
 
 const el = id => document.getElementById(id);
 const thread = el('thread'), empty = el('empty'), gate = el('gate'),

@@ -628,7 +628,7 @@ details.sSet summary{cursor:pointer;font-family:var(--mono);font-size:10px;lette
 .coreLayer{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:0;
            transition:opacity .5s ease}
 .coreLayer.on{opacity:1}
-#missionDoom{position:absolute;inset:4% 12% 9%;display:none}
+#missionDoom{position:absolute;inset:4% 12% var(--figureFoot,9%);display:none}
 #missionDoomCredit{display:none;position:absolute;bottom:5%;left:0;right:0;text-align:center;font-size:9px;color:var(--dim);pointer-events:auto}
 .coreLayer.characterReady #arc{visibility:hidden}
 .coreLayer.characterReady #missionDoom{display:block}
@@ -2945,7 +2945,7 @@ body.officeReading::before{display:none!important}
 </div>
 <script src="assets/vendor/three-r128/three.min.js"></script>
 <script src="assets/vendor/three-r128/GLTFLoader.js"></script>
-<script src="omega-doom.js?v=20261229-figures-9"></script>
+<script src="omega-doom.js?v=20261229-figures-10"></script>
 <!-- The phone half: push notifications for the installed app. Self-contained
      (window.JarvisPush), never asks for permission on its own; the Phone
      panel on the System view is where he turns it on. -->
@@ -2966,6 +2966,9 @@ const V='https://www.gstatic.com/firebasejs/10.12.5/';
 const [appMod,authMod]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js')]);
 const app=appMod.getApps().length?appMod.getApp():appMod.initializeApp(FIREBASE_CONFIG);
 const auth=authMod.getAuth(app);
+/* The character models are staff-only (/api/figure): hand the viewer a token
+   once somebody is signed in. */
+if(window.OmegaDoom) OmegaDoom.signIn(()=>new Promise((ok,no)=>{ let off=null, done=false; off=authMod.onAuthStateChanged(auth,u=>{ if(!u||done) return; done=true; if(off) off(); u.getIdToken().then(ok,no); }); if(done) off(); }));
 const el=id=>document.getElementById(id);
 /* For the few panels that build HTML from strings they did not write (vault
    notes, message text, session names). Everything else here uses textContent.
@@ -7117,16 +7120,21 @@ function showView(name){
     if(x!==at.x||y!==at.y){ at={x,y}; layer.style.setProperty('--coreLabelX',x+'px'); layer.style.setProperty('--coreLabelY',y+'px'); }
     const v=show?'':'hidden'; if(label.style.visibility!==v) label.style.visibility=v;
   }
+  /* With the centre panels closed the hole runs to the foot of the layer and the
+     name stands under the figure, so the figure ends where the name begins. With
+     them open the name is up in the gap and the figure keeps its full height. */
+  let foot='';
+  function putFoot(v){ if(v!==foot){ foot=v; if(v) layer.style.setProperty('--figureFoot',v); else layer.style.removeProperty('--figureFoot'); } }
   function putCredit(y){ if(credit&&y!==creditAt){ creditAt=y; credit.style.transform=y?'translateY('+y+'px)':''; } }
   function seat(){
     queued=false;
     const hole=document.querySelector('.view.on[data-view="command"] .coreHole');
-    if(!hole||!layer.classList.contains('on')){ put(0,0,true); putCredit(0); return; }
+    if(!hole||!layer.classList.contains('on')){ put(0,0,true); putCredit(0); putFoot(''); return; }
     /* where the two lines are drawn now, less what this has already moved them */
     let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
     [...label.children].forEach(c=>{ const q=c.getBoundingClientRect(); if(!q.width||!q.height) return;
       l=Math.min(l,q.left); t=Math.min(t,q.top); r=Math.max(r,q.right); b=Math.max(b,q.bottom); });
-    if(l===Infinity){ put(0,0,true); putCredit(0); return; }
+    if(l===Infinity){ put(0,0,true); putCredit(0); putFoot(''); return; }
     l-=at.x; r-=at.x; t-=at.y; b-=at.y;
     /* the open part of the hole: what its column shows of it, less a margin.
        On a phone the columns are display:contents and have no box of their
@@ -7142,9 +7150,11 @@ function showView(name){
       if(q.height&&A.b-A.t>q.height+4){ putCredit(Math.round(A.b-q.height-(q.top-creditAt))); A.b-=q.height+4; }
       else putCredit(0);
     } else putCredit(0);
-    if(A.b-A.t<b-t||A.r-A.l<r-l){ put(at.x,at.y,false); return; }
+    if(A.b-A.t<b-t||A.r-A.l<r-l){ put(at.x,at.y,false); putFoot(''); return; }
     const dx = l<A.l ? A.l-l : r>A.r ? A.r-r : 0, dy = t<A.t ? A.t-t : b>A.b ? A.b-b : 0;
     put(Math.round(dx),Math.round(dy),true);
+    const Y=layer.getBoundingClientRect(), under=Y.bottom-(t+dy)+4;
+    putFoot(layer.classList.contains('characterReady')&&Y.height&&under>Y.height*.09&&under<Y.height*.25?Math.round(under)+'px':'');
   }
   function ask(){ if(!queued){ queued=true; requestAnimationFrame(seat); } }
   window.addEventListener('resize',ask);
