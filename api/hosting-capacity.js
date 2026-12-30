@@ -102,7 +102,7 @@ module.exports = A.handler(function (req, res) {
       if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180)
         throw A.httpError(400, 'lat and lng are required as finite numbers');
       res.setHeader('Cache-Control', 'no-store');
-      return run({ lat: lat, lng: lng, unit: b.unit, substation: b.substation, mode: b.mode }, liveDeps(caller));
+      return run({ lat: lat, lng: lng, unit: b.unit, substation: b.substation, mode: b.mode, circuit: b.circuit }, liveDeps(caller));
     });
   });
 });
@@ -516,6 +516,8 @@ function withStation(ans, terr, lat, lng, deps, deadline) {
     return ans;
   }, function (err) { ans.tried.push({ source: src.key, ms: deps.now() - s0, outcome: outcomeOf(err) }); return ans; });
 }
+/* a circuit's name as a key: text or a number only, case and spaces aside */
+function cktKey(v) { return typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 80).toUpperCase().replace(/\s+/g, '') : ''; }
 function compose(input, mode, terr, probes, tried, lat, lng) {
   var strong = terr.candidates.filter(function (c) { return !c.weak; }), strongKey = {};
   strong.forEach(function (c) { if (c.registryKey) strongKey[c.registryKey] = true; });
@@ -574,6 +576,15 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
       room = roomOf(circuits[i]);
       if (room != null && room > room0) { best = i; room0 = room; }
     }
+  }
+  /* THE CIRCUIT THE CALLER ALREADY STANDS ON (2026-12-29, 6100 S King Dr: ComEd publishes twelve circuits at the
+     address, the card stood on Z13731 and the study beside it judged Z13786). Named by the caller and published at
+     this point with a figure, it is the one judged, whatever the ranking; named and not published here, the answer
+     says so (`asked`) and the ranking stands. Everything below, the battery block included, is then that circuit's. */
+  var wanted = cktKey(input.circuit), asked = null;
+  if (wanted) {
+    asked = { circuit: String(input.circuit).trim().slice(0, 80), used: false };
+    for (i = 0; i < circuits.length; i++) if (circuits[i].publishedKw != null && (cktKey(circuits[i].id) === wanted || cktKey(circuits[i].name) === wanted)) { best = i; asked.used = true; break; }
   }
   var c = best == null ? null : circuits[best];
   /* A reading with no feeder named (a grid block, a quad, a line drawn in
@@ -664,7 +675,7 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
     territory: { candidates: candidates, confident: confident, caution: terr.caution || null, source: terr.source, approximate: !!terr.approximate,
                  partial: !!terr.partial, evidence: wire ? 'hosting-layer' : (terr.candidates.length ? 'territory' : null) },
     utility: util, coverage: coverage, mode: mode, source: source,
-    circuits: circuits, best: best, body: body, verdict: verdict, battery: battery,
+    circuits: circuits, best: best, body: body, verdict: verdict, battery: battery, asked: asked,
     note: note, verify: verify, tried: tried
   };
 }

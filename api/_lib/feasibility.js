@@ -86,6 +86,23 @@ function row(label, value, note) { return { label: label, value: value == null |
 /* a circuit or a substation under both of its names, where the utility publishes two (ComEd: Feeder F575, Feeder
    Alias F3563; Substation TDC457, Substation Alias S0589) */
 function named(name, alias, n) { var a = str(name, n), b = str(alias, 40); return a && b && a !== b ? a + ' (alias ' + b + ')' : a || b; }
+/* MANY CIRCUITS AT ONE POINT (2026-12-29, Tommy, of 6100 S King Dr, where the card stood on Z13731 and the study
+   judged Z13786: "this is a big no no"). ComEd publishes twelve there. The study is judged on the card's own circuit
+   (the door is asked for it by name) and says how many are published, so one circuit's figure is never read as the
+   address's. `circuitsOf` reads the door's answer; `circuitsWords` is the one sentence. */
+function circuitsOf(body) {
+  var cc = body && body.coverage === 'read' && Array.isArray(body.circuits) ? body.circuits : [], most = null;
+  cc.forEach(function (x) { var k = x ? num(x.loadKw) : null; if (k != null && (!most || k > most.kw)) most = { circuit: str(x.id || x.name, 80), kw: k }; });
+  return { count: cc.length, most: most, asked: body && body.asked && body.asked.circuit ? { circuit: str(body.asked.circuit, 80), used: body.asked.used === true } : null };
+}
+function circuitsWords(cc, circuit, utility) {
+  if (!cc) return '';
+  var out = [], who = utility || 'the utility';
+  if (cc.asked && !cc.asked.used && cc.count) out.push('The site card\'s circuit, ' + cc.asked.circuit + ', is not among the circuits published at this point now, so this study reads ' + (circuit || 'the one published') + ' instead.');
+  if (cc.count > 1) out.push(cc.count + ' circuits are published at this point; this study is judged on ' + (circuit || 'one of them') + (cc.asked && cc.asked.used ? ', the site card\'s' : '') + '.' +
+    (cc.most && circuit && cc.most.circuit !== circuit ? ' The most load is on ' + cc.most.circuit + ', ' + kw(cc.most.kw) + '.' : '') + ' Which circuit serves the site is ' + who + '\'s answer.');
+  return out.join(' ');
+}
 function powerOf(screen, card) {
   var h = screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, c = card && card.circuit || {};
   var onCard = c.sizedOn === 'load';
@@ -421,7 +438,7 @@ function compose(inp) {
   inp = inp || {};
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
-  var power = powerOf(screen, card), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
+  var power = powerOf(screen, card), many = circuitsWords(inp.circuits, screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
   /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
   var vic = inp.vicinity || null, vj = vic && vic.jurisdiction && vic.jurisdiction.status === 'read' ? vic.jurisdiction : null, B = inp.scope === 'bess' && level === 0;
   var where = { state: str(card.state || (vj && vj.state), 2).toUpperCase(), county: str(parcel && parcel.county || (vj && vj.county && vj.county.name) || card.county, 80), countyFips: str(card.countyFips || (vj && vj.county && vj.county.fips), 5), city: str(card.city, 80) };
@@ -439,6 +456,8 @@ function compose(inp) {
   var ev = evidenceOf(inp, power, flood), ckB = checklist('bess', ev, zoning && zoning.bess), ckC = checklist('compute', ev, zoning && zoning.compute);
   /* where the lot's own jurisdiction is known, the battery's own study takes the permitting gate's word (whose measure it is), not the county-wide one */
   var bess = decideBess(power, flood, B && jq ? null : zoning, card), compute = decideCompute(power, fiber, flood, zoning, space), together = decideTogether(power, bess, compute);
+  /* compute alone, short on the card's circuit while another at the point carries more: said, never left as the address's answer */
+  if (compute.decision === 'verify' && inp.circuits && inp.circuits.most && power.loadKw != null && inp.circuits.most.kw > power.loadKw) compute.conditions.push('Another circuit published at this point, ' + inp.circuits.most.circuit + ', shows ' + kw(inp.circuits.most.kw) + ' of load: ask ' + (power.utility || 'the utility') + ' whether it can serve the site.');
   [bess, compute, together].forEach(function (d) { d.words = W[d.decision]; });
   bess.checklist = ckB; compute.checklist = ckC;
   var rec = recommend(bess, compute, together, W);
@@ -462,7 +481,7 @@ function compose(inp) {
   var u = screen && screen.utility, p = screen && screen.power, m = screen && screen.market;
   sections.push({ key: 'power', title: 'Power and the grid', rows: [
     row('Serving utility', u && u.name ? u.name : str(card.utility, 120), u && u.basis === 'territory' ? 'By service territory' : ''),
-    row('Circuit', power.circuit), row('Substation on that circuit', power.substation),
+    row('Circuit', power.circuit, many), row('Substation on that circuit', power.substation),
     /* which figure it is, then where it was read: two sentences, never one run into the other */
     row('Free for a battery', power.batteryKw != null ? kw(power.batteryKw) : '', [power.sizedOn === 'load' ? 'The load side: what a battery can charge at.' : power.storageKw != null ? 'The storage figure.' : '',
       power.from ? 'From ' + power.from + '.' : (power.note || '')].filter(Boolean).join(' ')),
@@ -536,7 +555,7 @@ function compose(inp) {
   var utilName = u && u.name ? u.name : str(card.utility, 120);
   var fiberLine = fiber ? (OUTLOOK[fiber.verdict] || 'Uncertain') + (fiber.carriersRead && (fiber.carriers || []).length ? '; ' + fiber.carriers.slice(0, 4).join(', ') + ' report' + (fiber.carriers.length === 1 ? 's' : '') + ' fiber here' : '') + (fiber.lateralMi != null ? '; about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral' : '') + '. Reported and mapped, not confirmed.' : 'Not read: the fiber check did not answer.';
   var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. Mapped by OpenStreetMap contributors, not an operator\'s record.' : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (OpenStreetMap). That is not evidence none exists: the local gas utility answers for distribution mains.';
-  var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' : 'The circuit\'s free capacity was not read.');
+  var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.');
   var marketLine = m ? (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '') : 'The wholesale market was not resolved.';
   var zoneRisk = [];
   if (B && jq) { if (g1.permitting && g1.permitting.status === 'risk') zoneRisk.push(g1.permitting.value + ': ' + g1.permitting.note.split(' Tracker as of')[0]); }
@@ -609,7 +628,7 @@ function compose(inp) {
   var infra = [
     { key: 'power', title: 'Power', points: [
       utilName ? 'The site is in ' + utilName + '\'s service territory' + (u && u.basis === 'territory' ? ' (by the territory map)' : '') + '.' : 'The serving utility was not read.',
-      capWords(power).length ? 'Circuit' + (power.circuit ? ' ' + power.circuit : '') + (power.substation ? ' from ' + power.substation : '') + ': ' + capWords(power, true).join(', ') + (power.refreshed ? ', as of ' + power.refreshed : '') + '.' : 'The circuit\'s free capacity was not read.' + (power.note ? ' ' + power.note : ''),
+      capWords(power).length ? 'Circuit' + (power.circuit ? ' ' + power.circuit : '') + (power.substation ? ' from ' + power.substation : '') + ': ' + capWords(power, true).join(', ') + (power.refreshed ? ', as of ' + power.refreshed : '') + '.' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.' + (power.note ? ' ' + power.note : ''),
       p ? 'Nearest transmission substation: ' + p.substation + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + (p.owner ? ' (' + p.owner + ')' : '') + '.' : 'The nearest transmission substation was not read.']
       .concat(atlas && atlas.lines.length ? ['Nearest transmission lines: ' + atlas.lines.map(function (l) { return l.kv + ' kV at ' + l.mi + ' mi'; }).join('; ') + '.'] : [])
       .concat(['Wholesale market: ' + marketLine, 'Further diligence with the utility is recommended to confirm capacity, the interconnection path, costs and any upgrade.']) },
@@ -666,4 +685,4 @@ function compose(inp) {
     disclaimer: 'A first screen from public data and the utility\'s published maps. It decides whether a site earns the next study; it confirms nothing. Capacity is confirmed by the utility, fiber by a carrier, zoning by the planning department, and every legal item by its owner.' };
 }
 
-module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, BESS: BESS, PROGRAM: PROGRAM, vicinityWords: vicinityWords, wordsFor: wordsFor, compose: compose, powerOf: powerOf, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };
+module.exports = { VERSION: VERSION, FLOOR: FLOOR, WORDS: WORDS, NEXT: NEXT, TITLES: TITLES, BESS: BESS, PROGRAM: PROGRAM, vicinityWords: vicinityWords, wordsFor: wordsFor, compose: compose, powerOf: powerOf, circuitsOf: circuitsOf, circuitsWords: circuitsWords, floodOf: floodOf, evidenceOf: evidenceOf, decideBess: decideBess, decideCompute: decideCompute, decideTogether: decideTogether, recommend: recommend, gapsOf: gapsOf, spaceWords: spaceWords, atlasOf: atlasOf, mapFrame: mapFrame, mapsOf: mapsOf, MAP: MAP };

@@ -1956,6 +1956,12 @@ stand-in copy read after the primary failed; never an error, a timeout or a
 partial reading (a layer, join or season that did not answer); SDG&E is
 never cached.
 `scripts/tests/thostingsources.js`; `npm run check:hosting` is the live check.
+**The study is judged on the card's circuit** (2026-12-29, Tommy, of a study at
+6100 S King Dr on another circuit than the card's: "this is a big no no").
+ComEd publishes twelve circuits there; a caller that stands on one names it
+(`circuit` on `POST /api/hosting-capacity`) and the door judges that one,
+`asked` saying whether it is still published; with none named its ranking
+stands. The study says how many there are (`feasibility.js circuitsWords`).
 **The figure reaches the screen, the assessment and Grid Atlas** (2026-12-10, Tommy:
 "make sure this data all gets reflected into the IRR tool for solela when we
 run reports and screening and also when we use the grid atlas"): the door

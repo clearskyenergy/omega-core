@@ -299,6 +299,33 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   ok('the page writes the tiles into the study before it is drawn, and the map box needs no aspect-ratio', /feasPhotos\(d\.study, org\)\.then\(function \(\) \{ end\(feasHtml\(/.test(pageSrc) && /\.map\{[^}]*padding-top:75%/.test(pageSrc) && !/\.map\{[^}]*aspect-ratio/.test(pageSrc));
   var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
   ok('an empty deck is refused', !!empty);
+  /* MANY CIRCUITS AT ONE POINT (2026-12-29, 6100 S King Dr, Tommy: "this is a big no no"): ComEd's own figures, five of
+     the twelve it publishes there, through the REAL door and the REAL study. The study is judged on the card's circuit. */
+  var HD = require(path.join(ROOT, 'api/hosting-capacity.js'))._helpers, HS2 = require(path.join(ROOT, 'api/_lib/hosting-sources')), CE2 = HS2.byKey('comed'), askedFor = [];
+  function kingDoor(x) {
+    askedFor.push(x.circuit);
+    var feats = [['Z13786', 950, 0, 0], ['Z13765', 910, 0, 0], ['Z13731', 560, 1350, 560], ['Z13755', 550, 1185, 550], ['Z13747', 100, 788, 100]].map(function (k) { return { attributes: { FDR: k[0], SS: 'TSS137', SS_N: 'S0667', EV_HC_kW: k[1], PV_HC_kW: k[2], BESS_HC: k[3], FDR_Q: 0 }, geometry: null }; });
+    var cc = HS2.normalize(CE2, CE2, [{ layer: CE2.layers[0], features: feats }], { lat: 41.78383, lng: -87.61579, mode: x.mode });
+    return Promise.resolve({ status: 200, body: HD.compose(x, x.mode, { candidates: [{ registryKey: 'comed', display: CE2.display, eiaId: CE2.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+      [{ entry: CE2, r: { outcome: 'features', circuits: cc, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 5 } } }], [], 41.78383, -87.61579) });
+  }
+  async function king(id, scope, uid) {
+    return (await H.readFeasibility(null, 'x.example', 0, { scope: scope, lat: 41.78383, lng: -87.61579, card: { address: '6100 S King Dr', state: 'IL', city: 'Chicago', circuit: { id: id, freeKw: 560, sizedOn: 'load' } } }, { uid: uid, email: 'k@x.example', orgId: 'x.example' }, { headers: {} }, Object.assign({}, deps, { hosting: kingDoor }))).study;
+  }
+  var k1 = await king('Z13731', 'bess', 'king'), t1 = JSON.stringify(k1);
+  ok('the study is judged on the card\'s circuit: 560 kW of load, 1,350 kW of generation', askedFor[0] === 'Z13731' && k1.facts.circuit === 'Z13731' && k1.facts.batteryKw === 560 && k1.facts.genKw === 1350, k1.facts);
+  ok('and never another circuit\'s "no generation capacity"', !/No generation capacity|does not export/.test(t1) && k1.qualification.gates[0].checks.filter(function (c) { return c.key === 'capacity'; })[0].status === 'pass', k1.qualification.gates[0].checks[0]);
+  ok('how many are published, and which serves the site is the utility\'s answer', /5 circuits are published at this point; this study is judged on Z13731, the site card's\. The most load is on Z13786, 950 kW\. Which circuit serves the site is ComEd's answer\./.test(t1), t1.match(/5 circuits[^"]{0,220}/));
+  var k2 = await king('z 13731', '', 'king'), c2 = k2.decisions.filter(function (d) { return d.key === 'compute'; })[0];
+  ok('the name matches case and spaces aside, and all three cases stand on one circuit', k2.facts.circuit === 'Z13731' && k2.facts.loadKw === 560 && c2.freeKw !== 950, k2.facts);
+  var k3 = await king('Z99999', 'bess', 'king');
+  ok('a card\'s circuit no longer published there is said, and the study reads the ranked one', k3.facts.circuit === 'Z13786' && /The site card's circuit, Z99999, is not among the circuits published at this point now, so this study reads Z13786 instead\./.test(JSON.stringify(k3)), k3.facts);
+  var k4 = await king('', 'bess', 'king');
+  ok('no circuit on the card: the door\'s own ranking, as before', k4.facts.circuit === 'Z13786' && /judged on Z13786\. Which/.test(JSON.stringify(k4)) && !/site card's/.test(JSON.stringify(k4)), k4.facts);
+  var k5 = await king('Z13747', '', 'king2'), c5 = k5.decisions.filter(function (d) { return d.key === 'compute'; })[0];
+  ok('compute short on the card\'s circuit names the one with more load', c5.decision !== 'verify' || /Another circuit published at this point, Z13786, shows 950 kW of load/.test(c5.conditions.join(' ')), c5);
+  var plainAsk = await kingDoor({ mode: 'storage' }), junk = await kingDoor({ mode: 'storage', circuit: { id: 'Z13731' } });
+  ok('the door with no circuit named, or not a name, answers as it always did', plainAsk.body.asked === null && junk.body.asked === null && plainAsk.body.best === junk.body.best);
   console.log('tfeasibility: ' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(function (err) { console.log('FAIL', err && err.stack || err); process.exit(1); });
