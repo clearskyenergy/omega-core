@@ -47,8 +47,9 @@ var DD = require('../../grid-atlas-dd.js');             /* the BESS and compute 
 var ZW = require('../../omega-zoning-watch.js');        /* the zoning and legislation tracker's judge */
 var Q = require('./bess-qualification.js');             /* a battery site's three gates, from the same readings */
 var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
+var LC = require('./listing-circuit');                  /* which utilities a battery is sized on the load side for: the ONE list (LOAD_SIZED) */
 
-var VERSION = 3;
+var VERSION = 4;   /* 4 (2026-12-29): the battery is judged on the load side where the Site Finder sizes it there (powerOf), and a published capacity figure alone never makes a no-go (verify) */
 /* The floors a decision rests on. */
 var FLOOR = {
   bessKw: 100,          /* under this much free capacity a commercial battery is not worth a study */
@@ -64,13 +65,44 @@ function kw(n) { return Math.round(n).toLocaleString('en-US') + ' kW'; }
 function row(label, value, note) { return { label: label, value: value == null || value === '' ? 'Not read' : String(value), note: note ? String(note) : '' }; }
 
 /* the free capacity each side can use: the utility's own published figure
-   through the screen first, else the reading the card already shows */
+   through the screen first, else the reading the card already shows.
+
+   WHICH SIDE A BATTERY IS JUDGED ON (2026-12-29, Tommy, of ComEd's H321, 0 kW of net generation capacity beside
+   2,810 kW of net load capacity: "Use net load"). Where the serving utility is one the Site Finder sizes a battery
+   on the load side for (listing-circuit.js LOAD_SIZED, the ONE list: ComEd), the battery's figure here is the load
+   side too: what it can charge at. The generation side is kept beside it and said, never taken as the limit, and
+   what discharging to the grid would take is a condition on the decision. Every other utility is judged as it was,
+   on its storage figure. A card whose figure is the load side says so (circuit.sizedOn); that word stands only
+   where the utility's map did not answer for this study, and the card's figure is then never read as a storage
+   figure.
+
+   THE STUDY ASKS THE DOOR ABOUT A LOAD, and reads the battery off the same answer (2026-12-29). So the load side is
+   the battery's only where a load question reads the figure a battery is sized on (listing-circuit.js
+   questionReads: not Rockland or United Illuminating, whose battery sides are on maps of their own; they are judged
+   as they were). And the generation side comes from the door's own word for a battery at that circuit
+   (hosting.battery: what is left after ITS queue, by its utility's rule), because a load question's `queuedKw` is a
+   queue of load, and at some utilities it does not read the generation side at all: that is "not read", never a
+   figure and never "none". Without that block the two published sides stand as they did. */
+/* a circuit or a substation under both of its names, where the utility publishes two (ComEd: Feeder F575, Feeder
+   Alias F3563; Substation TDC457, Substation Alias S0589) */
+function named(name, alias, n) { var a = str(name, n), b = str(alias, 40); return a && b && a !== b ? a + ' (alias ' + b + ')' : a || b; }
 function powerOf(screen, card) {
   var h = screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, c = card && card.circuit || {};
-  var load = h && num(h.loadKw) != null ? num(h.loadKw) : num(c.loadKw), stor = h && num(h.storageKw) != null ? num(h.storageKw) : num(c.storageKw != null ? c.storageKw : c.freeKw);
+  var onCard = c.sizedOn === 'load';
+  var load = h && num(h.loadKw) != null ? num(h.loadKw) : num(c.loadKw), stor = h && num(h.storageKw) != null ? num(h.storageKw) : num(c.storageKw != null ? c.storageKw : onCard ? null : c.freeKw);
+  /* the load side decides only where the figure and the word come from the same reading */
+  var sizedOn = (h ? num(h.loadKw) != null && LC.questionReads(screen.utility && screen.utility.key, 'load').load : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
   if (load == null && num(c.freeKw) != null) load = num(c.freeKw);
-  return { loadKw: load, storageKw: stor, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
-    circuit: str(h && h.circuit || c.id, 80), substation: str(h && h.substation || c.substation, 120), basis: str(h && h.basis, 160), refreshed: str(h && h.refreshed, 40),
+  /* the door's own word for a battery at this circuit, where the screen kept one */
+  var bt = h && h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  var gen = bt ? num(bt.genKw) : (h ? num(h.genKw) : num(c.genKw)), queued = bt ? num(bt.genQueuedKw) : (h ? num(h.queuedKw) : num(c.queuedKw));
+  /* what is left on the generation side: the door's figure (its queue by its utility's rule, a restriction on new DER
+     where one binds), else the published figure less the queue, unless the utility already took it off */
+  var genFree = bt ? num(bt.exportKw) : (gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0)));
+  return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? load : stor != null ? stor : load, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
+    circuit: named(h ? h.circuit : c.id, h ? h.circuitAlias : c.alias, 80), substation: h ? (h.substationName ? named(h.substationName, h.substation, 120) : str(h.substation, 120)) : (c.substation ? named(c.substation, c.substationAlias, 120) : c.substationAlias ? 'alias ' + str(c.substationAlias, 40) : ''),
+    batteryProfile: str(h ? h.batteryProfile : c.batteryProfile, 8), utility: str(screen && screen.utility && screen.utility.name || card && card.utility, 120),
+    basis: str(h && h.basis, 160), refreshed: str(h && h.refreshed, 40),
     note: !h && screen && screen.hosting && screen.hosting.note ? str(screen.hosting.note, 300) : '' };
 }
 function floodOf(water) {
@@ -122,13 +154,13 @@ function openItems(list) {
 var NEXT = { 0: 'Feasibility 1', 1: 'Feasibility 2' };
 function wordsFor(level) {
   var n = NEXT[level] || NEXT[0];
-  return { go: 'Go to ' + n, conditions: 'Go to ' + n + ', with conditions', 'no-go': 'No-go', unread: 'Not enough read to decide' };
+  return { go: 'Go to ' + n, conditions: 'Go to ' + n + ', with conditions', verify: 'Under review: verify with the utility', 'no-go': 'No-go', unread: 'Not enough read to decide' };
 }
 var WORDS = wordsFor(0);
 var TITLES = { 0: 'Feasibility 0 study', 1: 'Feasibility 1 study' };
 var BESS = { title: 'Battery Feasibility 0 study', subtitle: 'Battery storage site qualification', next: 'Gate 1', gapsTitle: 'Data Gaps: What a Person Still Produces' };
 /* the gate's verdict, in the study's own decision classes: never a plain go */
-var GATE_CLASS = { conditional: 'conditions', 'no-go': 'no-go', hold: 'hold', screening: 'unread' };
+var GATE_CLASS = { conditional: 'conditions', 'no-go': 'no-go', hold: 'hold', screening: 'unread', verify: 'verify' };
 /* THE BATTERY IS THE PRIMARY CASE (2026-12-14, Tommy: "a go no go for battery
    or compute or battery and compute together but primarily is battery for the
    voltus contract"). The programme is named; its terms are the contract's and
@@ -136,27 +168,70 @@ var GATE_CLASS = { conditional: 'conditions', 'no-go': 'no-go', hold: 'hold', sc
 var NOTICE = ['This document is confidential and meant for internal use by its recipient.', 'It is written from public data and the utility\'s published maps, to show how the site reads as a battery and compute opportunity.', 'It is not intended, in this format, for sales, marketing or investor communications.'];
 var PROGRAM = { name: 'Voltus', words: 'The battery is the primary case: it is the asset enrolled in the Voltus program. The program\'s terms are the contract\'s own and are not restated in this study.' };
 
+/* HOSTING CAPACITY ALONE IS NEVER A NO-GO (2026-12-29, Tommy, of 480-484 W 16th St in Chicago Heights, which a
+   study called a no-go at 0 kW while ComEd's own map published 790 kW of net load capacity: "the tool must never
+   auto-declare a site No-Go from hosting capacity alone. Hosting capacity is verified manually first"). A
+   utility's published map is an estimate. A figure that was read and is under a floor is `verify`: under review,
+   with the utility's own map and a pre-application report as what settles it. No case below answers `no-go` from
+   a capacity figure; the one no-go left in a study is the lot's (the gates: a lot read whole that fits no
+   enclosure). */
+function verifyWords(power) {
+  var u = power.utility || 'the utility';
+  return 'A published map is an estimate and never rules a site out on its own: verify the circuit with ' + u + ' (its own hosting-capacity map at the address, then a pre-application report) before the site is ruled in or out.';
+}
+/* What the circuit shows, as the phrases a sentence joins: a battery judged on the load side names that side and
+   the generation side; any other reading says what it said before. */
+function capWords(power, fresh) {
+  var load = fresh ? ' free for new load' : ' free for load';
+  if (power.sizedOn === 'load') return [kw(power.loadKw) + ' of load capacity free, which a battery is judged on', power.genKw != null ? kw(power.genKw) + ' on the generation side' : 'a generation side that was not read'];
+  return [power.storageKw != null ? kw(power.storageKw) + ' free for storage' : '', power.loadKw != null ? kw(power.loadKw) + load : ''].filter(Boolean);
+}
+/* What the generation side has, in one sentence, for a battery judged on the load side. */
+function genWords(power) {
+  if (power.genKw == null) return 'The generation side was not read.';
+  if (power.genKw === 0) return 'The utility publishes no generation capacity on this circuit.';
+  return 'The generation side shows ' + kw(power.genKw) + (power.queuedKw > 0 ? ', with ' + kw(power.queuedKw) + ' of generation in the utility\'s queue' : '') + '.';
+}
 function decideBess(power, flood, zoning, card) {
-  var why = [], cond = [], d;
-  var free = power.storageKw != null ? power.storageKw : power.loadKw;
+  var why = [], cond = [], d, onLoad = power.sizedOn === 'load';
+  /* the side the battery is sized on (powerOf); a caller's own reading without the word is read as it always was */
+  var free = power.batteryKw !== undefined ? power.batteryKw : power.storageKw != null ? power.storageKw : power.loadKw;
+  var of = onLoad ? ' of load capacity' : '';
   if (free == null) { d = 'unread'; why.push('The circuit\'s free capacity was not read for this site, so a battery cannot be judged yet. ' + (power.note || 'Read the circuit on the card, or ask the utility.')); }
-  else if (free < FLOOR.bessKw) { d = 'no-go'; why.push('The circuit shows ' + kw(free) + ' free, under the ' + kw(FLOOR.bessKw) + ' floor for a commercial battery.'); }
-  else { d = 'go'; why.push('The circuit shows ' + kw(free) + ' free (' + power.from + '), over the ' + kw(FLOOR.bessKw) + ' floor.'); }
+  else if (free < FLOOR.bessKw) { d = 'verify'; why.push('The utility\'s published map shows ' + kw(free) + of + ' free on the circuit, under the ' + kw(FLOOR.bessKw) + ' floor for a commercial battery.'); }
+  else { d = 'go'; why.push('The circuit shows ' + kw(free) + of + ' free (' + power.from + '), over the ' + kw(FLOOR.bessKw) + ' floor.'); }
+  if (onLoad && free != null) why.push('A battery here is judged on the load side, what it can charge at. ' + genWords(power));
+  if (d === 'verify') {
+    why.push(verifyWords(power));
+    cond.push('Check the circuit' + (power.circuit ? ' (' + power.circuit + ')' : '') + ' on ' + (power.utility || 'the utility') + '\'s own hosting-capacity map at the address.');
+    cond.push('Ask ' + (power.utility || 'the utility') + ' for a pre-application report: it gives the figure, the queue ahead and the upgrade, if any.');
+    cond.push('Until that answer is in hand the site is neither ruled in nor ruled out on capacity.');
+  }
   var pick = card && card.size || null;
   if (pick && num(pick.kw) != null) why.push('The sizer\'s battery for this site is ' + kw(num(pick.kw)) + (num(pick.kwh) != null ? ' / ' + Math.round(num(pick.kwh)).toLocaleString('en-US') + ' kWh' : '') + '.');
   if (d === 'go') {
     cond.push('Capacity is the utility\'s published figure, not a commitment: confirm it with a pre-application or the utility\'s own study.');
+    /* judged on the load side: what the battery may send back is the utility's answer wherever the generation side has less than the battery's size */
+    if (onLoad) {
+      if (power.genFreeKw == null) cond.push('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.');
+      else if (power.genFreeKw <= 0) cond.push('No generation capacity is free on this circuit' + (power.genKw > 0 ? ' (the utility\'s queue takes what is published)' : '') + ': ask the utility what discharging to the grid would take before a design relies on export.');
+      else if (power.genFreeKw < free) cond.push('The generation side has ' + kw(power.genFreeKw) + ' free, under the ' + kw(free) + ' the battery is judged on: discharging to the grid above that is the utility\'s answer.');
+    }
     if (flood.read && flood.hazard) cond.push('The point is in FEMA flood zone ' + flood.zone + ': elevation or another site on the lot is needed.');
     if (!flood.read) cond.push('The flood zone was not read: check FEMA\'s map before a layout.');
     if (zoning && zoning.bess && zoning.bess.status === 'risk') cond.push('A reported restriction on battery storage: ' + zoning.bess.note);
     cond.push('Service phase and the service size are not on file until a meter photo or a bill is in hand.');
   }
-  return { key: 'bess', title: 'Battery storage', primary: true, program: PROGRAM.name, decision: d === 'go' && cond.length ? 'conditions' : d, reasons: why, conditions: cond, freeKw: free, size: pick && num(pick.kw) != null ? { kw: num(pick.kw), kwh: num(pick.kwh) } : null };
+  return { key: 'bess', title: 'Battery storage', primary: true, program: PROGRAM.name, decision: d === 'go' && cond.length ? 'conditions' : d, reasons: why, conditions: cond, freeKw: free, sizedOn: onLoad ? 'load' : '', size: pick && num(pick.kw) != null ? { kw: num(pick.kw), kwh: num(pick.kwh) } : null };
 }
 function decideCompute(power, fiber, flood, zoning, space) {
   var why = [], cond = [], d, need = FLOOR.computeItKw * FLOOR.pue, free = power.loadKw, unit = null;
   if (free == null) { d = 'unread'; why.push('The load the circuit can still take was not read for this site, so compute cannot be judged yet. ' + (power.note || 'Read the circuit on the card, or ask the utility.')); }
-  else if (free < need) { d = 'no-go'; why.push('The circuit shows ' + kw(free) + ' of load free; the smallest compute unit (' + FLOOR.computeItKw + ' kW of IT) draws about ' + kw(need) + ' at the meter.'); }
+  else if (free < need) {
+    d = 'verify'; why.push('The utility\'s published map shows ' + kw(free) + ' of load free on the circuit; the smallest compute unit (' + FLOOR.computeItKw + ' kW of IT) draws about ' + kw(need) + ' at the meter.');
+    why.push(verifyWords(power));
+    cond.push('A new service for compute is ' + (power.utility || 'the utility') + '\'s answer: ask for its will-serve letter before the site is ruled out.');
+  }
   else {
     d = 'go';
     FLOOR.podsItKw.forEach(function (it) { if (it * FLOOR.pue <= free) unit = it; });
@@ -183,9 +258,11 @@ function decideTogether(power, bess, compute) {
   var why = [], cond = [], d, unit = null, left = null, batt = null, need = FLOOR.computeItKw * FLOOR.pue, sized = bess.size && num(bess.size.kw) != null ? num(bess.size.kw) : null;
   if (bess.decision === 'unread' || compute.decision === 'unread') { d = 'unread'; why.push('Both sides of the circuit must be read to judge a battery and compute on one service: ' + (bess.decision === 'unread' && compute.decision === 'unread' ? 'neither was' : bess.decision === 'unread' ? 'the storage side was not' : 'the load side was not') + '.'); }
   else if (bess.decision === 'no-go' || compute.decision === 'no-go') { d = 'no-go'; why.push(bess.decision === 'no-go' && compute.decision === 'no-go' ? 'Neither a battery nor compute clears its floor here, so the two together are a no-go.' : (bess.decision === 'no-go' ? 'A battery' : 'Compute') + ' alone does not clear its floor here, so the two together are a no-go.'); }
+  /* one of them reads under its floor on the published map: the two together wait on the utility as that one does */
+  else if (bess.decision === 'verify' || compute.decision === 'verify') { d = 'verify'; why.push((bess.decision === 'verify' && compute.decision === 'verify' ? 'Neither a battery nor compute clears its floor' : (bess.decision === 'verify' ? 'A battery' : 'Compute') + ' alone does not clear its floor') + ' on the utility\'s published map, so the two together wait on the utility\'s answer.'); why.push(verifyWords(power)); }
   else if (sized != null) {
     FLOOR.podsItKw.forEach(function (it) { if (power.loadKw - sized - it * FLOOR.pue >= 0) unit = it; });
-    if (unit == null) { d = 'no-go'; why.push('The battery comes first. The sizer\'s ' + kw(sized) + ' battery leaves ' + kw(Math.max(0, power.loadKw - sized)) + ' of the ' + kw(power.loadKw) + ' of load free, and the smallest compute unit draws about ' + kw(need) + ': the battery alone here, or a smaller battery.'); }
+    if (unit == null) { d = 'verify'; why.push('The battery comes first. On the utility\'s published map the sizer\'s ' + kw(sized) + ' battery leaves ' + kw(Math.max(0, power.loadKw - sized)) + ' of the ' + kw(power.loadKw) + ' of load free, and the smallest compute unit draws about ' + kw(need) + ': on the published figure it is the battery alone here, or a smaller battery.'); why.push('What the circuit can carry is ' + (power.utility || 'the utility') + '\'s to confirm; a published figure alone does not rule the two out.'); }
     else {
       d = 'go'; batt = sized; left = Math.round(power.loadKw - unit * FLOOR.pue);
       why.push('The battery comes first: the sizer\'s ' + kw(sized) + ' battery leaves ' + kw(power.loadKw - sized) + ' of the ' + kw(power.loadKw) + ' of load free.');
@@ -193,11 +270,13 @@ function decideTogether(power, bess, compute) {
     }
   } else {
     FLOOR.podsItKw.forEach(function (it) { if (power.loadKw - it * FLOOR.pue >= FLOOR.bessKw) unit = it; });
-    if (unit == null) { d = 'no-go'; why.push('The circuit shows ' + kw(power.loadKw) + ' of load free. With the smallest compute unit drawing about ' + kw(need) + ', under ' + kw(FLOOR.bessKw) + ' is left for a battery to charge on: one or the other here, not both.'); }
+    if (unit == null) { d = 'verify'; why.push('The utility\'s published map shows ' + kw(power.loadKw) + ' of load free. With the smallest compute unit drawing about ' + kw(need) + ', under ' + kw(FLOOR.bessKw) + ' is left for a battery to charge on: on the published figure it is one or the other here, not both.'); why.push('What the circuit can carry is ' + (power.utility || 'the utility') + '\'s to confirm; a published figure alone does not rule the two out.'); }
     else {
-      d = 'go'; left = Math.round(power.loadKw - unit * FLOOR.pue); batt = Math.round(Math.min(left, power.storageKw != null ? power.storageKw : left));
+      /* the battery's own side caps it: the storage figure, unless the battery is judged on the load side (then the load left is the cap) */
+      var roof = power.sizedOn === 'load' || power.storageKw == null ? null : power.storageKw;
+      d = 'go'; left = Math.round(power.loadKw - unit * FLOOR.pue); batt = Math.round(Math.min(left, roof != null ? roof : left));
       why.push('No battery is sized yet. The largest compute unit that still leaves the battery its floor is ' + unit.toLocaleString('en-US') + ' kW of IT (about ' + kw(unit * FLOOR.pue) + ' at the meter), leaving ' + kw(left) + ' of load for the battery to charge on.');
-      why.push('That leaves room for a battery of up to ' + kw(batt) + (power.storageKw != null ? ' (the storage side shows ' + kw(power.storageKw) + ' free)' : '') + '. Set the battery in the sizer and the compute unit is fitted to what it leaves.');
+      why.push('That leaves room for a battery of up to ' + kw(batt) + (roof != null ? ' (the storage side shows ' + kw(roof) + ' free)' : '') + '. Set the battery in the sizer and the compute unit is fitted to what it leaves.');
     }
   }
   if (d === 'go') {
@@ -207,17 +286,20 @@ function decideTogether(power, bess, compute) {
   }
   return { key: 'together', title: 'Battery and compute together', decision: d === 'go' && cond.length ? 'conditions' : d, reasons: why, conditions: cond, unitItKw: unit, meterKw: unit ? Math.round(unit * FLOOR.pue) : null, leftKw: left, batteryKw: batt, batterySized: sized != null && d === 'go' };
 }
+function isOn(d) { return d.decision === 'go' || d.decision === 'conditions'; }
 /* ONE recommendation, the battery first */
 function recommend(bess, compute, together, W) {
   var on = function (d) { return d.decision === 'go' || d.decision === 'conditions'; };
   if (on(bess)) {
     if (on(together)) return { key: 'together', decision: 'conditions', words: W.conditions, text: 'Take the site on for the battery, the primary case for the ' + PROGRAM.name + ' program, with a compute unit beside it on the same circuit.' };
     if (on(compute)) return { key: 'bess', decision: 'conditions', words: W.conditions, text: 'Take the site on for the battery, the primary case for the ' + PROGRAM.name + ' program. Compute also clears its floor alone, but the circuit does not carry both: the battery comes first.' };
-    return { key: 'bess', decision: 'conditions', words: W.conditions, text: 'Take the site on for the battery alone, the primary case for the ' + PROGRAM.name + ' program. Compute ' + (compute.decision === 'no-go' ? 'does not clear its floor here.' : 'could not be judged.') };
+    return { key: 'bess', decision: 'conditions', words: W.conditions, text: 'Take the site on for the battery alone, the primary case for the ' + PROGRAM.name + ' program. Compute ' + (compute.decision === 'no-go' ? 'does not clear its floor here.' : compute.decision === 'verify' ? 'reads under its floor on the utility\'s published map: a will-serve letter settles it.' : 'could not be judged.') };
   }
   if (bess.decision === 'unread') return { key: 'none', decision: 'unread', words: W.unread, text: 'The battery is the primary case and could not be judged: the circuit\'s free capacity was not read. Read it, then run the study again.' + (on(compute) ? ' Compute clears its floor on the load side.' : '') };
-  if (on(compute)) return { key: 'compute', decision: 'conditions', words: W.conditions, text: 'The battery, the primary case for the ' + PROGRAM.name + ' program, is a no-go on this circuit. Compute alone clears its floor: take the site on only if a compute-only site is wanted.' };
-  return { key: 'none', decision: 'no-go', words: W['no-go'], text: 'No-go: the circuit does not clear the floor for the battery, the primary case' + (compute.decision === 'no-go' ? ', or for compute.' : '; compute could not be judged.') };
+  /* the battery reads under its floor on the published map: under review, with the utility, never a no-go */
+  if (bess.decision === 'verify') return { key: 'none', decision: 'verify', words: W.verify, text: 'The battery, the primary case for the ' + PROGRAM.name + ' program, reads under its floor on the utility\'s published map. That is an estimate, and hosting capacity is verified with the utility before a site is ruled in or out: check the circuit on the utility\'s own map at the address, then ask for a pre-application report.' + (on(compute) ? ' Compute alone clears its floor on the load side.' : '') };
+  if (on(compute)) return { key: 'compute', decision: 'conditions', words: W.conditions, text: 'The battery, the primary case for the ' + PROGRAM.name + ' program, is a no-go on this lot. Compute alone clears its floor: take the site on only if a compute-only site is wanted.' };
+  return { key: 'none', decision: 'no-go', words: W['no-go'], text: 'No-go for the battery, the primary case' + (compute.decision === 'no-go' ? ', and for compute.' : '; compute could not be judged.') };
 }
 
 /* the zoning tracker for the state (and the county when its FIPS is known), for each use */
@@ -381,8 +463,11 @@ function compose(inp) {
   sections.push({ key: 'power', title: 'Power and the grid', rows: [
     row('Serving utility', u && u.name ? u.name : str(card.utility, 120), u && u.basis === 'territory' ? 'By service territory' : ''),
     row('Circuit', power.circuit), row('Substation on that circuit', power.substation),
-    row('Free for a battery (storage)', power.storageKw != null ? kw(power.storageKw) : '', power.from || power.note),
+    /* which figure it is, then where it was read: two sentences, never one run into the other */
+    row('Free for a battery', power.batteryKw != null ? kw(power.batteryKw) : '', [power.sizedOn === 'load' ? 'The load side: what a battery can charge at.' : power.storageKw != null ? 'The storage figure.' : '',
+      power.from ? 'From ' + power.from + '.' : (power.note || '')].filter(Boolean).join(' ')),
     row('Free for new load', power.loadKw != null ? kw(power.loadKw) : '', power.basis || ''),
+    row('Generation side', power.genKw != null ? kw(power.genKw) : '', power.genKw != null && power.queuedKw > 0 ? kw(power.queuedKw) + ' of generation in the utility\'s queue' : ''),
     row('Nearest transmission substation', p ? p.substation + (p.kv != null ? ' · ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ' · ' + p.distanceMi + ' mi' : '') : '', p && p.owner ? 'Owner of record: ' + p.owner : ''),
     row('Wholesale market', m ? m.label || m.iso : '', m ? str(m.words, 300) : ''),
     row('Capacity figure as of', power.refreshed)],
@@ -451,7 +536,7 @@ function compose(inp) {
   var utilName = u && u.name ? u.name : str(card.utility, 120);
   var fiberLine = fiber ? (OUTLOOK[fiber.verdict] || 'Uncertain') + (fiber.carriersRead && (fiber.carriers || []).length ? '; ' + fiber.carriers.slice(0, 4).join(', ') + ' report' + (fiber.carriers.length === 1 ? 's' : '') + ' fiber here' : '') + (fiber.lateralMi != null ? '; about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral' : '') + '. Reported and mapped, not confirmed.' : 'Not read: the fiber check did not answer.';
   var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. Mapped by OpenStreetMap contributors, not an operator\'s record.' : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (OpenStreetMap). That is not evidence none exists: the local gas utility answers for distribution mains.';
-  var powerLine = (utilName ? utilName + '. ' : '') + (power.storageKw != null || power.loadKw != null ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + (power.storageKw != null ? kw(power.storageKw) + ' free for storage' : '') + (power.storageKw != null && power.loadKw != null ? ' and ' : '') + (power.loadKw != null ? kw(power.loadKw) + ' free for load' : '') + ' (' + power.from + ').' : 'The circuit\'s free capacity was not read.');
+  var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' : 'The circuit\'s free capacity was not read.');
   var marketLine = m ? (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '') : 'The wholesale market was not resolved.';
   var zoneRisk = [];
   if (B && jq) { if (g1.permitting && g1.permitting.status === 'risk') zoneRisk.push(g1.permitting.value + ': ' + g1.permitting.note.split(' Tracker as of')[0]); }
@@ -472,7 +557,8 @@ function compose(inp) {
       .concat([{ label: 'Market', text: marketLine }]),
     strengths: [], challenges: [], recommendation: rec.text, decision: rec.words };
   var S = summary.strengths, C = summary.challenges;
-  if (bess.decision === 'conditions' || bess.decision === 'go') S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + ' free on the utility\'s published figure.');
+  if (bess.decision === 'conditions' || bess.decision === 'go') S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + (bess.sizedOn === 'load' ? ' of load capacity' : '') + ' free on the utility\'s published figure.');
+  if (bess.sizedOn === 'load' && bess.decision !== 'unread' && bess.decision !== 'no-go' && power.genFreeKw != null && power.genFreeKw <= 0) C.push('No generation capacity is free on the circuit: the battery is judged on the load side, and export is the utility\'s answer.');
   if (!B && compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
   if (!B && together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
   if (flood.read && !flood.hazard) S.push('Outside FEMA\'s special flood hazard area (zone ' + flood.zone + ').');
@@ -481,9 +567,12 @@ function compose(inp) {
   if (B) ['space', 'hydrant', 'access'].forEach(function (k) { if (g1[k] && g1[k].status === 'pass' && g1[k].value) S.push(g1[k].label + ': ' + g1[k].value + '.'); });
   if (p && p.distanceMi != null && p.distanceMi <= 2) S.push('A transmission substation ' + p.distanceMi + ' mi away' + (p.kv != null ? ' at ' + p.kv + ' kV' : '') + '.');
   if (!B && sw.fits === true) S.push('Clear ground on the record for a compute pad.');
-  if (bess.decision === 'no-go') C.push(B && gate && gate.key === 'no-go' && g1.capacity && g1.capacity.status !== 'risk' ? gate.reasons[gate.reasons.length - 1] : bess.reasons[0]);
+  if (bess.decision === 'no-go') C.push(B && gate && gate.key === 'no-go' ? gate.reasons[gate.reasons.length - 1] : bess.reasons[0]);
+  /* read under a floor on the published map: named as what it is, something to verify with the utility */
+  if (bess.decision === 'verify') C.push(bess.reasons[0] + ' To verify with ' + (power.utility || 'the utility') + ', not a no-go.');
   if (!B && compute.decision === 'no-go') C.push(compute.reasons[0]);
-  if (!B && together.decision === 'no-go' && bess.decision !== 'no-go' && compute.decision !== 'no-go') C.push(together.reasons[0]);
+  if (!B && compute.decision === 'verify' && bess.decision !== 'verify') C.push(compute.reasons[0] + ' To verify with ' + (power.utility || 'the utility') + ', not a no-go.');
+  if (!B && (together.decision === 'no-go' || together.decision === 'verify') && isOn(bess) && isOn(compute)) C.push(together.reasons[0]);
   if (B) ['space', 'underground', 'hydrant', 'access', 'environmental'].forEach(function (k) { if (g1[k] && g1[k].status === 'conditional' && g1[k].value && C.length < 6) C.push(g1[k].label + ': ' + g1[k].value + '.'); });
   if (power.storageKw == null && power.loadKw == null) C.push('The circuit\'s free capacity was not read: nothing can be decided until it is.');
   else C.push('Capacity is the utility\'s published figure, not a commitment, until a pre-application or study confirms it.');
@@ -520,7 +609,7 @@ function compose(inp) {
   var infra = [
     { key: 'power', title: 'Power', points: [
       utilName ? 'The site is in ' + utilName + '\'s service territory' + (u && u.basis === 'territory' ? ' (by the territory map)' : '') + '.' : 'The serving utility was not read.',
-      power.storageKw != null || power.loadKw != null ? 'Circuit' + (power.circuit ? ' ' + power.circuit : '') + (power.substation ? ' from ' + power.substation : '') + ': ' + [power.storageKw != null ? kw(power.storageKw) + ' free for storage' : '', power.loadKw != null ? kw(power.loadKw) + ' free for new load' : ''].filter(Boolean).join(', ') + (power.refreshed ? ', as of ' + power.refreshed : '') + '.' : 'The circuit\'s free capacity was not read.' + (power.note ? ' ' + power.note : ''),
+      capWords(power).length ? 'Circuit' + (power.circuit ? ' ' + power.circuit : '') + (power.substation ? ' from ' + power.substation : '') + ': ' + capWords(power, true).join(', ') + (power.refreshed ? ', as of ' + power.refreshed : '') + '.' : 'The circuit\'s free capacity was not read.' + (power.note ? ' ' + power.note : ''),
       p ? 'Nearest transmission substation: ' + p.substation + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + (p.owner ? ' (' + p.owner + ')' : '') + '.' : 'The nearest transmission substation was not read.']
       .concat(atlas && atlas.lines.length ? ['Nearest transmission lines: ' + atlas.lines.map(function (l) { return l.kv + ' kV at ' + l.mi + ' mi'; }).join('; ') + '.'] : [])
       .concat(['Wholesale market: ' + marketLine, 'Further diligence with the utility is recommended to confirm capacity, the interconnection path, costs and any upgrade.']) },
@@ -546,7 +635,7 @@ function compose(inp) {
     constraints: [B && sw.measured ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words].concat(flood.read && flood.hazard ? ['The point is in FEMA flood zone ' + flood.zone + ': pads need ground out of it.'] : [])
       .concat(vw && vw.wetlands.read ? ['Wetlands: ' + vw.wetlands.said + ' (National Wetlands Inventory, not a delineation).', 'Easements, parking and the zoning setback are not read: the layout is confirmed on a survey.'] : ['Wetlands, easements, parking and the zoning setback are not read: the layout is confirmed on a survey.']),
     bess: [
-      bess.decision === 'no-go' || bess.decision === 'unread' ? bess.reasons[0] : (battKw != null ? 'The sizer\'s battery: ' + kw(battKw) + (bess.size.kwh != null ? ' / ' + Math.round(bess.size.kwh).toLocaleString('en-US') + ' kWh' : '') + ', on ' + kw(bess.freeKw) + ' of free capacity.' : 'No battery is sized yet; the circuit carries up to ' + kw(bess.freeKw) + '. Set the size in the sizer on the site\'s card.'),
+      bess.decision === 'no-go' || bess.decision === 'unread' || bess.decision === 'verify' ? bess.reasons[0] : (battKw != null ? 'The sizer\'s battery: ' + kw(battKw) + (bess.size.kwh != null ? ' / ' + Math.round(bess.size.kwh).toLocaleString('en-US') + ' kWh' : '') + ', on ' + kw(bess.freeKw) + ' of free capacity.' : 'No battery is sized yet; the circuit carries up to ' + kw(bess.freeKw) + '. Set the size in the sizer on the site\'s card.'),
       'The battery\'s enclosure footprint and its fire-code separation are the maker\'s submittal and are not judged here.'].concat(layout),
     compute: B ? [] : [
       compute.unitItKw ? 'One unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT, about ' + kw(compute.meterKw) + ' at the meter at PUE ' + FLOOR.pue + ' (air-cooled, a conservative figure).' : compute.reasons[0],
@@ -567,7 +656,7 @@ function compose(inp) {
     site: { address: str(card.address, 300), city: where.city, county: where.county, state: where.state, zip: str(card.zip, 12), lat: lat, lon: lon, type: str(card.type, 60) },
     maps: mapsOf(lat, lon, inp.ring, inp.atlas, p), program: PROGRAM, decisions: B ? [bess] : [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional,
     gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
-    facts: { utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
+    facts: { utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, genKw: power.genKw, batteryKw: power.batteryKw, sizedOn: power.sizedOn, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
     sections: sections, notRead: notRead, floors: FLOOR,
     /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own
        list; the Grid Atlas's pipelines are OpenStreetMap's as well. A map that did not answer left no fact here and is

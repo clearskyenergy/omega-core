@@ -131,7 +131,30 @@ function fromNetwork(r) {
    range as the utility's own range, its restrictions as notes, and whether
    the figure is the utility's own feed at this point. Where no figure is
    read the record says so and says to verify with the utility: a utility
-   named off a territory map is not a feed. Nothing is estimated. */
+   named off a territory map is not a feed. Nothing is estimated.
+
+   A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, Tommy, asked whether
+   Omega Prime, Grid Check and the portfolio screen should judge a battery
+   on net load as the Site Finder does: "Yes, use net load"). The door says
+   how a battery is sized at the circuit it answers with (`battery`, whatever
+   the question asked: the room on the load side and what the generation
+   side has left to send back, each by the verdict engine's own rule), and
+   the record keeps it. null where the door does not say so; the three
+   figures above are as they were. Nothing is worked out here: this library
+   still requires only the rate book and the market resolver. The assessment
+   reads it (assess.js powerOf). */
+function batteryOf(b) {
+  var x = b && b.battery && typeof b.battery === 'object' && b.battery.sizedOn === 'load' ? b.battery : null;
+  if (!x || num(x.kw) == null) return null;
+  var out = { sizedOn: 'load', kw: num(x.kw), publishedKw: num(x.publishedKw), queuedKw: num(x.queuedKw), queue: str(x.queue, 12) || null,
+    exportKw: num(x.exportKw), genKw: num(x.genKw), genQueuedKw: num(x.genQueuedKw), genQueue: str(x.genQueue, 12) || null, capKw: num(x.capKw) };
+  /* the generation side is published and its map did not answer this time, or the screen's question does not read
+     it (the screen asks about a LOAD, and some utilities publish the generation side on layers of its own): said
+     so, never "not published" */
+  if (x.genUnanswered === true && out.exportKw == null) out.genUnanswered = true;
+  if (x.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
+  return out;
+}
 function bestOf(b) {
   if (b.best && typeof b.best === 'object') return b.best;
   var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
@@ -161,6 +184,12 @@ function fromHosting(r) {
       addressResolved: src.addressResolved === true, grain: str(src.grain, 60), basis: str(c.basis, 160), refreshed: str(src.refreshed || c.refreshed, 40),
       notes: (Array.isArray(c.notes) ? c.notes : []).map(function (n) { return str(n, 240); }).filter(Boolean).slice(0, 4),
       source: src.label ? str(src.label, 160) : null, direct: true, confident: confident, others: others, link: link,
+      /* the second name a utility publishes for the circuit and for its substation, and whether a battery profile
+         exists (ComEd: Feeder Alias, Substation, Battery Profile exists?). `substation` stays what it always was,
+         which on ComEd is the Substation ALIAS (S0589); the name ComEd's map leads with (TDC457) rides beside it,
+         so no reader has to call the alias the substation. Null where the utility publishes none. */
+      circuitAlias: c.alias ? str(c.alias, 40) : null, substationName: c.substationName ? str(c.substationName, 40) : null, batteryProfile: c.batteryProfile ? str(c.batteryProfile, 8) : null,
+      battery: batteryOf(b),
       /* the utility's own feed, but a figure is not a will-serve letter; where
          the territory maps name more than one utility here the bill settles it */
       verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };

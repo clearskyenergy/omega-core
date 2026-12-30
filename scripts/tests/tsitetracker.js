@@ -255,9 +255,16 @@ async function doorTests() {
 
   /* C7. the group is the status's, never the body's */
   reset(); await connectNow(OWNER);
-  var hold = studyRow({ power: Object.assign({}, BF.POWER, { storageKw: 40, loadKw: 40 }) }), lied = plain(hold.row); lied.group = 'g1';
+  /* the one No-Go the study gives is the lot's: a lot read whole that fits no enclosure (never the utility's published capacity, 2026-12-29) */
+  var SPX = require(path.join(ROOT, 'api/_lib/portfolio/assess-space.js')), TINY = plain(SPX.measure(BF.ring(24, 24), { ok: true, list: [], source: 'test' }, {}));
+  var hold = studyRow({ space: TINY, spaceStatute: null }), lied = plain(hold.row); lied.group = 'g1';
   var nogo = await sendNow(MEMBER, lied);
   ok('a No-Go goes to the hold group whatever the page says', hold.q.verdict.label === 'No-Go' && MON.live(BOARD_ID)[0].group === 'g_hold' && nogo.status === 'No-Go' && /Sent to Monday as No-Go/.test(nogo.note));
+  /* capacity under the floor is not a No-Go: the site goes to the board as Active / Screening, in the intake group, whatever the page says */
+  reset(); await connectNow(OWNER);
+  var short = studyRow({ power: Object.assign({}, BF.POWER, { storageKw: 40, loadKw: 40 }) }), lied2 = plain(short.row); lied2.group = 'hold';
+  var scr = await sendNow(MEMBER, lied2);
+  ok('capacity under the floor goes to the board as Active / Screening, never a No-Go', short.q.verdict.key === 'verify' && short.q.verdict.label === 'Active / Screening' && MON.live(BOARD_ID)[0].group === 'g_intake' && scr.status === 'Active / Screening' && short.row.columns.every(function (x) { return x.value !== 'No-Go' && x.value !== 'Fail'; }), [short.q.verdict.label, MON.live(BOARD_ID)[0].group, scr.status]);
 
   /* C8. the board already has the site, made by hand */
   reset(); await connectNow(OWNER);

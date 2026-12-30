@@ -65,7 +65,8 @@ function report(res) {
   res.done.forEach(function (d) {
     var r = d.read, s = r.substations && r.substations[0], h = r.hosting, t = r.territory;
     var who = t ? (t.confident && t.candidates.length === 1 ? t.candidates[0].name : t.candidates.map(function (c) { return c.name; }).join(' / ') + ' (not settled)') : 'utility not read';
-    var cap = !h ? 'capacity not read' : h.coverage === 'read' ? 'published ' + [h.storageKw != null ? 'storage ' + Math.round(h.storageKw) + ' kW' : '', h.genKw != null ? 'generation ' + Math.round(h.genKw) + ' kW' : '', h.loadKw != null ? 'load ' + Math.round(h.loadKw) + ' kW' : ''].filter(Boolean).join(', ')
+    var bt = h && LP.batteryOf(h);
+    var cap = !h ? 'capacity not read' : h.coverage === 'read' ? 'published ' + [!bt && h.storageKw != null ? 'storage ' + Math.round(h.storageKw) + ' kW' : '', h.genKw != null ? 'generation ' + Math.round(h.genKw) + ' kW' : '', h.loadKw != null ? 'load ' + Math.round(h.loadKw) + ' kW' : ''].filter(Boolean).join(', ') + (bt ? '; ' + LP.batteryWords(bt) : '')
       : h.coverage === 'single-only' ? 'capacity: one parcel at a time (--id … --single)' : 'no published figure';
     L.push('- ' + d.id + ' · ' + (r.located ? (s ? s.name + (s.kv != null ? ' ' + s.kv + ' kV' : '') + ' ' + s.miles + ' mi' : 'no substation on the record nearby') + ' · ' + who + ' · ' + cap : 'not located') +
       (r.differs && r.differs.length ? ' · DIFFERS from the sheet: ' + r.differs.map(function (x) { return x.field; }).join(', ') : '') + (r.notes.length ? ' · ' + r.notes.join('; ') : ''));

@@ -11,6 +11,7 @@
 var assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), cp = require('child_process');
 var ROOT = path.join(__dirname, '..', '..');
 var D = require('../../api/_lib/portfolio/diligence'), P = require('../../api/_lib/portfolio/power');
+var NAMES = require('../../omega-grid-verdict.js').OmegaGridVerdict.names;
 var SRC = fs.readFileSync(path.join(ROOT, 'api/_lib/portfolio/diligence.js'), 'utf8');
 var SEED = JSON.parse(fs.readFileSync(path.join(ROOT, 'tenants/solelacapital/portfolio-diligence.json'), 'utf8'));
 var CFG = D.normalizeConfig(D.validateConfig(SEED));
@@ -651,6 +652,42 @@ test('D21 the screen lands: power screened on the substation, fiber only on carr
   var big = screenOf({ fiber: { carriers: new Array(80).join('x,').split(','), carriersRead: true }, notes: new Array(40).join('n,').split(',') });
   assert.ok(D.cleanScreen(big).fiber.carriers.length <= 30); assert.ok(D.cleanScreen(big).notes.length <= 10);
   refused(function () { apply(a, 'screen', {}); }, 400, /No screen/);
+});
+
+/* 2026-12-29, the owner, with ComEd's own map beside ours for 480-484 W 16th St, Chicago Heights: "we need to make sure
+   the details of net load capacity is correct and we show the subtation and the feeder etc" */
+test('D26 the utility\'s own map on the interconnection line: the circuit and the substation under both of their names, a battery sized on the load side; every other utility as it was', function () {
+  var COMED = { name: 'ComEd', key: 'comed', eiaId: '4110', basis: 'territory' };
+  function screened(h, utility) {
+    var s = screenedAndPursued(chargerSite());
+    apply(s, 'screen', { screen: screenOf({ hosting: Object.assign({ coverage: 'read', direct: true, confident: true, source: 'The utility\u2019s map' }, h), utility: utility || COMED }) });
+    return { hosting: s.diligence.screen.hosting, line: view(s).lines.interconnection.sentence };
+  }
+  var F575 = { loadKw: 790, genKw: 0, storageKw: 0, queuedKw: null, circuit: 'F575', circuitAlias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes',
+    battery: { sizedOn: 'load', kw: 790, publishedKw: 790, queuedKw: null, queue: null, exportKw: 0, genKw: 0, genQueuedKw: 0, genQueue: 'subtract', capKw: null } };
+  var a = screened(F575);
+  assert.equal(a.line, 'Will-serve not requested \u00b7 ComEd hosting map: 790 kW of load hosting, 0 kW of generation hosting on F575 (alias F3563), substation TDC457 (alias S0589); a battery is sized on the load side: 790 kW');
+  assert.deepEqual(a.hosting.battery, F575.battery, 'the screen the pipeline keeps carries the battery\u2019s sizing whole');
+  assert.equal(a.hosting.circuitAlias, 'F3563'); assert.equal(a.hosting.substationName, 'TDC457'); assert.equal(a.hosting.substation, 'S0589'); assert.equal(a.hosting.batteryProfile, 'Yes');
+  /* a screen kept before the names were carried has ComEd's alias alone, and says that is what it is */
+  assert.equal(screened({ loadKw: 790, genKw: 0, storageKw: 0, circuit: 'F575', substation: 'S0589' }).line, 'Will-serve not requested \u00b7 ComEd hosting map: 790 kW of load hosting, 0 kW of generation hosting on F575, substation alias S0589');
+  /* a utility judged as it always was reads as it always did */
+  var MID = { name: 'MidAmerican Energy', key: 'midamerican', basis: 'territory' };
+  assert.equal(screened({ loadKw: 2100, storageKw: 1800, circuit: 'Feeder 12', substation: 'Bondurant' }, MID).line, 'Will-serve not requested \u00b7 MidAmerican Energy hosting map: 2,100 kW of load hosting, 1,800 kW for storage on Feeder 12 (Bondurant)');
+  assert.equal(screened({ genKw: 900, circuit: 'Feeder 12' }, MID).line, 'Will-serve not requested \u00b7 MidAmerican Energy hosting map: 900 kW of generation hosting (no load figure published) on Feeder 12');
+  /* the marks of a generation side that was not read are kept, and dropped where there is a figure; a malformed block is no block */
+  var na = screened({ loadKw: 500, circuit: 'C1', battery: { sizedOn: 'load', kw: 500, exportKw: null, genNotAsked: true } }, MID).hosting.battery; assert.equal(na.genNotAsked, true); assert.equal('genUnanswered' in na, false);
+  var un = screened({ loadKw: 500, circuit: 'C1', battery: { sizedOn: 'load', kw: 500, exportKw: null, genUnanswered: true } }, MID).hosting.battery; assert.equal(un.genUnanswered, true);
+  assert.equal('genNotAsked' in screened({ loadKw: 500, circuit: 'C1', battery: { sizedOn: 'load', kw: 500, exportKw: 20, genNotAsked: true } }, MID).hosting.battery, false);
+  [null, 'x', {}, { sizedOn: 'both', kw: 5 }, { sizedOn: 'load' }, { sizedOn: 'load', kw: 'lots' }].forEach(function (b) { assert.equal(screened({ loadKw: 500, circuit: 'C1', battery: b }, MID).hosting.battery, null, JSON.stringify(b)); });
+  /* one naming rule: what the line prints is what Omega Prime and Grid Check print (omega-grid-verdict.js names) */
+  [[F575, COMED], [{ circuit: 'F575', substation: 'S0589' }, COMED], [{ circuit: 'H321', circuitAlias: 'H321', substation: 'S0662', substationName: 'TSS132' }, COMED], [{ circuit: 'H321', substationName: 'TSS132', substation: 'TSS132' }, COMED],
+   [{ circuit: 'Feeder 12', substation: 'Bondurant' }, MID], [{ circuit: 'Feeder 12' }, MID]].forEach(function (x) {
+    var h = x[0], n = NAMES({ id: h.circuit, alias: h.circuitAlias, substation: h.substation, substationName: h.substationName }, x[1].key);
+    var said = ' on ' + n.id + (n.other ? ' (' + n.other + ')' : '') + (!n.substation ? '' : h.substationName || n.aliasOnly ? ', substation ' + n.substation : ' (' + n.substation + ')');
+    var line = screened({ loadKw: 10, circuit: h.circuit, circuitAlias: h.circuitAlias, substation: h.substation, substationName: h.substationName }, x[1]).line;
+    assert.equal(line, 'Will-serve not requested \u00b7 ' + x[1].name + ' hosting map: 10 kW of load hosting' + said, JSON.stringify(h));
+  });
 });
 
 test('D22 the Diligence card: one sentence a gate, where it came from, and the next thing to do; the state words and short names of the mockup', function () {

@@ -282,13 +282,15 @@
     return out;
   }
 
-  /* Which column binds depends on the product being sited: a battery needs
-     both directions (BESS_HC, the min of the two), a data centre only draws
-     (EV_HC_kW), solar only exports (PV_HC_kW). Drawing the wrong one paints
-     a circuit green that cannot take the thing being sold. */
-  M.FIELD = { bess: "BESS_HC", ev: "EV_HC_kW", pv: "PV_HC_kW" };
+  /* Which column binds depends on the product being sited. A battery is sized
+     on the load side (EV_HC_kW: ComEd's Estimated Net Load Capacity) since
+     2026-12-29, as a large load is; solar only exports (PV_HC_kW). BESS_HC,
+     the smaller of the two, is the column ComEd colours its own battery map
+     by and is read here only where ComEd leaves the load side blank. The rule
+     itself is M.sizeOf, below: the map's shading, the card's figure and the
+     ledger all ask it, so they cannot disagree. */
+  M.FIELD = { bess: "EV_HC_kW", ev: "EV_HC_kW", pv: "PV_HC_kW" };
   M.useField = "bess";
-  function col() { return M.FIELD[M.useField] || "BESS_HC"; }
 
   /* ------------------------------------------------------- feeder lookup
      The polygons were already being fetched to shade the map and then
@@ -420,7 +422,10 @@
     var url = base() + "/" + lid + "/query?f=json&where=1%3D1" +
       "&geometry=" + encodeURIComponent(env) +
       "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects" +
-      "&outFields=" + encodeURIComponent("OBJECTID,Feeder,SS_N,BESS_HC,PV_HC_kW,EV_HC_kW,Feeder_Q") +
+      /* Feeder_N, SS and FDR_BP since 2026-12-29: ComEd's popup names the circuit and its substation twice (Feeder
+         and Feeder Alias, Substation and Substation Alias) and says whether a battery profile exists. A card read
+         off these polygons kept the substation's ALIAS (SS_N) alone and called it "Substation". */
+      "&outFields=" + encodeURIComponent("OBJECTID,Feeder,Feeder_N,SS,SS_N,BESS_HC,PV_HC_kW,EV_HC_kW,Feeder_Q,FDR_BP") +
       "&returnGeometry=true&geometryPrecision=5&maxAllowableOffset=0.0002" +
       /* maxRecordCountFactor is what ComEd's own viewer sends; it lifts the
          service's per-request cap rather than accepting the default.
@@ -646,17 +651,53 @@
      So: request everything, uppercase the keys, and pick. Same approach the
      Capacity Finder uses, for the same reason. */
   /* ComEd's own popup labels, so the card reads the same words the utility
-     uses. "Estimated Net Load Capacity" is the figure this tool has been
-     calling BESS hosting capacity — same number, ComEd's name for it. */
+     uses about the same number. Read off ComEd's public battery map on
+     2026-12-23 (its web map's popup, every layer):
+
+       Estimated Net Generation Capacity   PV_HC_kW   what the circuit can
+                                                      take from a battery
+                                                      discharging, or solar
+       Estimated Net Load Capacity         EV_HC_kW   what it can serve as new
+                                                      load: a battery charging
+       Feeder DER in Queue                 FDR_Q
+
+     BESS_HC is NOT in ComEd's popup. It is the column ComEd colours the map
+     by (its legend: "Estimated Hosting Capacity (kW)"), and on 5,529 of the
+     5,530 circuits published that day it is the smaller of the two figures
+     above: what a battery can do BOTH ways.
+
+     Until 2026-12-23 this map called BESS_HC "Estimated Net Load Capacity",
+     so a circuit with 2,810 kW of net load capacity and no generation
+     capacity (H321, Albany) read "net load capacity 0 kW" on a card beside
+     ComEd's own map saying 2,810. The old names (Feeder, Feeder_N, Feeder_Q)
+     are the ones the proxy hands back beside the December 2026 ones. The
+     same headings are used for a record another utility's figures are laid
+     into (listing-circuit.js comedShape), so no label names ComEd.
+
+     SINCE 2026-12-29 A BATTERY HERE IS SIZED ON THE NET LOAD CAPACITY (M.sizeOf,
+     below), so BESS_HC is no longer "the battery figure" on a card: it is the
+     figure the utility's own map is coloured by, and its heading says that. */
   M.COMED_LABELS = {
-    BESS_HC: "Estimated Net Load Capacity",
     PV_HC_KW: "Estimated Net Generation Capacity",
-    EV_HC_KW: "Estimated Net Load Capacity (EV)",
+    EV_HC_KW: "Estimated Net Load Capacity",
+    BESS_HC: "Estimated Hosting Capacity, both ways (map colour)",
+    FDR_Q: "Feeder DER in Queue",
     FEEDER_Q: "Feeder DER in Queue",
-    SS_N: "Substation",
+    FDR: "Feeder",
     FEEDER: "Feeder",
+    FDR_N: "Feeder Alias",
+    FEEDER_N: "Feeder Alias",
+    FDR_BP: "Battery Profile exists?",
+    SS: "Substation",
+    SS_N: "Substation Alias",
+    QUEUE_RD: "Queue Report Refresh Date",
     BUFF_DIST: "Buffer distance"
   };
+  /* The order ComEd's popup prints them in, so the card can be read against
+     ComEd's map line for line; the both-ways figure follows the two it is
+     the smaller of. A field not listed keeps its place after these. */
+  M.COMED_ORDER = ["FDR", "FEEDER", "FDR_N", "FEEDER_N", "PV_HC_KW", "EV_HC_KW", "BESS_HC",
+                   "FDR_Q", "FEEDER_Q", "FDR_BP", "SS", "SS_N", "QUEUE_RD", "BUFF_DIST"];
 
   function interpret(attrs) {
     if (!attrs) return null;
@@ -709,7 +750,7 @@
         break;
       }
     }
-    var q = n(k.FEEDER_Q);
+    var q = n(k.FEEDER_Q != null ? k.FEEDER_Q : k.FDR_Q);   /* ComEd's December 2026 name, should a reply come back without the old one */
     return {
       a: attrs,            /* ComEd's record, verbatim, for display */
       rings: [],
@@ -720,7 +761,9 @@
       pv: n(k.PV_HC_KW),
       ev: n(k.EV_HC_KW),
       buff: n(k.BUFF_DIST),
-      refreshed: k.IN_QUEUE_DATA_REFRESH_DATE || k.QUEUE_REFRESH || k.REFRESH_DATE || null
+      /* Queue_RD is the field ComEd's popup prints as "Queue Report Refresh
+         Date"; it was never in this list, so every card read "N/A". */
+      refreshed: k.QUEUE_RD || k.IN_QUEUE_DATA_REFRESH_DATE || k.QUEUE_REFRESH || k.REFRESH_DATE || null
     };
   }
 
@@ -932,12 +975,65 @@
     })();
   }
 
-  /* Nameplate for the product currently selected, net of queued DER. */
+  /* THE FIGURE FOR THE PRODUCT SELECTED, AND WHAT COMES OFF IT. ONE RULE.
+
+     A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29, Tommy, of 939 Bunker
+     Hill Rd in Albany on ComEd's H321: "Use net load"). ComEd's map prints two
+     figures for a circuit, Estimated Net Generation Capacity (PV_HC_kW) and
+     Estimated Net Load Capacity (EV_HC_kW). Until that day a battery here was
+     sized on BESS_HC, the smaller of the two, so H321 (generation 0 kW, load
+     2,810 kW) read as a circuit with nothing for a battery, and so did 2,468
+     of ComEd's 5,530 circuits. The battery's figure is now the net load
+     capacity, as ComEd's map prints it.
+
+     THE QUEUE DOES NOT COME OFF THE LOAD SIDE. Feeder_Q is ComEd's "Feeder
+     DER in Queue": generation waiting to connect. It is taken off the
+     generation side (Solar), the side it will use. Taken off the load side it
+     would make this figure differ from the one on ComEd's own map (2,810 kW
+     there, 2,776 here), which is the mismatch this rule was written to end.
+     `derQueue` carries it so the card can still say it, beside the generation
+     side. Large load reads the same column, so it reads the same number.
+
+     WHERE COMED LEAVES THE LOAD SIDE BLANK the old figure stands: BESS_HC
+     less the queue. `sized` says which it was ('load', 'storage', 'gen'), and
+     the ledger keeps it (omega-capacity-ledger.js `basis`), so a figure read
+     under the rule before this one is replaced and never mistaken for it.
+
+     The server's listing pass (api/_lib/circuit-attribution.js sizeOf) and
+     the utility lookup (api/_lib/listing-circuit.js applyTo) apply the same
+     rule; scripts/tests/tcomedsides.js gives all three one record and
+     requires one answer.
+
+     `rec` is { ev, pv, bess, queue }: a figure that is null, undefined or
+     NaN is not published, and is never read as a zero. */
+  M.sizeOf = function (rec, use) {
+    if (!rec) return null;
+    function fig(v) { return v == null || v === "" || isNaN(v) ? null : Number(v); }
+    var q = fig(rec.queue) || 0, load = fig(rec.ev), f, sized;
+    use = use || M.useField;
+    if (use === "pv") { f = fig(rec.pv); sized = "gen"; }
+    else if (use === "ev" || load != null) { f = load; sized = "load"; }
+    else { f = fig(rec.bess); sized = "storage"; }
+    if (f == null) return null;
+    return { nameplate: f, queue: sized === "load" ? 0 : q, derQueue: q, sized: sized };
+  };
+  /* The same rule, asked of a published record under ComEd's field names (a
+     listing's `published`, a starred site's saved record, another reading
+     laid in ComEd's shape): what the card re-sizes a row from when its figure
+     was set before the rule changed. */
+  M.sizeOfRecord = function (a, use) {
+    if (!a) return null;
+    var k = {}, p;
+    for (p in a) if (a.hasOwnProperty(p)) k[p.toUpperCase()] = a[p];
+    return M.sizeOf({ ev: k.EV_HC_KW, pv: k.PV_HC_KW, bess: k.BESS_HC,
+                      queue: k.FEEDER_Q != null ? k.FEEDER_Q : k.FDR_Q }, use);
+  };
+  /* A row off the map (hostingIn, attribIn, probePoint), with its circuit. */
   M.capacityOf = function (row) {
-    if (!row) return null;
-    var f = M.useField === "ev" ? row.ev : M.useField === "pv" ? row.pv : row.bess;
-    if (isNaN(f)) return null;
-    return { nameplate: f, queue: row.queue || 0, feederId: row.feeder, sub: row.sub };
+    var s = M.sizeOf(row);
+    if (!s) return null;
+    s.feederId = row.feeder; s.sub = row.sub;
+    return s;
   };
 
   M.hosting = function (on, done) {
@@ -988,16 +1084,17 @@
         if (done) done(0, err);
         return;
       }
-      var g = L.layerGroup(), c = col(), i;
+      var g = L.layerGroup(), i;
       for (i = 0; i < rows.length; i++) {
         var r = rows[i];
-        var v = parseFloat(r.a[c]);
-        /* Shaded on what is ACTUALLY available, not the published headline.
-           Feeder_Q is queued DER that ComEd does not net out anywhere in its
-           own data, so a circuit advertising 15,620 kW with 4,895 queued is
-           really about 10,725 — and colouring it by the headline sends reps
-           at capacity that is already spoken for. */
-        var net = isNaN(v) ? null : Math.max(0, v - r.queue);
+        /* Shaded on the figure the card will show for this circuit: the one
+           rule (M.sizeOf). For a battery or a large load that is the net load
+           capacity as ComEd publishes it; for solar it is the generation side
+           less Feeder_Q, the queued DER ComEd does not net out anywhere in
+           its own data, so a circuit advertising 15,620 kW of generation
+           capacity with 4,895 queued is really about 10,725. */
+        var cap = M.capacityOf(r);
+        var net = cap ? Math.max(0, cap.nameplate - cap.queue) : null;
         var poly = L.polygon(ringsToLatLngs(r.rings), {
           pane: "capPane",
           color: M.bandColor(net),

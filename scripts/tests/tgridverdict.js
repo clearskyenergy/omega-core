@@ -88,6 +88,81 @@ assert.ok(GV.judge({ unit: XXL, circuit: { publishedKw: 7000, queuedKw: 0, basis
 assert.equal(GV.judge({ unit: XXL, circuit: { publishedKw: 7000, queuedKw: 0, basis: 'nonsense' } }).circuit.basis, null, 'basis is an allowlist'); count++;
 assert.equal(GV.judge({ unit: XXL, circuit: { publishedKw: 700, source: 'x'.repeat(200) } }).circuit.source.length, 80, 'truncated like every field'); count++;
 
+/* ── A BATTERY IS JUDGED ON THE LOAD SIDE (2026-12-29: "Yes, use net load") ── */
+function sized(o) { o.addressResolved = o.addressResolved !== false; o.sized = 'load'; o.basis = o.basis || 'storage'; o.mode = o.mode || 'storage'; return o; }
+/* ComEd's F575 in Chicago Heights: 790 kW of net load capacity, no net generation capacity, nothing queued */
+function f575() { return sized({ utility: 'ComEd', id: 'F575', publishedKw: 0, queuedKw: 0, load: { kw: 790, band: null, queuedKw: null, queue: null }, gen: { kw: 0, band: null, queuedKw: 0, queue: 'subtract', capKw: null, capNote: null } }); }
+var NO_EXPORT = ' The generation side has no room (0 kW published, none queued): a battery here does not export, or limits its export, and sending power back to the grid needs the utility\'s study.';
+var l1 = GV.judge({ unit: { kw: 250, name: 'A 250 kW unit' }, circuit: f575() });
+assert.equal(l1.verdict.key, 'fits', 'F575: a unit the load side carries fits, with no generation capacity'); assert.equal(l1.verdict.label, 'Fits'); assert.equal(l1.verdict.caution, true, 'and it is a fit WITH A CONDITION'); count += 3;
+assert.equal(l1.verdict.say, 'Circuit F575 has about 790 kW of room on the load side, which a battery is sized on: 790 kW published. The 250 kW unit fits with 540 kW to spare.' + NO_EXPORT); count++;
+assert.equal(l1.circuit.sized, 'load'); assert.equal(l1.circuit.netKw, 790); assert.equal(l1.circuit.publishedKw, 790); assert.equal(l1.circuit.queuedKw, null, 'the DER queue is generation: never this side\'s'); assert.equal(l1.circuit.headroomKw, 540); count += 5;
+assert.equal(l1.circuit['export'], 'none'); assert.equal(l1.circuit.exportKw, 0); count += 2;
+assert.deepEqual(l1.circuit.gen, { kw: 0, leftKw: 0, queuedKw: 0, queue: 'subtract', capKw: null, capBinds: false, band: null }); count++;
+assert.deepEqual(l1.circuit.both, { publishedKw: 0, queuedKw: 0, queueNetted: false, netKw: 0, band: null, basis: 'storage' }, 'the both-ways figure it was judged on before rides beside it'); count++;
+assert.equal(l1.circuit.direction, undefined, 'never called a one-sided figure'); assert.equal(l1.circuit.nonExportKw, undefined); count += 2;
+var l2 = GV.judge({ unit: XXL, circuit: f575() });
+assert.equal(l2.verdict.key, 'smaller', 'F575: the 2.5 MW unit does not fit 790 kW, and a smaller one does'); assert.equal(l2.circuit.maxKw, 790); assert.equal(l2.verdict.caution, undefined, 'the caution is a fit\'s condition; a smaller or a study is already amber'); count += 3;
+assert.equal(l2.verdict.say, 'Circuit F575 has about 790 kW of room on the load side, which a battery is sized on: 790 kW published. The 2.5 MW unit does not fit; a unit up to about 790 kW would.' + NO_EXPORT); count++;
+var l3 = GV.judge({ circuit: f575() });
+assert.equal(l3.verdict.key, 'unsized'); assert.equal(l3.verdict.say, 'Circuit F575 has about 790 kW of room on the load side, which a battery is sized on: 790 kW published. Choose a unit in the BESS Guided Build to judge it.' + NO_EXPORT); count += 2;
+/* Omega Maximus's analysis prints the verdict the project keeps: a fit with a condition is never the one word */
+var MAX = require(path.join(ROOT, 'omega-editor-v2-analyze.js')).verdictText;
+assert.equal(MAX(l1.verdict), 'Fits. ' + l1.verdict.say, 'F575 on Omega Maximus: the condition on export is said'); assert.match(MAX(l1.verdict), /does not export, or limits its export/);
+assert.equal(MAX(l2.verdict), l2.verdict.label, 'a verdict with no condition reads as it did'); assert.equal(MAX({ label: 'Fits', caution: true }), 'Fits'); assert.equal(MAX('Fits'), 'Fits'); assert.equal(MAX(null), ''); count += 6;
+/* H321 in Albany: 2,810 kW of net load capacity; the 34 kW queued is generation and stays on that side */
+var l4 = GV.judge({ unit: XXL, circuit: sized({ utility: 'ComEd', id: 'H321', publishedKw: 0, queuedKw: 34, load: { kw: 2810 }, gen: { kw: 0, queuedKw: 34, queue: 'subtract' } }) });
+assert.equal(l4.verdict.key, 'fits'); assert.equal(l4.circuit.netKw, 2810, 'the DER queue is not taken off the load side'); assert.equal(l4.verdict.caution, true); count += 3;
+assert.match(l4.verdict.say, /^Circuit H321 has about 2,810 kW of room on the load side, which a battery is sized on: 2,810 kW published\. The 2\.5 MW unit fits with 302 kW to spare\. The generation side has no room \(0 kW published, less 34 kW already queued\): /); count++;
+/* both sides carry the unit: a clean fit, and the export room said */
+var l5 = GV.judge({ unit: XXL, circuit: sized({ id: 'F0297', publishedKw: 15620, queuedKw: 4895, load: { kw: 16100 }, gen: { kw: 15620, queuedKw: 4895, queue: 'subtract' } }) });
+assert.equal(l5.verdict.key, 'fits'); assert.equal(l5.verdict.caution, undefined, 'the generation side carries it too: no condition'); assert.equal(l5.circuit['export'], 'full'); assert.equal(l5.circuit.exportKw, 10725); count += 4;
+assert.equal(l5.verdict.say, 'Circuit F0297 has about 16,100 kW of room on the load side, which a battery is sized on: 16,100 kW published. The 2.5 MW unit fits with 13,592 kW to spare. The generation side has about 10,725 kW of room (15,620 kW published, less 4,895 kW already queued), so the unit could also export at its full size.'); count++;
+assert.equal(l5.circuit.both.netKw, 10725, 'what the figure was before the rule, kept'); count++;
+/* the generation side carries part of it: a fit with a condition, and how much could be sent back */
+var l6 = GV.judge({ unit: { kw: 1000 }, circuit: sized({ id: 'Z13783', publishedKw: 357, queuedKw: 0, load: { kw: 2160 }, gen: { kw: 357, queuedKw: 0, queue: 'subtract' } }) });
+assert.equal(l6.verdict.caution, true); assert.equal(l6.circuit['export'], 'limited'); assert.equal(l6.circuit.exportKw, 357); count += 3;
+assert.match(l6.verdict.say, /The 1 MW unit fits with 1,160 kW to spare\. The generation side has about 357 kW of room \(357 kW published, none queued\): the unit could export up to that, and more needs the utility's study\.$/); count++;
+/* a queue of LOAD comes off the load side where the utility's rule subtracts one; a restriction on new DER holds the generation side */
+var l7 = GV.judge({ unit: XXL, circuit: sized({ id: 'A1', publishedKw: 3000, queuedKw: 500, load: { kw: 3000, queuedKw: 400, queue: 'subtract' }, gen: { kw: 9000, queuedKw: 500, queue: 'subtract', capKw: 2000 } }) });
+assert.equal(l7.circuit.netKw, 2600); assert.equal(l7.circuit.queuedKw, 400); assert.equal(l7.circuit.thin, true); assert.equal(l7.circuit.exportKw, 2000); assert.equal(l7.circuit.gen.capBinds, true); count += 5;
+assert.equal(l7.verdict.say, 'Circuit A1 has about 2,600 kW of room on the load side, which a battery is sized on: 3,000 kW published, less 400 kW of load already queued. The 2.5 MW unit fits with 92 kW to spare, a thin margin. The generation side has about 2,000 kW of room (9,000 kW published, less 500 kW already queued, held to 2,000 kW by the utility\'s restriction on new DER): the unit could export up to that, and more needs the utility\'s study. The restriction is the utility\'s on new DER on this circuit: ask it whether it also holds a battery that does not export.'); count++;
+/* a circuit its utility closes to new DER: the load side is still the room, the restriction is said and asked about, and the fit is a condition */
+var l7b = GV.judge({ unit: { kw: 250 }, circuit: sized({ id: 'DE0100', publishedKw: 0, queuedKw: 0, load: { kw: 2900 }, gen: { kw: 6656, queuedKw: 0, queue: 'subtract', capKw: 0 } }) });
+assert.equal(l7b.verdict.key, 'fits'); assert.equal(l7b.verdict.caution, true); assert.equal(l7b.circuit['export'], 'none'); assert.equal(l7b.circuit.exportKw, 0); count += 4;
+assert.match(l7b.verdict.say, /The generation side has no room \(6,656 kW published, none queued, held to 0 kW by the utility's restriction on new DER\): a battery here does not export, or limits its export, and sending power back to the grid needs the utility's study\. The restriction is the utility's on new DER on this circuit: ask it whether it also holds a battery that does not export\.$/); count++;
+/* a unit inside the restriction is not asked about it */
+assert.ok(GV.judge({ unit: { kw: 50 }, circuit: sized({ id: 'NJ0748', publishedKw: 50, queuedKw: 2448, load: { kw: 5860 }, gen: { kw: 3353, queuedKw: 2448, queue: 'subtract', capKw: 50 } }) }).verdict.say.indexOf('ask it whether') < 0); count++;
+/* a load queue the utility already netted is shown, never subtracted twice */
+var l8 = GV.judge({ unit: { kw: 500 }, circuit: sized({ id: 'A5', publishedKw: 900, queuedKw: null, load: { kw: 900, queuedKw: 120, queue: 'netted' }, gen: { kw: 4000, queuedKw: 100, queue: 'netted' } }) });
+assert.equal(l8.circuit.netKw, 900); assert.equal(l8.circuit.queueNetted, true); assert.equal(l8.circuit.exportKw, 4000); count += 3;
+assert.match(l8.verdict.say, /: 900 kW published, net of the load already queued as published \(120 kW queued\)\. .* The generation side has about 4,000 kW of room \(4,000 kW published, net of the queue as published, 100 kW queued\), so the unit could also export at its full size\.$/); count++;
+/* a range is judged at its low end; a feeder's load queue beside a section's figure is said and not subtracted; no
+   generation figure at this circuit is said, never read as zero */
+var l9 = GV.judge({ unit: { kw: 500 }, circuit: sized({ id: 'A2', publishedKw: 3000, queuedKw: null, addressResolved: false,
+  load: { kw: null, band: { minKw: 1000, maxKw: 3000, text: '1-3 MW' }, queuedKw: 200, queue: 'context' }, gen: null }) });
+assert.equal(l9.circuit.netKw, 1000); assert.equal(l9.circuit.queuedKw, null); assert.equal(l9.circuit.loadQueueBesideKw, 200); assert.equal(l9.circuit['export'], 'unknown'); assert.equal(l9.circuit.exportKw, null); assert.equal(l9.verdict.caution, true); count += 6;
+assert.equal(l9.verdict.say, 'Circuit A2 has about 1,000 kW of room on the load side, which a battery is sized on: published as a band of 1,000–3,000 kW, judged at its low end. 200 kW of load is queued on the whole feeder, shown beside the figure and not subtracted. The 500 kW unit fits with 500 kW to spare. No generation figure is published for this circuit, so sending power back to the grid needs the utility\'s study. This is the best circuit in the surrounding block, not confirmed for this parcel.'); count++;
+/* the generation side IS published and did not answer this time: said so */
+var l10 = GV.judge({ unit: { kw: 500 }, circuit: sized({ id: 'A3', publishedKw: 5000, queuedKw: null, basis: 'load', sideUnanswered: true, load: { kw: 5000 }, gen: null }) });
+assert.match(l10.verdict.say, /The generation side did not answer this time, so what the circuit can take back is not known yet; ask again\.$/); assert.ok(l10.verdict.say.indexOf('not a storage figure') < 0 && l10.verdict.say.indexOf('is published for') < 0); assert.equal(l10.verdict.caution, true); count += 3;
+assert.equal(l10.circuit.genUnanswered, true, 'the mark the pages read beside the rows'); assert.equal(l9.circuit.genUnanswered, undefined, 'a generation side that is not published is not unanswered'); count += 2;
+/* too little on the load side is still a study, whatever generation has: the size is the load side's */
+var l11 = GV.judge({ unit: { kw: 500 }, circuit: sized({ id: 'A4', publishedKw: 100, queuedKw: 0, load: { kw: 100 }, gen: { kw: 5000, queuedKw: 0, queue: 'subtract' } }) });
+assert.equal(l11.verdict.key, 'study'); assert.equal(l11.circuit.reason, 'too-little-room'); assert.match(l11.verdict.say, /That is too little for the 500 kW unit; it needs a study or a service upgrade\. The generation side has about 5,000 kW of room \(5,000 kW published, none queued\)\.$/); count += 3;
+/* only a battery question, only where the door says so, only with a load figure */
+var asLoad = GV.judge({ unit: XXL, circuit: Object.assign(f575(), { mode: 'load', publishedKw: 790, queuedKw: null, basis: 'load' }) });
+assert.equal(asLoad.circuit.sized, undefined, 'a load question is answered as it always was'); assert.equal(asLoad.verdict.caution, undefined); count += 2;
+var noSide = GV.judge({ unit: XXL, circuit: sized({ id: 'B1', publishedKw: 4000, queuedKw: 0, load: null, gen: { kw: 4000 } }) });
+assert.equal(noSide.circuit.sized, undefined, 'no load side handed over: the figure is judged as it was'); assert.equal(noSide.circuit.netKw, 4000); count += 2;
+assert.equal(GV.judge({ unit: XXL, circuit: { id: 'B2', publishedKw: 0, queuedKw: 0, basis: 'storage', loadKw: 790, genKw: 0, addressResolved: true } }).circuit.sized, undefined, 'a caller that does not say `sized` is judged on the figure it handed over'); count++;
+/* the two sides by the engine's own rule, for the door's choice between circuits and the portfolio screen */
+assert.deepEqual(GV.loadSide({ kw: 3000, queuedKw: 400, queue: 'subtract' }), { kw: 3000, roomKw: 2600, queuedKw: 400, queue: 'subtract', band: null }); count++;
+assert.equal(GV.loadSide({ kw: 3000, queuedKw: 400, queue: 'context' }).roomKw, 3000); assert.equal(GV.loadSide({ kw: 3000, queuedKw: 400, queue: 'netted' }).roomKw, 3000); assert.equal(GV.loadSide({ kw: 790 }).roomKw, 790); count += 3;
+assert.equal(GV.loadSide(null), null); assert.equal(GV.loadSide({ kw: null }), null, 'a side not read is no side, never zero'); assert.equal(GV.genSide(null), null); count += 3;
+assert.equal(GV.genSide({ kw: 357, queuedKw: 0, queue: 'subtract' }).leftKw, 357); assert.equal(GV.genSide({ kw: 500, queuedKw: 800, queue: 'subtract' }).leftKw, 0); assert.equal(GV.genSide({ kw: 500, queuedKw: 800, queue: 'context' }).leftKw, 500); count += 3;
+assert.equal(GV.VERSION, 'grid-verdict-v2', 'a record judged under v1 was judged on the smaller of the two sides'); count++;
+
 /* ── the door ───────────────────────────────────────────────────────── */
 var ep = read('api/grid-verdict.js');
 assert.match(ep, /req\.method !== 'POST'/); assert.match(ep, /A\.authenticate\(req\)/); assert.match(ep, /caller\.orgId \|\| caller\.staff/);
@@ -99,7 +174,7 @@ assert.match(read('api/hosting-capacity.js'), /\['gridatlas', 'siteintel', 'site
 var panelSrc = read('omega-grid-panel.js'), clientSrc = read('omega-grid-verdict.js'), panel = panelSrc + clientSrc, ed = read('editor.html');
 ['SMALLEST_OFFER_KW', 'THIN_SHARE', '34.5', 'maxKm', 'minKv', '>= 250', 'Moderate run', 'right voltage'].forEach(function (t) {
   assert.ok(panel.indexOf(t) < 0, 'a verdict rule is in the browser: ' + t); count++; });
-['SMALLEST_OFFER_KW', 'THIN_SHARE', 'grid-verdict-v1'].forEach(function (t) { assert.ok(ed.indexOf(t) < 0, 'a verdict rule is in the editor: ' + t); count++; });
+['SMALLEST_OFFER_KW', 'THIN_SHARE', 'grid-verdict-v1', 'grid-verdict-v2'].forEach(function (t) { assert.ok(ed.indexOf(t) < 0, 'a verdict rule is in the editor: ' + t); count++; });
 assert.match(clientSrc, /fetch\('\/api\/grid-verdict'/); assert.match(clientSrc, /call\('POST', '\/api\/hosting-capacity', body\)/); count += 2;
 assert.ok(panelSrc.indexOf('fetch(') < 0, 'the panel asks through the one client'); count++;
 /* the panel asks the national door with the point, the unit and the
@@ -183,7 +258,9 @@ function network(routes) {
 var MESA_AREA = /GCX_ExploreMesa\/MapServer\/13\/query/;
 function square(lat, lng, m) { var a = m / 111320, b = m / (111320 * Math.cos(lat * Math.PI / 180)); return { rings: [[[lng - b, lat - a], [lng + b, lat - a], [lng + b, lat + a], [lng - b, lat + a], [lng - b, lat - a]]] }; }
 var COMED_AT = new RegExp('^' + CS.SERVICE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/' + CS.ATTRIB_LAYER + '/query\\?');
-var FEATURE = { attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } };
+/* ComEd's record as its own map prints it (2026-12-29): the feeder with its alias, the substation with its alias,
+   and whether a battery profile exists */
+var FEATURE = { attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } };
 var CHICAGO = { lat: 41.81522, lng: -87.62261, address: '3400 S Federal St, Chicago, IL',
   sub: { name: 'Crawford', voltageKv: 138, distanceKm: 1.2, owner: 'ComEd' },
   net: network([[/Electricity_Rates_H3_Res5/, Esri([['4110', 'COMMONWEALTH EDISON CO', 'INVESTOR OWNED', 'IL', 4130749, 6.1e10]])],
@@ -273,6 +350,44 @@ function samePrime(h, res, what) {
 }
 
 /* ── the one list by itself: drawn as the door sends it, nothing judged ── */
+/* A CIRCUIT'S NAMES AS ITS UTILITY PRINTS THEM (2026-12-29): the one rule Omega Prime's Circuit step, Site Map's Grid
+   Check, Site Plan's layer and the proposal's site line read. ComEd's own map names a circuit and its substation
+   twice (Feeder F575 with Feeder Alias F3563, Substation TDC457 with Substation Alias S0589); the door's `substation`
+   is the alias there, so it is never printed as the substation. */
+(function () {
+  var N = ctx.OmegaGridVerdict.names;
+  function say(c, key) { var n = N(c, key); return n.lead + (n.other ? ' (' + n.other + ')' : '') + ' | ' + n.substation + (n.profile ? ' | ' + n.profile : ''); }
+  assert.equal(say({ id: 'F575', name: 'queue report F3563', alias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes' }, 'comed'),
+    'F575 (alias F3563) | TDC457 (alias S0589) | Yes', 'ComEd\'s F575 as its own map prints it'); count++;
+  assert.equal(say({ id: 'L5131', name: 'queue report F1978', substation: 'S0711' }, 'comed'), 'L5131 (alias F1978) | alias S0711',
+    'a record kept before the names were carried: the feeder alias under its own word, and the alias said to be an alias'); count++;
+  assert.equal(say({ id: 'L5131', name: 'queue report F1978', substation: 'S0711' }, null), 'L5131 (alias F1978) | alias S0711', 'known by its shape when no utility key rides with it'); count++;
+  assert.equal(say({ utility: 'ComEd', utilityKey: 'comed', id: 'L5131', substation: 'S0711' }), 'L5131 | alias S0711', 'the project\'s grid record, by its own utility key'); count++;
+  assert.equal(say({ utility: 'ComEd', id: 'L5131', substation: 'S0711' }), 'L5131 | alias S0711', 'and an older one, by the utility it names'); count++;
+  assert.equal(N({ id: 'L5131', substation: 'S0711' }, 'comed').aliasOnly, true); assert.equal(N({ id: 'F575', substation: 'S0589', substationName: 'TDC457' }, 'comed').aliasOnly, false); count += 2;
+  assert.equal(say({ id: 'F575', alias: 'F575', substation: 'TDC457', substationName: 'TDC457' }, 'comed'), 'F575 | TDC457', 'a name that repeats is said once'); count++;
+  /* every other utility prints as it did */
+  assert.equal(say({ id: 'EF-12', name: '', substation: 'Eastfield North' }, 'eastfield'), 'EF-12 | Eastfield North'); count++;
+  assert.equal(say({ id: 'NWK-4411', name: 'Newark 4411', substation: 'Federal Square' }, 'pseg'), 'NWK-4411 (Newark 4411) | Federal Square'); count++;
+  assert.equal(say({ id: '', name: 'nearest transformer point', substation: '' }, 'jcpl'), 'nearest transformer point | ', 'a source with no circuit id leads with its name'); count++;
+  assert.equal(say({ id: '15001', name: '15001', substation: 'Sub 12' }, 'pepco'), '15001 | Sub 12', 'a name that is the id is said once'); count++;
+  assert.equal(say(null, 'comed'), ' | ', 'nothing read, nothing named'); count++;
+  /* the records keep the names only where the door gives them: another utility's record is byte for byte what it was */
+  var plain = ctx.OmegaGridVerdict.hostingSummary({ utility: { key: 'pseg', display: 'PSE&G' }, coverage: 'read', best: 0, circuits: [{ id: 'NWK-4411', name: 'Newark 4411', substation: 'Federal Square', publishedKw: 900 }] });
+  assert.ok(!('alias' in plain.circuit) && !('substationName' in plain.circuit) && !('batteryProfile' in plain.circuit), 'no empty names on a record whose utility gives none'); count++;
+  var named = ctx.OmegaGridVerdict.hostingSummary({ utility: { key: 'comed', display: 'ComEd' }, coverage: 'read', best: 0, circuits: [{ id: 'F575', name: 'queue report F3563', alias: 'F3563', substation: 'S0589', substationName: 'TDC457', batteryProfile: 'Yes', loadKw: 790, genKw: 0, storageKw: 0 }] });
+  assert.equal([named.circuit.alias, named.circuit.substation, named.circuit.substationName, named.circuit.batteryProfile].join('|'), 'F3563|S0589|TDC457|Yes'); count++;
+  /* the pages carry no rule of their own, and name no utility: they ask the client */
+  assert.match(panelSrc, /G\.names\(c, key\)/); assert.match(fs.readFileSync(path.join(ROOT, 'omega-prime.html'), 'utf8'), /GV\.names\(c, key\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'omega-editor-v2-grid.js'), 'utf8'), /GV\.names\(best, res\.utility && res\.utility\.key\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'api/customer-quote.js'), 'utf8'), /require\('\.\.\/omega-grid-verdict\.js'\)\.OmegaGridVerdict/); count += 4;
+  /* ... and the deploy carries the client with the proposal's door, as it carries the other root files that door requires */
+  var bundled = String((JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).functions['api/customer-quote.js'] || {}).includeFiles || '');
+  assert.ok(/[{,]omega-grid-verdict\.js[,}]/.test(bundled) && /omega-prime-project\.js/.test(bundled), 'vercel.json bundles omega-grid-verdict.js with api/customer-quote.js: ' + bundled); count++;
+  /* the client loads on a server: no window, no document, nothing asked at load */
+  var asServer = require(path.join(ROOT, 'omega-grid-verdict.js')).OmegaGridVerdict;
+  assert.equal(typeof asServer.names, 'function'); assert.equal(asServer.names({ id: 'F575', alias: 'F3563', substation: 'S0589', substationName: 'TDC457' }, 'comed').substation, 'TDC457 (alias S0589)'); count += 2;
+})();
 var WS = ctx.OmegaGridVerdict.whoServes, APS_E = HS.byKey('aps'), SRP_E = HS.byKey('srp');
 function cand(key, o) {
   var e = HS.byKey(key), c = { eiaId: e.eiaIds[0], name: e.display.toUpperCase(), display: e.display, weak: false, hosting: HS.publication(e) };
@@ -307,7 +422,9 @@ assert.deepEqual(hostile.items[0].links, [], 'https only'); assert.equal(hostile
 function wait(cond, n) { return new Promise(function (res, rej) { (function tick(i) { if (cond()) return res(); if (i > (n || 400)) return rej(new Error('timed out')); setTimeout(function () { tick(i + 1); }, 5); })(0); }); }
 function idle() { return wait(function () { return !ST.busy; }); }
 var XXL_BODY = { kw: 2508, kwh: 5015, name: 'FENECON Industrial XXL' };
-var COMED_SAY = 'Circuit F0297 has about 10,725 kW of room: 15,620 kW published, less 4,895 kW already queued. The 2.5 MW unit fits with 8,217 kW to spare.';
+/* ComEd through the door: a battery is judged on ComEd's net load capacity (16,100 kW here), and the DER queue
+   (4,895 kW) is generation, taken off the generation side and never the load side (2026-12-29) */
+var COMED_SAY = 'Circuit F0297 has about 16,100 kW of room on the load side, which a battery is sized on: 16,100 kW published. The 2.5 MW unit fits with 13,592 kW to spare. The generation side has about 10,725 kW of room (15,620 kW published, less 4,895 kW already queued), so the unit could also export at its full size.';
 /* What the door answers for a reading whose utility fields the fake
    network does not carry: the door's own shape, the REAL engine's verdict,
    the REAL registry's notes and links. */
@@ -316,6 +433,9 @@ var EF = 'Eastfield Electric';
 function readAnswer(c) {
   var body = { utility: EF, id: 'EF-12', substation: 'Eastfield North', publishedKw: c.publishedKw, queuedKw: c.queuedKw, queueNetted: !!c.queueNetted,
                basis: c.basis || 'storage', band: c.band || null, addressResolved: true, grain: 'the nearest line section', source: EF + '\'s published hosting capacity', mode: 'storage' };
+  /* a battery judged on the load side: the door hands the two sides over whole and says so */
+  if (c.load) { body.sized = 'load'; body.load = c.load; body.gen = c.gen || null; }
+  if (c.sideUnanswered) body.sideUnanswered = true;
   return { version: H.VERSION, point: { lat: HERE.lat, lng: HERE.lng }, mode: 'storage', coverage: 'read',
     territory: { candidates: [{ eiaId: '99001', name: 'EASTFIELD ELECTRIC CO', display: EF, weak: false }], confident: true, caution: null, source: 'a test territory layer' },
     utility: { key: 'eastfield', display: EF, eiaId: '99001' },
@@ -349,10 +469,16 @@ idle().then(function () {
   assert.equal(r.coverage, 'read'); assert.equal(r.utility.display, 'ComEd'); assert.equal(r.territory.confident, true); count += 3;
   var g = S.grid;
   assert.deepEqual(Object.keys(g.substation).sort(), ['chip', 'km', 'kv', 'miles', 'name', 'source', 'state']); assert.equal(g.substation.miles, 0.75); count += 2;
-  assert.deepEqual(Object.keys(g.circuit).sort(), ['addressResolved', 'at', 'band', 'basis', 'coverage', 'eiaId', 'grain', 'headroomKw', 'id', 'ledgerId', 'netKw',
-    'publishedKw', 'queueNetted', 'queuedKw', 'source', 'substation', 'utility', 'utilityKey'], 'GV.fromHosting\'s record, the one Prime writes'); count++;
-  assert.equal(g.circuit.utility, 'ComEd'); assert.equal(g.circuit.id, 'F0297'); assert.equal(g.circuit.substation, 'Crawford TSS 21'); count += 3;
-  assert.equal(g.circuit.netKw, 10725); assert.equal(g.circuit.publishedKw, 15620); assert.equal(g.circuit.queuedKw, 4895); assert.equal(g.circuit.headroomKw, 8217); count += 4;
+  assert.deepEqual(Object.keys(g.circuit).sort(), ['addressResolved', 'alias', 'at', 'band', 'basis', 'batteryProfile', 'bothKw', 'coverage', 'eiaId', 'export', 'exportKw', 'gen', 'grain', 'headroomKw', 'id', 'ledgerId', 'netKw',
+    'publishedKw', 'queueNetted', 'queuedKw', 'sized', 'source', 'substation', 'substationName', 'utility', 'utilityKey'], 'GV.fromHosting\'s record, the one Prime writes, with the names ComEd gives beside the key it always kept, and what a battery judged on the load side keeps beside its figure'); count++;
+  assert.equal(g.circuit.utility, 'ComEd'); assert.equal(g.circuit.id, 'F0297'); assert.equal(g.circuit.substation, 'S0021', 'the key every stored record holds: ComEd\'s Substation Alias'); count += 3;
+  assert.equal(g.circuit.substationName, 'Crawford TSS 21', 'the substation as ComEd names it'); assert.equal(g.circuit.alias, 'F1297'); assert.equal(g.circuit.batteryProfile, 'Yes'); count += 3;
+  /* the load side is the figure: ComEd's net load capacity, with nothing taken off it */
+  assert.equal(g.circuit.sized, 'load'); assert.equal(g.circuit.netKw, 16100); assert.equal(g.circuit.publishedKw, 16100); assert.equal(g.circuit.queuedKw, null, 'the DER queue is not this side\'s'); assert.equal(g.circuit.headroomKw, 13592); count += 5;
+  assert.deepEqual(plain(g.circuit.gen), { kw: 15620, leftKw: 10725, queuedKw: 4895, queue: 'subtract', capKw: null, capBinds: false, band: null }, 'the generation side: as published, its queue, what is left'); count++;
+  assert.equal(g.circuit.exportKw, 10725); assert.equal(g.circuit['export'], 'full'); assert.equal(g.circuit.bothKw, 10725, 'the figure a record held before the rule'); count += 3;
+  assert.equal(r.battery.sizedOn, 'load', 'the door says how a battery is sized at the circuit'); assert.equal(r.battery.kw, 16100); assert.equal(r.battery.exportKw, 10725); assert.equal(r.battery.genQueuedKw, 4895); count += 4;
+  assert.equal(r.circuits[r.best].publishedKw, 15620, 'the circuit itself is as the registry answered it: the both-ways figure'); assert.equal(r.circuits[r.best].queuedKw, 4895); count += 2;
   assert.equal(g.circuit.queueNetted, false); assert.equal(g.circuit.basis, 'storage'); assert.equal(g.circuit.addressResolved, true); count += 3;
   assert.equal(g.circuit.utilityKey, 'comed'); assert.equal(g.circuit.eiaId, '4110'); assert.equal(g.circuit.coverage, 'read'); assert.ok(g.circuit.at); count += 4;
   assert.match(g.circuit.source, /^ComEd's published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-09-30$/, 'the source named from the answer'); count++;
@@ -360,18 +486,29 @@ idle().then(function () {
   assert.equal(g.verdict.key, 'fits'); assert.equal(g.verdict.unitKw, 2508); assert.equal(g.verdict.say, COMED_SAY, 'the ComEd sentence, byte for byte, through the door'); count += 3;
   assert.equal(g.substations.length, 1, 'the service\'s measurement stays beside it'); count++;
   var h = panelEl.innerHTML;
-  assert.match(h, /10,725 kW/); assert.match(h, /room left after the queue \(net\)/); count += 2;
-  assert.ok(h.indexOf('10,725 kW') < h.indexOf('15,620 kW'), 'the net is read before the headline'); count++;
-  assert.match(h, /the utility’s headline, gross of the queue/); assert.match(h, /− 4,895 kW/); assert.match(h, /subtracted here; the utility does not/); count += 3;
+  assert.match(h, /16,100 kW/); assert.match(h, /room on the load side, as published/); count += 2;
+  assert.ok(h.indexOf('16,100 kW') < h.indexOf('15,620 kW'), 'the load side is read before the generation side'); count++;
+  assert.match(h, /Published load capacity/); assert.match(h, /the load side, which a battery is sized on/); count += 2;
+  assert.ok(h.indexOf('room left after the queue') < 0 && h.indexOf('Published hosting') < 0, 'never the words of a figure net of the DER queue'); count++;
+  /* the generation side, listed after it: as published, the DER queue off THAT side, what is left to send back */
+  var genAt = h.indexOf('Generation side · export');
+  assert.ok(genAt > h.indexOf('Headroom after this unit'), 'after the judgement, never as it'); count++;
+  var genPart = h.slice(genAt).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(genPart, /^Generation side · export Published 15,620 kW Queued DER on the feeder − 4,895 kW generation waiting to connect, subtracted here Room to export 10,725 kW /); count++;
+  assert.match(h, /background:#16A34A">Fits</, 'both sides carry the unit: a clean fit'); count++;
   assert.ok(h.indexOf(esc(COMED_SAY)) > 0, 'the panel says the sentence'); count++;
   assert.match(h, />Serving utility</); assert.match(h, /font-weight:700">ComEd<\/div><div style="font-size:11px;color:var\(--sub,#64748B\)">hosting capacity</); count += 2;
-  assert.match(h, /font-weight:700">ComEd circuit F0297</); assert.match(h, /out of Crawford TSS 21/); count += 2;
+  assert.match(h, /font-weight:700">ComEd circuit F0297</); assert.match(h, /out of Crawford TSS 21 \(alias S0021\)</, 'the substation by ComEd\'s own name, its alias named as the alias'); count += 2;
+  /* where the power comes from: the feeder with its alias, the substation with its alias, the battery profile */
+  var hText = h.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, '\'').replace(/\s+/g, ' ');
+  assert.match(hText, /Circuit F0297 · alias F1297 Substation Crawford TSS 21 \(alias S0021\) Battery profile exists\? Yes /, 'ComEd\'s names, as its own map prints them'); count++;
+  assert.ok(!/queue report|Substation S0021/.test(hText), 'the alias is never printed as the substation, nor the feeder alias under our old word for it'); count++;
   assert.ok(h.indexOf('href="' + esc(CS.REFERER) + '"') > 0 && /Check it on ComEd&#39;s hosting capacity map ↗/.test(h), 'ComEd\'s own map to verify'); count++;
   assert.match(h, /Where the power comes from/); count++;
   assert.match(h, /Source: ComEd&#39;s published hosting capacity · ComEd_BESS_Hosting_Capacity_[A-Z]{3}20\d\d layer 75 · refreshed 2026-09-30\./); count++;
   assert.match(h, /Grain: the utility&#39;s circuit at the address, resolved at the parcel\./); count++;
-  assert.match(h, /Queue: the DER already queued on the feeder is subtracted here; the utility publishes its figure gross of it\./); count++;
-  assert.match(h, /Verdict: OMEGA grid verdict \(grid-verdict-v1\)\./); assert.match(h, /comed · 0 ms · features 1/, 'the door\'s request log'); count += 2;
+  assert.match(h, /Queue: a battery is judged on the load side, and nothing is taken off it\. The DER queued is generation waiting to connect, listed with the generation side\./); count++;
+  assert.match(h, /Verdict: OMEGA grid verdict \(grid-verdict-v2\)\./); assert.match(h, /comed · 0 ms · features 1/, 'the door\'s request log'); count += 2;
   assert.ok(h.indexOf('More than one utility') < 0, 'one utility, answered with confidence'); count++;
   assert.ok(h.indexOf('data-gp="who"') < 0 && primeList(r) === '', 'a figure read for the one utility mapped: no list, here or in Prime'); count++;
   assert.ok(!/Feeder_Q|BESS_HC|usrsvcs/.test(h), 'no upstream field or URL reaches the page'); count++;
@@ -452,6 +589,55 @@ idle().then(function () {
   }).then(function (h) {
     assert.match(h, /Published hosting \(load only\)/); assert.match(h, />7\.5 MW or more<br>/); assert.match(h, /a published band, judged at its low end/); count += 3;
     assert.equal(S.grid.circuit.publishedKw, 7500); assert.deepEqual(plain(S.grid.circuit.band), { minKw: 7500, maxKw: null, text: '7.5 MW or more' }); count += 2;
+    assert.equal(S.grid.circuit.sized, undefined, 'a record not judged on the load side keeps the shape it had'); assert.equal(S.grid.verdict.caution, undefined); count += 2;
+    /* ── a battery judged on the load side, in the panel's own words (2026-12-29) ── */
+    /* the load side carries the unit and the generation side has nothing: a fit WITH A CONDITION, shown amber */
+    return ask(readAnswer({ publishedKw: 0, queuedKw: 34, load: { kw: 2810, band: null, queuedKw: null, queue: null }, gen: { kw: 0, band: null, queuedKw: 34, queue: 'subtract', capKw: null, capNote: null } }));
+  }).then(function (h) {
+    var t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(h, /background:#D97706">Fits</, 'a fit the generation side does not carry is amber, and still says Fits'); assert.ok(h.indexOf('background:#16A34A">Fits<') < 0 && h.indexOf('#DC2626') < 0, 'never green, never red'); count += 2;
+    assert.match(t, /2,810 kW room on the load side, as published Published load capacity 2,810 kW the load side, which a battery is sized on Room left 2,810 kW Headroom after this unit 302 kW /, 'the load side is the figure; no DER queue on it'); count++;
+    assert.match(t, /Generation side · export Published 0 kW Queued DER on the feeder − 34 kW generation waiting to connect, subtracted here Room to export 0 kW a battery that does not export, or limits its export, is not held by this /); count++;
+    assert.match(t, /The generation side has no room \(0 kW published, less 34 kW already queued\): a battery here does not export, or limits its export/, 'the server\'s sentence'); count++;
+    assert.equal(S.grid.verdict.key, 'fits'); assert.equal(S.grid.verdict.caution, true, 'the condition rides on the record'); assert.equal(S.grid.circuit['export'], 'none'); assert.equal(S.grid.circuit.netKw, 2810); assert.equal(S.grid.circuit.bothKw, 0); count += 5;
+    /* a queue of load its utility subtracts; a feeder's DER queue shown beside the generation figure */
+    return ask(readAnswer({ publishedKw: 5000, queuedKw: null, load: { kw: 5000, band: null, queuedKw: 400, queue: 'subtract' }, gen: { kw: 9000, band: null, queuedKw: 500, queue: 'context', capKw: null, capNote: null } }));
+  }).then(function (h) {
+    var t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(h, /background:#16A34A">Fits</); count++;
+    assert.match(t, /4,600 kW room on the load side, after the load queued Published load capacity 5,000 kW the load side, which a battery is sized on Load queued on the feeder − 400 kW load waiting to connect, subtracted here Room left 4,600 kW /); count++;
+    assert.match(t, /Generation side · export Published 9,000 kW Queued DER on the feeder 500 kW on the whole feeder; shown beside the figure, not subtracted Room to export 9,000 kW /); count++;
+    assert.match(t, /Queue: a battery is judged on the load side; the load already queued is subtracted here\. The DER queued is generation, listed with the generation side\./); count++;
+    assert.equal(S.grid.circuit.queuedKw, 400); assert.equal(S.grid.circuit.netKw, 4600); assert.equal(S.grid.circuit.exportKw, 9000); assert.equal(S.grid.verdict.caution, undefined); count += 4;
+    /* a feeder's load queue beside a section's figure, and no generation figure at this circuit */
+    return ask(readAnswer({ publishedKw: 4000, queuedKw: null, basis: 'load', load: { kw: 4000, band: null, queuedKw: 300, queue: 'context' }, gen: null }));
+  }).then(function (h) {
+    var t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(h, /background:#D97706">Fits</, 'what can be sent back is not known: a condition'); count++;
+    assert.match(t, /Load queued on the feeder 300 kW shown beside the figure; not subtracted Room left 4,000 kW /); count++;
+    assert.match(t, /Generation side · export Published no figure read at this circuit sending power back to the grid is the utility’s study /); count++;
+    assert.ok(t.indexOf('load only') < 0 && t.indexOf('not a storage figure') < 0, 'never called a one-sided figure'); count++;
+    assert.equal(S.grid.circuit.loadQueueBesideKw, 300); assert.equal(S.grid.circuit.gen, null); assert.equal(S.grid.circuit['export'], 'unknown'); assert.equal(S.grid.circuit.exportKw, null); count += 4;
+    assert.equal(S.grid.circuit.genUnanswered, undefined, 'not published is not "did not answer"'); count++;
+    /* the generation side is published and its map did not answer this time: said so in the rows, never "no figure" */
+    return ask(readAnswer({ publishedKw: 4000, queuedKw: null, basis: 'load', load: { kw: 4000, band: null, queuedKw: null, queue: null }, gen: null, sideUnanswered: true }));
+  }).then(function (h) {
+    var t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(h, /background:#D97706">Fits</); count++;
+    assert.match(t, /Generation side · export Published did not answer this time check again for what the circuit can take back /); count++;
+    assert.ok(t.indexOf('no figure read at this circuit') < 0, 'a side that did not answer is never "no figure"'); count++;
+    assert.match(S.grid.verdict.say, /The generation side did not answer this time, so what the circuit can take back is not known yet; ask again\.$/); count++;
+    assert.equal(S.grid.circuit.genUnanswered, true, 'and the record keeps the mark'); assert.equal(S.grid.circuit['export'], 'unknown'); count += 2;
+    /* the utility restricts new DER on the circuit and the restriction leaves nothing to send back: whether it also
+       holds a battery that never exports is the utility's to say, so the row asks and never says "not held" */
+    return ask(readAnswer({ publishedKw: 0, queuedKw: 2448, load: { kw: 5860, band: null, queuedKw: null, queue: null }, gen: { kw: 3353, band: null, queuedKw: 2448, queue: 'subtract', capKw: 0, capNote: 'restricted to 0 kW of new DER' } }));
+  }).then(function (h) {
+    var t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.match(h, /background:#D97706">Fits</, 'the load side carries the unit: a fit with a condition'); count++;
+    assert.match(t, /Generation side · export Published 3,353 kW Queued DER on the feeder − 2,448 kW generation waiting to connect, subtracted here Restriction on new DER 0 kW the utility’s own limit; it binds here Room to export 0 kW ask the utility whether its restriction also holds a battery that does not export /); count++;
+    assert.ok(t.indexOf('is not held by this') < 0, 'a restriction that binds is never waved through'); count++;
+    assert.match(S.grid.verdict.say, /The restriction is the utility's on new DER on this circuit: ask it whether it also holds a battery that does not export\.$/); count++;
+    assert.equal(S.grid.circuit.gen.capBinds, true); assert.equal(S.grid.circuit['export'], 'none'); assert.equal(S.grid.circuit.netKw, 5860); count += 3;
   });
 }).then(function () {
   /* ── every coverage case, in the server's words and Prime's ── */

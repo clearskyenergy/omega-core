@@ -23,6 +23,15 @@ const rows = [
 /* The site tracker's door for real, in this process: its sign-in is answered here (admin.js needs the Admin SDK), its Firestore is
    the double, and the only host it calls, Monday's, is the stand-in board (scripts/_lib/monday-double.js). */
 const FSD = require('./_lib/firestore-double.js'), MD = require('./_lib/monday-double.js'), FBD = require('./_lib/firebase-double.js');
+/* The scoring engine for real (api/site-score.js scoreAll, pure), for the case that proves what a score card is fed. It is
+   read here, before the tracker's door is given its stand-ins, and everything that read loaded is dropped again, so the
+   door below still meets only the stand-ins. */
+const SCORE = (function () {
+  const before = new Set(Object.keys(require.cache));
+  const out = { all: require('../api/site-score')._helpers.scoreAll, weights: require('../api/_lib/site-score').mergeWeights };
+  Object.keys(require.cache).forEach(k => { if (!before.has(k)) delete require.cache[k]; });
+  return out;
+})();
 const TRK = { page: null, db: null, mon: null, admins: ['u1'], calls: [], creates: [], auth: { uid: 'u1', email: 'olive@example.com', orgId: 'example.com', staff: false, claims: { name: 'Olive Owner', email_verified: true } } };
 FSD.mock('../api/_lib/admin.js', { handler: fn => fn, httpError: (st, m) => { const e = new Error(m); e.status = st; return e; }, authenticate: () => Promise.resolve(JSON.parse(JSON.stringify(TRK.auth))), db: () => TRK.db,
   safeOrg: v => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(String(v || '')) ? String(v) : '', canActInOrg: (c, org) => Promise.resolve(!!c.staff || c.orgId === org), clientAdmin: c => Promise.resolve(TRK.admins.indexOf(c.uid) >= 0) });
@@ -54,7 +63,12 @@ const standins = [
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
     const feasAsks=[];
     let natCase=null;        /* what the utility answers for a searched point, when a case sets it */
+    let natHold=null;        /* ... and a promise it waits on first, when a case holds the answer back */
+    let comedCase=null;      /* what ComEd's own service answers at a point, when a case sets it: the records on its address-resolved layer */
+    const comedAsks=[];
     const geoAsks=[];       /* what the address search asked the public geocoders */
+    const scoreAsks={};     /* what the scoring service was sent for each site: the row and its circuit */
+    let realScore=false;    /* answer the score with the server's own engine (api/site-score.js), not the fixture */
     const contextAsks=[];   /* fiber and water, asked a part at a time when a card opens */
     const serve = async route => {
       const url = new URL(route.request().url());
@@ -68,7 +82,12 @@ const standins = [
          Chicago point for anything that says Illinois, the building once the state and ZIP are set out. */
       if (url.hostname === 'geocoding.geo.census.gov') {
         const q=url.searchParams.get('address')||''; geoAsks.push(q);
-        const hit=/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
+        /* two Illinois addresses of their own (2026-12-23): one west of the page's rough ComEd box, where the server is asked, and one inside it */
+        const hit=/bunker hill/i.test(q)?{matchedAddress:'939 BUNKER HILL RD, ALBANY, IL, 61230',coordinates:{x:-90.22748,y:41.77198}}
+          :/feeder rd/i.test(q)?{matchedAddress:'100 FEEDER RD, ROCKFORD, IL, 61101',coordinates:{x:-89.094,y:42.2711}}
+          /* a point inside the area ComEd draws for F575 (the test's own; the real address is not geocoded here) */
+          :/w 16th st/i.test(q)?{matchedAddress:'484 W 16TH ST, CHICAGO HEIGHTS, IL, 60411',coordinates:{x:-87.647,y:41.5024}}
+          :/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
           :/^3048 valley rd, NJ 07920$/i.test(q)?{matchedAddress:'3048 VALLEY RD, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.5391,y:40.6925}}
           :/^77 quiet ln, NJ 07920$/i.test(q)?{matchedAddress:'77 QUIET LN, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.55,y:40.7}}:null;
         /* Census answers a browser only as a script callback (it sends no cross-origin header). */
@@ -94,6 +113,10 @@ const standins = [
       if (url.hostname !== 'sitefinder.test') { await route.fulfill({ status: 200, body: '', contentType: 'application/javascript' }); return; }
       if (url.pathname === '/api/site-score') {
         const body = route.request().postDataJSON();
+        (body.rows || []).forEach(r => { scoreAsks[r.id] = { row: r, circuit: (body.circuits || {})[r.id] || null }; });
+        /* the score card as the server makes it (api/site-score.js scoreAll on the default weights), for a case that
+           has to prove what the card is scored on */
+        if (realScore) { await route.fulfill({ json: { scored: SCORE.all(body.rows || [], body.circuits, 'bess', {}, SCORE.weights(null), [], {}), weightsSource: 'default', asOf: '2026-12-29' } }); return; }
         const scored = (body.rows || []).map(r => {
           const capacity = body.circuits[r.id];
           const kw = r.id === 'fixture-a' ? 300 : r.id === 'fixture-b' ? 200 : r.id === 'standin-a' ? 2000 : r.id === 'standin-b' ? 500 : null;
@@ -139,7 +162,7 @@ const standins = [
                 flood:{status:'read',zone:'X',words:'outside the mapped floodplain (minimal hazard)',sfha:false},surface:{status:'read',name:'Scioto River',kind:'stream or river',distanceM:1206,withinM:2000}}}
             : {part:'fiber',cached:false,stored:true,value:{at:'2026-12-09T10:00:00.000Z',carriers:['AT&T','Spectrum'],carriersRead:true,carriersStatus:'read',symmetric1g:true,symmetricCount:1,
                 route:{operator:'Example Fiber',mi:0.42,status:'existing'},lateralMi:0.42,lateralTo:'published fiber layer (Example Fiber)',carrierHotel:'Cologix COL1',carrierHotelMi:3.1,verdict:'likely'}}}); return; }
-        if (cb.action==='circuit' && cb.lat!=null && natCase) { utilityAsks.push(cb); await route.fulfill({json:natCase}); return; }
+        if (cb.action==='circuit' && cb.lat!=null && natCase) { utilityAsks.push(cb); const held=natCase; if(natHold) await natHold; await route.fulfill({json:held}); return; }
         if (cb.action==='circuit') { utilityAsks.push(cb); await route.fulfill({json:{stored:true,reading:{},
           answer:{coverage:'read',utility:{key:'test',display:'Test Power',eiaId:1},source:{addressResolved:true},territory:{candidates:[{display:'Test Power',eiaId:1}],confident:true},
             circuits:[{id:'F12',substation:'Sub A',publishedKw:2600,queuedKw:200,queueNetted:false}],best:0,verdict:{circuit:{netKw:2400}},
@@ -217,6 +240,15 @@ const standins = [
         TRK.calls.push({action:method==='GET'?'status':sent.action,status,body:sent});
         await route.fulfill({status,json:out}); return;
       }
+      /* ComEd's own service as the same-origin proxy hands it to the page (api/comed-proxy.js: comed-service.js legacy() gives the
+         old field names back beside ComEd's December 2026 ones). Answered only while a case sets it, and only to a point probe. */
+      if (url.pathname === '/comed-proxy' || url.pathname.startsWith('/comed-proxy/')) {
+        comedAsks.push(url.pathname + url.search);
+        if (!comedCase) { await route.fulfill({ status: 404, body: '' }); return; }
+        const lay=/^\/comed-proxy\/(\d+)\/query$/.exec(url.pathname), probe=url.searchParams.get('returnGeometry')==='false'&&url.searchParams.get('geometryType')==='esriGeometryEnvelope';
+        await route.fulfill({json:lay?require('../api/_lib/comed-service').legacy({features:lay[1]==='75'&&probe?comedCase.map(a=>({attributes:Object.assign({},a)})):[]})
+          :{layers:[{id:75,minScale:36112,maxScale:0},{id:74,minScale:72224,maxScale:36112},{id:73},{id:72},{id:71}]}}); return;
+      }
       if (url.pathname.startsWith('/api/')) { await route.fulfill({ status: 503, json: { error: 'Deliberate test service failure' } }); return; }
       const file = path.join(root, decodeURIComponent(url.pathname));
       if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -237,6 +269,7 @@ const standins = [
     await page.waitForFunction(() => window.__siteTest);
     await page.evaluate(rows => {
       window.OmegaListings.parcelAt = (lat, lon, cb) => cb(null, null);
+      window.__realProbePoint = window.OmegaComEdLayers.probePoint;   /* the page's own reader, for the case that lets ComEd answer */
       window.OmegaComEdLayers.probePoint = (lat, lon, cb) => cb(null, { rows: [], serviceFailed: true });
       window.OmegaSiteSaves.init('example.com', window._currentUser, function () {});
       window.OmegaSiteSaves.onChange(window.__siteTest.syncSavedView);
@@ -446,12 +479,15 @@ const standins = [
     assert.match(utilityCard,/VERIFIED AGAINST SOURCE/i);assert.match(utilityCard,/Circuit F12 confirmed by Test Power, address-resolved\./);
     assert.match(utilityCard,/CIRCUIT F12 · SUB A/i,'the circuit block names the circuit as its utility does');
     assert.match(utilityCard,/Hosting capacity\s*2,600 kW/);assert.match(utilityCard,/Other developers in queue\s*200 kW/);assert.match(utilityCard,/Left to sell\s*2,400 kW/);
-    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Net Load Capacity\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
-    assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Buffer distance\s*39/);
-    assert.match(utilityCard,/Battery · net load capacity\s*2,600 kW/);assert.match(utilityCard,/Solar · net generation\s*3,100 kW/);assert.match(utilityCard,/Large load · load side\s*N\/A/);
+    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Hosting Capacity, battery\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
+    /* 2026-12-23: a battery figure is never headed "net load capacity". That is the LOAD side (ComEd's EV_HC_kW), which Test Power does not publish. */
+    assert.doesNotMatch(utilityCard,/Net Load Capacity\s*2,?600/i);
+    assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Distance to the circuit \(ft\)\s*39/,'what the door lays in that place is how far the point is from the circuit, never a buffer');
+    assert.match(utilityCard,/Generation capacity · discharging\s*3,100 kW/);assert.match(utilityCard,/Load capacity · charging\s*Not published/,'a side the utility does not publish says so, never a zero');assert.match(utilityCard,/Battery, both ways\s*2,600 kW/);
+    assert.doesNotMatch(utilityCard,/Battery, both ways · the smaller/,'a battery figure of the utility\'s own is not called the smaller of two sides');
     /* 2026-12-10: the card says which side a utility's figure is, so it can be set beside ComEd's battery figure */
     assert.match(utilityCard,/Test Power publishes a battery figure of its own for F12\./);
-    assert.match(utilityCard,/Test Power queue on this feeder\s*200 kW/);assert.match(utilityCard,/Queue refreshed\s*2026-11-30/);assert.match(utilityCard,/Buffer distance\s*39 ft/);
+    assert.match(utilityCard,/Test Power queue on this feeder\s*200 kW/);assert.match(utilityCard,/Queue refreshed\s*2026-11-30/);assert.match(utilityCard,/Distance to the circuit\s*39 ft/);assert.doesNotMatch(utilityCard,/Buffer distance/);
     assert.doesNotMatch(utilityCard,/ComEd/,'nothing on an Ohio card speaks of ComEd');
     assert.equal(await page.locator('#gaUtility[href="https://example.com/map"]').innerText(),'Open the Test Power map here');
     await page.locator('.mkb[title*="9 Ohio Warehouse · 2,400 kW available on F12"]').first().waitFor({state:'attached'});
@@ -773,6 +809,227 @@ const standins = [
     for(let t=0;t<50&&!geoAsks.includes('3048 E 112th St, IL, USA');t++) await page.waitForTimeout(100);
     assert.ok(geoAsks.includes('3048 E 112th St, IL, USA'),'at home, Illinois is still the default: '+geoAsks.join(' | '));
     await page.locator('#dClose').click();
+    /* COMED'S BATTERY IS SIZED ON ITS NET LOAD CAPACITY. 2026-12-23, Tommy, of 939 Bunker Hill Rd in Albany: "we need
+       to properly reflect the net load capcity for bess". For circuit H321 ComEd's own map prints Estimated Net
+       Generation Capacity 0 kW and Estimated Net Load Capacity 2,810 kW; the card read "No capacity", "the circuit is
+       full" and nothing else, then (that day) "No generation capacity on H321" with no battery sized. 2026-12-29,
+       asked which figure a battery should be sized on: "Use net load". So the card reads 2,810 kW, sizes the battery
+       there, and says what the generation side has as one line and one note. The address is west of the page's rough
+       ComEd box, so the SERVER is asked: here the real national door and the catalogue door's own laying
+       (api/site-catalog.js readCircuit) answer, on the record as ComEd's December 2026 service gave it. */
+    const H321={FDR:'H321',FDR_N:'F3863',FDR_Q:34.18,SS:'TSS132',FDR_BP:'No',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,SS_N:'S0662',Queue_RD:'11/24/2026',BUFF_DIST:150};
+    async function comedThroughTheDoor(lat,lng,attrs){
+      const HC=require('../api/hosting-capacity')._helpers,LC=require('../api/_lib/listing-circuit'),CSV=require('../api/_lib/comed-service');
+      const answer=await HC.run({lat,lng,mode:'storage'},{now:Date.now,log(){},db(){return null;},fetchJson:async u=>/Electricity_Rates_H3_Res5/.test(u)
+        ?{features:[{attributes:{NAME:'COMMONWEALTH EDISON CO',Utility_ID:'4110',TYPE:'INVESTOR OWNED',STATE:'IL',HOLDING_CO:'COMMONWEALTH EDISON CO',Total_Customer_Count_2024:4130749,Shape__Area:6.1e10}}]}
+        :u.indexOf(CSV.SERVICE)===0?{features:[{attributes:Object.assign({},attrs)}]}:{features:[]}});
+      const rd=LC.reading(answer,new Date().toISOString()),laid=LC.applyTo({id:'',lat,lon:lng},rd);
+      return {answer,reading:rd,stored:false,fields:{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility,published:laid.published||null}};
+    }
+    natCase=await comedThroughTheDoor(41.77198,-90.22748,H321);
+    assert.equal(natCase.answer.utility.display,'ComEd'); assert.equal(natCase.fields.published.EV_HC_kW,2810);
+    /* 2026-12-29, "Use net load": the door's own laying sizes ComEd's battery on the load side, and takes no queue off it */
+    assert.equal(natCase.fields.nameplate,2810,'the server lays H321 at its net load capacity (it laid 0)'); assert.equal(natCase.fields.queue,0); assert.equal(natCase.fields.circuit.sized,'load'); assert.equal(natCase.fields.published.BESS_HC,0);
+    /* The utility answers AFTER the search has redrawn the list, as it does on the live site (the search puts its
+       own line back 40 ms on; a lookup takes a second or more). An answer that lands inside those 40 ms took another
+       road through the page, and the line above the list read "1 site" on the live site while this passed. So the
+       answer is held here until the page shows the wait. */
+    let letUtilityAnswer; natHold=new Promise(r=>{ letUtilityAnswer=r; });
+    await page.fill('#q','939 Bunker Hill Rd, Albany, IL 61230'); await page.locator('#qGo').click();
+    const albany='.card[data-id="site:41.77198,-90.22748"]';
+    await page.locator(albany).waitFor();
+    /* until it answers, the line above the list is the wait, not a verdict */
+    await page.waitForFunction(()=>document.getElementById('resN').textContent==='The serving utility is read on the card');
+    assert.doesNotMatch(await page.locator('#resS').innerText(),/No capacity|claimed/,'while the utility is being asked, nothing is said of the circuit');
+    letUtilityAnswer(); natHold=null;
+    await page.waitForFunction(()=>/H321/.test((document.querySelector('#dPill')||{}).innerText||''));
+    const sideCase=async(sel,how)=>{
+      const pill=page.locator('#dPill .kwPill'),card=(await page.locator(sel).innerText()).replace(/\s+/g,' '),drawer=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
+      /* the pill: the battery's figure, named as the load side; green, a site to work */
+      assert.equal(await pill.innerText(),'2,810 kW of net load capacity on H321',how);
+      assert.match(await pill.getAttribute('class'),/\bopen\b/,how+': green'); assert.doesNotMatch(await pill.getAttribute('class'),/\bblocked\b|\bpartial\b/);
+      /* the card */
+      assert.match(card,/Circuit open 939 Bunker Hill Rd|Circuit open 100 Feeder Rd/,how+': the badge');
+      assert.match(card,/2,810 kW free/); assert.match(card,/Battery 2,810 kW/,how+': a battery is sized, on the load side');
+      /* what the generation side has: one line under the tiles, in amber, with ComEd's queue (generation waiting to connect) */
+      const gz=page.locator(sel+' .kwsub.gz');
+      assert.equal(await gz.count(),1,how); assert.equal((await gz.innerText()).trim(),'Net generation capacity 0 kW \u00b7 34 kW in queue',how+': the generation side under the tiles');
+      assert.equal(await gz.evaluate(e=>getComputedStyle(e).color),'rgb(163, 101, 20)',how+': in amber');
+      assert.match(card,/2,810 kW load side 2,810 kW free/,how+': the meter says which side its figure is');
+      assert.equal(await page.locator(sel+' .seg').count(),0,how+': no queue is drawn against the load side');
+      assert.doesNotMatch(card,/Not this one|Not for a battery|the circuit is full|No capacity|Circuit taken|No generation capacity on|Nothing to do here/i,how+': a circuit with 2,810 kW of net load capacity is a site to work');
+      /* the pin on the map: the plain figure, and its tooltip says which side it is and that generation has none */
+      const pin=page.locator('.mkb[title*="2,810 kW of net load capacity on H321 \u00b7 no net generation capacity"]');
+      assert.equal(await pin.count(),1,how+': the site\'s pin');
+      assert.equal((await pin.innerText()).trim(),'2,810 kW',how+': the pin reads the battery\'s figure');
+      assert.doesNotMatch(await pin.getAttribute('class'),/\bsided\b|\bblocked\b/,how);
+      assert.equal(await pin.evaluate(e=>getComputedStyle(e).textDecorationLine),'none',how+': not struck out');
+      /* the report card: ComEd's three figures in its own words, the one the battery is sized on marked, and the queue as generation */
+      assert.match(drawer,/2,810 kW Battery screening size \u2014 limited by the circuit\u2019s net load capacity/,how);
+      assert.match(drawer,/Utility ComEd Circuit H321 \u00b7 alias F3863 Substation TSS132 \u00b7 alias S0662 Battery profile exists\? No Net generation capacity \u00b7 discharging 0 kW Net load capacity \u00b7 charging \u00b7 sizes the battery 2,810 kW Both ways \u00b7 the smaller of the two 0 kW ComEd queue on this feeder 34 kW \u00b7 generation, not taken off the load side/,how+': ComEd\'s three figures and its queue');
+      assert.match(drawer,/Sized on net load capacity\. ComEd publishes 2,810 kW of net load capacity and 0 kW of net generation capacity on H321\. The battery here is sized on the load side: what it can charge at\. With none on the generation side, ask ComEd what discharging to the grid on H321 would take before a design relies on export\. Its queue on this feeder is 34 kW of generation waiting to connect; that is not taken off the load side\./,how+': the note');
+      assert.match(drawer,/Left to sell 2,810 kW Ceiling from the wire 2,810 kW/,how+': the ledger holds the load side');
+      assert.match(drawer,/Capped at 2,810 kW \u2014 what is still sellable on H321: its net load capacity, less filed projects and your team\u2019s holds\./,how+': the sizer says what its cap is');
+      assert.doesNotMatch(drawer,/so no battery figure|No generation capacity on H321|the smaller side sets/,how+': nothing left of the two-way rule');
+      /* ComEd's record, in the order its own map prints it (the heading is drawn in capitals) */
+      const rec=drawer.slice(drawer.search(/published record/i));
+      assert.match(rec,/^published record .*Estimated Net Generation Capacity 0 Estimated Net Load Capacity 2810 Estimated Hosting Capacity, both ways \(map colour\) 0 Feeder DER in Queue 34/i,how+': net load is ComEd\'s load figure, and the figure its map is coloured by is not called the battery\'s');
+      assert.doesNotMatch(drawer,/Estimated Net Load Capacity 0\b/);
+      assert.doesNotMatch(drawer,/outside ComEd|Outside ComEd|Read from the utility/,how+': a card ComEd answered for never says it is outside ComEd');
+      return {card,drawer,rec};
+    };
+    const viaDoor=await sideCase(albany,'ComEd through the utility lookup');
+    if(process.env.SITEFINDER_SHOTS){ await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'albany-h321.png')});
+      await page.evaluate(()=>{ const e=[].slice.call(document.querySelectorAll('#drawer .lab')).find(x=>/Net load capacity/.test(x.textContent)); if(e) e.scrollIntoView({block:'center'}); });
+      await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'albany-h321-report.png')}); }
+    assert.deepEqual(await page.locator('#dPill .tagChip').allInnerTexts(),['ComEd','PJM'],'the utility is named once on the card (it read "ComEd · ComEd · PJM")');
+    assert.deepEqual(await page.locator(albany+' .tagChip').allInnerTexts(),['ComEd','PJM']);
+    /* the line above the list said "The serving utility is read on the card"; once ComEd has answered it says what ComEd publishes */
+    await page.waitForFunction(()=>/H321/.test(document.getElementById('resN').textContent));
+    assert.equal(await page.locator('#resN').innerText(),'2,810 kW of net load capacity on H321');
+    assert.equal(await page.locator('#resS').innerText(),'ComEd publishes 2,810 kW of net load capacity and 0 kW of net generation capacity on H321. The battery is sized on the load side; ask ComEd what discharging to the grid there would take.');
+    assert.match(viaDoor.drawer,/Queue refreshed 2026-11-24 Distance to the circuit 0 ft/,'the door\'s distance to the circuit, not ComEd\'s 150 ft buffer');
+    assert.match(viaDoor.drawer,/Direct utility feed\. ComEd\u2019s own published figure for H321, resolved at this address\./);
+    assert.match(viaDoor.drawer,/What ComEd publishes for the circuit at this point.*ComEd\u2019s own map prints the net generation and net load figures and colours the circuit by the smaller of the two; a battery here is sized on the net load figure\./);
+    assert.doesNotMatch(viaDoor.drawer,/Every field ComEd returned/,'the lookup\'s own fields are not called ComEd\'s unmodified record');
+    natCase=null; await page.locator('#dClose').click();
+    /* Inside the box the page reads ComEd itself, through the same-origin proxy: its own reader, on the same record
+       (ComEd's December 2026 names, with the old names the proxy hands back beside them). */
+    comedCase=[H321]; const probesBefore=comedAsks.length, doorBefore=utilityAsks.length;
+    await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=window.__realProbePoint; });
+    await page.fill('#q','100 Feeder Rd, Rockford, IL 61101'); await page.locator('#qGo').click();
+    const rockford='.card[data-id="site:42.27110,-89.09400"]';
+    await page.locator(rockford).waitFor();
+    await page.waitForFunction(()=>/H321/.test((document.querySelector('#dPill')||{}).innerText||''));
+    const direct=await sideCase(rockford,'ComEd read by the page itself');
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'comed-direct-h321.png')});
+    assert.ok(comedAsks.slice(probesBefore).some(u=>/^\/comed-proxy\/75\/query\?/.test(u)&&/returnGeometry=false/.test(u)),'the page asked ComEd\'s address-resolved layer for the point');
+    assert.equal(utilityAsks.length,doorBefore,'and the utility lookup was not asked: ComEd\'s own map answered');
+    assert.match(direct.drawer,/Queue refreshed 11\/24\/2026 Buffer distance 150 ft/,'ComEd\'s own queue report date (Queue_RD) and its buffer');
+    assert.match(direct.drawer,/Every field ComEd returned for the circuit covering this point, unmodified and in ComEd\u2019s own wording\. Its map prints the net generation and net load figures and colours the circuit by the smaller of the two; a battery here is sized on the net load figure\./);
+    /* ComEd's record block: its popup's order, and one line where the proxy hands a renamed field back under both names */
+    assert.match(direct.rec,/^published record Feeder H321 Feeder Alias F3863 Estimated Net Generation Capacity 0 Estimated Net Load Capacity 2810 Estimated Hosting Capacity, both ways \(map colour\) 0 Feeder DER in Queue 34\.18 Battery Profile exists\? No Substation TSS132 Substation Alias S0662 Queue Report Refresh Date 11\/24\/2026 Buffer distance 150 /i);
+    /* through the door the record carries ComEd's second names too (2026-12-29): Feeder Alias, Substation beside its alias, Battery Profile */
+    assert.match(viaDoor.rec,/^published record Feeder H321 Feeder Alias F3863 Estimated Net Generation Capacity 0 Estimated Net Load Capacity 2810 Estimated Hosting Capacity, both ways \(map colour\) 0 Feeder DER in Queue 34 Battery Profile exists\? No Substation TSS132 Substation Alias S0662 Distance to the circuit \(ft\) 0 /i);
+    assert.deepEqual(await page.locator('#dPill .tagChip').allInnerTexts(),['ComEd','PJM']);
+    comedCase=null; await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=(lat,lon,cb)=>cb(null,{rows:[],errors:[],tried:[]}); });
+    await page.locator('#dClose').click();
+    /* LISTINGS ARE SIZED THE SAME WAY, whoever sized them. One the server's pass sized on the load side (ladder 4:
+       its figure, its word, ComEd's sides beside it). One it has not read again yet, carrying ComEd's sides under
+       the 0 kW it was given, on a circuit THIS BROWSER kept at 0 kW from before the rule: sized again from its own
+       record, and the kept figure replaced, with no re-read. One with generation capacity and no load capacity: a
+       battery has nothing to charge from, said as that. Each is a row as catalogRow() hands it to the list, in the
+       view the map is on (the list shows what is in view). */
+    await page.evaluate(()=>{
+      const T=window.__siteTest, base={city:'Rockford',state:'IL',zip:'61101',type:'Industrial',sqft:40000,lotAcres:3,annualKwh:null,owner:{name:''},photos:[],src:'crexi-import',
+        listed:{forSale:true,url:'https://www.crexi.com/properties/939/test',askPrice:500000},geocode:{status:'matched',precision:'parcel',source:'Test County parcel record'},addressResolved:true};
+      window.OmegaLedger.setFeeder('K555',{nameplate:0,queue:12,sub:'S5'});
+      T.ST.current=null;
+      T.ingest([
+        Object.assign({},base,{id:'crexi:939',addr:'939 Sized By The Server Rd',lat:42.2713,lon:-89.0943,feederId:'J321',sub:'S0662',nameplate:2810,queue:0,
+          comed:{FEEDER:'J321',SS_N:'S0662',PV_HC_kW:0,EV_HC_kW:2810,BESS_HC:0,Feeder_Q:34.18},circuit:{attempted:true,status:'attributed',ladder:4,layer:75,addressResolved:true,sized:'load'}}),
+        Object.assign({},base,{id:'crexi:941',addr:'941 Not Read Again Yet Rd',lat:42.2716,lon:-89.0947,feederId:'K555',sub:'S5',nameplate:0,queue:12,
+          comed:{FEEDER:'K555',SS_N:'S5',PV_HC_kW:0,EV_HC_kW:1900,BESS_HC:0,Feeder_Q:12},circuit:{attempted:true,status:'attributed',ladder:3,layer:75,addressResolved:true}}),
+        Object.assign({},base,{id:'crexi:940',addr:'940 Nothing To Charge From Rd',lat:42.2708,lon:-89.0936,feederId:'W777',sub:'S7',nameplate:0,queue:0,
+          comed:{FEEDER:'W777',SS_N:'S7',PV_HC_kW:232.2,EV_HC_kW:0,BESS_HC:232.2,Feeder_Q:0},circuit:{attempted:true,status:'attributed',ladder:4,layer:75,addressResolved:true,sized:'load'}})]);
+      T.render();
+    });
+    const pillOf=id=>page.locator('.card[data-id="'+id+'"] .siteHead .kwPill');
+    await page.locator('.card[data-id="crexi:939"]').waitFor();
+    assert.equal((await pillOf('crexi:939').innerText()).trim(),'2,810 kW free','a listing the server sized on the load side');
+    assert.equal((await page.locator('.card[data-id="crexi:939"] .kwsub.gz').innerText()).trim(),'Net generation capacity 0 kW \u00b7 34 kW in queue');
+    assert.match((await page.locator('.card[data-id="crexi:939"]').innerText()).replace(/\s+/g,' '),/2,810 kW load side 2,810 kW free/);
+    assert.equal((await pillOf('crexi:941').innerText()).trim(),'1,900 kW free','a listing not read again yet is sized from the sides it carries, over the 0 kW this browser had kept');
+    assert.deepEqual(await page.evaluate(()=>{const r=window.__siteTest.ST.byId['crexi:941'],f=window.OmegaLedger.getFeeder('K555');return [r.nameplate,r.queue,r.sized,r.circ.sellable,r.circ.basis,f.nameplate,f.queue,f.basis];}),[1900,0,'load',1900,'load',1900,0,'load']);
+    assert.equal((await page.locator('.card[data-id="crexi:941"] .kwsub.gz').innerText()).trim(),'Net generation capacity 0 kW \u00b7 12 kW in queue');
+    assert.equal((await pillOf('crexi:940').innerText()).trim(),'No load \u00b7 232 kW generation','no load capacity: said as that, with what generation still has');
+    assert.match(await pillOf('crexi:940').getAttribute('class'),/\bpartial\b/); assert.equal(await page.locator('.card[data-id="crexi:940"] .kwsub.gz').count(),0);
+    const card940=(await page.locator('.card[data-id="crexi:940"]').innerText()).replace(/\s+/g,' ');
+    assert.match(card940,/No load capacity 940 Nothing To Charge From Rd/);
+    /* NEVER A NO-GO FROM HOSTING CAPACITY ALONE (2026-12-29): it read "Not for a battery \u2014 no load capacity on W777, so it
+       cannot charge". Under review, with ComEd's own map to check it on, and nothing that rules the site out. */
+    assert.match(card940,/Under review \u2014 ComEd publishes 0 kW of net load capacity on W777/);
+    /* the task's third case on the card: nothing on the load side needs ComEd's pre-application report and manual verification */
+    assert.match(card940,/Storage verdict: Needs ComEd pre-application and manual verification ComEd publishes 0 kW of net load capacity on W777 and 232 kW of net generation capacity\./);
+    assert.equal(await page.locator('.card[data-id="crexi:940"] .dcnFit').getAttribute('data-fit'),'verify'); assert.match(await page.locator('.card[data-id="crexi:940"] .dcnFit').getAttribute('class'),/\bdcnFit-amber\b/); assert.doesNotMatch(card940,/Not for a battery|Not this one|circuit is full|Nothing to do here/);
+    assert.match(card940,/Next: Check W777 on ComEd\u2019s own map, then ask ComEd what charging there would take before ruling a battery out\. Its 232 kW of net generation capacity still fits solar\./);
+    assert.equal((await page.locator('.card[data-id="crexi:940"] .dcnVerify a.vfMap').innerText()).trim(),'Verify on ComEd map');
+    assert.equal(await page.locator('.card[data-id="crexi:940"] .dcn.dcn-maybe').count(),1,'amber'); assert.equal(await page.locator('.card[data-id="crexi:940"] .dcn.dcn-no').count(),0,'never the red verdict on a published figure');
+    assert.match(card940,/Net load capacity 0 kW \u00b7 net generation capacity 232 kW/); assert.match(card940,/0 kW load side 0 kW free \u00b7 232 kW generation side/);
+    const pin940=page.locator('.mkb[title*="no load capacity on W777 \u00b7 232 kW of net generation capacity"]');
+    assert.equal((await pin940.innerText()).trim(),'Gen 232 kW'); assert.match(await pin940.getAttribute('class'),/\bsided\b/);
+    assert.equal((await page.locator('.mkb[title*="2,810 kW of net load capacity on J321 \u00b7 no net generation capacity"]').innerText()).trim(),'2,810 kW');
+    assert.equal((await page.locator('.mkb[title*="1,900 kW of net load capacity on K555 \u00b7 no net generation capacity"]').innerText()).trim(),'1,900 kW');
+    if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'comed-listings-load-side.png')});
+    /* 480-484 W 16TH ST, CHICAGO HEIGHTS: THE REGRESSION FIXTURE (2026-12-29, Tommy, with ComEd's map beside the card:
+       "we need to make sure the details of net load capacity is correct and we show the subtation and the feeder etc
+       we are not giving accurate deatils and this is a huge issue", and of the card: "we need to make sure we are
+       putting in the score card the right data to select if we can put a battery on that site and what size").
+       ComEd publishes for F575, read live that day: Feeder Alias F3563, Estimated Net Generation Capacity 0 kW,
+       Estimated Net Load Capacity 790 kW, Feeder DER in Queue 0 kW, Battery Profile exists? Yes, Substation TDC457,
+       Substation Alias S0589. The card read "No capacity", 0 kW, energy score 3, no battery, "Not this one \u2014 no
+       capacity left on this circuit", "Nothing to do here \u2014 the circuit is full", "F575 \u00b7 S0589" and
+       "Substation S0589" (the alias, called the substation). ComEd's map shows two circuits at that point; the second
+       here is F573 of the same substation as ComEd publishes it (which one it is at the real address was not read). */
+    const F575={FDR:'F575',FDR_N:'F3563',FDR_Q:0,SS:'TDC457',FDR_BP:'Yes',PV_HC_kW:0,EV_HC_kW:790,BESS_HC:0,SS_N:'S0589',Queue_RD:'11/24/2026',BUFF_DIST:150,ORIG_FID:2167};
+    const F573={FDR:'F573',FDR_N:'F3561',FDR_Q:11610.16,SS:'TDC457',FDR_BP:'Yes',PV_HC_kW:0,EV_HC_kW:610,BESS_HC:0,SS_N:'S0589',Queue_RD:'11/24/2026',BUFF_DIST:150,ORIG_FID:2165};
+    comedCase=[F573,F575]; realScore=true;
+    await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=window.__realProbePoint; });
+    await page.fill('#q','484 W 16th St, Chicago Heights, IL 60411'); await page.locator('#qGo').click();
+    const heightsId='site:41.50240,-87.64700', heights='.card[data-id="'+heightsId+'"]';
+    await page.locator(heights).waitFor();
+    await page.waitForFunction(()=>/F575/.test((document.querySelector('#dPill')||{}).innerText||''));
+    await page.waitForFunction(id=>{const r=window.__siteTest.ST.byId[id];return !!(r&&r.score!=null&&r.sz&&r.sz.kw!=null);},heightsId);
+    {
+      const pill=page.locator('#dPill .kwPill'),card=(await page.locator(heights).innerText()).replace(/\s+/g,' '),drawer=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
+      if(process.env.SITEFINDER_PRINT){ console.log('F575 CARD  :',card); console.log('F575 DRAWER:',drawer); }
+      /* the figure: ComEd's Estimated Net Load Capacity, never the both-ways 0 */
+      assert.equal(await pill.innerText(),'790 kW of net load capacity on F575');
+      assert.match(await pill.getAttribute('class'),/\bopen\b/,'green: a site to work'); assert.doesNotMatch(await pill.getAttribute('class'),/\bblocked\b/);
+      assert.match(card,/790 kW free/); assert.match(card,/Battery 790 kW/,'a battery is sized, on the net load capacity');
+      /* THE SCORE CARD: what the scoring service was sent for this site's circuit, and what the server's own engine made of it */
+      const asked=scoreAsks[heightsId]; assert.ok(asked&&asked.circuit,'the score was asked for this site with its circuit');
+      assert.deepEqual([asked.circuit.known,asked.circuit.feederId,asked.circuit.nameplate,asked.circuit.queue,asked.circuit.sellable],[true,'F575',790,0,790],'the score card is fed ComEd\'s net load capacity (it was fed 0 kW)');
+      const scored=await page.evaluate(id=>{const r=window.__siteTest.ST.byId[id];return {score:r.score,kw:r.sz.kw,kwh:r.sz.kwh,ceiling:r.sz.circuitCeiling,limited:r.sz.circuitLimited};},heightsId);
+      assert.equal(scored.kw,790,'the battery the server sized'); assert.equal(scored.ceiling,790); assert.ok(scored.score>3,'the energy score is the server\'s on 790 kW, not the 3 of a dead circuit: '+scored.score);
+      assert.match(card,new RegExp('Energy score '+scored.score+' ?/100 Battery 790 kW'));
+      /* the verdict: a site to work, with the generation side as one open item; never a No-Go */
+      assert.doesNotMatch(card+' '+drawer,/Not this one|Not for a battery|the circuit is full|No capacity|Nothing to do here|Circuit taken/i,'no No-Go from hosting capacity');
+      assert.match(card,/Worth a look|Early days/,'the verdict is a site to work');
+      const gz=page.locator(heights+' .kwsub.gz');
+      assert.equal(await gz.count(),1); assert.match((await gz.innerText()).trim(),/^Net generation capacity 0 kW/,'the generation side, in amber, under the tiles');
+      /* ... with ComEd's own map to verify the figure on */
+      const vf=page.locator(heights+' .dcnVerify a.vfMap');
+      assert.equal(await vf.count(),1); assert.equal((await vf.innerText()).trim(),'Verify on ComEd map');
+      assert.equal(await vf.getAttribute('href'),'https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c'); assert.equal(await vf.getAttribute('target'),'_blank');
+      /* THE STORAGE VERDICT, the task's second case (load above zero, generation zero): "Non-export / limited-export BTM
+         BESS: up to load capacity; export needs a ComEd study", in amber, never a no-go */
+      const fit=page.locator(heights+' .dcnFit');
+      assert.equal(await fit.count(),1); assert.equal(await fit.getAttribute('data-fit'),'nonexport'); assert.match(await fit.getAttribute('class'),/\bdcnFit-amber\b/);
+      assert.equal((await fit.innerText()).replace(/\s+/g,' ').trim(),'Storage verdict: Non-export or limited-export battery behind the meter: up to 790 kW 790 kW of net load capacity and 0 kW of net generation capacity on F575. Export needs a ComEd study.');
+      assert.equal(await fit.evaluate(e=>getComputedStyle(e).color),'rgb(111, 74, 5)','amber ink'); assert.notEqual(await fit.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+      /* FEEDER AND SUBSTATION AS COMED'S MAP NAMES THEM: the substation TDC457 with its alias S0589 beside it, the feeder with its alias */
+      assert.match(card,/F575 \u00b7 TDC457 \u00b7 score/,'the card\'s line names the substation ComEd names (it read "F575 \u00b7 S0589")');
+      assert.match(drawer,/Circuit F575 \u00b7 TDC457 /i,'the drawer\'s heading (drawn in capitals)');
+      assert.match(drawer,/Utility ComEd Circuit F575 \u00b7 alias F3563 Substation TDC457 \u00b7 alias S0589 Battery profile exists\? Yes Net generation capacity \u00b7 discharging 0 kW Net load capacity \u00b7 charging \u00b7 sizes the battery 790 kW Both ways \u00b7 the smaller of the two 0 kW/,'the report card: feeder, alias, substation, alias, battery profile, and ComEd\'s figures');
+      assert.doesNotMatch(card+' '+drawer,/Substation S0589|F575 \u00b7 S0589/,'the alias is never called the substation');
+      const rec=drawer.slice(drawer.search(/published record/i));
+      assert.match(rec,/^published record Feeder F575 Feeder Alias F3563 Estimated Net Generation Capacity 0 Estimated Net Load Capacity 790 Estimated Hosting Capacity, both ways \(map colour\) 0 Feeder DER in Queue 0 Battery Profile exists\? Yes Substation TDC457 Substation Alias S0589 Queue Report Refresh Date 11\/24\/2026 Buffer distance 150 /i,'ComEd\'s record in its popup\'s own words and order');
+      assert.doesNotMatch(rec.slice(0,400),/ORIG_FID|Estimated Net Load Capacity 0\b/,'no internal join id, and the both-ways 0 is never headed Net Load Capacity');
+      /* both circuits ComEd draws over the point, each with its substation; the headline is the one with the most net load capacity */
+      assert.match(drawer,/2 circuits cover this point; this is the one with the most headroom\. The other, as ComEd publishes it: F573 \u00b7 alias F3561 \u00b7 TDC457 Net load 610 kW \u00b7 net generation 0 kW \u00b7 11,610 kW in queue/,'the other circuit ComEd draws over the point is named, with its figures (the card said only "2 circuits")');
+      /* the pin: the battery's figure, not struck out */
+      const pin=page.locator('.mkb[title*="790 kW of net load capacity on F575"]');
+      assert.equal(await pin.count(),1); assert.equal((await pin.innerText()).trim(),'790 kW'); assert.doesNotMatch(await pin.getAttribute('class'),/\bblocked\b|\bsided\b/);
+      if(process.env.SITEFINDER_SHOTS){ await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'chicago-heights-f575.png')});
+        await page.evaluate(()=>{ const e=[].slice.call(document.querySelectorAll('#drawer .lab')).find(x=>/Net load capacity/.test(x.textContent)); if(e) e.scrollIntoView({block:'center'}); });
+        await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'chicago-heights-f575-report.png')});
+        await page.evaluate(()=>{ const e=[].slice.call(document.querySelectorAll('#drawer h4')).find(x=>/published record/i.test(x.textContent)); if(e) e.scrollIntoView({block:'start'}); });
+        await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'chicago-heights-f575-record.png')}); }
+    }
+    realScore=false;
+    comedCase=null; await page.evaluate(()=>{ window.OmegaComEdLayers.probePoint=(lat,lon,cb)=>cb(null,{rows:[],errors:[],tried:[]}); });
+    await page.locator('#dClose').click();
     /* ── THE BATTERY'S OWN STUDY, THE THREE GATES, AND THE APPROVED SITE ON THE BOARD ─────────────────────────────────
        A second page, signed in to a workspace whose starred sites are shared (the Firebase double), so a starred site
        is a record the tracker's door can find. The study is the real judge on the stand-in battery site; the door is
@@ -913,7 +1170,11 @@ const standins = [
       const box=(await page2.locator('#sitePipeline .monBox').innerText()).replace(/\s+/g,' ');
       assert.match(box,/Battery Feasibility 0: Conditional Go/); assert.match(box,/On the board Site Pipeline as 1 Sample Way, Elburn, status Conditional Go/); assert.match(box,/Send the latest study to Monday/);
       assert.match((await page2.locator('#sitePipeline').innerText()).replace(/\s+/g,' '),/Approved and sent to Monday: "1 Sample Way, Elburn"/,'the site\'s log says who sent it');
-      await page2.locator('#sitePipeline .monBox').scrollIntoViewIfNeeded(); await shot(page2,'bess-12-panel');
+      /* The panel is drawn three times in the first 60 ms after a starred card opens (the card, then the saved site's
+         snapshot, then its score landing: measured, and the same on main), so a box found by the test can be replaced
+         before it is scrolled. The scroll is done inside the page, where nothing can redraw between the two. */
+      await page2.waitForFunction(id=>{const r=window.__siteTest.ST.byId[id];return !!(r&&r.scoreState==='ready'&&document.querySelector('#sitePipeline .monBox'));},'standin-a');
+      await page2.evaluate(()=>{ const e=document.querySelector('#sitePipeline .monBox'); if(e) e.scrollIntoView({block:'center'}); }); await shot(page2,'bess-12-panel');
       /* a later send never undoes a person: a column changed on the board stays as it was left */
       const cityCol=TRK.mon.col(MD.BOARD_ID,'City'); it.cells[cityCol.id]={raw:'Changed by a person',text:'Changed by a person'};
       await page2.locator('#sitePipeline [data-mon-send]').click(); await page2.locator('#trkGo').waitFor({timeout:15000});

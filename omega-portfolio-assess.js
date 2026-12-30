@@ -37,7 +37,19 @@
       if (h.loadKw != null) parts.push(esc(n0(h.loadKw)) + ' kW load');
       if (h.genKw != null) parts.push(esc(n0(h.genKw)) + ' kW generation');
       if (h.storageKw != null && h.storageKw !== h.genKw) parts.push(esc(n0(h.storageKw)) + ' kW storage');
-      return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (h.circuit ? ' on ' + esc(h.circuit) : '') + (h.substation ? ', ' + esc(h.substation) : '') +
+      /* a circuit and a substation under both names where the utility publishes two (ComEd: Feeder F575, Feeder
+         Alias F3563; Substation TDC457, Substation Alias S0589). `substation` alone is the alias on ComEd, and
+         is said to be one whenever the name is on file beside it (2026-12-29) */
+      var alias = h.circuitAlias && h.circuitAlias !== h.circuit ? ' (alias ' + esc(h.circuitAlias) + ')' : '';
+      /* a battery is sized on the load side where the assessment says so (2026-12-29): the room on that side and
+         what the generation side has left to send back. The server's figures; nothing is worked out here */
+      var bt = h.battery, battery = !bt || bt.sizedOn !== 'load' || bt.kw == null ? '' : ' · battery sized on the load side: ' + esc(n0(bt.kw)) + ' kW, ' +
+        (bt.exportKw == null ? (bt.genUnanswered ? 'the generation side did not answer at the screen, so screen it again' : (bt.genNotAsked ? 'the generation side is not read at the screen, so what it can send back is the utility’s map to say' : 'what it can send back is not published')) : (bt.exportKw > 0 ? 'about ' + esc(n0(bt.exportKw)) + ' kW to send back' : 'nothing to send back') +
+          (bt.queueRead === false ? ' (the generation side as published)' : ''));
+      var sub = h.substationName ? ', substation ' + esc(h.substationName) + (h.substation && h.substation !== h.substationName ? ' (alias ' + esc(h.substation) + ')' : '') : h.substation ? ', ' + esc(h.substation) : '';
+      return parts.join(' · ') + (h.band ? ' (' + esc(h.band) + ')' : '') + (h.circuit ? ' on ' + esc(h.circuit) + alias : '') + sub +
+        battery +
+        (h.batteryProfile ? ' · battery profile exists: ' + esc(h.batteryProfile) : '') +
         (h.source ? ' · ' + esc(h.source) : '') + (h.refreshed ? ', ' + esc(h.refreshed) : '') + (h.verify ? ' · <b>Verify:</b> ' + esc(h.verify) : '') +
         (h.notes && h.notes.length ? ' · ' + h.notes.map(esc).join('; ') : '');
     }

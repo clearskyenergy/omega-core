@@ -109,7 +109,7 @@ function projectDoc(unit, extra) {
   var c = { lat: 41.8855, lng: -87.6536 };
   var st = { addr: '1200 W Lake St, Chicago, IL 60607', lat: c.lat, lng: c.lng, geoSrc: 'test', unit: unit,
     area: { s: c.lat - 0.0002, w: c.lng - 0.0003, n: c.lat + 0.0002, e: c.lng + 0.0003 }, unitAt: c, poi: { lat: c.lat + 0.0004, lng: c.lng + 0.0006 }, conduit: true,
-    hosting: { utility: { key: 'comed', display: 'ComEd', eiaId: 4110, holding: 'Exelon' }, coverage: 'read', circuit: { id: 'F1234', name: 'Feeder 1234', substation: 'Lakeview TSS' } } };
+    hosting: { utility: { key: 'comed', display: 'ComEd', eiaId: 4110, holding: 'Exelon' }, coverage: 'read', circuit: { id: 'F1234', name: 'queue report F5678', alias: 'F5678', substation: 'S0711', substationName: 'Lakeview TSS', batteryProfile: 'Yes' } } };
   var d = PP.projectDoc(st, { uid: 'u1', email: REP.email, name: 'Riley Rep', orgId: SELLER }, 1);
   return Object.assign(d, extra || {});
 }
@@ -266,12 +266,18 @@ async function run() {
   DB.seed('omega_orgs/' + SELLER, Object.assign(DB.data.get('omega_orgs/' + SELLER), { logoUrl: null }));
   tick();
   eq(pv.quote.seller.attribution, 'Prepared with ClearSky-OMEGA', 'no white label: the platform is named in the footer');
-  eq(pv.quote.site, { address: '1200 W Lake St, Chicago, IL 60607', utility: 'ComEd', circuit: 'F1234 (Feeder 1234) · substation Lakeview TSS' }, 'the site, its utility and circuit from the project');
+  eq(pv.quote.site, { address: '1200 W Lake St, Chicago, IL 60607', utility: 'ComEd', circuit: 'F1234 (alias F5678) · substation Lakeview TSS (alias S0711)' }, 'the site, its utility and circuit from the project: ComEd’s feeder with its alias, its substation by name with its alias');
   /* the circuit line leads with the circuit's own id, as the Circuit step
-     does ("Circuit L5131 · substation S0711"). ComEd's map row carries the
-     feeder as the id and its queue-report number as the name
-     (hosting-sources readComEd); the proposal once led with the name and
-     read "queue report F1978 · S0711" (2026-10-20, live at a ComEd site). */
+     does. ComEd's map row carries the feeder as the id and its Feeder Alias
+     as the name (hosting-sources readComEd, under our earlier word for it,
+     "queue report F1978"); the proposal once led with the name and read
+     "queue report F1978 · S0711" (2026-10-20, live at a ComEd site).
+     ComEd's own map names both twice (2026-12-29, confirmed from its popup
+     configuration): Feeder with Feeder Alias, Substation with Substation
+     Alias. The door's `substation` is the ALIAS on ComEd, so the proposal
+     never prints it as the substation: "substation TDC457 (alias S0589)",
+     and "substation alias S0711" for a circuit read before the name was
+     carried. Every other utility prints as it did. */
   async function circuitOf(hostingCircuit, grid) {
     var d = projectDoc(seedUnit());
     if (hostingCircuit === null) delete d.prime.hosting.circuit; else d.prime.hosting.circuit = hostingCircuit;
@@ -285,11 +291,23 @@ async function run() {
     features: [{ attributes: { Feeder: 'L5131', Feeder_N: 'F1978', SS_N: 'S0711', BESS_HC: 4200, PV_HC_kW: 3900, EV_HC_kW: 5100, Feeder_Q: 650 } }] }], { lat: 41.8855, lng: -87.6536, mode: 'storage' })[0];
   eq([COMED_ROW.id, COMED_ROW.name, COMED_ROW.substation], ['L5131', 'queue report F1978', 'S0711'], 'the fixture is ComEd’s own row shape: the feeder is the id, the queue-report number the name');
   var comedLine = await circuitOf(GVC.hostingSummary({ utility: { key: 'comed', display: 'ComEd', eiaId: 4110 }, coverage: 'read', circuits: [COMED_ROW], best: 0 }).circuit);
-  eq(comedLine, 'L5131 (queue report F1978) · substation S0711', 'a ComEd circuit leads with its feeder, the queue-report number only beside it');
-  ok(comedLine.indexOf('queue report') > comedLine.indexOf('L5131') && !/^queue report/.test(comedLine), 'never the queue-report number first');
+  eq(comedLine, 'L5131 (alias F1978) · substation alias S0711', 'a ComEd circuit leads with its feeder, its alias only beside it; a row with no Substation says the alias is an alias');
+  ok(comedLine.indexOf('alias F1978') > comedLine.indexOf('L5131') && !/queue report/.test(comedLine), 'never the alias first, and never under our old word for it');
+  /* 480-484 W 16th St, Chicago Heights (2026-12-29, the regression fixture): ComEd's F575 as its own map prints it */
+  var F575_ROW = HS.normalize(CE, CE, [{ layer: HS.layersFor(CE, 'storage')[0],
+    features: [{ attributes: { Feeder: 'F575', Feeder_N: 'F3563', SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', BESS_HC: 0, PV_HC_kW: 0, EV_HC_kW: 790, Feeder_Q: 0 } }] }], { lat: 41.5024, lng: -87.647, mode: 'storage' })[0];
+  var f575Sum = GVC.hostingSummary({ utility: { key: 'comed', display: 'ComEd', eiaId: 4110 }, coverage: 'read', circuits: [F575_ROW], best: 0 });
+  eq([f575Sum.circuit.alias, f575Sum.circuit.substation, f575Sum.circuit.substationName, f575Sum.circuit.batteryProfile, f575Sum.circuit.loadKw, f575Sum.circuit.genKw], ['F3563', 'S0589', 'TDC457', 'Yes', 790, 0], 'the project keeps ComEd’s names and both sides beside the key it always kept');
+  eq(await circuitOf(f575Sum.circuit), 'F575 (alias F3563) · substation TDC457 (alias S0589)', 'the proposal names the feeder and the substation as ComEd’s own map does');
+  eq(await circuitOf({ id: 'L5131', name: 'queue report F1978', substation: 'S0711' }), 'L5131 (alias F1978) · substation alias S0711', 'a project whose circuit was read before the names were carried: the same words, with no re-read');
   eq(await circuitOf({ id: '', name: 'nearest transformer point', substation: '' }), 'nearest transformer point', 'a source with no circuit id (JCP&L’s transformer points) leads with its name');
-  eq(await circuitOf({ id: 'L5131', name: 'L5131', substation: 'S0711' }), 'L5131 · substation S0711', 'a name that is the id is said once');
-  eq(await circuitOf(null, { circuit: { utility: 'ComEd', id: 'L5131', substation: 'S0711', netKw: 3550 } }), 'L5131 · substation S0711', 'no hosting summary: the grid record’s circuit, by the same rule');
+  eq(await circuitOf({ id: 'L5131', name: 'L5131', substation: 'S0711' }), 'L5131 · substation alias S0711', 'a name that is the id is said once');
+  eq(await circuitOf(null, { circuit: { utility: 'ComEd', id: 'L5131', substation: 'S0711', netKw: 3550 } }), 'L5131 · substation alias S0711', 'no hosting summary: the grid record’s circuit, by the same rule');
+  /* another utility's circuit prints as it always did: its substation is its substation */
+  var other = projectDoc(seedUnit());
+  other.prime.hosting = { utility: { key: 'pseg', display: 'PSE&G', eiaId: 15477 }, coverage: 'read', circuit: { id: 'NWK-4411', name: 'Newark 4411', substation: 'Federal Square' } };
+  DB.seed('projects/pc', other);
+  eq((await post(Object.assign({ action: 'preview', projectId: 'pc' }, BODY))).quote.site.circuit, 'NWK-4411 (Newark 4411) · substation Federal Square', 'a utility that names its substation once is printed as before');
   ok(pv.quote.system.unit.footprint === 'rep' && pv.quote.system.layout.v === 2 && pv.quote.system.layout.xfmr && pv.quote.system.layout.disco && pv.quote.system.conduitFt > 0, 'the system: the unit, the v2 plan with its gear and conduit');
   var sv = await post(saveBody()), id = sv.quote.id;
   ok(Q.validId(id) && sv.quote.status === 'draft' && sv.quote.rev === 1 && /^SUNWAV-Q-20261017-[A-F0-9]{5}$/.test(sv.quote.quoteNo), 'save: a draft with an id, rev 1 and a quote number: ' + sv.quote.quoteNo);
@@ -333,7 +351,7 @@ async function run() {
   DB.seed('projects/p8', { orgId: SELLER, uid: 'u1', name: '1200 W Lake St, Chicago, IL 60607', address: '1200 W Lake St, Chicago, IL 60607', type: 'bess', siteScopes: ['bess'], stage: 'candidate',
     elements: [], conduits: [], annotations: [], mapState: { lat: c8.lat, lng: c8.lng, zoom: 19 },
     bessList: [{ id: 'prime-1', name: 'BESS-01', mfr: 'FENECON', model: 'Industrial XXL', chem: 'LFP, liquid-cooled', kwh: '5015', usable: '4750', kw: '2508', dur: '2', acv: '480', qty: '1', catalogKey: 'FENECON-IND-XXL', _fromPrime: true }],
-    prime: { v: 1, unitKey: 'FENECON-IND-XXL', geocode: 'U.S. Census geocoder', hosting: { utility: { key: 'comed', display: 'ComEd' }, coverage: 'read', circuit: { id: 'F1234', name: 'Feeder 1234', substation: 'Lakeview TSS' } },
+    prime: { v: 1, unitKey: 'FENECON-IND-XXL', geocode: 'U.S. Census geocoder', hosting: { utility: { key: 'comed', display: 'ComEd' }, coverage: 'read', circuit: { id: 'F1234', name: 'queue report F5678', alias: 'F5678', substation: 'S0711', substationName: 'Lakeview TSS', batteryProfile: 'Yes' } },
       layout: { area: { s: c8.lat - 0.0002, w: c8.lng - 0.0003, n: c8.lat + 0.0002, e: c8.lng + 0.0003 }, unit: { lat: c8.lat, lng: c8.lng }, poi: { lat: c8.lat + 0.0004, lng: c8.lng + 0.0006 }, conduitFt: 180 } } });
   /* and as Prime v2 wrote it: the XXL snapshotted on the record */
   DB.seed('projects/p8b', projectDoc(PP.XXL));
