@@ -46,6 +46,7 @@
 var DD = require('../../grid-atlas-dd.js');             /* the BESS and compute checklists, the ONE copy */
 var ZW = require('../../omega-zoning-watch.js');        /* the zoning and legislation tracker's judge */
 var Q = require('./bess-qualification.js');             /* a battery site's three gates, from the same readings */
+var subName = require('../../omega-prime-project.js').subName;   /* a federal record with a number for a name, in words: the ONE rule */
 var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
 var LC = require('./listing-circuit');                  /* which utilities a battery is sized on the load side for: the ONE list (LOAD_SIZED) */
 
@@ -131,7 +132,7 @@ function floodOf(water) {
 /* what the checklists take, from what was read; a thing not read is left out, and reads "unknown" there */
 function evidenceOf(inp, power, flood) {
   var s = inp.screen || {}, ev = {}, p = s.power, f = s.fiber, w = inp.water || {};
-  if (p) { ev.subMeasured = true; ev.subKm = p.distanceMi == null ? null : p.distanceMi * 1.609344; ev.subName = p.substation; ev.subKv = p.kv; }
+  if (p) { ev.subMeasured = true; ev.subKm = p.distanceMi == null ? null : p.distanceMi * 1.609344; ev.subName = subName(p.substation); ev.subKv = p.kv; }
   if (s.utility && s.utility.name) { ev.utilityMeasured = true; ev.utility = s.utility.name; }
   if (s.market && s.market.iso) { ev.isoMeasured = true; ev.iso = s.market.label || s.market.iso; }
   if (flood.read) { ev.floodMeasured = true; ev.floodZone = flood.zone; ev.inFlood = !!flood.hazard; }
@@ -376,7 +377,7 @@ function mapsOf(lat, lon, ring, atlas, power) {
   var subs = (atlas && Array.isArray(atlas.substations) ? atlas.substations : []).filter(function (x) { return x && num(x.lat) != null && num(x.lng != null ? x.lng : x.lon) != null && num(x.distanceKm) != null; }).slice(0, 4);
   var far = subs.length ? num(subs[0].distanceKm) * 1000 : (power && num(power.distanceMi) != null ? num(power.distanceMi) * 1609.344 : 1500);
   var rf = mapFrame(lat, lon, Math.min(20000, Math.max(1200, far * 1.5))), marks = [];
-  subs.forEach(function (x) { var p = rf.pt(num(x.lat), num(x.lng != null ? x.lng : x.lon)); if (p[0] > 0.03 && p[0] < 0.97 && p[1] > 0.05 && p[1] < 0.95) marks.push({ at: r3(p), kind: 'substation', label: (num(x.voltageKv) ? num(x.voltageKv) + ' kV ' : '') + 'substation' + (x.name && !/^substation$/i.test(x.name) ? ' · ' + str(x.name, 40) : '') }); });
+  subs.forEach(function (x) { var p = rf.pt(num(x.lat), num(x.lng != null ? x.lng : x.lon)); if (p[0] > 0.03 && p[0] < 0.97 && p[1] > 0.05 && p[1] < 0.95) marks.push({ at: r3(p), kind: 'substation', label: (num(x.voltageKv) ? num(x.voltageKv) + ' kV ' : '') + (/^Unnamed /.test(subName(x.name)) ? str(subName(x.name), 40) : 'substation' + (x.name && !/^substation$/i.test(x.name) ? ' · ' + str(x.name, 40) : '')) }); });
   return { site: site, region: { url: rf.url, tiles: rf.tiles, w: rf.w, h: rf.h, credit: rf.credit, widthMi: Math.round(rf.halfM * 2 / 1609.344 * 10) / 10, pin: r3(rf.pt(lat, lon)), marks: marks } };
 }
 /* the lot, from assess-space's measure (the door runs it while the outline is in hand) */
@@ -487,7 +488,7 @@ function compose(inp) {
       power.from ? 'From ' + power.from + '.' : (power.note || '')].filter(Boolean).join(' ')),
     row('Free for new load', power.loadKw != null ? kw(power.loadKw) : '', power.basis || ''),
     row('Generation side', power.genKw != null ? kw(power.genKw) : '', power.genKw != null && power.queuedKw > 0 ? kw(power.queuedKw) + ' of generation in the utility\'s queue' : ''),
-    row('Nearest transmission substation', p ? p.substation + (p.kv != null ? ' · ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ' · ' + p.distanceMi + ' mi' : '') : '', p && p.owner ? 'Owner of record: ' + p.owner : ''),
+    row('Nearest transmission substation', p ? subName(p.substation) + (p.kv != null ? ' · ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ' · ' + p.distanceMi + ' mi' : '') : '', p && p.owner ? 'Owner of record: ' + p.owner : ''),
     row('Wholesale market', m ? m.label || m.iso : '', m ? str(m.words, 300) : ''),
     row('Capacity figure as of', power.refreshed)],
     note: 'Published and screened, never confirmed. The utility confirms capacity.' });
@@ -528,7 +529,7 @@ function compose(inp) {
     note: 'Reported and mapped, not confirmed. Carriers are what they report to the FCC; routes are published maps. A carrier\'s written quote confirms fiber.' });
   /* water */
   var sy = water && water.system || {}, su = water && water.surface || {};
-  var waterway = su.status === 'read' ? str(su.name, 120) + (num(su.distanceM) != null ? ' · ' + (num(su.distanceM) < 400 ? Math.round(num(su.distanceM) * 3.28084) + ' ft' : (Math.round(num(su.distanceM) / 160.9344) / 10) + ' mi') : '') : '';
+  var waterway = su.status === 'read' ? (str(su.name, 120) || 'an unnamed waterway') + (num(su.distanceM) != null ? ' · ' + (num(su.distanceM) < 400 ? Math.round(num(su.distanceM) * 3.28084) + ' ft' : (Math.round(num(su.distanceM) / 160.9344) / 10) + ' mi') : '') : '';
   sections.push({ key: 'water', title: 'Water and flood', rows: water ? [
     row('Water supplier', sy.status === 'read' ? sy.name + (sy.pwsid ? ' (' + sy.pwsid + ')' : '') : '', sy.status === 'read' ? '' : str(sy.note, 200)),
     row('FEMA flood zone', flood.read ? flood.zone + (flood.hazard ? ' · special flood hazard area' : '') : '', flood.note),
@@ -556,7 +557,7 @@ function compose(inp) {
   var fiberLine = fiber ? (OUTLOOK[fiber.verdict] || 'Uncertain') + (fiber.carriersRead && (fiber.carriers || []).length ? '; ' + fiber.carriers.slice(0, 4).join(', ') + ' report' + (fiber.carriers.length === 1 ? 's' : '') + ' fiber here' : '') + (fiber.lateralMi != null ? '; about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral' : '') + '. Reported and mapped, not confirmed.' : 'Not read: the fiber check did not answer.';
   var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. Mapped by OpenStreetMap contributors, not an operator\'s record.' : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (OpenStreetMap). That is not evidence none exists: the local gas utility answers for distribution mains.';
   var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.');
-  var marketLine = m ? (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '') : 'The wholesale market was not resolved.';
+  var marketLine = m ? (m.words && str(m.words, 240).indexOf(m.label || m.iso) === 0 ? str(m.words, 240) : (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '')) : 'The wholesale market was not resolved.';
   var zoneRisk = [];
   if (B && jq) { if (g1.permitting && g1.permitting.status === 'risk') zoneRisk.push(g1.permitting.value + ': ' + g1.permitting.note.split(' Tracker as of')[0]); }
   else if (zoning) [['battery storage', zoning.bess]].concat(B ? [] : [['data centres', zoning.compute]]).forEach(function (z) { if (z[1].status === 'risk') zoneRisk.push('A reported restriction on ' + z[0] + ': ' + z[1].note); });
@@ -568,7 +569,7 @@ function compose(inp) {
       'It is a quick study from public data and the utility\'s published maps, read on the day it was run. Its purpose is to identify the critical feasibility elements before deeper technical diligence and real-estate work continue in ' + (B ? 'the gates' : NEXT[level]) + '.'],
     analysis: [
       { label: 'Size', text: acres != null ? acres + ' acres on the parcel record' + (sw.measured ? '; about ' + Math.round(sw.clearSqFt).toLocaleString('en-US') + ' sq ft clear of the lot line and the buildings' : '') + ' (to confirm by an ALTA survey).' : 'The lot was not read.' },
-      { label: 'Energy potential', text: powerLine + (p ? ' Nearest transmission substation: ' + p.substation + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + '.' : '') },
+      { label: 'Energy potential', text: powerLine + (p ? ' Nearest transmission substation: ' + subName(p.substation) + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + '.' : '') },
       { label: 'Natural gas', text: gasLine },
       { label: 'Flood risk', text: flood.read ? 'FEMA zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area.' : ', outside the special flood hazard area.') : 'Not read: FEMA\'s map did not answer.' },
       { label: 'Environmental constraints', text: (vw ? (vw.wetlands.read ? 'National Wetlands Inventory: ' + vw.wetlands.said + '. ' : 'Wetlands were not read. ') + (vw.records.said ? vw.records.said + '. ' : '') + 'A desktop screen, not a delineation or a Phase I. ' : 'Wetlands and environmental conditions are not read in this study. ') + (waterway ? 'Nearest mapped waterway: ' + waterway + '. ' : '') + 'A Phase I ESA should be performed.' }]
@@ -629,7 +630,7 @@ function compose(inp) {
     { key: 'power', title: 'Power', points: [
       utilName ? 'The site is in ' + utilName + '\'s service territory' + (u && u.basis === 'territory' ? ' (by the territory map)' : '') + '.' : 'The serving utility was not read.',
       capWords(power).length ? 'Circuit' + (power.circuit ? ' ' + power.circuit : '') + (power.substation ? ' from ' + power.substation : '') + ': ' + capWords(power, true).join(', ') + (power.refreshed ? ', as of ' + power.refreshed : '') + '.' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.' + (power.note ? ' ' + power.note : ''),
-      p ? 'Nearest transmission substation: ' + p.substation + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + (p.owner ? ' (' + p.owner + ')' : '') + '.' : 'The nearest transmission substation was not read.']
+      p ? 'Nearest transmission substation: ' + subName(p.substation) + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + (p.owner ? ' (' + p.owner + ')' : '') + '.' : 'The nearest transmission substation was not read.']
       .concat(atlas && atlas.lines.length ? ['Nearest transmission lines: ' + atlas.lines.map(function (l) { return l.kv + ' kV at ' + l.mi + ' mi'; }).join('; ') + '.'] : [])
       .concat(['Wholesale market: ' + marketLine, 'Further diligence with the utility is recommended to confirm capacity, the interconnection path, costs and any upgrade.']) },
     { key: 'water', title: 'Water and sewer', points: [
@@ -659,7 +660,7 @@ function compose(inp) {
     compute: B ? [] : [
       compute.unitItKw ? 'One unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT, about ' + kw(compute.meterKw) + ' at the meter at PUE ' + FLOOR.pue + ' (air-cooled, a conservative figure).' : compute.reasons[0],
       'Units considered: ' + FLOOR.podsItKw.map(function (x) { return x.toLocaleString('en-US'); }).join(', ') + ' kW of IT; the largest single unit the load side carries is chosen.'],
-    totals: B ? ['Battery: ' + (bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words)] : [
+    totals: B ? ['Battery: ' + (gate && gate.noFit ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) + ' on the circuit; no enclosure fits the lot as read' : bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words)] : [
       'Battery alone: ' + (bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words),
       'Compute alone: ' + (compute.unitItKw ? compute.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(compute.meterKw) + ' at the meter)' : compute.words),
       'Together: ' + (together.unitItKw ? 'a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(together.meterKw) + ' at the meter)' : together.words)],

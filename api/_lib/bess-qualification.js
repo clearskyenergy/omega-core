@@ -57,6 +57,7 @@
    jurisdiction adopted, and its amendments, are the authority's own answer. */
 'use strict';
 
+var subName = require('../../omega-prime-project.js').subName;  /* a federal record with a number for a name, in words */
 var SF = require('./site-fit');                          /* the ONE rectangle packer */
 var ZW = require('../../omega-zoning-watch.js');         /* the zoning and legislation tracker's own match and standing */
 
@@ -289,7 +290,7 @@ function ckCapacity(c) {
   /* the side the battery is judged on is the study's (feasibility.powerOf); a caller without that word is read as it always was */
   var free = p.batteryKw !== undefined ? p.batteryKw : p.storageKw != null ? p.storageKw : p.loadKw;
   var side = onLoad ? 'of load capacity' : p.storageKw != null ? 'free for storage' : 'free for new load';
-  var sub = str(p.substation, 120) || (c.station && c.station.substation ? str(c.station.substation, 100) + ' (nearest transmission substation)' : '');
+  var sub = str(p.substation, 120) || (c.station && c.station.substation ? str(subName(c.station.substation), 100) + ' (nearest transmission substation)' : '');
   if (sub) crm.push(col('Substation', sub));
   /* what clears a capacity question: the utility's own map at the address, then its pre-application report */
   var ask = 'Verify it with ' + util + ': its own hosting-capacity map at the address, then a pre-application report' + (p.circuit ? ' on circuit ' + p.circuit : '') + '.';
@@ -468,7 +469,7 @@ function ckPermitting(c) {
 }
 
 function ckZoning(c, permitting) {
-  var j = c.jur, law = j.statute, zone = str(c.parcel && c.parcel.ok && c.parcel.zoning, 60), st, value, note, label, crm = [];
+  var j = c.jur, law = j.statute, zone = str(c.parcel && c.parcel.ok && c.parcel.zoning || '', 60), st, value, note, label, crm = [];
   var blocked = permitting.status === 'risk';
   if (blocked) { st = 'risk'; label = 'Blocker / Moratorium'; note = 'A moratorium is reported in force here (check 6): nothing is filed until it lifts or is confirmed gone.'; }
   else if (law && (c.sizeKw == null || c.sizeKw > law.overKw)) { st = 'conditional'; label = 'Special Use'; note = 'On land the county zones, a standalone system over ' + fmt(law.overKw) + ' kW is sited under ' + law.cite + ': the county may hold a hearing and attach the statute\'s standards, and may not be stricter than the statute or ban the use in agricultural and industrial districts. Which district this lot is in, and the county\'s conforming ordinance, are its planning department\'s answer.'; }
@@ -558,7 +559,7 @@ function tally(list) { var t = { pass: 0, conditional: 0, risk: 0, open: 0, unkn
 
 /* the zoning, permitting and design items known for THIS jurisdiction: what the Gate 2 review works through */
 function zpdOf(c) {
-  var j = c.jur, law = j.statute, out = [], zone = str(c.parcel && c.parcel.ok && c.parcel.zoning, 60);
+  var j = c.jur, law = j.statute, out = [], zone = str(c.parcel && c.parcel.ok && c.parcel.zoning || '', 60);
   out.push('Zoning: ' + (zone ? 'the parcel record shows ' + zone + '; ' : '') + 'a written determination from ' + (j.read ? j.ahj : 'the authority') + ' that a battery is permitted there, by right or by special use.');
   if (law) out.push(law.cite + ': ' + law.homeFt + ' ft from nonparticipating residences and occupied community buildings, ' + law.lineFt + ' ft from nonparticipating property lines and road rights-of-way, for a standalone system over ' + fmt(law.overKw) + ' kW; UL 1973 and UL 9540 listing; the county\'s conforming ordinance may not be stricter.');
   if (j.type === 'chicago') out.push('Chicago: major or minor utility (a special use in B, C and M districts if major); a hazardous-materials use licence for stationary storage; 55 dB(A) at 100 ft from 8 pm to 8 am.');
@@ -592,9 +593,21 @@ function finalGate(c) {
 /* ── the verdict the board's Go/No-Go column takes. Never a plain "Go". ───── */
 /* the four answers the study gives, and the board group each goes to. 'Go' is on the board too, and is a person's. */
 var VERDICT_GROUP = { 'Conditional Go': 'g1', 'No-Go': 'hold', 'On Hold': 'hold', 'Active / Screening': 'intake' };
+/* the lot was measured and holds no enclosure, and why that is not yet a No-Go (ckSpace's own three cases) */
+function noFitOf(c) {
+  var sp = c.space, d = c.design;
+  if (!sp || sp.ok !== true || !d || d.fit !== 0) return null;
+  var p = c.parcel || {}, b = sp.buildings || {}, head = 'No ' + PLAN.label + ' fits the lot as read: ' + fmt(d.clearSqFt || 0) + ' sq ft is clear of the lot line and the buildings. ';
+  if (p.nearest || p.partial) return { reason: head + (p.nearest ? 'It is the nearest lot to the point, not the one under it.' : 'Its outline is cut by the map tile.'),
+    ask: 'Confirm which lot is the site\'s, then run the study again on it.', words: 'Settle the lot first: if this is the right one, no enclosure fits it and the site is a No-Go. Nothing here is a commitment by the utility or an approval by the authority.' };
+  if (!b.read) return { reason: 'No ' + PLAN.label + ' fits the lot as read: ' + fmt(d.clearSqFt || 0) + ' sq ft is clear of the lot line, and its buildings were not read.',
+    ask: 'Confirm the lot line on the county\'s record or a survey.', words: 'Settle the lot first: if its line is right, no enclosure fits it and the site is a No-Go. Nothing here is a commitment by the utility or an approval by the authority.' };
+  return { reason: head + 'The planned battery is small enough that a maker may deliver it as outdoor cabinets.',
+    ask: 'Get the maker\'s cabinet footprint and clearances, and check them against the lot.', words: 'Settle the footprint first: the site goes on only if the maker\'s cabinets fit the lot. Nothing here is a commitment by the utility or an approval by the authority.' };
+}
 function verdictOf(g1, c) {
   var by = {}; g1.checks.forEach(function (x) { by[x.key] = x; });
-  var cap0 = by.capacity, sp = by.space, pm = by.permitting, reasons = [], key, label, group;
+  var cap0 = by.capacity, sp = by.space, pm = by.permitting, reasons = [], key, label, group, noFit = null;
   /* a No-Go is the lot's alone: a lot read whole that fits no enclosure. Never the utility's published capacity. */
   if (sp.status === 'risk') {
     key = 'no-go'; label = 'No-Go'; group = 'hold';
@@ -612,19 +625,24 @@ function verdictOf(g1, c) {
   }
   else {
     key = 'conditional'; label = 'Conditional Go'; group = 'g1';
+    /* A LOT THAT HOLDS NO ENCLOSURE AS READ LEADS THE ANSWER (2026-12-30, 6100 S King Dr: "Conditional Go", with "room
+       for 0 enclosures" in the second row of a table). Not a No-Go while the lot itself is unsettled; never a quiet
+       Conditional Go either. The board's status label is unchanged. */
+    noFit = noFitOf(c);
+    if (noFit) reasons.push(noFit.reason);
     reasons.push('Capacity clears the floor on the utility\'s published figure.');
     var t = g1.tally; reasons.push(t.pass + ' of the 15 checks pass on what was read, ' + t.conditional + ' are conditional, ' + (t.open + t.unknown) + ' wait for a document, a person or a reading.');
   }
   group = VERDICT_GROUP[label];
-  var next = [];
+  var next = noFit ? [noFit.ask] : [];
   if (cap0.short) next.push(cap0.ask);
   else next.push('Ask ' + (c.utility || 'the serving utility') + ' for a pre-application report' + (c.power && c.power.circuit ? ' on circuit ' + c.power.circuit : '') + '.');
   if (pm.status === 'risk' || pm.status === 'conditional') next.push('Confirm with ' + (c.jur.read ? c.jur.ahj : 'the planning department') + ' that no moratorium or pause on battery storage stands.');
   next.push('Get ' + (c.jur.read ? c.jur.ahj + '\'s' : 'the authority\'s') + ' zoning determination in writing.');
   next.push('File a design request with ' + oneCall(c) + ' and ask the host for the plat, the survey and any geotechnical report.');
   next.push('Confirm the owner of record and open the host\'s terms.');
-  return { key: key, label: label, group: group, groupTitle: BOARD.groups[group], reasons: reasons, next: next,
-    words: key === 'conditional' ? 'The site clears the first screen and goes into Gate 1 for a person to finish. Nothing here is a commitment by the utility or an approval by the authority.'
+  return { key: key, label: label, headline: noFit ? label + ', but no enclosure fits the lot as read' : label, noFit: !!noFit, group: group, groupTitle: BOARD.groups[group], reasons: reasons, next: next,
+    words: noFit ? noFit.words : key === 'conditional' ? 'The site clears the first screen and goes into Gate 1 for a person to finish. Nothing here is a commitment by the utility or an approval by the authority.'
       : key === 'no-go' ? 'That is a figure that was read. A different size, product or lot is a different study.'
       : key === 'verify' ? 'Hosting capacity is verified with the utility before a site is ruled in or out: the site stays in screening until that answer is in hand.'
       : key === 'hold' ? 'Confirm it with the jurisdiction before anything is spent.'

@@ -8710,7 +8710,10 @@
     /* the battery's own study: the three gates lead (the board's word for a check that fails is Fail) */
     var B = st.scope === 'bess', q = B ? st.qualification : null, GP = { pass: 'Pass', conditional: 'Conditional', risk: 'Fail', open: 'Evidence needed', unknown: 'Not read' };
     var place = [st.site.city, st.site.county ? String(st.site.county).replace(/\s+County$/i, '') + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || r.addr || '', n = 0;
-    function ftr() { n++; return '<div class="ftr"><span>Private and Confidential</span><b>' + esc(brand) + '</b><span>' + esc(day) + ' &nbsp; ' + n + '</span></div>'; }
+    /* the number is written when the pages are in the order they are read (numbered): a page is built before the ones
+       that print ahead of it, so counting here printed 10 after 3 */
+    function ftr() { return '<div class="ftr"><span>Private and Confidential</span><b>' + esc(brand) + '</b><span>' + esc(day) + ' &nbsp; <!--pn--></span></div>'; }
+    function numbered(h) { return h.replace(/<!--pn-->/g, function () { n++; return n; }); }
     function ul(list) { return '<ul>' + list.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
     function slide(title, sub, body, opt) { opt = opt || {}; return '<section class="sl' + (opt.flow ? ' flow' : '') + '"' + (opt.ac ? ' style="--ac:' + opt.ac + '"' : '') + '><h2>' + esc(title) + '</h2>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '<div class="gap"></div>') + '<div class="in">' + body + '</div>' + ftr() + '</section>'; }
     function lt(rows, lw, tint, tight) { return '<table class="lt' + (tight ? ' c' : '') + '" style="' + (lw ? '--lw:' + lw + 'px;' : '') + (tint ? '--tint:' + tint : '') + '">' + rows.map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + x[1] + '</td></tr>'; }).join('') + '</table>'; }
@@ -8784,9 +8787,9 @@
     var credLine = creds.length ? '<p class="fine cred">' + creds.map(credHtml).join(' ') + '</p>' : '';
     var gates = '', rules = '';
     if (q) {
-      var vd = q.verdict, vc = st.recommendation.decision, d0 = st.decisions[0] || {}, jr = q.jurisdiction || {};
-      gates = slide('Site Qualification: ' + vd.label, jr.read ? jr.words : 'The three gates of battery site qualification',
-        '<div class="two" style="--cols:430px 1fr"><div class="dc ' + esc(vc) + '"><div class="k">Battery storage' + (d0.program ? ' · ' + esc(d0.program) + ' program' : '') + '</div><div class="v">' + esc(vd.label) + '</div>' + ul(vd.reasons) + '<p style="margin:8px 0 0">' + esc(vd.words) + '</p></div>' +
+      var vd = q.verdict, vh = vd.headline || vd.label, vc = vd.noFit ? 'verify' : st.recommendation.decision, d0 = st.decisions[0] || {}, jr = q.jurisdiction || {};
+      gates = slide('Site Qualification: ' + vh, jr.read ? jr.words : 'The three gates of battery site qualification',
+        '<div class="two" style="--cols:430px 1fr"><div class="dc ' + esc(vc) + '"><div class="k">Battery storage' + (d0.program ? ' · ' + esc(d0.program) + ' program' : '') + '</div><div class="v">' + esc(vh) + '</div>' + ul(vd.reasons) + '<p style="margin:8px 0 0">' + esc(vd.words) + '</p></div>' +
         '<div>' + q.gates.map(function (g) { return '<div class="gb"><b>' + esc(g.title) + '</b>' + tally(g.tally) + '</div>'; }).join('') +
         (vd.next.length ? '<div class="hb" style="margin-top:10px">Next steps</div><ol class="nx">' + vd.next.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
         (q.timeline && q.timeline.words ? '<p class="fine">Permitting timeline: ' + esc(q.timeline.words) + '</p>' : '') + '</div></div>' +
@@ -8808,7 +8811,7 @@
     var body = '<div class="bar"' + (q && q.crm ? ' data-site="' + esc(r.id) + '"' : '') + '><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span>' +
       (q && q.crm ? '<button id="sfCsv" class="alt" title="The study\u2019s row for the board, as a sheet to import by hand">Board row (CSV)</button><button id="sfSend" class="go" title="Send this site to the workspace\u2019s Monday board with the study\u2019s answers. You see what will be written first">Approve and send to Monday</button>' : '') +
       '<button onclick="window.print()">Print or save as PDF</button></div><div class="deck">' +
-      cover + notice + exec + (gates || gng) + review + infra + fit + region + gaps + rules + st.decisions.map(checklist).join('') + end + '</div>';
+      numbered(cover + notice + exec + (gates || gng) + review + infra + fit + region + gaps + rules + st.decisions.map(checklist).join('') + end) + '</div>';
     return feasDoc(body, st.title + ' · ' + addr);
   }
   /* level 0: the go / no-go, in a window to print. level 1: the same readings as a PowerPoint deck to the scope of

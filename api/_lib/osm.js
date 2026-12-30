@@ -32,7 +32,8 @@
      5. THE SERVERS ARE NOT OURS. The Foundation offers no free API or tiles
         for other people's products. The platform reads through the public
         Overpass mirrors, with the identifying header their policy asks for
-        and one query a study (api/grid-atlas.js `overpass`, the ONE client),
+        and one query a study, asked once more only where the server
+        refused it (api/grid-atlas.js `overpass`, the ONE client),
         never through OpenStreetMap's own editing API.
 
    Every page, deck and thread that prints an OpenStreetMap fact takes its
