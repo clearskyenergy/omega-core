@@ -3059,7 +3059,7 @@ same data (mission.html › Sales, `npm run check:sales`).
 department ... identify all large parcels of land in the pjm territory that
 i can put bess on for this voltus contract and to find the owners and
 secure a lease agreement with them it needs to ahve land in areas by
-substations"). The desk is Cole Hartley, `land`, one of twelve pods on
+substations"). The desk is Cole Hartley, `land`, one of thirteen pods on
 Mission Control's Office floor (`mission.html` `OFFICE_DESKS`); its job note
 is the jarvis repo's `agents/office/land.md`. ONE row a parcel moves through
 four scripts, each offline or read-only, none deployed (`scripts/` never
@@ -3143,6 +3143,16 @@ this machine: `api/site-catalog.js` `readFeasibility`, the judge
 nothing re-derived. An address that resolves only to a town or a ZIP is
 refused (a study there would be of another property); the cover's brand has
 no default. `scripts/tests/tfeasibilityrun.js`.
+
+**Underwriting** (2026-12-29, Tommy: "we need an agent that is our
+underwriting office ... for every run and in ever folder it needs to take The
+information and do an underwriting document for thet site"): Naomi Brandt,
+`underwriting`, under the CFO's seat, no mailbox; Billing and it are
+the front row beside Thomas's own office. The master
+template, the rates and the model writer are FILES on the Mac
+(`~/jarvis/.jarvis/office/inputs/underwriting/`) and in the workspace's own
+Drive, never this repository, which is public. The desk checks each filed
+model against the site tracker; the daily site run files them.
 
 **The board** (Tommy: "a c suite staff, meaning an exec board that is my
 COO, CFO, CSO and CGO, and that i can have either agents or eventually
