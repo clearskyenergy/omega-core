@@ -9547,10 +9547,19 @@ const OFFICE_DESKS=[
   {key:'support', name:'Support', who:'Sam', last:'Okafor', mail:'support@clearsky-usa.com', sched:'weekdays 8:35 · 1:35', days:[1,2,3,4,5], perDay:2, grace:30, cell:[1,0], seat:'coo',
    role:'Reads what customers asked, answers from the manuals, hands a bug to Theo as an issue and tells the customer.',
    may:'Sends how-to answers as Thomas. A refund, a credit or anything angry waits for Thomas.', sends:true, tools:'Gmail · GitHub'},
-  {key:'billing', name:'Billing', who:'June', last:'Castellano', mail:'billing@clearsky-usa.com', sched:'weekdays 9:35', days:[1,2,3,4,5], perDay:1, grace:30, cell:[3,1], seat:'cfo',
+  {key:'billing', name:'Billing', who:'June', last:'Castellano', mail:'billing@clearsky-usa.com', sched:'weekdays 9:35', days:[1,2,3,4,5], perDay:1, grace:30, cell:[0,3], seat:'cfo',
    role:'A/R aging and open invoices from QuickBooks, billing questions answered, reminders at 7 and 14 days, and the weekly P&L to Thomas on Monday.',
    may:'Sends the first two reminders. 30+ days, a dispute, a refund or a credit waits for Thomas’s APPROVE. Never changes an invoice, never charges a card.', sends:true, tools:'QuickBooks · Gmail'},
-  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,3], seat:'ceo',
+  /* Thomas, 2026-12-29: "in the Jarvis command center we need an agent that
+     is our underwriting office ... for every run and in ever folder it needs
+     to take The information and do an underwriting document for thet site".
+     The job note is jarvis/agents/office/underwriting.md. The template, the
+     rates and the model writer are files the desk reads on the Mac, never
+     this repository. Underwriting has no mailbox. */
+  {key:'underwriting', name:'Underwriting', who:'Naomi', last:'Brandt', mail:'', lead:'Project returns · no mailbox', sched:'weekdays 8:20', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,3], seat:'cfo',
+   role:'Keeps one underwriting model for every sized battery site: takes the size, the utility and the meter side from the site tracker, puts the battery in the programs that fit, and builds the model from your master template. Checks every filed model against the tracker and says what the returns depend on.',
+   may:'Builds and checks models on its own. It never changes the template, a rate, a size or a site’s status, and never sends a return outside the company. A new rate, a term or a host payment is your decision.', sends:true, tools:'Underwriting template and model writer · Google Drive · Gmail'},
+  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,3], seat:'ceo',
    role:'Your day, personal finances, and follow-through across every department. Ada keeps the brief short: bills to verify, cash to reserve, and the next income or savings action.',
    may:'Weekday money check, Monday review and Friday look-ahead. Household sources must be verified; scheduled payments are not confirmed payments. You approve transactions.', tools:'Private twin · Gmail · Google Calendar · Office reports'},
   {key:'legal', name:'Legal', who:'Legal', last:'assistant', lead:'Scott Henry · General Counsel', mail:'scott@clearsky-usa.com', sched:'weekdays 9:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,0], seat:'coo',
@@ -9565,13 +9574,13 @@ const OFFICE_DESKS=[
    float clear above its own colleague: OFFICE_POD and OFFICE_TAG change
    together or the tags meet (scripts/render-mission-sales.js measures them). */
 const OFFICE_POD={w:5,d:4,ax:5,ay:5,left:1,back:1,right:1,front:3};
-const OFFICE_COLS=4, OFFICE_ROWS=4;   /* a fourth row since 2026-12-29: the CSO's lane took a third desk, and your own office (Ada, and your pod) is the front row */
+const OFFICE_COLS=4, OFFICE_ROWS=4;   /* a fourth row since 2026-12-29: the CSO's lane took a third desk, and the front row is Money (Billing, Underwriting) beside your own office (Ada, and your pod) */
 const OFFICE_WIDTH=OFFICE_POD.left+OFFICE_COLS*OFFICE_POD.w+(OFFICE_COLS-1)*OFFICE_POD.ax+OFFICE_POD.right;   /* 37 tiles */
 const OFFICE_DEPTH=OFFICE_POD.back+OFFICE_ROWS*OFFICE_POD.d+(OFFICE_ROWS-1)*OFFICE_POD.ay+OFFICE_POD.front;   /* 35 tiles */
 const OFFICE_TAG={w:184,h:46,lift:38};
 function officeCell(c,r){ return {x:OFFICE_POD.left+c*(OFFICE_POD.w+OFFICE_POD.ax), y:OFFICE_POD.back+r*(OFFICE_POD.d+OFFICE_POD.ay), w:OFFICE_POD.w, d:OFFICE_POD.d}; }
 OFFICE_DESKS.forEach(d=>{ d.room=officeCell(d.cell[0],d.cell[1]); });
-const OFFICE_LOBBY=officeCell(2,3);   /* Thomas's own pod, beside Ada */
+const OFFICE_LOBBY=officeCell(3,3);   /* Thomas's own pod, beside Ada */
 /* The board (Thomas, 2026-12-22: "an exec board that is my COO, CFO, CSO and
    CGO, and that i can have either agents or eventually asign real people to
    these roles and connect them via their gmail account"). A copy of
@@ -9791,8 +9800,8 @@ function renderOfficeFloor(st){
     /* Stylized seated colleagues are always visible; only status lamps encode runs. */
     const dx=R.x+R.w/2-1.7, dy=R.y+1.8, ch=officeIso(dx+0.6,dy-0.1,0);
     const who=document.createElementNS(NS,'g');who.setAttribute('class','who seatedColleague');who.setAttribute('transform','translate('+ch[0]+','+ch[1]+')');
-    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70',offtake:'#c98f6e',projectdev:'#e2b796',land:'#d3a37f',devco:'#a8765a'}[d.key]||'#d9a580';
-    const longHair=['admin','marketing','offtake','devco'].indexOf(d.key)>=0;
+    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70',offtake:'#c98f6e',projectdev:'#e2b796',land:'#d3a37f',devco:'#a8765a',underwriting:'#c08a68'}[d.key]||'#d9a580';
+    const longHair=['admin','marketing','offtake','devco','underwriting'].indexOf(d.key)>=0;
     officeShape(who,'ellipse',{cx:0,cy:4,rx:22,ry:9,fill:'#06121d',opacity:.45});
     officeShape(who,'path',{d:'M0 -5 L0 8 M-13 12 L0 8 L14 13 M0 8 L4 17',class:'chairFrame'});
     officeShape(who,'rect',{x:-15,y:-39,width:29,height:33,rx:10,class:'seatBack'});
