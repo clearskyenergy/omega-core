@@ -110,3 +110,15 @@ removed. The previous imagegen pose attempt failed and no generated image is use
 - Browser inspection: materials, idle, gesture and walking/turning states.
 - `node scripts/animate-doom-glb.js`: optional portable clip export from the
   supplied GLB; not part of deployment. External DCC import has not been tested.
+
+## Victor von Doom (added 2026-12-29), the default Doom figure
+
+`victor-von-doom.glb` is what the `rigged` key loads in mission.html,
+jarvis.html and doom-hologram.html. This work is based on "Victor von Doom"
+(https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a)
+by Little Cammie (https://sketchfab.com/Ca271m), licensed under CC-BY-4.0.
+Changes: textures re-encoded as JPEG (2K cap), duplicate clearcoat normal maps
+dropped, 44 MB to 13 MB; geometry and skeleton untouched. The file has bones
+but no clips, so `createMixamoRig` in omega-doom.js poses it. The previous
+figure stays as `dr-doom-v2.glb` under the `v2` key. Doom is a Marvel likeness
+regardless of the model licence; internal use only.
