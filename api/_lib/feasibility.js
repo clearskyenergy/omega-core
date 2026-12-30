@@ -130,7 +130,7 @@ function floodOf(water) {
   return { read: true, zone: zone, hazard: f.sfha === true || SFHA.test(zone), note: str(f.words || f.note, 200) };
 }
 /* what the checklists take, from what was read; a thing not read is left out, and reads "unknown" there */
-function evidenceOf(inp, power, flood) {
+function evidenceOf(inp, power, flood, atlas) {
   var s = inp.screen || {}, ev = {}, p = s.power, f = s.fiber, w = inp.water || {};
   if (p) { ev.subMeasured = true; ev.subKm = p.distanceMi == null ? null : p.distanceMi * 1.609344; ev.subName = subName(p.substation); ev.subKv = p.kv; }
   if (s.utility && s.utility.name) { ev.utilityMeasured = true; ev.utility = s.utility.name; }
@@ -143,6 +143,11 @@ function evidenceOf(inp, power, flood) {
   }
   var su = w.surface;
   if (su && su.status === 'read' && num(su.distanceM) != null) { ev.waterMeasured = true; ev.waterKm = num(su.distanceM) / 1000; }
+  /* the lines, the gas and the utility's own figure this study read: a checklist never calls "not read" what another page prints */
+  if (atlas && atlas.linesRead) { ev.txMeasured = true; if (atlas.lines.length) { ev.txKm = atlas.lines[0].mi * 1.609344; ev.txKv = atlas.lines[0].kv; } }
+  if (atlas && atlas.gasRead) { ev.gasMeasured = true; if (atlas.gas.length) ev.gasKm = atlas.gas[0].mi * 1.609344; }
+  if (power.batteryKw != null || power.loadKw != null) ev.hosting = { read: true, kw: power.batteryKw != null ? power.batteryKw : power.loadKw, loadKw: power.loadKw, genKw: power.genKw, sized: power.sizedOn, exportKw: power.genFreeKw,
+    exportState: power.genFreeKw != null && power.genFreeKw <= 0 ? 'none' : '', words: [power.loadKw != null ? kw(power.loadKw) + ' load' : '', power.genKw != null ? kw(power.genKw) + ' generation' : '', power.sizedOn !== 'load' && power.storageKw != null ? kw(power.storageKw) + ' storage' : ''].filter(Boolean).join(' · ') };
   if (power.loadKw != null) ev.targetMw = Math.max(0.075, power.loadKw / 1000);
   return ev;
 }
@@ -150,7 +155,8 @@ function evidenceOf(inp, power, flood) {
 function plain(it) {
   if (it.status === 'unknown') return 'Not read in this study.';
   if (it.status === 'open' && /^Evidence needed: run "/.test(it.note)) return 'Evidence needed: the published fiber inventory screened at this point, in Grid Atlas.';
-  return it.note;
+  /* the words that point at the Grid Atlas page, or at a tool, say nothing on paper */
+  return it.note.replace(/\s*\((?:portal )?link[^)]*above\)/, '').replace(/\s*\(the platform[^)]*\)/, '');
 }
 function checklist(key, ev, zoning) {
   var r = DD.run(key, zoning ? Object.assign({}, ev, { zoning: { local: zoning.local, state: zoning.state } }) : ev);
@@ -304,6 +310,24 @@ function decideTogether(power, bess, compute) {
   }
   return { key: 'together', title: 'Battery and compute together', decision: d === 'go' && cond.length ? 'conditions' : d, reasons: why, conditions: cond, unitItKw: unit, meterKw: unit ? Math.round(unit * FLOOR.pue) : null, leftKw: left, batteryKw: batt, batterySized: sized != null && d === 'go' };
 }
+/* THE LOT COMES BEFORE THE CIRCUIT (2026-12-30, 6100 S King Dr: a Feasibility 1 said "take the site on for the battery",
+   in green, on a lot the same study measured with no clear ground). The gates judge the space (bess-qualification.js);
+   a study of the battery and compute takes that word: no enclosure on a lot not settled yet holds every case that needs
+   one, no enclosure on a lot read whole is the no-go, and a lot not measured is a condition, said. Compute is held or
+   refused only where the clear ground has no room for the same enclosure: a unit is no smaller. */
+var NOFIT = 'On hold: no enclosure fits the lot as read';
+function lotFirst(gate, design, sp, space, bess, compute, together) {
+  if (!gate) return;
+  var r = space && space.ok === true && space.clear && space.clear.rect || null, tiny = !r || Math.max(r.wFt, r.dFt) < 20 || Math.min(r.wFt, r.dFt) < 8;
+  var hit = function (d) { d.reasons.unshift(gate.reasons[0]); };
+  if (gate.noFit && isOn(bess)) {
+    [bess].concat(tiny ? [compute] : [], [together]).forEach(function (d) { if (!isOn(d)) return; d.decision = 'hold'; d.noFit = true; hit(d); d.conditions.unshift(gate.next[0]); });
+  } else if (gate.key === 'no-go') {
+    [bess].concat(tiny ? [compute] : [], [together]).forEach(function (d) { d.decision = 'no-go'; hit(d); d.conditions = []; });
+    if (tiny) compute.unitItKw = compute.meterKw = null;
+    together.unitItKw = together.meterKw = together.batteryKw = null; together.batterySized = false;
+  } else if (sp && sp.status === 'unknown' && isOn(bess)) bess.conditions.push('The lot was not measured, so whether a battery fits is not known yet.');
+}
 function isOn(d) { return d.decision === 'go' || d.decision === 'conditions'; }
 /* ONE recommendation, the battery first */
 function recommend(bess, compute, together, W) {
@@ -456,14 +480,19 @@ function compose(inp) {
   if (qual) qual.gates[0].checks.forEach(function (k) { g1[k.key] = k; });
   if (vw) vw.access = g1.access && g1.access.status !== 'unknown' ? { read: true, value: g1.access.value, said: g1.access.value, note: (vic.around && vic.around.status === 'read' ? 'The roads are mapped by OpenStreetMap contributors.' : 'The roads are from US Census Bureau records.') + ' Delivery, the crane and the fire lane are judged on the site plan and a site walk.' }
     : { read: false, value: '', said: '', note: 'Not read: ' + (vic.around && vic.around.note ? str(vic.around.note, 200) : 'the roads at the lot were not read.') };
-  var ev = evidenceOf(inp, power, flood), ckB = checklist('bess', ev, zoning && zoning.bess), ckC = checklist('compute', ev, zoning && zoning.compute);
+  var ev = evidenceOf(inp, power, flood, atlas), mwOf = function (k) { return k == null ? {} : { targetMw: Math.round(k) / 1000 }; };
   /* where the lot's own jurisdiction is known, the battery's own study takes the permitting gate's word (whose measure it is), not the county-wide one */
   var bess = decideBess(power, flood, B && jq ? null : zoning, card), compute = decideCompute(power, fiber, flood, zoning, space), together = decideTogether(power, bess, compute);
+  /* each checklist is asked about the equipment this study carries, not about the circuit's own size */
+  var ckB = checklist('bess', Object.assign({}, ev, mwOf(bess.size ? bess.size.kw : null)), zoning && zoning.bess), ckC = checklist('compute', Object.assign({}, ev, mwOf(compute.meterKw)), zoning && zoning.compute);
+  if (!B) lotFirst(gate, qual && qual.design, g1.space, space, bess, compute, together);
   /* compute alone, short on the card's circuit while another at the point carries more: said, never left as the address's answer */
   if (compute.decision === 'verify' && inp.circuits && inp.circuits.most && power.loadKw != null && inp.circuits.most.kw > power.loadKw) compute.conditions.push('Another circuit published at this point, ' + inp.circuits.most.circuit + ', shows ' + kw(inp.circuits.most.kw) + ' of load: ask ' + (power.utility || 'the utility') + ' whether it can serve the site.');
-  [bess, compute, together].forEach(function (d) { d.words = W[d.decision]; });
+  [bess, compute, together].forEach(function (d) { d.words = d.noFit ? NOFIT : W[d.decision]; });
   bess.checklist = ckB; compute.checklist = ckC;
   var rec = recommend(bess, compute, together, W);
+  if (bess.noFit) rec = { key: together.noFit ? 'together' : 'bess', decision: 'hold', noFit: true, words: NOFIT, ask: gate.next[0], text: [gate.reasons[0], gate.words.split(' Nothing here is')[0], gate.next[0]].join(' ') };
+  else if (!B && gate && gate.key === 'no-go') rec.text = gate.reasons[0] + ' ' + rec.text;
   if (B && gate) {
     /* THE BATTERY ALONE: the gate's verdict is the headline. A space no-go is a figure that was read (the lot's clear
        ground) under its floor (room for one enclosure), the same rule as capacity. */
@@ -580,7 +609,8 @@ function compose(inp) {
       .concat([{ label: 'Market', text: marketLine }]),
     strengths: [], challenges: [], recommendation: rec.text, decision: rec.words };
   var S = summary.strengths, C = summary.challenges;
-  if (bess.decision === 'conditions' || bess.decision === 'go') S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + (bess.sizedOn === 'load' ? ' of load capacity' : '') + ' free on the utility\'s published figure.');
+  if (bess.noFit) C.push(gate.reasons[0]);
+  if (isOn(bess) || bess.noFit) S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + (bess.sizedOn === 'load' ? ' of load capacity' : '') + ' free on the utility\'s published figure.');
   if (bess.sizedOn === 'load' && bess.decision !== 'unread' && bess.decision !== 'no-go' && power.genFreeKw != null && power.genFreeKw <= 0) C.push('No generation capacity is free on the circuit: the battery is judged on the load side, and export is the utility\'s answer.');
   if (!B && compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
   if (!B && together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
@@ -590,10 +620,10 @@ function compose(inp) {
   if (B) ['space', 'hydrant', 'access'].forEach(function (k) { if (g1[k] && g1[k].status === 'pass' && g1[k].value) S.push(g1[k].label + ': ' + g1[k].value + '.'); });
   if (p && p.distanceMi != null && p.distanceMi <= 2) S.push('A transmission substation ' + p.distanceMi + ' mi away' + (p.kv != null ? ' at ' + p.kv + ' kV' : '') + '.');
   if (!B && sw.fits === true) S.push('Clear ground on the record for a compute pad.');
-  if (bess.decision === 'no-go') C.push(B && gate && gate.key === 'no-go' ? gate.reasons[gate.reasons.length - 1] : bess.reasons[0]);
+  if (bess.decision === 'no-go') C.push(gate && gate.key === 'no-go' ? gate.reasons[gate.reasons.length - 1] : bess.reasons[0]);
   /* read under a floor on the published map: named as what it is, something to verify with the utility */
   if (bess.decision === 'verify') C.push(bess.reasons[0] + ' To verify with ' + (power.utility || 'the utility') + ', not a no-go.');
-  if (!B && compute.decision === 'no-go') C.push(compute.reasons[0]);
+  if (!B && compute.decision === 'no-go' && C.indexOf(compute.reasons[0]) < 0) C.push(compute.reasons[0]);
   if (!B && compute.decision === 'verify' && bess.decision !== 'verify') C.push(compute.reasons[0] + ' To verify with ' + (power.utility || 'the utility') + ', not a no-go.');
   if (!B && (together.decision === 'no-go' || together.decision === 'verify') && isOn(bess) && isOn(compute)) C.push(together.reasons[0]);
   if (B) ['space', 'underground', 'hydrant', 'access', 'environmental'].forEach(function (k) { if (g1[k] && g1[k].status === 'conditional' && g1[k].value && C.length < 6) C.push(g1[k].label + ': ' + g1[k].value + '.'); });
@@ -605,7 +635,7 @@ function compose(inp) {
   else if (fiber.verdict === 'unlikely') C.push('Fiber looks unlikely from the public record; it is the hard gate for compute.');
   else if (fiber.verdict !== 'likely') C.push('Fiber is not confirmed; a carrier\'s quote is the gate for compute.');
   zoneRisk.forEach(function (z) { C.push(z); });
-  if (!B && sw.fits === false) C.push('No clear rectangle for a compute pad is on the record.');
+  if (!B && sw.fits === false && !compute.noFit && !(gate && gate.key === 'no-go')) C.push('No clear rectangle for a compute pad is on the record.');
   C.push(B ? 'The survey, the title work, the zoning determination and the host\'s terms are open: Gate 1 names each and who produces it.' : 'Zoning, wetlands, survey and environmental items are open until ' + NEXT[level] + '.');
 
   function said(v) { return !!v && !/^[\s\u2014\u2013-]*$/.test(v); }
@@ -623,11 +653,11 @@ function compose(inp) {
     row('Space on the lot', sw.measured ? (B ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words) : '', sw.measured ? 'Clear ground is the public record\'s: parking, paving, easements and the zoning setback are not read.' : sw.words),
     row('Floodplain', flood.read ? 'Zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area' : ', outside the special flood hazard area') : '', flood.note),
     /* a row the vicinity answers says what was read; without it each still says what a first study does not read */
-    vw ? row('Wetlands', vw.wetlands.value, vw.wetlands.note) : row('Wetlands', '', 'Not read in a Feasibility 0. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
-    vw ? row('Topography', vw.terrain.value, vw.terrain.note) : row('Topography', '', 'Not read in a Feasibility 0: a site walk and a survey.'),
-    vw ? row('Site access', vw.access.value, vw.access.note) : row('Site access', '', 'Not read in a Feasibility 0: a site walk.')])
+    vw ? row('Wetlands', vw.wetlands.value, vw.wetlands.note) : row('Wetlands', '', 'Not read in a Feasibility ' + level + '. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
+    vw ? row('Topography', vw.terrain.value, vw.terrain.note) : row('Topography', '', 'Not read in a Feasibility ' + level + ': a site walk and a survey.'),
+    vw ? row('Site access', vw.access.value, vw.access.note) : row('Site access', '', 'Not read in a Feasibility ' + level + ': a site walk.')])
     .concat(B && g1.hydrant ? [row('Fire hydrant', g1.hydrant.status === 'unknown' ? '' : g1.hydrant.value, g1.hydrant.status === 'unknown' ? 'Not read: ' + g1.hydrant.note : (vic && vic.around && vic.around.status === 'read' ? 'Mapped by OpenStreetMap contributors' : 'Published by ' + ((vic && vic.aroundBackup || {}).hydrantsBy || 'the water utility')) + '; the fire marshal and the water utility confirm.')] : [])
-    .concat([row('National Risk Index', '', 'Not read in a Feasibility 0.')]);
+    .concat([row('National Risk Index', '', 'Not read in a Feasibility ' + level + '.')]);
 
   var infra = [
     { key: 'power', title: 'Power', points: [
@@ -652,7 +682,7 @@ function compose(inp) {
       (fb ? 'OpenStreetMap did not answer: read from ' + fb.sources.join('; ') + '.' : 'Mapped by OpenStreetMap contributors.') + ' The fire marshal decides hydrant spacing and the fire lane on the site plan.'] }]);
   }
 
-  var battKw = bess.size ? bess.size.kw : null;
+  var ON_CIRCUIT = ' on the circuit; no enclosure fits the lot as read', battKw = bess.size ? bess.size.kw : null;
   var dz = qual ? qual.design : null;
   var layout = B && dz && dz.fit != null ? ['Planning layout: room for ' + dz.fit + ' ' + dz.unit + (dz.fit === 1 ? '' : 's') + (dz.rect ? ' in the largest clear rectangle, about ' + dz.rect.wFt + ' × ' + dz.rect.dFt + ' ft' : '') + (dz.need != null ? '; the sizer\'s battery needs about ' + dz.need : '') + (dz.fitStatute != null && dz.statute ? '; ' + dz.fitStatute + ' at the setbacks of ' + dz.statute.cite : '') + '.', dz.words] : [];
   var testfit = {
@@ -660,14 +690,14 @@ function compose(inp) {
       .concat(vw && vw.wetlands.read ? ['Wetlands: ' + vw.wetlands.said + ' (National Wetlands Inventory, not a delineation).', 'Easements, parking and the zoning setback are not read: the layout is confirmed on a survey.'] : ['Wetlands, easements, parking and the zoning setback are not read: the layout is confirmed on a survey.']),
     bess: [
       bess.decision === 'no-go' || bess.decision === 'unread' || bess.decision === 'verify' ? bess.reasons[0] : (battKw != null ? 'The sizer\'s battery: ' + kw(battKw) + (bess.size.kwh != null ? ' / ' + Math.round(bess.size.kwh).toLocaleString('en-US') + ' kWh' : '') + ', on ' + kw(bess.freeKw) + ' of free capacity.' : 'No battery is sized yet; the circuit carries up to ' + kw(bess.freeKw) + '. Set the size in the sizer on the site\'s card.'),
-      'The battery\'s enclosure footprint and its fire-code separation are the maker\'s submittal and are not judged here.'].concat(layout),
+      bess.noFit ? 'No enclosure fits the lot as read, at a 20 × 8 ft reference size. The maker\'s own footprint and fire-code separation are its submittal.' : 'The battery\'s enclosure footprint and its fire-code separation are the maker\'s submittal and are not judged here.'].concat(layout),
     compute: B ? [] : [
       compute.unitItKw ? 'One unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT, about ' + kw(compute.meterKw) + ' at the meter at PUE ' + FLOOR.pue + ' (air-cooled, a conservative figure).' : compute.reasons[0],
       'Units considered: ' + FLOOR.podsItKw.map(function (x) { return x.toLocaleString('en-US'); }).join(', ') + ' kW of IT; the largest single unit the load side carries is chosen.'],
     totals: B ? ['Battery: ' + (gate && gate.noFit ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) + ' on the circuit; no enclosure fits the lot as read' : bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words)] : [
-      'Battery alone: ' + (bess.decision === 'conditions' || bess.decision === 'go' ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) : bess.words),
-      'Compute alone: ' + (compute.unitItKw ? compute.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(compute.meterKw) + ' at the meter)' : compute.words),
-      'Together: ' + (together.unitItKw ? 'a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(together.meterKw) + ' at the meter)' : together.words)],
+      'Battery alone: ' + (isOn(bess) || bess.noFit ? (battKw != null ? kw(battKw) : 'up to ' + kw(bess.freeKw)) + (bess.noFit ? ON_CIRCUIT : '') : bess.words),
+      'Compute alone: ' + (compute.unitItKw ? compute.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(compute.meterKw) + ' at the meter)' + (compute.noFit ? ON_CIRCUIT : '') : compute.words),
+      'Together: ' + (together.unitItKw ? 'a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT (' + kw(together.meterKw) + ' at the meter)' + (together.noFit ? ON_CIRCUIT : '') : together.words)],
     disclaimer: 'Test fitting at this level is indicative and conservative. It is directional, not investment grade, until deeper technical diligence. Other designs can raise or lower the site\'s capacity.' };
 
   var regional = {

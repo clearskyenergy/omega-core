@@ -144,6 +144,24 @@ differs by state is what the utility publishes (the hosting registry) and what
 the zoning tracker holds: Illinois in full, and ten PJM states for battery
 storage (`docs/ZONING-LEGISLATION.md`).
 
+## The lot leads the battery and compute study too (2026-12-30)
+
+6100 S King Dr's Feasibility 1 said "take the site on for the battery", in green, on a lot the same study measured with no
+clear ground. The gates had judged the space; only the battery study read them. `feasibility.js lotFirst()` now takes the
+gates' word into the study of the battery and compute, at both levels:
+
+- **No enclosure on a lot not settled yet** (`verdict.noFit`): the battery, the two together, and compute where the clear
+  ground has no room for the same enclosure, are `hold`, "On hold: no enclosure fits the lot as read", in amber, with the
+  reason first and the lot to confirm as the first step. It is not a no-go. The deck still carries the draft design and says
+  on each slide that rests on it that the lot comes first.
+- **No enclosure on a lot read whole** (`verdict.key` `no-go`): the no-go.
+- **The lot not measured**: a condition on the battery, said.
+
+The two checklists take what the study read: the transmission line, the utility's published figure (hosting capacity, and the
+capacity line where no voltage band was read: `grid-atlas-dd.js ckCapacityBand`, conditional and never a pass) and the mapped
+gas. Each is asked about the equipment the study carries. The permitting slide prints the site review's own authority row.
+`scripts/tests/tfeasibility.js` 4e holds it, with the deck's type sizes and table heights.
+
 ## When OpenStreetMap does not answer (2026-12-30)
 
 Its public servers refuse a busy caller, and a study then read no road, no

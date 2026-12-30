@@ -43,7 +43,7 @@ function paraXml(p) {
   var pPr = '<a:pPr' + (p.align ? ' algn="' + ({ center: 'ctr', right: 'r', left: 'l' }[p.align] || 'l') + '"' : '') + (p.bullet ? ' marL="' + mar + '" indent="-' + ind + '"' : lvl ? ' marL="' + mar + '"' : '') + '>' +
     '<a:lnSpc><a:spcPct val="' + Math.round((p.leading || 1) * 100000) + '"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="' + Math.round((p.after != null ? p.after : 4) * 100) + '"/></a:spcAft>' +
     (p.bullet ? '<a:buClr><a:srgbClr val="' + hex(p.color || (runs[0] && runs[0].color) || '1B1B1B') + '"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="&#8226;"/>' : '<a:buNone/>') + '</a:pPr>';
-  return '<a:p>' + pPr + runs.map(function (r) { return runXml(typeof r === 'string' ? { text: r } : r, p); }).join('') + '<a:endParaRPr lang="en-US" sz="' + Math.round(size * 100) + '" dirty="0"/></a:p>';
+  return '<a:p>' + pPr + runs.filter(function (r) { return r === undefined || (typeof r === 'string' ? r : r && r.text) !== ''; }).map(function (r) { return runXml(typeof r === 'string' ? { text: r } : r, p); }).join('') + '<a:endParaRPr lang="en-US" sz="' + Math.round(size * 100) + '" dirty="0"/></a:p>';
 }
 function bodyXml(el, tag) {
   var ins = el.inset != null ? el.inset : 0.08, paras = el.paras && el.paras.length ? el.paras : [{ text: el.text == null ? '' : el.text, size: el.size, color: el.color, b: el.b }];

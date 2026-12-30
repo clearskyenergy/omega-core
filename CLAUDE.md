@@ -2704,7 +2704,7 @@ since 2026-12-29 NEVER on the utility's published capacity: a capacity read
 under the floor is a Conditional check and `Active / Screening`, to verify
 with the utility, `VERSION` 2; a lot that fits none but is not settled, the nearest lot or an outline cut
 short, stays a Conditional Go whose `headline`, first reason and first step say
-so, `noFit`, 2026-12-30; On Hold only on a moratorium reported in the
+so, `noFit`, 2026-12-30, and the battery and compute study at both levels takes it as `hold`, `feasibility.js lotFirst()`; On Hold only on a moratorium reported in the
 lot's OWN jurisdiction, matched by name AND kind of government), and the row
 for the board. The figures a check is judged against are the model fire code
 and the state's siting statute as published, in ONE table with source and
