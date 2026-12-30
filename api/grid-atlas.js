@@ -512,10 +512,21 @@ function num(v) { const n = Number(v); return isFinite(n) && n > 0 ? n : null; }
    AN EMPTY ANSWER IS NOT ACCEPTED FROM THE FIRST MIRROR THAT GIVES ONE.
    Zero is a legitimate result in open country, so it is returned — but only
    after every mirror has been asked, because a mirror that answers 200 with
-   nothing is the exact shape of this bug. */
+   nothing is the exact shape of this bug.
+
+   THE MIRROR WITH THE DATA IS ASKED A SECOND TIME WHEN IT REFUSED (2026-12-30:
+   6100 S King Dr's study read no hydrant, road or pipeline on two days running).
+   overpass-api.de drops or 429s a request when its slots are full and answers
+   the same query seconds later. The second ask spends only what the caller's
+   own budget has left after the first, so the worst case is what it was; a
+   mirror that ANSWERED, empty or not, and one that used its whole budget, is
+   never asked twice. */
+const OVERPASS_PAUSE_MS = 2000, OVERPASS_LEAST_MS = 4000;
 async function overpass(query, ms) {
-  let lastErr = null, emptyFrom = null, first = true;
-  for (const url of OVERPASS) {
+  let lastErr = null, emptyFrom = null, first = true, spent = null;
+  const urls = OVERPASS.slice();
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i], again = i >= OVERPASS.length, t0 = Date.now();
     try {
       /* The first mirror is the one that has the data, so it gets a real
          budget; the rest are a fallback and must not eat the function's
@@ -524,7 +535,8 @@ async function overpass(query, ms) {
          40 + 40 + 40 s worst case — past the function's 60 s ceiling and
          far past the client's. The caller's budget is for the first mirror
          only; the fallbacks get 6 s each, as the comment above says. */
-      const budget = first ? (ms || 20000) : 6000;
+      const budget = first ? (ms || 20000) : again ? (ms || 20000) - spent - OVERPASS_PAUSE_MS : 6000;
+      if (again) await new Promise(ok => setTimeout(ok, OVERPASS_PAUSE_MS));
       first = false;
       /* ── WHY THERE IS A USER-AGENT HERE ──────────────────────────────
          The trace said overpass-api.de was returning HTTP 406 on every
@@ -553,7 +565,12 @@ async function overpass(query, ms) {
       }
       trace(url, 'shape');
       lastErr = new Error('unexpected Overpass response');
-    } catch (e) { trace(url, (e && e.name === 'AbortError') ? 'timeout' : ((e && e.message) || 'err')); lastErr = e; }
+    } catch (e) { trace(url, (e && e.name === 'AbortError') ? 'timeout' : ((e && e.message) || 'err')); lastErr = e;
+      if (i === 0) {
+        spent = Date.now() - t0;
+        if ((ms || 20000) - spent - OVERPASS_PAUSE_MS >= OVERPASS_LEAST_MS) urls.push(url);
+      }
+    }
   }
   if (emptyFrom) return [];
   throw lastErr || new Error('no Overpass mirror answered');
