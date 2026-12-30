@@ -70,6 +70,13 @@
   }
   function ckCapacityBand(ev, needMw) {
     if (!measured(ev.mwLow) || !ev.mwBand || ev.mwBand === 'unknown') {
+      /* no voltage band here, but the utility's own published figure was read: it answers better than a band would */
+      var hp = ev.hosting && ev.hosting.read ? (measured(ev.hosting.loadKw) ? ev.hosting.loadKw : ev.hosting.kw) : null;
+      if (measured(hp)) {
+        var covers = hp / 1000 >= needMw, r = conditional(kwTxt(hp) + ' published', covers ? 'The utility’s own published figure covers ~' + needMw + ' MW. NOT confirmed capacity: a will-serve letter or a study is.'
+          : 'The utility’s own published figure is under ~' + needMw + ' MW. An estimate, never a refusal: ask the utility what the rest takes.');
+        r.published = covers ? 'covers' : 'under'; return r;
+      }
       return unknown('No voltage read nearby — enable Transmission + Substations, or widen the view.');
     }
     var v = ev.mwBand + ' (screening band)';
@@ -364,6 +371,7 @@
             var cap = ckCapacityBand(ev, need);
             if (cap.status === 'unknown') return unknown('Power alignment follows the §4 capacity reading — not measured yet.');
             var v = '~' + need + ' MW facility target';
+            if (cap.published) return conditional(v, cap.published === 'covers' ? 'The utility’s published figure covers the budget; its will-serve letter or study confirms it.' : 'The utility’s published figure is under the budget: resolve §4 before the package is credible.');
             if (cap.status === 'pass') return conditional(v, 'Screening band covers the budget; alignment is confirmed by the utility’s number, not this one.');
             return conditional(v, 'Screening band is light for the budget — resolve §4 before the package is credible.');
           } },

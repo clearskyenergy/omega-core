@@ -60,7 +60,7 @@ var GAS = { heatRateBtuPerKwh: 9000 };
 
 function kw(n) { return Math.round(n).toLocaleString('en-US') + ' kW'; }
 function n0(v) { return Math.round(v).toLocaleString('en-US'); }
-function on(d) { return d && (d.decision === 'go' || d.decision === 'conditions'); }
+function on(d) { return d && (d.decision === 'go' || d.decision === 'conditions' || d.noFit === true); }   /* a lot that holds no enclosure as read: carried forward, on hold, and said on every slide that rests on it */
 function dec(st, k) { return st.decisions.filter(function (d) { return d.key === k; })[0] || { decision: 'unread', reasons: [], conditions: [], words: '' }; }
 function sec(st, k) { return st.sections.filter(function (s) { return s.key === k; })[0] || { rows: [] }; }
 function val(st, k, label) { var r = sec(st, k).rows.filter(function (x) { return x.label === label; })[0]; return r ? r.value : 'Not read'; }
@@ -114,7 +114,7 @@ function labelTable(slide, x, y, w, labelW, rows, opt) {
   slide.els.push({ t: 'table', x: x, y: y, colW: [labelW, w - labelW], rows: built, border: C.bg });
   return y + height;
 }
-function bullets(list, size, color) { return list.map(function (t) { return { text: t, bullet: true, size: size, color: color || C.ink }; }); }
+function bullets(list, size, color) { return list.map(function (t) { var p = { text: t, bullet: true, color: color || C.ink }; if (size) p.size = size; return p; }); }   /* no size given: the table's own, never the writer's 12 pt */
 function note(slide, x, y, w, text, pink) {
   var h = P.textHeight(text, w - 0.2, 8.5) + 0.16;
   slide.els.push({ t: 'text', x: x, y: y, w: w, h: h, fill: pink ? C.pink : C.strip, inset: 0.09, valign: 'middle', paras: [{ text: text, size: 8.5, i: true, color: pink ? C.pinkInk : C.mute }] });
@@ -151,7 +151,8 @@ function mapPanel(slide, x, y, w, map, img, opt) {
   var px = x + map.pin[0] * w, py = y + map.pin[1] * h;
   if (opt.pin !== false) {
     slide.els.push({ t: 'rect', x: px - 0.07, y: py - 0.07, w: 0.14, h: 0.14, fill: 'F03A6B', line: C.white, lineW: 1.25, round: true, name: 'Site point' });
-    if (opt.pinLabel) slide.els.push({ t: 'text', x: Math.min(x + w - 1.2, px + 0.12), y: py + 0.06, w: 1.1, h: 0.26, fill: 'F03A6B', inset: 0.05, valign: 'middle', paras: [{ text: opt.pinLabel, size: 8.5, b: true, color: C.white }] });
+    var hit = (map.marks || []).some(function (m) { var my = y + m.at[1] * h; return my + 0.13 > py + 0.06 && my - 0.13 < py + 0.32; });
+    if (opt.pinLabel) slide.els.push({ t: 'text', x: Math.min(x + w - 1.2, px + 0.12), y: hit ? py - 0.36 : py + 0.06, w: 1.1, h: 0.26, fill: 'F03A6B', inset: 0.05, valign: 'middle', paras: [{ text: opt.pinLabel, size: 8.5, b: true, color: C.white }] });
   }
   slide.els.push({ t: 'text', x: x, y: y + h, w: w, h: 0.22, inset: 0.02, paras: [{ text: (opt.caption ? opt.caption + ' · ' : '') + map.credit, size: 7.5, color: C.faint }] });
   return y + h + 0.22;
@@ -181,7 +182,7 @@ function slides(st, opts) {
   var ctx = { slides: [], n: 0, brand: brand, day: day(st.at) };
   var b = dec(st, 'bess'), c = dec(st, 'compute'), t = dec(st, 'together'), F = st.facts, D = designOf(st), ramp = rampOf(st, D), maps = st.maps || {};
   var place = [st.site.city, st.site.county ? String(st.site.county).replace(/\s+County$/i, '') + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || 'The site';
-  var s, y;
+  var s, y, noFit = st.recommendation.noFit === true, held = noFit ? 'Only if the lot is settled: no enclosure fits it as read.' : '';
 
   /* 1. cover */
   dark(ctx, [{ text: addr, size: 30, gap: 0.12 }, { text: 'Feasibility 1: go / no-go presentation', size: 16, gap: 0.04 }, { text: st.subtitle, size: 12, b: false, color: 'C9CCD1', gap: 0.3 },
@@ -261,7 +262,7 @@ function slides(st, opts) {
   y = heading(s, 0.36, y, 6.2, 'Typology strategy and recommendation');
   block(s, 0.36, y, 6.2, [
     best ? 'The largest typology the published capacity carries: ' + best.label + '.' : freeLoad == null ? 'The load side of the circuit was not read, so no typology can be recommended yet.' : 'The published capacity carries no data-centre typology: this is a battery site.',
-    c.unitItKw ? 'Recommended: one unit of ' + n0(c.unitItKw) + ' kW of IT on the existing circuit' + (D.key === 'together' && D.computeItKw !== c.unitItKw ? ' alone, or ' + n0(D.computeItKw) + ' kW of IT beside the battery, which comes first' : '') + '. A distributed, edge-of-grid unit on power that is already built, not a campus.' : 'Compute: ' + c.words + '.',
+    c.unitItKw ? 'Recommended: one unit of ' + n0(c.unitItKw) + ' kW of IT on the existing circuit' + (D.key === 'together' && D.computeItKw !== c.unitItKw ? ' alone, or ' + n0(D.computeItKw) + ' kW of IT beside the battery, which comes first' : '') + '.' + (c.noFit ? ' On the circuit only: no unit fits the lot as read.' : '') + ' A distributed, edge-of-grid unit on power that is already built, not a campus.' : 'Compute: ' + c.words + '.',
     'The thresholds are this study\'s screening rule, on the utility\'s published figure. A service upgrade moves a site up the table; the utility\'s study says what one costs and when.'], 9.5);
   y = 1.16 + 0.32 + 4 * 0.42 + 0.14; y = heading(s, 6.77, y, 6.2, 'Market interest');
   block(s, 6.77, y, 6.2, st.regional.market.concat([F.fiber ? 'Fiber outlook: ' + F.fiber.verdict + (F.fiber.carriers.length ? ' (' + F.fiber.carriers.slice(0, 4).join(', ') + ')' : '') + '. Reported, not confirmed.' : 'Fiber was not read.',
@@ -286,7 +287,7 @@ function slides(st, opts) {
   /* 14. what is possible */
   s = light(ctx, 'What Is Possible: Basis of Design');
   labelTable(s, 0.36, 1.16, 12.61, 2.3, [
-    { label: 'Battery storage (primary)', paras: bullets([b.words + '. ' + b.reasons.join(' ')].concat(on(b) ? ['Carried forward: ' + (D.key === 'compute' ? 'none; the battery is a no-go here' : batteryWords(D) || 'not sized') + '.', 'Chemistry, enclosure, inverter and the fire-code separation are the maker\'s submittal: ' + TODO_LC + ' with the EPC.'] : [])) },
+    { label: 'Battery storage (primary)', paras: bullets([b.words + '. ' + b.reasons.join(' ')].concat(on(b) ? ['Carried forward: ' + (D.key === 'compute' ? 'none; the battery is a no-go on this lot' : batteryWords(D) || 'not sized') + '.' + (held ? ' ' + held : ''), 'Chemistry, enclosure, inverter and the fire-code separation are the maker\'s submittal: ' + TODO_LC + ' with the EPC.'] : [])) },
     { label: 'Compute', paras: bullets([c.words + '. ' + c.reasons.join(' ')].concat(c.unitItKw ? ['Units considered: ' + st.floors.podsItKw.map(n0).join(', ') + ' kW of IT, air-cooled, PUE ' + st.floors.pue + ' as a conservative figure.', 'Chip, density and cooling are the unit maker\'s sheet: ' + TODO_LC + '.'] : [])) },
     { label: 'Battery and compute together', paras: bullets([t.words + '. ' + t.reasons.join(' ')]) },
     { label: 'On-site generation', paras: bullets([F.gasRead ? (F.gas && F.gas.length ? 'Natural gas: the nearest mapped pipeline is ' + F.gas[0].mi + ' mi away; see the Power Story.' : 'Natural gas: no pipeline is mapped near the site; see the Power Story.') : 'Natural gas was not read.', 'Solar on the roof or the lot is not sized in this study: ' + TODO_LC + ' if the host wants it.']) },
@@ -310,18 +311,18 @@ function slides(st, opts) {
   s = light(ctx, 'Monetisation Model and Off-ramps');
   y = heading(s, 0.36, 1.2, 6.2, 'The model this study recommends');
   block(s, 0.36, y, 6.2, [
-    D.key === 'compute' ? 'A compute-only site: the battery, the primary case, is a no-go on this circuit.' : D.key === 'none' ? 'No model is recommended: ' + st.recommendation.text : 'Own and operate the battery on the host\'s pad under the site host agreement, enrolled in the ' + st.program.name + ' program. Its revenue is the program\'s; its tax benefits are the tax model\'s (a step on the site\'s pipeline).',
+    (held ? held + ' Then: ' : '') + (D.key === 'compute' ? 'A compute-only site: the battery, the primary case, is a no-go on this lot.' : D.key === 'none' ? 'No model is recommended: ' + st.recommendation.text : 'Own and operate the battery on the host\'s pad under the site host agreement, enrolled in the ' + st.program.name + ' program. Its revenue is the program\'s; its tax benefits are the tax model\'s (a step on the site\'s pipeline).'),
     D.computeItKw != null ? 'Lease the compute capacity (' + n0(D.computeItKw) + ' kW of IT) to an offtaker under contract. Contracted capacity, not spot, is what a lender reads.' : 'Compute is not in the recommended case.',
     'The battery and the compute unit are separate assets with separate customers on the one site: either can proceed, be financed or be sold without the other.',
     TODO + ': the revenue per kW, the pro forma and the capital stack. No revenue figure is stated in this deck because none has been read.'], 10);
   y = heading(s, 6.77, 1.2, 6.2, 'Off-ramps', C.red);
-  block(s, 6.77, y, 6.2, [
+  block(s, 6.77, y, 6.2, (noFit ? ['The lot is confirmed and no enclosure fits it: stop before anything else is spent.'] : []).concat([
     'The utility confirms less than the floor (' + kw(st.floors.bessKw) + ' for the battery): stop before any interconnection fee is paid.',
     'No carrier quotes fiber: drop compute and carry the battery alone.',
     'The planning department answers that the use is not permitted and no variance is practical: stop.',
     'The host does not sign the site host agreement: stop; the diligence stays in the data room.',
     'At notice to proceed: build, or sell the permitted, approved site.',
-    'Each off-ramp sits at the end of a tranche (see Next Steps), so no tranche is spent before the answer that justifies it.'], 10);
+    'Each off-ramp sits at the end of a tranche (see Next Steps), so no tranche is spent before the answer that justifies it.']), 10);
 
   /* ── POWER STORY ── */
   dark(ctx, [{ text: 'Power Story', size: 30 }, { text: 'What the grid shows, what is possible, and the load ramp for the utility', size: 13, b: false, color: 'C9CCD1' }]);
@@ -336,12 +337,12 @@ function slides(st, opts) {
   var pw = st.infra[0];
   y = heading(s, 0.36, 2.32, 6.2, 'The reading'); block(s, 0.36, y, 6.2, pw.points, 9.5);
   y = heading(s, 6.77, 2.32, 6.2, brand + ' recommendations');
-  block(s, 6.77, y, 6.2, [
+  block(s, 6.77, y, 6.2, (noFit ? [st.recommendation.ask] : []).concat([
     'File the owner\'s letter of authorization and ask ' + (F.utility || 'the utility') + ' for a pre-application report on this circuit: it turns a published figure into the utility\'s own.',
     D.batteryKw != null ? 'Apply for the battery first (' + batteryWords(D) + '): it is the primary case and the smaller ask.' : 'Do not apply until the circuit\'s free capacity is read.',
     D.computeMeterKw != null ? 'Name the compute load (' + kw(D.computeMeterKw) + ' at the meter) in the same conversation, so the utility studies the site once.' : 'Leave compute out of the application.',
     'Ask what the next service size up would cost and how long it takes: it is the difference between this site\'s typology and the next.',
-    'Collect the meter photo, the one-line and twelve months of bills from the host before the application.'], 9.5);
+    'Collect the meter photo, the one-line and twelve months of bills from the host before the application.']), 9.5);
   note(s, 0.36, 6.3, 12.61, 'Capacity is ' + (F.capacityFrom || 'not read') + '. Published and screened, never confirmed: the utility confirms how much power, and by when. Its study is unlikely to be in hand inside a Feasibility 1.');
 
   /* 19. natural gas */
@@ -373,18 +374,19 @@ function slides(st, opts) {
     });
     if (ramp.freeKw) { var fy = cy + ch - ramp.freeKw / top * ch; s.els.push({ t: 'line', x1: cx, y1: fy, x2: cx + cw, y2: fy, color: C.red, w: 1.25, dash: true }); s.els.push({ t: 'text', x: cx + cw + 0.08, y: fy - 0.13, w: 3.0, h: 0.26, inset: 0, paras: [{ text: 'Published free load: ' + kw(ramp.freeKw), size: 9, b: true, color: C.red }] }); }
   }
-  note(s, 0.36, 6.3, 12.61, 'The ramp matches the capacity identified on the test fit. Weeks are planning assumptions from a go decision, for the application\'s requested in-service dates; the utility\'s study sets the real ones.');
+  note(s, 0.36, 6.3, 12.61, (held ? held + ' ' : '') + 'The ramp matches the capacity identified on the test fit. Weeks are planning assumptions from a go decision, for the application\'s requested in-service dates; the utility\'s study sets the real ones.');
 
   /* ── SCHEDULE ── */
   dark(ctx, [{ text: 'Preliminary Development Schedule', size: 30 }, { text: 'The permitting plan and sequence, and the path to power', size: 13, b: false, color: 'C9CCD1' }]);
 
   /* 22. permitting */
   s = light(ctx, 'Permitting Plan and Sequence', place);
-  var ahj = sec(st, 'ahj'), prm = (F.permits || []).slice(0, 5).map(function (o) { return o.label + ': ' + o.need; });
+  /* who the authority is, and how sure that is, in the review's own words: one answer, never a second one here */
+  var ahjRow = st.review.filter(function (r) { return r.label === 'AHJ(s)'; })[0], ahj = sec(st, 'ahj'), prm = (F.permits || []).slice(0, 5).map(function (o) { return o.label + ': ' + o.need; });
   labelTable(s, 0.36, 1.16, 12.61, 2.3, [
-    { label: 'Authorities', paras: [{ text: st.review.filter(function (r) { return r.label === 'AHJ(s)'; })[0].value }, { text: 'The parcel record does not say whether the lot is incorporated: the first call settles which department is the authority.', color: C.mute }] },
+    { label: 'Authorities', paras: [{ text: ahjRow.value }, { text: ahjRow.note, color: C.mute }] },
     { label: 'Zoning today', paras: [{ text: (F.zoning || 'Not read') + '. Whether a battery or a compute unit is a permitted use there is the planning department\'s written answer.' }] },
-    { label: 'Reported measures', paras: bullets(ahj.rows.filter(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }).map(function (r) { var nt = r.note && r.note.length > 170 ? r.note.slice(0, 168).replace(/\s+\S*$/, '') + '…' : r.note; return r.label.replace('Reported ', '') + ': ' + r.value + (nt ? '. ' + nt : ''); }).slice(0, 4).concat(ahj.rows.some(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }) ? [] : ['The zoning and legislation tracker holds nothing read for this place.'])) },
+    { label: 'Reported measures', paras: bullets(ahj.rows.filter(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }).map(function (r) { var nt = r.note && r.note.length > 170 ? r.note.slice(0, 168).replace(/\s+\S*$/, '') + '…' : r.note; return r.label.replace('Reported l', 'L').replace('Reported s', 'S') + ': ' + r.value + (nt ? '. ' + nt : ''); }).slice(0, 4).concat(ahj.rows.some(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }) ? [] : ['The zoning and legislation tracker holds nothing read for this place.'])) },
     { label: 'Sequence', paras: ['1. Zoning verification letter from the planning department (use, setbacks, screening).', '2. If the use is not by right: a special or conditional use, or a variance, with its hearing.', '3. Fire: the battery\'s code review with the fire marshal, on the maker\'s test data.', '4. Building and electrical permits on the stamped drawings.', '5. The utility\'s interconnection approval, in parallel from step 1.', '6. Inspections, the utility\'s witness test and permission to operate.'] },
     { label: 'Still to produce', paras: prm.length ? bullets(prm) : bullets(['The checklists in the appendix list every open item.']) }], { size: 9, maxH: 5.8, minRow: 0.4 });
 
@@ -404,7 +406,7 @@ function slides(st, opts) {
     D.computeItKw != null ? 'Last kW ready for service: the compute unit, weeks ' + rc.from + ' to ' + rc.to + '.' : 'Last kW ready for service: the battery\'s own date; no compute unit is carried forward.',
     'The path to power runs through the utility: its pre-application report, then its interconnection study and approval. Those two bars set every date after them.',
     'The site\'s pipeline tracks the same path in ' + PIPE.STEPS.length + ' steps, from "' + PIPE.STEPS[0].label + '" to "' + PIPE.STEPS[PIPE.STEPS.length - 1].label + '".'], 9.5);
-  note(s, 0.36, 6.3, 12.61, 'Every bar is a planning assumption for the team to edit. The utility\'s and the authority\'s own dates replace them as they arrive; none is a commitment.');
+  note(s, 0.36, 6.3, 12.61, (held ? held + ' ' : '') + 'Every bar is a planning assumption for the team to edit. The utility\'s and the authority\'s own dates replace them as they arrive; none is a commitment.');
 
   /* ── GO / NO-GO ── */
   dark(ctx, [{ text: 'Go / No-go', size: 30 }, { text: 'The business case, the next steps and the data room', size: 13, b: false, color: 'C9CCD1' }]);

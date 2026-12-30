@@ -216,6 +216,42 @@ ok('an everyday deck is unchanged', /FREE FOR STORAGE/.test(all) && /"FREE FOR N
 var nogo = DK.slides(F.compose({ level: 1, card: { state: 'OH', circuit: { freeKw: 50 } } }), {});
 ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && DK.slides(F.compose({ level: 1, card: {} }), {}).slides.length >= 20 && /No load ramp/.test(JSON.stringify(nogo)));
 
+/* 4e. THE LOT COMES BEFORE THE CIRCUIT (2026-12-30, 6100 S King Dr: "take the site on for the battery", in green, on a lot with no clear ground) */
+function lotStudy(level, parcel, space, card, atlas) {
+  return F.compose({ level: level, now: '2026-12-30T00:00:00Z', card: Object.assign({ state: 'IL', address: '6100 S King Dr, Chicago, IL', lat: 41.78, lon: -87.61, size: { kw: 560, kwh: 2240 } }, card), screen: comedScreen({ loadKw: 950, genKw: 0, storageKw: 0, queuedKw: 0 }),
+    parcel: Object.assign({ ok: true, acres: 0.27 }, parcel), space: space, atlas: atlas || { radiusKm: 25, lines: [{ voltageKv: 138, distanceKm: 6.4 }], pipelines: [], gasBackup: null } });
+}
+var NOROOM = { ok: true, lotSqFt: 11620, buildings: { read: true, count: 1, sqFt: 9356 }, clear: { sqFt: 0, rect: null }, setbackFt: 10, buildingClearFt: 10, padFt: { w: 60, d: 50 }, fits: false };
+[0, 1].forEach(function (lv) {
+  var nf = lotStudy(lv, { nearest: true, nearestFt: 40 }, NOROOM), js = JSON.stringify([nf.decisions.map(function (d) { return [d.decision, d.words]; }), nf.recommendation, nf.summary]);
+  ok('level ' + lv + ': no enclosure on an unsettled lot holds all three cases and leads the answer', nf.decisions.every(function (d) { return d.decision === 'hold' && d.noFit && /no enclosure fits the lot as read/.test(d.words) && /^No 20 × 8 ft enclosure fits/.test(d.reasons[0]); }) &&
+    nf.recommendation.decision === 'hold' && /^No 20 × 8 ft/.test(nf.recommendation.text) && /Confirm which lot/.test(nf.recommendation.text) && !/Take the site on/.test(js) && /^No 20 × 8 ft/.test(nf.summary.challenges[0]), js.slice(0, 900));
+  ok('level ' + lv + ': the test fit never states a size without it', nf.testfit.totals.every(function (x) { return /no enclosure fits the lot as read/.test(x); }), nf.testfit.totals);
+  var ng = lotStudy(lv, {}, NOROOM, { size: { kw: 2000, kwh: 10000 }, circuit: null });
+  ok('level ' + lv + ': no enclosure on a lot read whole is the no-go, for compute with no room as well', ng.qualification.verdict.key === 'no-go' && (ng.decisions.every(function (d) { return d.decision === 'no-go'; }) && ng.recommendation.decision === 'no-go' && /^No 20 × 8 ft/.test(ng.recommendation.text)) && ng.summary.challenges.filter(function (x) { return /^No 20 × 8 ft/.test(x); }).length === 1, [ng.qualification.verdict.key, ng.summary.challenges]);
+});
+var nfs = lotStudy(1, { nearest: true, nearestFt: 40 }, NOROOM), nfd = DK.slides(nfs, { brand: 'Test Capital' }), nfj = JSON.stringify(nfd);
+ok('the deck says it on the go / no-go, the model, the off-ramps, the ramp and the schedule', !/Take the site on/.test(nfj) && !/Go to Feasibility 2, with conditions/.test(nfj) && (nfj.match(/Only if the lot is settled: no enclosure fits it as read/g) || []).length >= 4 && /The lot is confirmed and no enclosure fits it: stop/.test(nfj));
+ok('and still carries the design, so the team has a draft to settle', /Phase 2/.test(nfj) && DK.designOf(nfs).batteryKw === 560);
+ok('a lot not measured is said on the battery', /The lot was not measured, so whether a battery fits is not known yet/.test(dec(s1, 'bess').conditions.join(' ')));
+/* the checklists take what the study read */
+function ckItem(st, key, label) { var o = null; dec(st, key).checklist.sections.forEach(function (x) { x.items.forEach(function (i) { if (i.label === label) o = i; }); }); return o || {}; }
+ok('the checklists carry the line, the utility\'s figure and the gas this study read', ckItem(nfs, 'bess', 'Transmission proximity & class').status === 'conditional' && /950 kW load/.test(ckItem(nfs, 'bess', 'Hosting capacity / feeder headroom').value) && /950 kW published/.test(ckItem(nfs, 'compute', 'Utility capacity vs facility load').value) &&
+  ckItem(nfs, 'compute', 'Gas supply for on-site / bridge generation').status !== 'unknown', [ckItem(nfs, 'bess', 'Hosting capacity / feeder headroom'), ckItem(nfs, 'compute', 'Utility capacity vs facility load')]);
+ok('what was not read is still not read', ckItem(F.compose({ level: 1, card: {} }), 'bess', 'Transmission proximity & class').status === 'unknown' && ckItem(F.compose({ level: 1, card: {} }), 'compute', 'Gas supply for on-site / bridge generation').status === 'unknown');
+ok('no checklist line points at a page or the platform', !/link in Available|link above|the platform/.test(nfj + all));
+/* who the authority is: one answer in the deck */
+var city = F.compose({ level: 1, card: { state: 'IL', address: 'x' }, vicinity: { jurisdiction: { status: 'read', type: 'municipality', name: 'Chicago', place: { name: 'Chicago' }, county: { name: 'Cook County', fips: '17031' }, state: 'IL' } } }), cityJs = JSON.stringify(DK.slides(city, {}));
+ok('a lot whose authority was read never says it is unknown', city.qualification.jurisdiction.read === true && cityJs.indexOf(city.qualification.jurisdiction.words) > 0 && !/does not say whether the lot is incorporated/.test(cityJs), city.qualification.jurisdiction);
+ok('a Feasibility 1 never calls itself a Feasibility 0', !/in a Feasibility 0/.test(nfj + cityJs + all));
+/* type and height: a table's words are the table's own size, and it stands above the footer */
+[deck, nfd].forEach(function (dk, k) {
+  var bad = [], tall = [];
+  dk.slides.forEach(function (sl, i) { sl.els.forEach(function (x) { if (x.t !== 'table') return; var h = 0;
+    x.rows.forEach(function (r) { h += r.h || x.rowH || 0.3; r.forEach(function (c) { (c && c.paras || []).forEach(function (p) { if ('size' in p && !p.size) bad.push(i + 1); }); }); }); if (x.y + h > 7.08) tall.push(i + 1); }); });
+  ok('deck ' + k + ': no bullet falls back to the writer\'s own size, and no table reaches the footer', !bad.length && !tall.length, { bad: bad, tall: tall });
+});
+
 /* 5. the door: gathers at the point, a part that fails is said and never fails the study */
 (async function () {
   /* the door loads the shared auth module, which loads the Firebase SDK: this test reads no database, so a blank stands in where the SDK is not installed */

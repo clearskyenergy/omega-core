@@ -10675,7 +10675,7 @@ function studiesList(list){
   if(!(s.studies||[]).length && !(s.running||[]).length) list.appendChild(officeH('p','landEmpty','No study on file yet.'));
   (s.studies||[]).forEach(x=>{
     const c=officeH('div','landStudy'); c.dataset.study=x.id;
-    const h=officeH('h5',null,(x.address||x.id)+' '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
+    const h=officeH('h5',null,(x.address||x.id)+' '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':/^(hold|verify)$/.test(x.decision||'')?' warn':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
     c.appendChild(officeH('p','landNote',[x.title,x.at?sStamp(x.at):'',x.gaps?x.gaps+' thing'+(x.gaps===1?'':'s')+' not read or still to close':''].filter(Boolean).join(' · ')));
     if(x.text) c.appendChild(officeH('p',null,x.text));
     /* a case is a line of its own only when its verdict differs from the study's, which the chip already says */
@@ -11012,7 +11012,7 @@ function coleFiles(box,o){
   const st=studyFor(o.address), run=(landStudies&&landStudies.running||[]).filter(j=>j.status==='running'&&addrKey(j.address)===addrKey(o.address));
   run.forEach(j=>box.appendChild(officeH('p','landNote','Feasibility report: running… started '+sStamp(j.startedAt))));
   if(st.length){ const x=st[0], c=officeH('div','landStudy'); c.dataset.cole='study';
-    const h=officeH('h5',null,'Feasibility report '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
+    const h=officeH('h5',null,'Feasibility report '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':/^(hold|verify)$/.test(x.decision||'')?' warn':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
     c.appendChild(officeH('p','landNote',[x.at?sStamp(x.at):'',x.desk==='land'?'asked for from Land':'',x.gaps?x.gaps+' thing'+(x.gaps===1?'':'s')+' not read or still to close':''].filter(Boolean).join(' · ')));
     const r=officeH('div','landRow'), show=officeH('button','landBtn',x.deck?'Show the deck in Finder':'Show the memo in Finder'), sm=officeH('span','landMsg'); show.type='button';
     show.addEventListener('click',async()=>{ show.disabled=true; try{ const a=await brainAsk('/devco/reveal',{id:x.id}); sm.className='landMsg ok'; sm.textContent='Shown in Finder: '+a.shown; }catch(e){ sm.className='landMsg'; sm.textContent='Not shown: '+e.message; } show.disabled=false; });
