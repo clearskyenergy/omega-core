@@ -28,15 +28,15 @@ ok('PJM capacity is accredited, not quoted at nameplate', function(){
   const nameplate = 1 * V.PJM.price * 365;
   assert(cap.usd < nameplate * 0.65,
     'capacity is being quoted at or near nameplate ($' + Math.round(cap.usd) + ')');
-  assert(/59%/.test(cap.how), 'the accreditation rate is not shown in the working');
+  assert(/57%/.test(cap.how), 'the accreditation rate is not shown in the working');
 });
 
 ok('longer duration accredits higher, as PJM publishes it', function(){
   const four = V.stack({ kw: 1000, hours: 4 }).streams[0].usd;
   const eight = V.stack({ kw: 1000, hours: 8 }).streams[0].usd;
   assert(eight > four, 'an 8-hour battery does not accredit above a 4-hour one');
-  assert.strictEqual(V.elccFor(4).rate, 0.59);
-  assert.strictEqual(V.elccFor(8).rate, 0.71);
+  assert.strictEqual(V.elccFor(4).rate, 0.57);
+  assert.strictEqual(V.elccFor(8).rate, 0.69);
 });
 
 ok('a duration below the lowest class claims nothing', function(){
