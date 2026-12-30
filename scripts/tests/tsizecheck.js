@@ -41,6 +41,18 @@ var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to 
   eq(codes(C.judge({ kw: 100, fit: F3 }, read([ON]))), ['under'], 'and less than fits');
   eq(codes(C.judge({ kw: 187.5, fit: { cabinets: 3 } }, read([ON]))), ['fit-incomplete'], 'a count with no measurement behind it');
 
+  /* 2b front of the meter: the best line both ways, not the one that takes the most (Thomas, 2026-12-30) */
+  var BOTH = line('ZZ5', 'FF5', 260, 400, box(100, -50, 300, 50)), QD = line('ZZ6', 'FF6', 270, 300, box(100, -50, 300, 50), 200);
+  r = C.judge({ kw: 260, kwh: 1040, meter: 'Front-of-the-Meter (FTM)' }, read([ON, BOTH, QD]));
+  eq([r.status, r.sizedOn.line, r.limit, r.options], ['clear', 'ZZ5', 260, []], 'the lower of in and out picks the line, less what is queued');
+  eq(codes(C.judge({ kw: 280, meter: 'FTM' }, read([ON, BOTH]))), ['over'], 'the biggest line in is no size when it lets nothing out');
+  eq(codes(C.judge({ kw: 280, kwh: 1120, meter: 'FOM' }, read([ON]))), ['no-export', 'over'], 'no export on the lot, no front-of-meter size');
+  eq(codes(C.judge({ meter: 'FTM' }, read([ON]))), ['no-export'], 'and none is asked for');
+  eq(codes(C.judge({ kw: 90, kwh: 360, meter: 'FTM' }, read([line('ZZ7', '', 500, 290, ON.geometry.rings, 200)]))), [], 'the queue comes off the export');
+  eq(C.optionWords(C.judge({ kw: 260, meter: 'FTM' }, read([BOTH, line('ZZ8', '', 900, 800, NEAR.geometry.rings)]))), ['BIGGER OPTION: ZZ8 carries 800 kW both ways, about 340 ft from the lot. Using it needs ComEd to approve it and extend it.'], 'a bigger line near the lot is still said');
+  r = C.shared([C.judge({ id: 'A', kw: 200, meter: 'FTM' }, read([BOTH])), C.judge({ id: 'B', kw: 200, meter: 'FTM' }, read([BOTH]))]);
+  ok(codes(r[0]).indexOf('shared-over') >= 0, 'two sites on one line share what it carries both ways');
+
   /* 3 a person's decision clears it, whole, and the documents\' warnings come with it */
   r = C.judge({ id: 'S1', kw: 1500, kwh: 6000, decision: DEC }, read([ON, NEAR]));
   eq([r.status, r.sizedOn.line], ['clear', 'ZZ2'], 'decided, by the alias in any case');
@@ -48,6 +60,9 @@ var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to 
   eq(codes(C.judge({ kw: 1500, decision: { line: 'FF2' } }, read([ON, NEAR]))), ['decision-incomplete'], 'who, when and why');
   eq(codes(C.judge({ kw: 1500, decision: { line: 'FF9', by: 'a', date: 'b', note: 'c' } }, read([ON, NEAR]))), ['decided-line-missing'], 'a line ComEd does not publish there');
   eq(codes(C.judge({ kw: 1600, decision: DEC }, read([ON, NEAR]))), ['over'], 'a decision is no licence past the line');
+
+  eq(codes(C.judge({ kw: 280, kwh: 1120, decision: DEC }, read([ON, NEAR]))), ['under'], 'the old small size is not excused by a decision to use the bigger line');
+  eq(codes(C.judge({ kw: 280, kwh: 1120, decision: Object.assign({ kw: 280 }, DEC) }, read([ON, NEAR]))), [], 'a smaller size stands only when the decision names it');
 
   /* 4 sizes, energy, blanks */
   eq(codes(C.judge({ kw: 200 }, read([ON]))), ['under'], 'under the lot\'s line needs a reason');
@@ -70,6 +85,18 @@ var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to 
   ok(/does not state 1,500 kW or 6,000 kWh/.test(C.judgeText(row, 'a', 'a 280 kW / 1,120 kWh battery')), 'the old size is caught');
   ok(/6,000 kWh/.test(C.judgeText(row, 'a', '1,500 kW and 1,120 kWh')), 'half changed is caught');
   ok(C.judgeText(row, 'a', '') !== '', 'an unread document is never a pass');
+
+  ok(/states 1,120 kWh more often than 6,000 kWh/.test(C.judgeText(row, 'a', '280 kW / 1,120 kWh. 1,120 kWh. The most it could be is 1,500 kW / 6,000 kWh')), 'a study built on the old size that names the right one once');
+  eq(C.judgeText(row, 'a', '1,500 kW / 6,000 kWh in cabinets of 250 kWh, 250 kWh. Was 1,120 kWh.'), '', 'a cabinet\'s size and one mention of the old one are fine');
+
+  /* 6b Site Finder's export beside it */
+  var SF = [['address', 'pin', 'circuit', 'feeder_alias', 'load_capacity_kw'], ['5 E 1ST ST', '', 'ZZ1', 'FF1', '280'], ['9 W 2nd St', '', 'ZZ2', 'FF2', '1500'], ['77 Other Rd', '11-11-111-003-0000', 'ZZ9', 'FF9', '700'], ['1 Nowhere Ln', '', 'ZZ8', '', '90']];
+  var ss = [{ id: 'A', address: '5 & 7 E 1st St, X, IL 1', kw: 280 }, { id: 'B', address: '9 W 2nd St, X', kw: 280 }, { id: 'C', address: '1 Main St', pins: ['11-11-111-003-0000'], kw: 280 }], rr = ss.map(function (x) { return C.judge(x, read([ON, NEAR])); });
+  eq(C.siteFinder(rr, ss, SF), ['1 Nowhere Ln (90 kW on ZZ8)'], 'a starred site the list does not hold is named');
+  eq([rr[0].differs, rr[1].differs.length, rr[2].differs.length], [undefined, 1, 1], 'the same figure is quiet; a different one is said, matched by street or by parcel');
+  ok(/1,500 kW on ZZ2.*ZZ2 \(FF2\) about 340 ft away at 1,500 kW/.test(rr[1].differs[0]) && /publishes no such line/.test(rr[2].differs[0]), rr[1].differs[0]);
+  ok(C.markdown([rr[1]], 'now').indexOf('SITE FINDER DIFFERS') < C.markdown([rr[1]], 'now').indexOf('BIGGER OPTION'), 'and first');
+  assert.throws(function () { C.siteFinder([], [], [['a']]); }, /not a Site Finder export/); n++;
 
   /* 7 the script end to end */
   var eng = { pins: async function (p) { return { rings: LOT, found: p.filter(function (x) { return x !== '11-11-111-999-0000'; }) }; }, comed: async function () { return { features: [ON, NEAR] }; }, point: async function () { throw new Error('the address did not resolve to the property itself'); } };

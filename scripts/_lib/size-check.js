@@ -22,9 +22,19 @@
      * and every line near the lot (or on it) that takes at least one more
        cabinet (62.5 kW) is an OPTION, said FIRST with how far it is: that is
        the thing nobody was told.
+     * FRONT OF THE METER (Thomas, 2026-12-30: "we should be finding the best
+       feeder to connect to for the FOM and on that parcel"): the battery sells
+       to the grid, so it must charge AND export. The size is the most any one
+       line on the lot carries BOTH ways: the lower of its net load and its net
+       generation less what is queued ahead. The line that takes the most is
+       not the best line when it lets nothing out; with no export on the lot
+       there is no front-of-meter size, and the check stops.
    A site is `clear`, or it is `stop` with the reason in words. The one thing
    that clears another size is a DECISION a person made and the site's record
-   carries: { line, by, date, note }. This file never makes that decision,
+   carries: { line, by, date, note }. A decision on a line sizes the site to
+   that line; a smaller size stands only when the decision names it too (kw).
+   (A site at its old small size once read clear, because the decision to bring
+   the bigger line in excused it.) This file never makes that decision,
    never changes a size, and never cuts one to a guess of the host's load.
 
    ComEd draws each line as an area 150 ft either side of it (BUFF_DIST). The
@@ -55,17 +65,22 @@ function lines(lot, features) {
 function name(l) { return l.line + (l.alias ? ' (' + l.alias + ')' : ''); }
 function same(l, id) { id = str(id).toUpperCase(); return !!id && (l.line.toUpperCase() === id || l.alias.toUpperCase() === id); }
 
-/* site: { id, address, kw, kwh, hours, notSized, decision: { line, by, date, note } }
+function front(site) { return /front|\bf[to]m\b/i.test(str(site.meter)); }
+/* what one line carries: in, or for a front-of-meter battery the lower of in and what is left of out */
+function carries(l, ftm) { return !ftm ? l.load : l.load == null ? null : Math.max(0, Math.min(l.load, (l.generation || 0) - (l.queue || 0))); }
+
+/* site: { id, address, meter, kw, kwh, hours, notSized, decision: { line, by, date, note } }
    read: { ok, lot, features, error, truncated } → { status, stops[], notes[], lines[], sizedOn } */
 function judge(site, read) {
-  var out = { id: str(site.id), address: str(site.address), kw: num(site.kw), kwh: num(site.kwh), status: 'stop', stops: [], options: [], notes: [], lines: [], sizedOn: null };
+  var out = { id: str(site.id), address: str(site.address), kw: num(site.kw), kwh: num(site.kwh), meter: front(site) ? 'FTM' : 'BTM', status: 'stop', stops: [], options: [], notes: [], lines: [], sizedOn: null };
   function stop(code, words) { out.stops.push({ code: code, words: words }); }
+  var ftm = out.meter === 'FTM', can = function (l) { return carries(l, ftm); }, does = ftm ? ' carries both ways' : ' takes';
   var d = site.decision && str(site.decision.line) ? site.decision : null, hours = num(site.hours) || 4;
   if (!read || !read.ok) { stop('not-read', (read && read.error) || 'ComEd was not read for this site.'); return out; }
   if (read.truncated) stop('part-read', 'ComEd cut its answer short, so a line may be missing.');
   out.lines = lines(read.lot, read.features);
   var on = out.lines.filter(function (l) { return l.onLot && l.load != null; }), chosen = null;
-  var best = on.slice().sort(function (a, b) { return (b.load - a.load) || ((b.generation || 0) - (a.generation || 0)); })[0] || null;
+  var best = on.slice().sort(function (a, b) { return (can(b) - can(a)) || (b.load - a.load) || ((b.generation || 0) - (a.generation || 0)); })[0] || null;
   var fit = site.fit && num(site.fit.cabinets) != null ? num(site.fit.cabinets) : null;
   if (d && str(d.line)) {
     chosen = out.lines.filter(function (l) { return same(l, d.line); })[0] || null;
@@ -74,24 +89,27 @@ function judge(site, read) {
   } else if (!best) stop('no-line', 'No ComEd line with a published figure covers this lot.');
   else chosen = best;
   /* what else is there: never a stop, always said first */
-  out.options = out.lines.filter(function (l) { return l !== chosen && l.load != null && l.load >= (chosen ? chosen.load : 0) + CABINET_KW; }).sort(function (a, b) { return b.load - a.load; });
+  out.options = out.lines.filter(function (l) { return l !== chosen && l.load != null && can(l) >= (chosen ? can(chosen) : 0) + CABINET_KW; }).sort(function (a, b) { return can(b) - can(a); });
   if (chosen) {
     out.sizedOn = chosen;
-    var most = fit != null && fit * CABINET_KW < chosen.load ? fit * CABINET_KW : chosen.load;
+    var cap = out.limit = can(chosen);
+    if (ftm && cap < CABINET_KW) stop('no-export', 'No line on the lot lets a front-of-meter battery discharge: ' + name(chosen) + ' publishes ' + kw(chosen.generation || 0) + ' out' + (chosen.queue > 0 ? ' with ' + kw(chosen.queue) + ' queued ahead' : '') + '. ComEd must approve export before a front-of-meter size is stated.');
+    var most = fit != null && fit * CABINET_KW < cap ? fit * CABINET_KW : cap;
     if (fit != null && !str(site.fit.note)) stop('fit-incomplete', 'The number of cabinets that fit needs how it was measured.');
     if (fit != null) out.notes.push(fit.toLocaleString('en-US') + ' cabinets fit (' + kw(fit * CABINET_KW) + '): ' + str(site.fit.note) + '.');
     else if (out.kw > 0) { out.fitOpen = Math.ceil(out.kw / CABINET_KW - 1e-9); out.notes.push('NOT CHECKED: whether ' + out.fitOpen.toLocaleString('en-US') + ' cabinets fit on the lot.'); }
     if (site.notSized) out.notes.push('No size is stated: ' + str(site.notSized));
-    else if (out.kw == null) stop('no-size', 'No size is stated. ' + name(chosen) + ' takes ' + kw(chosen.load) + '.');
-    else if (out.kw > chosen.load + TOL_KW) stop('over', 'The stated ' + kw(out.kw) + ' is more than ' + name(chosen) + ' takes (' + kw(chosen.load) + ').');
+    else if (out.kw == null) { if (!(ftm && cap < CABINET_KW)) stop('no-size', 'No size is stated. ' + name(chosen) + does + ' ' + kw(cap) + '.'); }
+    else if (out.kw > cap + TOL_KW) stop('over', 'The stated ' + kw(out.kw) + ' is more than ' + name(chosen) + does + ' (' + kw(cap) + ').');
     else if (out.kw > most + TOL_KW) stop('no-room', 'The stated ' + kw(out.kw) + ' needs ' + Math.ceil(out.kw / CABINET_KW - 1e-9) + ' cabinets and ' + fit + ' fit.');
     /* where room is the limit, a size within one cabinet of it is the limit */
-    else if (out.kw < most - (most < chosen.load ? CABINET_KW : TOL_KW)) {
-      if (d) out.notes.push('Sized under ' + name(chosen) + ' (' + kw(chosen.load) + '): ' + str(d.note));
-      else stop('under', 'The stated ' + kw(out.kw) + ' is less than the line it is sized on takes: ' + name(chosen) + ', ' + kw(chosen.load) + (most < chosen.load ? ', and ' + kw(most) + ' fits' : '') + '. Change the size, record why it is smaller, or check it with the sites that share the line.');
+    else if (out.kw < most - (most < cap ? CABINET_KW : TOL_KW)) {
+      if (d && num(d.kw) != null && Math.abs(num(d.kw) - out.kw) <= TOL_KW) out.notes.push('Sized under ' + name(chosen) + ' (' + kw(cap) + '): ' + str(d.note));
+      else stop('under', 'The stated ' + kw(out.kw) + ' is less than the line it is sized on' + does + ': ' + name(chosen) + ', ' + kw(cap) + (most < cap ? ', and ' + kw(most) + ' fits' : '') + '. Change the size, record the smaller size and why, or check it with the sites that share the line.');
     }
     if (!chosen.onLot) out.notes.push(name(chosen) + ' is not on the lot. It is about ' + chosen.ft + ' ft away and ComEd must approve it and extend it. Every document says so, and the extension is priced or said to be unpriced.');
-    if (!(chosen.generation > 0)) out.notes.push(name(chosen) + ' allows no export. The battery discharges only into the building, so the host\'s own peak load decides how much of it earns. Get the bills first.');
+    if (ftm) out.notes.push('Front of the meter on ' + name(chosen) + ': ' + kw(chosen.load) + ' in, ' + kw(chosen.generation || 0) + ' out. Both are ComEd\'s published estimates, not an approval.');
+    else if (!(chosen.generation > 0)) out.notes.push(name(chosen) + ' allows no export. The battery discharges only into the building, so the host\'s own peak load decides how much of it earns. Get the bills first.');
     else if (out.kw != null && chosen.generation < out.kw) out.notes.push('Export on ' + name(chosen) + ' is ' + kw(chosen.generation) + ', less than the battery. The rest needs host load.');
     if (chosen.queue > 0) out.notes.push(kw(chosen.queue) + ' of generation is queued on ' + name(chosen) + '.');
   }
@@ -105,14 +123,14 @@ function shared(rows) {
   var by = {};
   rows.forEach(function (r) { if (r.sizedOn && r.kw > 0) (by[r.sizedOn.line] = by[r.sizedOn.line] || []).push(r); });
   Object.keys(by).forEach(function (k) {
-    var g = by[k], sum = g.reduce(function (s, r) { return s + r.kw; }, 0), l = g[0].sizedOn;
+    var g = by[k], sum = g.reduce(function (s, r) { return s + r.kw; }, 0), l = g[0].sizedOn, cap = Math.min.apply(null, g.map(function (r) { return r.limit; }));
     if (g.length < 2) return;
     g.forEach(function (r) {
       var with_ = g.filter(function (o) { return o !== r; }).map(function (o) { return o.id || o.address; }).join(', ');
       /* a line split between sites and used in full is why each one is smaller than it */
-      if (Math.abs(sum - l.load) <= TOL_KW) { r.stops = r.stops.filter(function (s) { return s.code !== 'under'; }); r.status = r.stops.length ? 'stop' : 'clear'; }
-      if (sum > l.load + TOL_KW) { r.stops.push({ code: 'shared-over', words: name(l) + ' is shared with ' + with_ + '. Together they state ' + kw(sum) + ' and it takes ' + kw(l.load) + '.' }); r.status = 'stop'; }
-      else r.notes.push(name(l) + ' is shared with ' + with_ + ' (' + kw(sum) + ' of ' + kw(l.load) + ').');
+      if (Math.abs(sum - cap) <= TOL_KW) { r.stops = r.stops.filter(function (s) { return s.code !== 'under'; }); r.status = r.stops.length ? 'stop' : 'clear'; }
+      if (sum > cap + TOL_KW) { r.stops.push({ code: 'shared-over', words: name(l) + ' is shared with ' + with_ + '. Together they state ' + kw(sum) + ' and it carries ' + kw(cap) + '.' }); r.status = 'stop'; }
+      else r.notes.push(name(l) + ' is shared with ' + with_ + ' (' + kw(sum) + ' of ' + kw(cap) + ').');
     });
   });
   return rows;
@@ -129,12 +147,49 @@ function judgeText(row, file, text) {
   var miss = [];
   if (row.kw != null && !states(text, row.kw, 'W')) miss.push(kw(row.kw));
   if (row.kwh != null && !states(text, row.kwh, 'Wh')) miss.push(row.kwh.toLocaleString('en-US') + ' kWh');
-  return miss.length ? 'does not state ' + miss.join(' or ') : '';
+  if (miss.length) return 'does not state ' + miss.join(' or ');
+  /* a study built on another size may name the right one once, as an option: the size stated MOST is
+     the size it was built on. The 250 kWh of one cabinet is not a site's size. */
+  if (row.kwh != null) {
+    var by = {}, re = /(\d[\d,]*(?:\.\d+)?)\s*(k|M)Wh(?![a-z])/g, m, v, right = 0, top = null;
+    while ((m = re.exec(text))) {
+      v = Number(m[1].replace(/,/g, '')) * (m[2] === 'M' ? 1000 : 1);
+      if (Math.abs(v - row.kwh) <= Math.max(TOL_KW, row.kwh * 0.0005)) right++;
+      else if (v !== CABINET_KW * 4) by[v] = (by[v] || 0) + 1;
+    }
+    Object.keys(by).forEach(function (k) { if (top == null || by[k] > by[top]) top = k; });
+    if (top != null && by[top] > right) return 'states ' + Number(top).toLocaleString('en-US') + ' kWh more often than ' + row.kwh.toLocaleString('en-US') + ' kWh, so it was built on another size';
+  }
+  return '';
+}
+
+/* Site Finder's own export (its CSV, parsed) beside the checked rows. ComEd at the lot lines is the
+   authority; a difference is said FIRST, never averaged and never a stop by itself: a bigger line on the
+   lot already stops the site, and Site Finder has twice named a line that is not there. */
+function siteFinder(rows, sites, cells) {
+  var H = (cells[0] || []).map(function (h) { return str(h).toLowerCase(); }), at = function (r, k) { return str(r[H.indexOf(k)]); };
+  if (H.indexOf('address') < 0 || H.indexOf('load_capacity_kw') < 0) throw new Error('this is not a Site Finder export: no address or load_capacity_kw heading');
+  var skip = { n: 1, s: 1, e: 1, w: 1, north: 1, south: 1, east: 1, west: 1, st: 1, ave: 1, dr: 1, blvd: 1, hwy: 1, rd: 1, ln: 1, street: 1, avenue: 1, drive: 1, boulevard: 1, and: 1 };
+  function street(a) { var w = str(a).toLowerCase().split(',')[0].match(/[a-z0-9]+/g) || []; return { nums: w.filter(function (x) { return /^\d+$/.test(x); }), name: w.filter(function (x) { return !/^\d+$/.test(x) && !skip[x]; }).join(' ') }; }
+  var other = [];
+  cells.slice(1).forEach(function (r) {
+    var a = at(r, 'address'), s = street(a), load = num(at(r, 'load_capacity_kw')), pin = at(r, 'pin'), hit = -1;
+    if (!a) return;
+    sites.forEach(function (x, i) { var y = street(x.address); if (hit < 0 && ((pin && (x.pins || []).indexOf(pin) >= 0) || (y.name === s.name && y.nums.indexOf(s.nums[0]) >= 0))) hit = i; });
+    if (hit < 0) { other.push(a + (load != null ? ' (' + kw(load) + ' on ' + at(r, 'circuit') + ')' : '')); return; }
+    var row = rows[hit], c = row.sizedOn;
+    if (!c || load == null || Math.abs(load - c.load) <= TOL_KW) return;
+    var there = row.lines.filter(function (l) { return same(l, at(r, 'circuit')) || same(l, at(r, 'feeder_alias')); })[0];
+    (row.differs = row.differs || []).push('SITE FINDER DIFFERS at ' + a + ': ' + kw(load) + ' on ' + at(r, 'circuit') + '. This check reads ' + name(c) + ', ' + kw(c.load) + '. '
+      + (there ? 'ComEd publishes ' + name(there) + (there.onLot ? ' on this lot' : ' about ' + there.ft + ' ft away') + ' at ' + kw(there.load || 0) + '.' : 'ComEd publishes no such line on or near this lot.'));
+  });
+  return other;
 }
 
 /* the options, one sentence each, biggest first */
 function optionWords(r) {
   return (r.options || []).slice(0, 3).map(function (l) {
+    if (r.meter === 'FTM') return 'BIGGER OPTION: ' + name(l) + ' carries ' + kw(carries(l, true)) + ' both ways' + (l.onLot ? ' and is on the lot.' : ', about ' + l.ft + ' ft from the lot. Using it needs ComEd to approve it and extend it.');
     return 'BIGGER OPTION: ' + name(l) + ' takes ' + kw(l.load) + (l.onLot ? ' and is on the lot, but allows ' + (l.generation > 0 ? 'only ' + kw(l.generation) + ' of' : 'no') + ' export.' : ', about ' + l.ft + ' ft from the lot. Using it needs ComEd to approve it and extend it.');
   });
 }
@@ -164,7 +219,7 @@ function fromTracker(cells, decisions) {
   cells.forEach(function (r, i) { if (head < 0 && r.some(function (c) { return key(c) === 'siteid'; })) head = i; });
   if (head < 0) throw new Error('this is not the intake tracker: no Site ID heading');
   var H = cells[head].map(key), col = function (k) { var i; for (i = 0; i < H.length; i++) if (H[i].indexOf(k) === 0) return i; throw new Error('the tracker has no "' + k + '" column'); };
-  var c = { id: col('siteid'), street: col('streetaddress'), city: col('city'), state: col('state'), zip: col('zip'), map: col('parcel'), status: col('qualificationstatus'), utility: col('utility'), mw: col('plannedbatterypower'), hours: col('duration'), mwh: col('plannedbatteryenergy') };
+  var c = { id: col('siteid'), street: col('streetaddress'), city: col('city'), state: col('state'), zip: col('zip'), map: col('parcel'), status: col('qualificationstatus'), utility: col('utility'), meter: H.findIndex(function (h) { return h.indexOf('meterconfiguration') === 0; }), mw: col('plannedbatterypower'), hours: col('duration'), mwh: col('plannedbatteryenergy') };
   cells.slice(head + 1).forEach(function (r) {
     var g = function (k) { return String(r[c[k]] == null ? '' : r[c[k]]).trim(); }, u = g('utility');
     if (!g('street')) return;
@@ -175,18 +230,18 @@ function fromTracker(cells, decisions) {
     var hrs = num(g('hours')) || 4, dec = (g('mw').split('.')[1] || '').length;
     if (mw != null && mwh != null && Math.abs(mw - mwh / hrs) <= 0.5 * Math.pow(10, -dec) + 1e-9) mw = mwh / hrs;
     var dn = (decisions || {})[g('id')] || null;
-    sites.push({ id: g('id'), address: [g('street'), g('city'), (g('state') + ' ' + g('zip')).trim()].filter(Boolean).join(', '), pins: pinsIn(g('map')).length ? pinsIn(g('map')) : ((dn && dn.pins) || []), kw: k(mw), kwh: k(mwh), decision: dn && dn.line ? dn : null, fit: (dn && dn.fit) || null });
+    sites.push({ id: g('id'), address: [g('street'), g('city'), (g('state') + ' ' + g('zip')).trim()].filter(Boolean).join(', '), pins: pinsIn(g('map')).length ? pinsIn(g('map')) : ((dn && dn.pins) || []), meter: g('meter'), kw: k(mw), kwh: k(mwh), decision: dn && dn.line ? dn : null, fit: (dn && dn.fit) || null });
   });
   return { sites: sites, skipped: skipped };
 }
 function markdown(rows, at) {
   var stop = rows.filter(function (r) { return r.status === 'stop'; }), t = ['# ComEd size check', '', 'Read ' + at + ' at the county lot lines. ' + (rows.length - stop.length) + ' clear, ' + stop.length + ' stopped, ' + rows.filter(function (r) { return (r.options || []).length; }).length + ' with a bigger line to decide on.', '', 'A stopped site gets no study, drawing, underwriting or deck until its reason is closed.', ''];
   stop.concat(rows.filter(function (r) { return r.status === 'clear'; })).forEach(function (r) {
-    t.push('## ' + (r.status === 'stop' ? 'STOP' : 'CLEAR') + ' · ' + [r.id, r.address].filter(Boolean).join(' · ') + (r.kw != null ? ' · ' + kw(r.kw) + (r.kwh != null ? ' / ' + r.kwh.toLocaleString('en-US') + ' kWh' : '') : ''), '');
-    r.stops.forEach(function (s) { t.push('- **' + s.words + '**'); }); optionWords(r).forEach(function (s) { t.push('- **' + s + '**'); }); r.notes.forEach(function (s) { t.push('- ' + s); });
+    t.push('## ' + (r.status === 'stop' ? 'STOP' : 'CLEAR') + ' · ' + [r.id, r.address].filter(Boolean).join(' · ') + (r.kw != null ? ' · ' + kw(r.kw) + (r.kwh != null ? ' / ' + r.kwh.toLocaleString('en-US') + ' kWh' : '') : '') + (r.meter === 'FTM' ? ' · front of meter' : ''), '');
+    r.stops.forEach(function (s) { t.push('- **' + s.words + '**'); }); (r.differs || []).concat(optionWords(r)).forEach(function (s) { t.push('- **' + s + '**'); }); r.notes.forEach(function (s) { t.push('- ' + s); });
     if (r.lines.length) { t.push('', '| Line | In (kW) | Out (kW) | Queue (kW) | Where |', '|---|---|---|---|---|'); r.lines.slice(0, 12).forEach(function (l) { t.push('| ' + [name(l), l.load == null ? '–' : l.load.toLocaleString('en-US'), l.generation == null ? '–' : l.generation.toLocaleString('en-US'), l.queue == null ? '–' : l.queue.toLocaleString('en-US'), l.onLot ? 'on the lot' : 'about ' + l.ft + ' ft away'].join(' | ') + ' |'); }); }
     t.push('');
   });
   return t.join('\n');
 }
-module.exports = { NEAR_M: NEAR_M, lines: lines, judge: judge, shared: shared, judgeText: judgeText, pinsIn: pinsIn, fromTracker: fromTracker, optionWords: optionWords, markdown: markdown, num: num };
+module.exports = { NEAR_M: NEAR_M, lines: lines, carries: carries, judge: judge, shared: shared, judgeText: judgeText, pinsIn: pinsIn, fromTracker: fromTracker, optionWords: optionWords, siteFinder: siteFinder, markdown: markdown, num: num };

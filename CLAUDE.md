@@ -2766,7 +2766,9 @@ STOP (exit 2) before any study, drawing, underwriting or deck. The size is the
 LARGEST net load of any line on the lot, cut only by the cabinets that fit
 (`fit`, measured, or the package does not pass), x 4 h (Tommy, 2026-12-30:
 "raise them to max what bess we can put"); export is said and never picks a
-smaller line; an address's nearest lot is refused; a line near the lot that takes a cabinet more is a BIGGER OPTION,
+smaller line; a FRONT-OF-METER site is sized on the line that carries the most BOTH
+ways (net load, and net generation less the queue), and stops where the lot has
+no export (2026-12-30, "finding the best feeder ... for the FOM"); an address's nearest lot is refused; a line near the lot that takes a cabinet more is a BIGGER OPTION,
 said first, never the size until a person's recorded decision `{line, by, date,
 note}`; sites on one line share it once; `--files` holds every document to the
 checked size; `--tracker` reads the intake sheet's CSV. `feasibility-run.js`

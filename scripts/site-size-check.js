@@ -17,6 +17,8 @@
      "fit": { cabinets, note }, and "pins": [] for a row that names none.) No-Go rows and other
      utilities' sites are named and left out. --only SITE-1,SITE-2 checks just those rows.
    The documents built from it: --files "a.docx,b.pptx,c.xlsx" (or files[] on a site): each must state the checked size.
+   Front of the meter: --meter FTM (or "meter" on a site; the tracker's Meter Configuration says it by itself).
+   Site Finder's own figures beside ComEd's: --sitefinder clearsky-sites.csv (its Export); every difference is said first.
    --out <folder> writes the two files there; without it only the summary prints.
 
    The lot: a Cook County PIN is read off the county's parcel layer; anywhere
@@ -100,7 +102,8 @@ async function run(sites, opts, eng) {
       if (why) { rows[i].stops.push({ code: 'document', words: path.basename(f) + ' ' + why + '.' }); rows[i].status = 'stop'; }
     }
   }
-  var at = opts.now || new Date().toISOString(), res = { at: at, service: S.SERVICE.split('/services/')[1].split('/')[0], clear: rows.filter(function (r) { return r.status === 'clear'; }).length, stopped: rows.filter(function (r) { return r.status === 'stop'; }).length, sites: rows };
+  var other = opts.siteFinder ? C.siteFinder(rows, sites, opts.siteFinder) : [];
+  var at = opts.now || new Date().toISOString(), res = { at: at, service: S.SERVICE.split('/services/')[1].split('/')[0], clear: rows.filter(function (r) { return r.status === 'clear'; }).length, stopped: rows.filter(function (r) { return r.status === 'stop'; }).length, sites: rows, notTracked: other };
   if (opts.out) { fs.mkdirSync(opts.out, { recursive: true }); fs.writeFileSync(path.join(opts.out, 'size-check.json'), JSON.stringify(res, null, 1)); fs.writeFileSync(path.join(opts.out, 'size-check.md'), C.markdown(rows, at)); }
   return res;
 }
@@ -116,12 +119,13 @@ function sitesFrom(argv) {
   }
   if (file) { var j = JSON.parse(fs.readFileSync(file, 'utf8')); j = Array.isArray(j) ? j : j.sites; if (!Array.isArray(j) || !j.length) throw new Error('no sites in ' + file); return j; }
   if (!arg(argv, 'address') && !arg(argv, 'pins') && !arg(argv, 'lat')) throw new Error('Give --sites <file>, or one site: --pins or --address or --lat and --lon, with --kw and --kwh.');
-  return [{ fit: arg(argv, 'cabinets') ? { cabinets: arg(argv, 'cabinets'), note: arg(argv, 'fit-note') } : null, id: arg(argv, 'id'), address: arg(argv, 'address'), pins: split(arg(argv, 'pins')), lat: arg(argv, 'lat'), lon: arg(argv, 'lon'), utility: arg(argv, 'utility'), kw: arg(argv, 'kw'), kwh: arg(argv, 'kwh'), hours: arg(argv, 'hours'), files: split(arg(argv, 'files')),
+  return [{ fit: arg(argv, 'cabinets') ? { cabinets: arg(argv, 'cabinets'), note: arg(argv, 'fit-note') } : null, id: arg(argv, 'id'), address: arg(argv, 'address'), meter: arg(argv, 'meter'), pins: split(arg(argv, 'pins')), lat: arg(argv, 'lat'), lon: arg(argv, 'lon'), utility: arg(argv, 'utility'), kw: arg(argv, 'kw'), kwh: arg(argv, 'kwh'), hours: arg(argv, 'hours'), files: split(arg(argv, 'files')),
     decision: arg(argv, 'line') ? { line: arg(argv, 'line'), by: arg(argv, 'by'), date: arg(argv, 'date'), note: arg(argv, 'note') } : null }];
 }
 module.exports = { live: live, run: run, readSite: readSite, sitesFrom: sitesFrom, textOf: textOf };
 if (require.main === module) (async function () {
-  var argv = process.argv.slice(2), sites = sitesFrom(argv), res = await run(sites, { out: arg(argv, 'out') });
+  var argv = process.argv.slice(2), sites = sitesFrom(argv), sf = arg(argv, 'sitefinder'), res = await run(sites, { out: arg(argv, 'out'), siteFinder: sf ? require('./_lib/land-screen').csvRows(fs.readFileSync(sf, 'utf8')) : null });
   if (argv.indexOf('--json') >= 0) process.stdout.write(JSON.stringify(res, null, 1) + '\n'); else process.stdout.write(C.markdown(res.sites, res.at) + '\n' + (sites.skipped && sites.skipped.length ? '\nNot checked here: ' + sites.skipped.map(function (s) { return s.id + ' (' + s.why + ')'; }).join('; ') + '\n' : ''));
+  if (res.notTracked.length && argv.indexOf('--json') < 0) process.stdout.write('\nIn Site Finder and not in this list: ' + res.notTracked.join('; ') + '\n');
   process.exitCode = res.stopped ? 2 : 0;
 })().catch(function (e) { process.stderr.write(e.message + '\n'); process.exitCode = 1; });

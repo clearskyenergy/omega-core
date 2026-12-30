@@ -7,6 +7,7 @@ How a battery site that the team adds to the intake tracker becomes a complete, 
 **The size comes first.** No study, drawing, underwriting or deck states a battery size for a ComEd site until `scripts/site-size-check.js` says CLEAR.
 
 - The size is the largest net load capacity of any line that covers any part of the LOT (the county's outline, never a pin), cut only by how many cabinets physically fit. Energy is that size x 4 hours. Export is said beside it and never picks a smaller line. (Tommy, 2026-12-30, "raise them to max what bess we can put"; it replaces the rule of the day before, which took the line that exports most.)
+- **Front of the meter:** the battery sells to the grid, so it must charge and export. The size is the most any one line on the lot carries BOTH ways: the lower of its net load and its net generation less what is queued ahead. With no export on the lot there is no front-of-meter size and the check stops until ComEd approves some. The tracker's Meter Configuration column says which rule applies. (Tommy, 2026-12-30: "we should be finding the best feeder to connect to for the FOM and on that parcel".)
 - How many cabinets fit is measured on the lot and recorded, `"fit": { cabinets, note }`. Until it is, the check says NOT CHECKED, and the finished package does not pass.
 - A lot is found by its parcel numbers. An address lands in the street, and the nearest lot can be the neighbour's: the check refuses to use it.
 - Sites that share one line share its capacity once.
@@ -35,7 +36,7 @@ The desks' own notes live in the jarvis repo (`agents/office/protocol.md`, THE S
 
 ```
 node scripts/site-size-check.js --tracker tracker.csv --decisions size-decisions.json --out <folder>
-node scripts/site-size-check.js --pins <a,b,c> --kw 1000 --kwh 4000 --cabinets 16 --fit-note "how it was measured" --files "study.docx,design.pptx,model.xlsx"
+node scripts/site-size-check.js --pins <a,b,c> --meter FTM --kw 1000 --kwh 4000 --cabinets 16 --fit-note "how it was measured" --files "study.docx,design.pptx,model.xlsx"
 node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --kw 1000 --kwh 4000
 ```
 
