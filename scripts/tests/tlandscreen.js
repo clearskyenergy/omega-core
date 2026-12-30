@@ -55,4 +55,47 @@ ok(LS.parseCsv('a,b\r\n"x, ""y""",2\r\n')[0].a === 'x, "y"', 'quoted cells');
 /* 7 no counterparty's figures in the repository */
 var src = fs.readFileSync(path.join(__dirname, '..', '_lib', 'land-screen.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'land-screen.js'), 'utf8');
 ok(!/\$\s?\d|\b5,?000\s?kW\b|per UCAP/i.test(src), 'no price, no cap and no per-site figure in the source');
+
+/* 8 usable ground (2026-12-29): asked only when the terms carry the threshold. A stand-in threshold, never the desk's
+   own; the zones are the stand-in terms' above. */
+var PLAIN = { zones: TERMS.zones }, USABLE = { zones: TERMS.zones, screen: { minUsableAcres: 0.4 } }, TU = LS.cleanTerms(USABLE);
+/* 8a terms that do not carry it screen exactly as they did: the cells on the sheet change nothing and are not carried */
+ok(!('minUsableAcres' in LS.cleanTerms(PLAIN).screen) && !('minUsableAcres' in LS.cleanTerms({ screen: { minUsableAcres: '' } }).screen) && TU.screen.minUsableAcres === 0.4, 'the threshold is on the terms only when the terms file carries it: a blank is not a threshold');
+var cells = { usableAcres: 0.01, usableNote: 'a sentence', usableAt: '2026-01-05T00:00:00Z' };
+var offRes = LS.screen([row(cells), row({ id: 'p2', usableAcres: '' })], PLAIN), offSame = LS.screen([row(), row({ id: 'p2' })], PLAIN);
+ok(offRes.rows[0].verdict === 'screen-pass' && offRes.rows[1].verdict === 'screen-pass' && !('usableAcres' in offRes.rows[0]), 'without the threshold a tiny figure and a blank both pass, and no usable key rides the row');
+ok(JSON.stringify(offRes) === JSON.stringify(offSame) && LS.toCsv(offRes.rows) === LS.toCsv(offSame.rows) && LS.summary(offRes) === LS.summary(offSame), 'the three files are the files of a sheet that never had the cells');
+ok(LS.toCsv(offRes.rows).split('\n')[0] === LS.OUT_COLUMNS.join(',') && !/usable/i.test(JSON.stringify(offRes) + LS.toCsv(offRes.rows) + LS.summary(offRes)), 'and none of them mentions usable ground');
+/* 8b with the threshold: a blank is a missing fact, named with how to get it */
+var ub = LS.screenRow(row(), TU);
+ok(ub.verdict === 'needs-facts' && ub.reasons.length === 0 && ub.missing.length === 1 && /^usable ground: .*not been measured/.test(ub.missing[0]) && /--space/.test(ub.missing[0]) && ub.usableAcres === null, 'a blank is needs-facts: ' + ub.missing.join(' | '));
+/* 8c the lot's size never stands in for it */
+var big = LS.screenRow(row({ acres: 500 }), TU);
+ok(big.verdict === 'needs-facts' && big.acres === 500 && big.usableAcres === null && /usable ground/.test(big.missing.join()), 'a lot of any size with no usable figure still needs the fact');
+/* 8d under the threshold is out, with the figure and the threshold */
+var uo = LS.screenRow(row({ usableAcres: 0.39 }), TU);
+ok(uo.verdict === 'out' && uo.reasons.length === 1 && /^0\.39 ac of usable ground is under the 0\.4 ac screen$/.test(uo.reasons[0]) && uo.siteKw === 0, 'under: ' + uo.reasons.join(' | '));
+ok(LS.screenRow(row({ usableAcres: '0' }), TU).verdict === 'out' && /^0 ac of usable ground/.test(LS.screenRow(row({ usableAcres: '0' }), TU).reasons[0]), 'a measured zero is a fact: out, never a blank');
+/* 8e at the threshold or over it is not out for that reason */
+var at = LS.screenRow(row({ usableAcres: 0.4 }), TU), over = LS.screenRow(row({ usableAcres: '1.25' }), TU);
+ok(at.verdict === 'screen-pass' && over.verdict === 'screen-pass' && at.missing.length === 0 && over.usableAcres === 1.25, 'at the threshold, and over it, passes');
+/* 8f the lot-size screen is its own rule, still the terms file's to change */
+var small = LS.screenRow(row({ acres: 1, usableAcres: 0.6 }), TU);
+ok(small.verdict === 'out' && small.reasons.length === 1 && /^1 ac is under the 2 ac screen$/.test(small.reasons[0]), 'a small lot with enough clear ground is still out on the lot-size screen: ' + small.reasons.join(' | '));
+ok(LS.screenRow(row({ acres: 1, usableAcres: 0.6 }), LS.cleanTerms({ zones: TERMS.zones, screen: { minAcres: 0.5, minUsableAcres: 0.4 } })).verdict === 'screen-pass', 'until the terms file lowers that screen');
+/* 8g the figure, its sentence and its time are carried to the rows, the table and the summary, only when asked */
+var onRes = LS.screen([row({ id: 'thin', usableAcres: 0.1 }), row({ id: 'none' }), row({ id: 'wide', usableAcres: 2.5, usableNote: 'a sentence, with a comma', usableAt: '2026-01-05T00:00:00Z' })], USABLE);
+ok(onRes.rows.map(function (r) { return r.id + ':' + r.verdict; }).join() === 'wide:screen-pass,none:needs-facts,thin:out' && onRes.terms.screen.minUsableAcres === 0.4, 'pass, gap, out: ' + onRes.rows.map(function (r) { return r.id + ':' + r.verdict; }).join());
+var onCsv = LS.toCsv(onRes.rows), head = onCsv.split('\n')[0].split(','), onBack = LS.parseCsv(onCsv);
+ok(head.length === LS.OUT_COLUMNS.length + 3 && head.indexOf('usableAcres') === head.indexOf('acres') + 1 && head.indexOf('usableNote') === head.indexOf('powerAt') + 1 && head.indexOf('usableAt') === head.indexOf('usableNote') + 1, 'the table gains the three columns, the figure beside the acreage');
+ok(onBack[0].usableAcres === '2.5' && onBack[0].usableNote === 'a sentence, with a comma' && onBack[0].usableAt === '2026-01-05T00:00:00Z' && onBack[1].usableAcres === '' && onBack[2].usableAcres === '0.1', 'and carries them; a blank stays a blank, never a zero');
+var onMd = LS.summary(onRes);
+ok(/Usable ground \(the desk’s assumption too\): at least 0\.4 ac clear of the lot line and of the buildings/.test(onMd) && /2 of 3 parcels carry a figure/.test(onMd) && /total acreage never stands in for it/.test(onMd) && !/qualified/i.test(onMd), 'the summary says the assumption where it is applied');
+ok(/wide · screen-pass · \S+ · 6 ac · 2\.5 ac usable · /.test(onMd) && /none · needs-facts · \S+ · 6 ac · usable ground not measured · /.test(onMd) && /thin · out · .*0\.1 ac of usable ground is under the 0\.4 ac screen/.test(onMd), 'and each parcel\'s line says its figure, or that it has none');
+/* 8h the sheet knows the three cells: the template, the rewrite and the intake's merge keep them */
+ok(LS.IN_COLUMNS.slice(-3).join() === 'usableAcres,usableNote,usableAt' && LS.IN_COLUMNS.indexOf('powerAt') === LS.IN_COLUMNS.length - 4, 'the template ends with them, after the power check\'s day');
+var sheet = LS.parseCsv(LS.toSheet([{ id: 'k1', usableAcres: 0.52, usableNote: 'clear, by the record', usableAt: '2026-01-05T00:00:00Z', mine: 'kept' }]));
+ok(sheet[0].usableAcres === '0.52' && sheet[0].usableNote === 'clear, by the record' && sheet[0].mine === 'kept', 'a rewritten sheet keeps them, and a person\'s own column');
+var merged = LS.merge([{ id: 'k1', apn: '9', state: 'IL', county: 'Will', usableAcres: '0.52', usableNote: 'n', usableAt: 't' }], [{ id: 'k1', apn: '9', state: 'IL', county: 'Will', acres: 3 }, { id: 'k2', apn: '8', state: 'IL', county: 'Will' }]);
+ok(merged.rows.length === 2 && merged.rows[0].usableAcres === '0.52' && merged.rows[0].usableAt === 't' && merged.rows[0].acres === 3 && !merged.rows[1].usableAcres, 'an intake fills the row\'s blanks and leaves its lot figure; a new parcel arrives with none');
 console.log('tlandscreen: ' + n + ' checks passed');

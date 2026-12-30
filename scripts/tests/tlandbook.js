@@ -24,6 +24,20 @@ var v = book();
 ok(v.parcels.length === 4 && parcel('P1').stage === 'screened' && parcel('GAP').stage === 'identified' && parcel('OUT').stage === 'out', 'screened, identified and out are read off the screen');
 ok(v.counts.screened === 2 && v.counts.identified === 1 && v.counts.out === 1 && v.stages.length === 9 && v.siteControl.length === 2, 'counts, the ladder and the checklist come with the book');
 ok(!fs.existsSync(path.join(dir, 'book.jsonl')), 'reading writes nothing');
+ok(parcel('P1').lat === 41.5 && parcel('P1').lng === -88.1, 'a parcel carries its point off the sheet, so a study or a drawing of it is of that property');
+ok((function () { var s2 = LS.screen([row({ id: 'NOPT', lat: '', lng: '' })], TERMS), p2 = LB.view(s2, [], TERMS, '2027-01-01').parcels[0]; return p2.lat === null && p2.lng === null; })(), 'and a parcel with no point on the sheet has none: never a zero');
+ok(LB.snapOf(row()).lat === 41.5 && LB.snapOf(row()).lng === -88.1, 'the point rides with a stage event, so a parcel that leaves the sheet keeps it');
+/* the lot's clear ground reaches the book only where the screen asked for it, and a blank stays a blank */
+ok(parcel('P1').usableAcres === null && parcel('P1').usableNote === '', 'terms that do not ask for usable ground carry no figure: null, never a zero');
+(function () {
+  var T2 = Object.assign({}, TERMS, { screen: { minAcres: 0.25, minUsableAcres: 0.4 } });
+  var s3 = LS.screen([row({ id: 'U1', acres: 1, usableAcres: 0.62, usableNote: 'stand-in sentence' }), row({ id: 'U2', acres: 1 }), row({ id: 'U3', acres: 1, usableAcres: 0 })], T2), b3 = LB.view(s3, [], T2, '2027-01-01');
+  function at(id) { return b3.parcels.filter(function (p) { return p.id === id; })[0]; }
+  ok(at('U1').usableAcres === 0.62 && at('U1').usableNote === 'stand-in sentence' && at('U1').stage === 'screened', 'a measured lot carries its figure and its sentence into the book');
+  ok(at('U2').usableAcres === null && at('U2').stage === 'identified' && /usable ground/.test(at('U2').missing.join(' ')), 'an unmeasured lot has no figure and the book names what is missing');
+  ok(at('U3').usableAcres === 0 && at('U3').stage === 'out', 'a lot measured with nothing clear is a zero, and is out');
+  ok(LB.snapOf(s3.rows.filter(function (r) { return r.id === 'U1'; })[0]).usableAcres === 0.62, 'and the figure rides with a stage event');
+})();
 
 /* 2 the desk cannot set what is Thomas's, and nobody is contacted before the letter is approved */
 var r = run(['--id', 'P1', '--stage', 'letter-approved']);
