@@ -2221,7 +2221,7 @@ body.officeReading::before{display:none!important}
     <div class="coreLayer" id="coreLayer">
       <canvas id="arc"></canvas>
       <div id="missionDoom" aria-label="Animated Doom character"></div>
-      <a id="missionDoomCredit" href="https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3" target="_blank" rel="noopener">Dr Doom V2 · Visiion · CC BY 4.0 · animated adaptation</a>
+      <a id="missionDoomCredit" href="https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a" target="_blank" rel="noopener">Victor von Doom · Little Cammie · CC BY 4.0 · animated adaptation</a>
       <div class="coreLabel">
         <div class="cName">J.A.R.V.I.S</div>
         <div class="cSub">AI CORE</div>
@@ -2838,7 +2838,7 @@ body.officeReading::before{display:none!important}
               <select id="characterMode"><option value="ironman">Jarvis · Iron Man core</option><option value="doom">Doctor Doom</option><option value="armour">Iron Man · the armour</option><option value="witchking">The Witch-king of Angmar</option><option value="onering">The One Ring</option><option value="quantum">Jarvis · Quantum core</option><option value="silver">Jarvis · Silver Orbit</option></select>
               <div id="doomAppearance" style="display:grid;gap:10px">
               <label for="doomCharacter">Doom appearance</label>
-              <select id="doomCharacter"><option value="rigged">Dr Doom V2 · animated 3D</option><option value="mask">Doctor Doom's Mask · talking bust</option><option value="portrait">Original Doom · depth portrait</option><option value="classic">Classic Doom visual</option></select>
+              <select id="doomCharacter"><option value="rigged">Victor von Doom · animated 3D</option><option value="v2">Dr Doom V2 · previous 3D</option><option value="mask">Doctor Doom's Mask · talking bust</option><option value="portrait">Original Doom · depth portrait</option><option value="classic">Classic Doom visual</option></select>
               </div>
               <div id="characterStatus" role="status">Saved on this browser. The depth portrait has limited movement.</div>
             </div>
@@ -2945,7 +2945,7 @@ body.officeReading::before{display:none!important}
 </div>
 <script src="assets/vendor/three-r128/three.min.js"></script>
 <script src="assets/vendor/three-r128/GLTFLoader.js"></script>
-<script src="omega-doom.js?v=20260922-figures-8"></script>
+<script src="omega-doom.js?v=20261229-figures-9"></script>
 <!-- The phone half: push notifications for the installed app. Self-contained
      (window.JarvisPush), never asks for permission on its own; the Phone
      panel on the System view is where he turns it on. -->
@@ -4824,7 +4824,7 @@ const arc = makeBurst('arc', { scale: 0.60 });
 const classicDoomCore = makeCore('arc', { scale: 0.30, doomOnly: true });
 let missionDoom = null, characterGeneration = 0, characterState = 'idle';
 let doomCharacter = 'rigged';
-try { const saved = localStorage.getItem('jarvisDoomCharacter'); if (['rigged','mask','portrait','classic'].includes(saved)) doomCharacter = saved; } catch (_) {}
+try { const saved = localStorage.getItem('jarvisDoomCharacter'); if (['rigged','v2','mask','portrait','classic'].includes(saved)) doomCharacter = saved; } catch (_) {}
 /* The masters who stand in the room. Doom keeps his appearance menu; the
    others ARE their figure. Everything else on this page keys off
    dataset.mode === 'doom', so each of these runs as doom mode with

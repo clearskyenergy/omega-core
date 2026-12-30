@@ -97,7 +97,7 @@ object.updateMatrixWorld(true);
 object.traverse(function(n){if(!n.isBone)return;var key=n.name.toLowerCase().replace(/[^a-z0-9]/g,'');var q=n.getWorldQuaternion(new T.Quaternion()).invert();var j={bone:n,rest:n.quaternion.clone().normalize(),x:new T.Vector3(1,0,0).applyQuaternion(q),y:new T.Vector3(0,1,0).applyQuaternion(q),z:new T.Vector3(0,0,1).applyQuaternion(q),key:key};joints[key]=j;all.push(j);});
 function find(prefix){for(var k in joints)if(k.indexOf(prefix)===0)return joints[k];return null;}
 var head=find('bip001head'),spine=find('bip001spine1'),hips=find('bip001pelvis');
-if(!head||!spine||!hips||!find('bip001lupperarm')||!find('bip001rupperarm'))return null;
+if(!head||!spine||!hips||!find('bip001lupperarm')||!find('bip001rupperarm'))return createMixamoRig(object,T);
 /* These decorative pieces were authored as rigid meshes outside the skin. */
 var clamps=object.getObjectByName('Clamps001')||object.getObjectByName('Clamps.001');
 var belt=object.getObjectByName('Object_4001')||object.getObjectByName('Object_4.001');
@@ -126,11 +126,74 @@ return {walk:walk,time:time,phase:stepPhase};
 return {step:poseRig,joints:all.length,reset:function(){all.forEach(function(j){j.bone.quaternion.copy(j.rest);});},mapped:true};
 }
 
+/* Second skeleton: the Mixamo-named rig in "Victor von Doom" (Little Cammie).
+   The file carries bones and four cloak chains but no clips, so everything he
+   does is posed here: breathing, a slow weight shift, a head that follows the
+   pointer and glances about when it is left alone, an occasional idle beat
+   (studying the gauntlet, drawing himself up), speech gestures from the shared
+   pose table, a listening lean, a walk cycle and a cloak that trails all of it.
+   Same convention as the Bip001 rig: rotate about the world axes as they sat
+   in each joint's bind frame. He faces +Z, so +X pitches forward and down,
+   +Y turns toward his left, and his left side is the +X side. */
+function createMixamoRig(object,T){
+var all=[],named={},cloak=[],walk=0,listen=0,speak=0,time=0,stepPhase=0,motion=createMotion(),delta=new T.Quaternion();
+var glance={x:0,y:0,tx:0,ty:0,next:2.5},gaze={x:0,y:0,w:0},beat={kind:-1,t:0,len:0,next:7,w:0};
+object.updateMatrixWorld(true);
+object.traverse(function(n){if(!n.isBone)return;var q=n.getWorldQuaternion(new T.Quaternion()).invert();
+ var j={bone:n,rest:n.quaternion.clone().normalize(),x:new T.Vector3(1,0,0).applyQuaternion(q),y:new T.Vector3(0,1,0).applyQuaternion(q),z:new T.Vector3(0,0,1).applyQuaternion(q)};all.push(j);
+ var m=/^mixamorig:?([A-Za-z0-9]+)_/.exec(n.name);if(m&&!named[m[1]])named[m[1]]=j;
+ var c=/^Cloak\.?(\d*)_/.exec(n.name);if(c&&!/end/i.test(n.name)){var index=parseInt(c[1]||'0',10);j.chain=Math.floor(index/7);j.depth=index%7;cloak.push(j);}});
+if(!named.Hips||!named.Spine||!named.Head||!named.LeftArm||!named.RightArm)return null;
+function rotate(j,x,y,z){if(!j)return;j.bone.quaternion.copy(j.rest);if(x)j.bone.quaternion.multiply(delta.setFromAxisAngle(j.x,x));if(y)j.bone.quaternion.multiply(delta.setFromAxisAngle(j.y,y));if(z)j.bone.quaternion.multiply(delta.setFromAxisAngle(j.z,z));}
+function ease(v){v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);}
+function poseRig(dt,state,energy,reduced,look){
+var rate=Math.min(1,dt*5),idle=state!=='speaking'&&state!=='walk'&&state!=='listening';
+walk+=((state==='walk'&&!reduced?1:0)-walk)*rate;listen+=((state==='listening'?1:0)-listen)*rate;speak+=((state==='speaking'?1:0)-speak)*rate;
+if(!reduced){time+=dt;stepPhase+=dt*4.5;}
+var pose=motion.step(dt,state==='speaking',reduced),breath=reduced?0:Math.sin(time*1.5),sway=reduced?0:Math.sin(time*.43)*.03*(1-walk),stride=Math.sin(stepPhase)*walk;
+/* Where he looks. The pointer wins while it is moving; left alone he picks a
+   new point every few seconds, and looks at whoever is talking to him. */
+if(!reduced){glance.next-=dt;if(glance.next<=0){glance.tx=(Math.random()*2-1)*.34;glance.ty=(Math.random()*2-1)*.09;if(Math.random()<.3){glance.tx=0;glance.ty=0;}glance.next=2.2+Math.random()*4.5;}
+ glance.x+=(glance.tx-glance.x)*Math.min(1,dt*2.2);glance.y+=(glance.ty-glance.y)*Math.min(1,dt*2.2);}
+var follow=look&&look.active&&!reduced?1:0;gaze.w+=(follow-gaze.w)*Math.min(1,dt*3);
+if(look){gaze.x+=(look.x*.5-gaze.x)*Math.min(1,dt*6);gaze.y+=(look.y*.22-gaze.y)*Math.min(1,dt*6);}
+var attend=Math.max(listen,speak*.6),free=(1-gaze.w)*(1-attend);
+var yaw=gaze.x*gaze.w*(1-attend*.5)+glance.x*free,pitch=gaze.y*gaze.w*(1-attend*.5)+glance.y*free;
+/* Idle beats: 0 studies the right gauntlet, 1 draws himself up, 2 a slow
+   survey of the room. Only when nothing else is asking for the body. */
+if(!reduced&&idle&&beat.kind<0){beat.next-=dt;if(beat.next<=0){beat.kind=Math.floor(Math.random()*3);beat.t=0;beat.len=4.2+Math.random()*1.6;}}
+if(beat.kind>=0){beat.t+=dt;var ph=beat.t/beat.len;beat.w=!idle||reduced?beat.w*(1-Math.min(1,dt*6)):ph<.28?ease(ph/.28):ph<.68?1:ease((1-ph)/.32);if(ph>=1||(!idle&&beat.w<.01)){beat.kind=-1;beat.w=0;beat.next=7+Math.random()*9;}}
+var fist=beat.kind===0?beat.w:0,proud=beat.kind===1?beat.w:0,survey=beat.kind===2?beat.w*Math.sin(Math.min(1,beat.t/beat.len)*Math.PI*2):0;
+yaw+=-fist*.30+survey*.45;pitch+=fist*.16-proud*.07;
+all.forEach(function(j){j.bone.quaternion.copy(j.rest);});
+rotate(named.Hips,0,stride*.05+yaw*.06,sway);
+rotate(named.Spine,breath*.007+listen*.045-proud*.035,yaw*.12,-sway*.55);
+rotate(named.Spine1,breath*.008+pose[8]*.06-proud*.035,yaw*.14,-sway*.3);
+rotate(named.Spine2,breath*.011+listen*.02,yaw*.12-stride*.07,-sway*.15);
+rotate(named.Neck,pitch*.4+listen*.03,yaw*.32,0);
+rotate(named.Head,pitch*.6+pose[8]*.55+(reduced?0:energy*.022*Math.sin(time*9)),yaw*.42+pose[9]*.7,listen*.07+survey*.03);
+['Left','Right'].forEach(function(side,i){var sign=i?-1:1,s=Math.sin(stepPhase+i*Math.PI),drift=reduced?0:Math.sin(time*.8+i*1.7)*.014,raise=i?fist:0;
+ rotate(named[side+'Shoulder'],0,0,sign*(breath*.012+proud*.05+pose[6+i]*.12));
+ rotate(named[side+'Arm'],drift+pose[i]*.85+s*walk*.26-raise*.42,sign*pose[6+i]*.22-raise*.22,sign*(pose[6+i]*.42+proud*.05+raise*.10));
+ rotate(named[side+'ForeArm'],pose[2+i]*(i?.95:.6)-walk*.12-raise*1.25,-raise*.35,0);
+ rotate(named[side+'Hand'],pose[4+i]*.3-raise*.2,sign*pose[4+i]*.3,0);
+ rotate(named[side+'UpLeg'],-s*walk*.30,0,-sway);
+ rotate(named[side+'Leg'],Math.max(0,-s)*walk*.48,0,0);
+ rotate(named[side+'Foot'],s*walk*.12-Math.max(0,-s)*walk*.2,0,0);
+});
+cloak.forEach(function(j){var wave=reduced?0:Math.sin(time*1.25-j.depth*.55+j.chain*1.3)*.007*(1+j.depth*.45);
+ rotate(j,wave+walk*.05+speak*energy*.006-proud*.012+(j.depth?0:-sway*.2),0,(reduced?0:Math.sin(time*.9+j.chain*2.1-j.depth*.4)*.006)+(j.depth<2?-sway*.4:0));});
+return {walk:walk,time:time,phase:stepPhase};
+}
+return {step:poseRig,joints:all.length,reset:function(){all.forEach(function(j){j.bone.quaternion.copy(j.rest);});},mapped:true,skeleton:'mixamo'};
+}
+
 /* Every character the pages can pick, in one place: the file, the credit the
    licence requires, how the camera frames it and how it moves when it has no
    rig. Pages read label and credit from here rather than carrying copies. */
 var FIGURES={
-rigged:{label:'Dr Doom V2 · animated 3D',asset:'/assets/doom/dr-doom-v2.glb',title:'Dr Doom V2',author:'Visiion',url:'https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
+rigged:{label:'Victor von Doom · animated 3D',asset:'/assets/doom/victor-von-doom.glb',title:'Victor von Doom',author:'Little Cammie',url:'https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
+v2:{label:'Dr Doom V2 · previous 3D',asset:'/assets/doom/dr-doom-v2.glb',title:'Dr Doom V2',author:'Visiion',url:'https://sketchfab.com/3d-models/dr-doom-v2-4c27ab8143b84f07a39c1639c39757c3',license:'CC BY 4.0',note:'animated adaptation',distance:4.8},
 mask:{label:"Doctor Doom's Mask · talking bust",asset:'/assets/doom/doctor-dooms-mask.glb',title:"Doctor Doom's Mask",author:'Nicolas_Laube',url:'https://sketchfab.com/3d-models/doctor-dooms-mask-8db5464072f341a994ad1c729d9080f7',license:'CC BY 4.0',note:'speech jaw adaptation',distance:6.4,mask:true},
 ironman:{label:'Iron Man · armour statue',asset:'/assets/doom/iron-man.glb',title:'Iron Man',author:'Grant Riley',url:'https://sketchfab.com/3d-models/iron-man-69dde1ad49e94852984e3d83928efd65',license:'CC BY-NC 4.0',note:'speech glow adaptation',distance:5.2,statue:true,glow:[.16,.62,1],glowMax:.45},
 witchking:{label:'Witch-king of Angmar · statue',asset:'/assets/doom/witch-king.glb',title:'The Witch-king of Angmar',author:'AndreOrla',url:'https://sketchfab.com/3d-models/lord-of-the-rings-the-witch-king-of-angmar-063e0e96abea42c3a25b0fa64ba1440a',license:'CC BY 4.0',note:'speech glow adaptation',distance:5.4,statue:true,glow:[.42,.9,.72],glowMax:.22},
@@ -151,6 +214,11 @@ var softbox=new T.Mesh(new T.PlaneGeometry(4,6),new T.MeshBasicMaterial({color:0
 var pmrem=new T.PMREMGenerator(renderer),env=pmrem.fromScene(room);scene.environment=env.texture;pmrem.dispose();roomMesh.geometry.dispose();roomMesh.material.dispose();softbox.geometry.dispose();softbox.material.dispose();
 var dead=false,raf=0,last=0,state='idle',energy=0,target=0,paused=false,solid=true,object=null,mixer=null,actions=[],activeAction=null,headBone=null,headRest=null,shoulders=[],bones=0,materials=[],phase=0,nextGesture=0,lastClip=-1,yaw=0,drag=null,rig=null,heading=0,maskMouth=[],maskGlow=[],figureGlow=[],glowColor=opts.glow?new T.Color(opts.glow[0],opts.glow[1],opts.glow[2]):null;
 var motion=createMotion(),reduced=root.matchMedia&&root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* The rig turns its head toward the pointer. Measured from the figure's own
+   face (a quarter down the canvas), in half-windows, so it reads the same at any size. */
+var look={x:0,y:0,at:-1e9,active:false};
+function track(e){var r=canvas.getBoundingClientRect();if(!r.width)return;look.x=Math.max(-1,Math.min(1,(e.clientX-(r.left+r.width/2))/((root.innerWidth||r.width)*.5)));look.y=Math.max(-1,Math.min(1,(e.clientY-(r.top+r.height*.25))/((root.innerHeight||r.height)*.5)));look.at=phase;}
+root.addEventListener('pointermove',track);
 var manager=new T.LoadingManager();manager.setURLModifier(function(url){if(/^blob:|^data:/i.test(url))return url;throw new Error('Use a self-contained GLB with embedded textures');});var loader=new T.GLTFLoader(manager);
 function chooseClip(){if(!actions.length)return;var pattern=state==='speaking'?/talk|speak|gesture|explain/i:state==='walk'?/walk/i:/idle|stand|breath/i;var found=actions.filter(function(a){return pattern.test(a.getClip().name);});
 /* A figure whose GLB carries only an authored idle freezes mid-speech here:
@@ -175,14 +243,14 @@ if(glowColor)materials.forEach(function(m){if(m&&m.emissive){m.userData.figureBa
    scaled root), so it is derived from the part's world scale, not assumed. */
 maskMouth.forEach(function(part){part.scale=part.node.getWorldScale(new T.Vector3()).y||1;part.node.traverse(function(n){if(!n.isMesh)return;var own=(Array.isArray(n.material)?n.material:[n.material]).map(function(m){if(!m||!m.emissive)return m;var c=m.clone();c.userData.maskBaseEmissive=c.emissive.clone();c.userData.maskBaseIntensity=c.emissiveIntensity||0;maskGlow.push(c);materials.push(c);return c;});n.material=Array.isArray(n.material)?own:own[0];});});
 materials.forEach(function(m){if(rig&&/^sv_doctordoom01_s01_[14]$/.test(m.name)){m.color.multiply(new T.Color(.18,.28,.20));m.roughness=.85;}if(m.envMapIntensity!==undefined)m.envMapIntensity=.7;});
-mixer=new T.AnimationMixer(object);actions=(gltf.animations||[]).map(function(c){return mixer.clipAction(c);});chooseClip();resolve({bones:bones,proceduralRig:!!rig,clips:actions.map(function(a){return a.getClip().name;})});
+mixer=new T.AnimationMixer(object);actions=(gltf.animations||[]).map(function(c){return mixer.clipAction(c);});chooseClip();resolve({bones:bones,proceduralRig:!!rig,skeleton:rig&&rig.skeleton||(rig?'bip001':null),clips:actions.map(function(a){return a.getClip().name;})});
 },function(e){reject(new Error(e&&e.message||'Unable to parse this GLB'));});});});
 function disposeObject(o){if(!o)return;var seen=[];o.traverse(function(n){if(n.geometry)n.geometry.dispose();var ms=n.material?(Array.isArray(n.material)?n.material:[n.material]):[];ms.forEach(function(m){if(seen.indexOf(m)>=0)return;seen.push(m);Object.keys(m).forEach(function(k){if(m[k]&&m[k].isTexture)m[k].dispose();});m.dispose();});});}
 function frame(now){if(dead)return;raf=root.requestAnimationFrame(frame);var dt=Math.min(.05,(now-(last||now))/1000);last=now;if(document.hidden)return;var w=host.clientWidth||1,h=host.clientHeight||1;if(canvas.width!==Math.round(w*renderer.getPixelRatio())||canvas.height!==Math.round(h*renderer.getPixelRatio())){renderer.setSize(w,h,false);camera.aspect=w/h;camera.position.z=Math.max(camDist,camDist*.73/camera.aspect);camera.updateProjectionMatrix();}
 energy+=(target-energy)*Math.min(1,dt*9);
 if(!paused){
   if(!reduced){phase+=dt;if(mixer)mixer.update(dt);if(state==='speaking'&&phase>nextGesture)chooseClip();}
-  if(rig&&!activeAction){var movement=rig.step(dt,state,energy,reduced);var angle=movement.time*.64;
+  if(rig&&!activeAction){look.active=phase-look.at<4;var movement=rig.step(dt,state,energy,reduced,look);var angle=movement.time*.64;
     group.position.x=Math.sin(angle)*.48*movement.walk;group.position.z=(Math.cos(angle)-1)*.18*movement.walk;
     group.position.y=Math.abs(Math.sin(movement.phase))*.012*movement.walk;
     var goalHeading=Math.atan2(Math.cos(angle)*.48,-Math.sin(angle)*.18)*movement.walk;
@@ -208,12 +276,12 @@ if(maskMouth.length){var mouthOpen=state==='speaking'?(.12+energy*.88)*(reduced?
 group.rotation.y=yaw+heading;renderer.render(scene,camera);}
 function down(e){drag=e.clientX;if(canvas.setPointerCapture)canvas.setPointerCapture(e.pointerId);}function move(e){if(drag===null)return;yaw+=(e.clientX-drag)*.008;drag=e.clientX;}function up(){drag=null;}
 canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);raf=root.requestAnimationFrame(frame);
-return {ready:ready,canvas:canvas,setState:function(v){state=v;chooseClip();},setEnergy:function(v){target=Math.max(0,Math.min(1,Number(v)||0));},setPaused:function(v){paused=!!v;},setSolid:function(v){solid=!!v;materials.forEach(function(m){if(!m.emissive)return;if(!m.userData.doomEmissive)m.userData.doomEmissive=m.emissive.clone();m.emissive.copy(m.userData.doomEmissive);if(!solid)m.emissive.add(new T.Color(.015,.12,.09));});},reset:function(){yaw=0;},destroy:function(){dead=true;root.cancelAnimationFrame(raf);if(mixer){mixer.stopAllAction();mixer.uncacheRoot(object);}maskGlow.forEach(function(m){m.dispose();});disposeObject(object);env.dispose();renderer.dispose();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);if(canvas.parentNode)canvas.parentNode.removeChild(canvas);}};
+return {ready:ready,canvas:canvas,setState:function(v){state=v;chooseClip();},setEnergy:function(v){target=Math.max(0,Math.min(1,Number(v)||0));},setPaused:function(v){paused=!!v;},setSolid:function(v){solid=!!v;materials.forEach(function(m){if(!m.emissive)return;if(!m.userData.doomEmissive)m.userData.doomEmissive=m.emissive.clone();m.emissive.copy(m.userData.doomEmissive);if(!solid)m.emissive.add(new T.Color(.015,.12,.09));});},reset:function(){yaw=0;},destroy:function(){dead=true;root.cancelAnimationFrame(raf);if(mixer){mixer.stopAllAction();mixer.uncacheRoot(object);}maskGlow.forEach(function(m){m.dispose();});disposeObject(object);env.dispose();renderer.dispose();root.removeEventListener('pointermove',track);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);if(canvas.parentNode)canvas.parentNode.removeChild(canvas);}};
 }
 
 function loadAsset(path){return fetch(path).then(function(r){if(!r.ok)throw new Error('Doom model HTTP '+r.status);return r.arrayBuffer();});}
 function createDefault(host){return createFigure(host,'rigged');}
 function createFigure(host,key){var f=FIGURES[key];if(!f)throw new Error('Unknown character: '+key);return createModel(host,loadAsset(f.asset),f);}
 function createMask(host){return createFigure(host,'mask');}
-root.OmegaDoom={createModel:createModel,createPortrait:createPortrait,create:createDefault,createMask:createMask,createFigure:createFigure,figures:FIGURES,credit:creditLine,createMotion:createMotion,createDoomRig:createDoomRig,version:"20260922-figures-8"};
+root.OmegaDoom={createModel:createModel,createPortrait:createPortrait,create:createDefault,createMask:createMask,createFigure:createFigure,figures:FIGURES,credit:creditLine,createMotion:createMotion,createDoomRig:createDoomRig,version:"20261229-figures-9"};
 })(window);
