@@ -211,6 +211,13 @@ var numbers = built.pages.map(function (p) { return p.number; });
   check(numbers.indexOf(id) >= 0, 'sheet ' + id);
 });
 var text = allText(built);
+/* the north label once ran past the plan's edge and printed over the scale notes */
+(function () {
+  var ops = built.pages.filter(function (p) { return p.number === 'C-001'; })[0].ops;
+  var one = function (t) { return ops.filter(function (o) { return o.t === 'tx' && o.text === t; })[0]; };
+  var north = one('TRUE NORTH'), arrow = one('N'), scale = one('SCALE');
+  check(north && arrow && scale && north.anchor === 'end' && north.x < arrow.x && arrow.x < scale.x, 'TRUE NORTH stays on the plan, clear of the scale notes');
+})();
 check(text.indexOf('Sample industrial site') >= 0, 'the title block names the project');
 check(text.indexOf('Sample customer') >= 0, 'the title block names the customer');
 check(text.indexOf('Issued for review. Not sealed.') >= 0, 'a ready set says it is for review');

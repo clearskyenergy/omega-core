@@ -442,4 +442,52 @@ check(V.pickMesh(pickScene, emptyCam, 1.2, 800, 640, emptyScr.x, emptyScr.y) ===
   check(1.05 * phone * Math.tan(Math.PI / 8) * (390 / 594) * 2 >= 1.2, 'so the whole site is across the screen, not its middle');
   check(V.standBack(hostOf(100, 4000)) === 3.2 && V.standBack(null) === 1 && V.standBack(hostOf(0, 0)) === 1, 'bounded, and a host with no size changes nothing');
 })();
+/* A building's roof is its footprint and nothing more (2026-12-29, found retaking the Maximus guide: the roof was a
+   fan from the middle of the ring, so an L-shaped warehouse had roof over the yard in its corner, and the triangles
+   that crossed it faced down and were left dark). */
+(function () {
+  var G = require('../../omega-editor-v2-geom.js');
+  /* the warehouse of the guide, as the public record outlines it: an L with a notch on its east side */
+  var L = [[-151, -157], [-94, -158], [-92, -71], [146, -75], [145, -145], [195, -146], [197, -45], [147, -44], [149, 46], [218, 44], [221, 195], [152, 196], [152, 179], [-145, 184]]
+    .map(function (p) { return { x: p[0], y: p[1] }; });
+  function areaOf(t) { return Math.abs((t[1].x - t[0].x) * (t[2].y - t[0].y) - (t[1].y - t[0].y) * (t[2].x - t[0].x)) / 2; }
+  function sum(ts) { var a = 0; ts.forEach(function (t) { a += areaOf(t); }); return a; }
+  function inside(ts, ring) {
+    return ts.every(function (t) {
+      /* the middle of the triangle and the middle of each side are on the building */
+      var m = [{ x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 }];
+      [[0, 1], [1, 2], [2, 0]].forEach(function (e) { m.push({ x: (t[e[0]].x + t[e[1]].x) / 2 * 0.998 + m[0].x * 0.002, y: (t[e[0]].y + t[e[1]].y) / 2 * 0.998 + m[0].y * 0.002 }); });
+      return m.every(function (q) { return G.pointInPoly(q.x, q.y, ring); });
+    });
+  }
+  var ts = V.roofTris(L);
+  check(ts.length === L.length - 2, 'a plain outline of ' + L.length + ' corners is ' + (L.length - 2) + ' triangles (' + ts.length + ')');
+  near(sum(ts), G.area(L), 0.5, 'the roof is the size of the footprint');
+  check(inside(ts, L), 'no roof triangle lies over the yard');
+  /* the fan it replaces does both wrong things on this outline (the checks can fail) */
+  var cx = 0, cy = 0; L.forEach(function (p) { cx += p.x / L.length; cy += p.y / L.length; });
+  var fan = L.map(function (p, k) { return [{ x: cx, y: cy }, p, L[(k + 1) % L.length]]; });
+  check(sum(fan) > G.area(L) + 500 && !inside(fan, L), 'the fan covered more than the building, and the yard with it');
+  /* either way round, a closed ring, a point repeated, a point on a straight wall */
+  var back = L.slice().reverse(), closed = L.concat([L[0]]), dup = L.slice(0, 3).concat([L[2]], L.slice(3));
+  var onWall = L.slice(0, 1).concat([{ x: (L[0].x + L[1].x) / 2, y: (L[0].y + L[1].y) / 2 }], L.slice(1));
+  [back, closed, dup, onWall].forEach(function (r, k) {
+    var t = V.roofTris(r);
+    near(sum(t), G.area(L), 0.5, 'the same roof however the ring is written (' + k + ')');
+    check(inside(t, L), 'and still on the building (' + k + ')');
+  });
+  check(V.roofTris([{ x: 0, y: 0 }, { x: 10, y: 0 }]).length === 0 && V.roofTris(null).length === 0 && V.roofTris([{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }]).length === 0, 'no outline, no roof');
+  near(sum(V.roofTris([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }])), 1200, 1e-6, 'a plain shed is two triangles of its own size');
+  /* a ring that crosses itself is still roofed (never a building with no top) */
+  check(V.roofTris([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 10, y: 0 }, { x: 0, y: 10 }]).length >= 1, 'a ring that crosses itself still gets a roof');
+  /* in the mesh: every roof triangle of the building faces the sky, so the sun lights one roof one colour */
+  var doc = D.create({ name: 'Roof', anchor: { lat: 33.4388, lng: -112.1707 } });
+  doc.entities.push({ id: 'e_lot', type: 'polygon', layer: 'site', closed: true, pts: [{ x: -300, y: -300 }, { x: 300, y: -300 }, { x: 300, y: 300 }, { x: -300, y: 300 }] });
+  doc.entities.push({ id: 'e_wh', type: 'obstruction', layer: 'obstructions', closed: true, pts: L, building: { heightFt: 29, use: 'industrial', source: 'FEMA USA Structures' } });
+  var m = V.compose(V.sceneOf(doc), null, { altitude: 45, azimuth: 180 }, {});
+  var roof = m.solid.filter(function (t) { return t.id === 'e_wh' && Math.abs(t.p[0][1] - t.p[1][1]) < 1e-9 && Math.abs(t.p[0][1] - t.p[2][1]) < 1e-9 && Math.abs(t.n[1]) > 0.5; });
+  check(roof.length === L.length - 2, 'the warehouse has ' + (L.length - 2) + ' roof triangles in the mesh (' + roof.length + ')');
+  check(roof.every(function (t) { return t.n[1] > 0.99; }), 'every one of them faces up');
+  near(roof[0].p[0][1] - m.solid.filter(function (t) { return t.id === 'e_wh'; }).reduce(function (lo, t) { return Math.min(lo, t.p[0][1], t.p[1][1], t.p[2][1]); }, Infinity), 29, 1e-6, 'and stands at the height its source gives');
+})();
 console.log('teditorv23d: ' + n + ' checks passed');
