@@ -252,7 +252,15 @@ function part(o) { o.upstream = o.upstream || {}; o.flags = o.flags || []; retur
 
 function readComEd(a) {
   a = (CS.legacy({ features: [{ attributes: a }] }), a);   /* ComEd's December 2026 names (FDR, FDR_N, FDR_Q) read as the ones below */
+  /* COMED NAMES A CIRCUIT AND ITS SUBSTATION TWICE (2026-12-29, Tommy, with ComEd's map beside the Site Finder for
+     480-484 W 16th St in Chicago Heights: "we show the subtation and the feeder etc we are not giving accurate
+     deatils"). Its popup prints Feeder (FDR: F575), Feeder Alias (FDR_N: F3563), Substation (SS: TDC457) and
+     Substation Alias (SS_N: S0589), and Battery Profile exists? (FDR_BP). `sub` stays the alias, which every
+     stored reading, ledger entry and saved site already keys on; the substation as ComEd names it rides beside
+     it (subName), with the feeder's alias and the battery profile, so no reader has to call the alias the
+     substation. */
   return part({ id: str(a.Feeder || a.Feeder_N, 40), name: a.Feeder_N ? 'queue report ' + str(a.Feeder_N, 20) : '',
+    alias: str(a.Feeder_N, 40), subName: str(a.SS, 40), profile: str(a.FDR_BP, 8),
     sub: str(a.SS_N, 40), gen: num(a.PV_HC_kW), load: num(a.EV_HC_kW), storage: num(a.BESS_HC),
     genQueue: num(a.Feeder_Q), refreshed: dateOf(a.Queue_RD) });
 }
@@ -780,7 +788,7 @@ function none(key, display, eiaIds, states, type, viewerUrl, note, extra) {
   return e;
 }
 
-var COMED_FIELDS = ['Feeder', 'Feeder_N', 'SS_N', 'BESS_HC', 'PV_HC_kW', 'EV_HC_kW', 'Feeder_Q', 'Queue_RD'];
+var COMED_FIELDS = ['Feeder', 'Feeder_N', 'SS', 'SS_N', 'BESS_HC', 'PV_HC_kW', 'EV_HC_kW', 'Feeder_Q', 'FDR_BP', 'Queue_RD'];
 var AMEREN = 'https://services5.arcgis.com/3jEEGnl6c1x9Sze7/arcgis/rest/services/';
 var PSEG = 'https://services.arcgis.com/yHb9HdkiNl1PZaOr/arcgis/rest/services/';
 var FIRSTENERGY = 'https://services9.arcgis.com/QhIvHlqYDjdoPWZG/arcgis/rest/services/';
@@ -1736,6 +1744,40 @@ function forCandidate(c, states) {
 function layersFor(spec, mode) {
   return (spec.layers || []).filter(function (l) { return (l.for || ALL).indexOf(mode) >= 0; });
 }
+/* WHAT A QUESTION READS OF A BATTERY'S TWO SIDES (2026-12-29). A battery
+   (storage) question reads every layer marked for it, and the load side and
+   the generation side a battery is judged on come from those. A load or an
+   export question reads its own layers, and whoever reads a battery off its
+   answer (the portfolio screen and the feasibility study ask about a LOAD)
+   has to know what that question did not read:
+
+     gen false   the generation side is on layers of its own (for: GEN) and
+                 this question does not read them. It was NOT ASKED: never
+                 "not published", never "did not answer".
+     load false  the question reads a load map a battery question does not
+                 (Rockland's EV headroom, United Illuminating's EV map,
+                 FirstEnergy Ohio's load map), or a battery question's own
+                 maps are not read by it (their charge and discharge maps,
+                 FirstEnergy's battery map): its load figure is not the one a
+                 battery question reads.
+
+   Where the layers are the same (ComEd's one service, the Envelio navigator,
+   a map with no layer of one side's own) both are true. `spec`: the entry,
+   or its fallback where that is what answered. */
+function batteryReads(spec, mode) {
+  if (mode === 'storage' || MODES.indexOf(mode) < 0) return { load: true, gen: true };
+  var st = layersFor(spec, 'storage'), md = layersFor(spec, mode), load = true, gen = true;
+  /* a map of this question's own, which a battery question does not read */
+  if (md.some(function (l) { return st.indexOf(l) < 0; })) { if (mode === 'load') load = false; else gen = false; }
+  st.forEach(function (l) {
+    if (md.indexOf(l) >= 0) return;
+    var f = l['for'] || ALL, g = f.indexOf('export') >= 0, ld = f.indexOf('load') >= 0;
+    if (g && !ld) gen = false;
+    else if (ld && !g) load = false;
+    else { load = false; gen = false; }   /* a battery map of its own: neither side as a battery question reads it */
+  });
+  return { load: load, gen: gen };
+}
 
 /* ── URLs (the door asks exactly these, nothing a body names) ───────── */
 function arcgisQuery(layer, id, lat, lng, radiusM, geometry) {
@@ -1818,7 +1860,7 @@ function merge(group) {
   if (out.distanceM == null) out.distanceM = nearest.distanceM;
   /* each field from the nearest part that has it */
   var sorted = group.slice().sort(function (a, b) { var da = a.distanceM == null ? 1e9 : a.distanceM, db = b.distanceM == null ? 1e9 : b.distanceM; return da - db; });
-  ['name', 'sub', 'phase', 'refreshed', 'capNote', 'cell'].forEach(function (k) { for (var i = 0; i < sorted.length; i++) if (sorted[i][k]) { out[k] = sorted[i][k]; return; } });
+  ['name', 'sub', 'phase', 'refreshed', 'capNote', 'cell', 'alias', 'subName', 'profile'].forEach(function (k) { for (var i = 0; i < sorted.length; i++) if (sorted[i][k]) { out[k] = sorted[i][k]; return; } });
   function has(p, k) { return p[k] !== undefined && p[k] !== null; }
   ['kv'].concat(NUM_KEYS.filter(function (k) { return k !== 'gen' && k !== 'load'; })).forEach(function (k) {
     for (var i = 0; i < sorted.length; i++) if (has(sorted[i], k)) { out[k] = sorted[i][k]; return; }
@@ -1877,9 +1919,44 @@ function judgeable(m, mode) {
   else if (genKw != null) { basis = 'gen'; published = genKw; bandOut = gB; queued = m.genQueue; }
   else if (loadKw != null) { basis = 'load'; published = loadKw; bandOut = lB; queued = m.loadQueue; }
   else { basis = m.publishesLoadOnly ? 'load' : 'gen'; published = null; queued = null; }
+  function shown(b) { return b ? { minKw: round(b.minKw), maxKw: round(b.maxKw), text: b.text || '' } : null; }
   return { genKw: genKw, loadKw: loadKw, storageKw: storageKw, basis: basis, publishedKw: published, derived: derived && basis === 'storage',
-           band: bandOut ? { minKw: round(bandOut.minKw), maxKw: round(bandOut.maxKw), text: bandOut.text || '' } : null,
-           queuedKw: queued == null ? null : queued };
+           band: shown(bandOut),
+           queuedKw: queued == null ? null : queued,
+           /* each side's own range, whichever side set the figure, and whether the utility publishes ONE
+              battery figure of its own, both ways (ComEd's BESS_HC, FirstEnergy Ohio's battery map). Charge and
+              discharge are its two sides, not such a figure: the smaller of them is worked out here. For
+              `sides` below, never read by the judgement above */
+           genBand: shown(gB), loadBand: shown(lB), own: m.storage != null };
+}
+/* THE TWO SIDES, WHOLE, BESIDE THE ANSWER (2026-12-29, Tommy, told that a battery
+   in the Site Finder is sized on the load side on ComEd's wire and asked whether
+   to put the other utilities on the same rule: "Extend to others first"). The
+   answer above is one figure for the question asked: a battery question is
+   answered by the smaller side, with that side's range and the generation
+   queue. Whoever sizes a battery on the LOAD side needs that side for what it
+   is, which the one figure does not say where generation is the smaller side:
+   its own range (JCP&L's "Less than 100 kW AC", BGE's and Duke's lowest and
+   highest in a cell) and its own queue (FirstEnergy Ohio's and Duke Ohio's
+   load in queue, United Illuminating's queued charging), with the rule this
+   utility's queue follows. And the generation side as PUBLISHED, before any
+   queue or DER restriction is taken off it, with the restriction beside it.
+   Additive: no figure, range or queue above reads this block, and nothing in
+   it is worked out; a side that was not read at this circuit is null, never
+   zero. `own`: the storage figure is the utility's own.
+   WHO READS IT: the Site Finder's listing reader (listing-circuit.js), and,
+   since 2026-12-29 ("Yes, use net load"), the door's own battery judgement:
+   body() below hands these two sides to the verdict engine where the
+   utility's battery is sized on the load side. */
+function sidesOf(m, j, genPublished, qmode) {
+  function queue(q) { return q == null ? { queuedKw: null, queue: null } : { queuedKw: round(q), queue: qmode }; }
+  var lq = queue(m.loadQueue), gq = queue(m.genQueue);
+  return {
+    load: j.loadKw == null ? null : { kw: round(j.loadKw), band: j.loadBand, queuedKw: lq.queuedKw, queue: lq.queue },
+    gen: genPublished == null ? null : { kw: round(genPublished), band: j.genBand, queuedKw: gq.queuedKw, queue: gq.queue,
+      capKw: m.capKw == null ? null : round(m.capKw), capNote: m.capKw == null ? null : (m.capNote || null) },
+    own: !!j.own
+  };
 }
 function normalize(entry, spec, featuresByLayer, ctx) {
   ctx = ctx || {};
@@ -1899,6 +1976,8 @@ function normalize(entry, spec, featuresByLayer, ctx) {
     var m = merge(groups[k]);
     m.publishesLoadOnly = loadOnly;
     var j = judgeable(m, mode);
+    /* as published, before the restriction below lowers it: for `sides` */
+    var genPublished = j.genKw;
     var q = j.queuedKw, context = null, pub = j.publishedKw, band = j.band, queueNetted = netted && q != null;
     if (qmode === 'context') {
       context = q;
@@ -1939,7 +2018,7 @@ function normalize(entry, spec, featuresByLayer, ctx) {
         if (j.storageKw != null) j.storageKw = Math.min(j.storageKw, m.capKw);
       }
     }
-    return {
+    var circuit = {
       id: m.id ? (m.id.length > 40 ? m.id.slice(0, 40) : m.id) : '',
       name: m.name || '', cell: m.cell || '', substation: m.sub || '', kv: m.kv,
       genKw: round(j.genKw), loadKw: round(j.loadKw), storageKw: round(j.storageKw),
@@ -1949,8 +2028,15 @@ function normalize(entry, spec, featuresByLayer, ctx) {
                   feederQueuedKw: context == null ? null : round(context) },
       distanceM: m.distanceM == null ? null : Math.round(m.distanceM),
       refreshed: m.refreshed || null, phase: m.phase || '', notes: m.flags.slice(0, 6),
+      sides: sidesOf(m, j, genPublished, qmode),
       _net: net
     };
+    /* a second name for the circuit and for its substation, and whether a battery profile exists, where the
+       utility publishes them (ComEd): only then, so no other utility's answer changes shape */
+    if (m.alias) circuit.alias = m.alias;
+    if (m.subName) circuit.substationName = m.subName;
+    if (m.profile) circuit.batteryProfile = m.profile;
+    return circuit;
   });
   /* A two-sided source (generation and load, or charge and discharge): when
      some circuit at the point has both sides, one that has only one side
@@ -1978,14 +2064,33 @@ function normalize(entry, spec, featuresByLayer, ctx) {
   return circuits.slice(0, 12);
 }
 
-/* The circuit body POST /api/grid-verdict and the door's own GV.judge read. */
-function body(entry, source, c, mode) {
+/* The circuit body POST /api/grid-verdict and the door's own GV.judge read.
+   `opts.sizeOnLoad`: this utility's battery is sized on the load side (the
+   door says so from the ONE list, listing-circuit.js LOAD_SIZED, which this
+   file cannot read: that file reads this one). A battery question at a
+   circuit that carries a load side then hands the engine that side and the
+   generation side WHOLE, as sidesOf gives them (the figure, its own range,
+   its own queue and that queue's rule, a restriction on new DER), and says
+   `sized: 'load'`: the engine judges the load side and says the generation
+   side after it (grid-verdict.js A BATTERY IS JUDGED ON THE LOAD SIDE,
+   2026-12-29). The both-ways figure stays on the body as it was, for the
+   engine to keep beside the judgement. A circuit with no load side here, a
+   load or an export question, and a utility not on the list are unchanged. */
+function body(entry, source, c, mode, opts) {
   if (!c) return null;
-  return { utility: entry.display, id: c.id, substation: c.substation, publishedKw: c.publishedKw, queuedKw: c.queuedKw,
+  var b = { utility: entry.display, id: c.id, substation: c.substation, publishedKw: c.publishedKw, queuedKw: c.queuedKw,
     queueNetted: c.queueNetted, basis: c.basis, band: c.band, addressResolved: !!(source && source.addressResolved),
     grain: (source && source.grainWords) || entry.grain, source: source ? source.label : entry.display, mode: mode || 'storage' };
+  var sd = c.sides && typeof c.sides === 'object' ? c.sides : null;
+  if (opts && opts.sizeOnLoad && b.mode === 'storage' && c.publishedKw != null && sd && sd.load && typeof sd.load.kw === 'number') {
+    b.sized = 'load'; b.load = sd.load; b.gen = sd.gen || null;
+    return b;
+  }
+  /* both published sides of a two-sided battery figure, so the verdict can say what the load side carries where
+     the smaller side is short (grid-verdict.js BOTH SIDES SAID, 2026-12-29); only then, so no other body changes */
+  if (c.basis === 'storage' && typeof c.loadKw === 'number' && typeof c.genKw === 'number') { b.loadKw = c.loadKw; b.genKw = c.genKw; }
+  return b;
 }
-
 /* What a utility that may serve the point publishes, for the list the
    circuit step draws beside the answer: the status in words, the route it
    offers instead of a map, and the pages a person opens (its own page and,
@@ -2023,7 +2128,7 @@ module.exports = {
   VERSION: VERSION, VERIFIED_AT: VERIFIED_AT, AZ_VERIFIED_AT: AZ_VERIFIED_AT, TX_VERIFIED_AT: TX_VERIFIED_AT, PJM_VERIFIED_AT: PJM_VERIFIED_AT, PJM_STATES: PJM_STATES, STATES: STATES, MODES: MODES, ENTRIES: ENTRIES, NEVER: NEVER, DOE_ATLAS: DOE_ATLAS,
   SEASONS: SEASONS, GRAIN_WORDS: GRAIN_WORDS, STATE_BOX: STATE_BOX, SAYS: SAYS,
   STATIONS: STATIONS, stationQuery: stationQuery, stationsFrom: stationsFrom, stationWords: stationWords,
-  byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor,
+  byKey: byKey, byEia: byEia, statesAt: statesAt, forCandidate: forCandidate, layersFor: layersFor, batteryReads: batteryReads,
   arcgisQuery: arcgisQuery, comedQuery: comedQuery, comedHeaders: comedHeaders, envelioParcel: envelioParcel, envelioSidebar: envelioSidebar,
   webmapData: webmapData, resolveFromWebmap: resolveFromWebmap, edgeOf: edgeOf,
   normalize: normalize, body: body, coverage: coverage, publication: publication,

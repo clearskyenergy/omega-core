@@ -176,6 +176,13 @@ and 2026-10-17, when it moved onto the national door (gap 6).
    `GV.whoServes`, since 2026-10-20), where the power comes from, the provenance and the utility's own map,
    with the queue words following the answer (subtracted, already netted,
    or not published). The editor no longer loads the ComEd module.
+   **A battery is judged on the load side** where its utility publishes one
+   (2026-12-29, Tommy: "Yes, use net load"): the room is that side's, the
+   generation side is listed after it as what sending power back has, and a
+   fit the generation side does not carry is "Fits" in amber, never a stop
+   (`docs/HOSTING-PJM.md`, tenth pass). `grid.circuit` then also keeps
+   `sized`, `gen`, `exportKw`, `export` and `bothKw`, and `grid.verdict`
+   keeps `caution`.
 7. **New.** A "Send to Site Map" button on the standalone Site Finder's
    card (carrying the site, circuit and verdict onto a project) is not
    built; the editor panel answers for a project already open.

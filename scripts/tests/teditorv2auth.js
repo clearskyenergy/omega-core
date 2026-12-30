@@ -44,6 +44,13 @@ doc.entities.push({
 var summary = D.summary(doc);
 check(summary.solarKwAc === 482, 'the sample array is 482 kW-AC, got ' + summary.solarKwAc);
 check(Build.solarAcOf(summary) === '482', 'prefill uses that figure');
+/* a drawn battery fills the battery forms and never a charger's kW */
+var drawn = { bessKw: 1000, bessKwh: 2000, solarKwAc: 0 };
+function carriedInto(id) { return Build.carried(Form.fields(id).map(function (f) { return f.key; }), drawn); }
+['bess', 'topology', 'engineering'].forEach(function (id) {
+  check(carriedInto(id).kw === '1000' && carriedInto(id).hours === '2', id + ' opens on the battery already drawn');
+});
+check(carriedInto('dcfc').kw == null, 'DCFC build keeps its own kW each with a battery on the drawing');
 check(Build.solarAcOf({ solarKwAc: 0 }) === '' && Build.solarAcOf(null) === '', 'no array stays blank');
 
 var page = fs.readFileSync(path.join(ROOT, 'editor-v2.html'), 'utf8');

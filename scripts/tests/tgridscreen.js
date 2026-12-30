@@ -127,6 +127,63 @@ test('G04 the hosting answer: the utility by territory, and the load hosting fig
   var real = G.fromHosting({ status: 200, body: ans }).hosting;
   assert.equal(real.coverage, 'read'); assert.equal(real.genKw, 700); assert.equal(real.loadKw, null, 'a generation-only map gives no load figure, never a zero'); assert.equal(real.circuit, '15001');
   assert.equal(real.band.text, 'Up to 700 kW'); assert.deepEqual(real.notes, ['restricted feeder nearby']); assert.equal(real.confident, false); assert.ok(/confirm the serving utility with a bill/.test(real.verify));
+  /* BOTH SIDES AND BOTH NAMES (2026-12-29, Tommy, with ComEd's map for 480-484 W 16th St in Chicago Heights: "we show the
+     subtation and the feeder etc we are not giving accurate deatils"). ComEd's F575 record through the registry's own
+     reader and the real door: the screen keeps the load side (790 kW) beside the generation side (0 kW), never one figure
+     for both; `substation` stays ComEd's alias, and the name ComEd's map leads with rides beside it with the feeder's
+     alias and the battery profile. */
+  var ce = HS.byKey('comed');
+  var f575 = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: { FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' }, geometry: null }] }], { lat: 41.5024, lng: -87.647, mode: 'storage' });
+  var cans = HC.compose({ unit: { kw: 500, kwh: 2000, name: 'Battery' } }, 'storage', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: ce, r: { outcome: 'features', circuits: f575, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0 } } }], [], 41.5024, -87.647);
+  var c575 = G.fromHosting({ status: 200, body: cans }).hosting;
+  assert.equal(c575.coverage, 'read'); assert.equal(c575.loadKw, 790); assert.equal(c575.genKw, 0); assert.equal(c575.storageKw, 0);
+  assert.equal(c575.circuit, 'F575'); assert.equal(c575.circuitAlias, 'F3563'); assert.equal(c575.substation, 'S0589'); assert.equal(c575.substationName, 'TDC457'); assert.equal(c575.batteryProfile, 'Yes');
+  assert.equal(real.circuitAlias, null, 'a utility with one name for its circuit carries no alias'); assert.equal(real.substationName, null); assert.equal(real.batteryProfile, null);
+  /* A BATTERY IS SIZED ON THE LOAD SIDE (2026-12-29: "Yes, use net load"). The door says how a battery is sized at the
+     circuit it answers with, and the screen keeps it: 790 kW of room on F575's load side, nothing to send back. The
+     screen asks a LOAD question (a compute unit) and the block rides on that answer too. A generation-only map carries
+     none. Nothing is worked out in the screen's own library. */
+  assert.deepEqual(c575.battery, { sizedOn: 'load', kw: 790, publishedKw: 790, queuedKw: null, queue: null, exportKw: 0, genKw: 0, genQueuedKw: 0, genQueue: 'subtract', capKw: null });
+  var f575load = HS.normalize(ce, ce, [{ layer: ce.layers[0], features: [{ attributes: { FDR: 'F575', FDR_N: 'F3563', FDR_Q: 0, SS: 'TDC457', SS_N: 'S0589', FDR_BP: 'Yes', PV_HC_kW: 0, EV_HC_kW: 790, BESS_HC: 0, Queue_RD: '11/24/2026' }, geometry: null }] }], { lat: 41.5024, lng: -87.647, mode: 'load' });
+  var lans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'comed', display: ce.display, eiaId: ce.eiaIds[0] }], states: ['IL'], confident: true, source: 't' },
+    [{ entry: ce, r: { outcome: 'features', circuits: f575load, source: { key: 'comed', label: 'ComEd hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 0 } } }], [], 41.5024, -87.647);
+  assert.equal(lans.verdict.circuit.sized, undefined, 'a load question is judged as it always was');
+  assert.deepEqual(G.fromHosting({ status: 200, body: lans }).hosting.battery, c575.battery, 'the same block on the screen’s own load question');
+  assert.equal(real.battery, null, 'a generation-only map: no load side, no block'); assert.equal(h.hosting.battery, null, 'an answer that carries no block keeps none');
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: { sizedOn: 'load', kw: 'x' } }) }).hosting.battery, null, 'a block without a figure is no block');
+  /* a generation side whose map did not answer is kept as that, never as "not published"; a figure that was read never carries the mark */
+  var missed = Object.assign({}, cans.battery, { exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, genUnanswered: true });
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: missed }) }).hosting.battery.genUnanswered, true);
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: Object.assign({}, cans.battery, { genUnanswered: true }) }) }).hosting.battery.genUnanswered, undefined, 'a generation side that was read is not unanswered');
+  assert.equal(c575.battery.genUnanswered, undefined);
+  /* THE SCREEN ASKS ABOUT A LOAD, and a load question reads only its own layers. Where the utility publishes the
+     generation side on layers of its own (Atlantic City Electric: the hosting capacity and restriction layers are a
+     generation or a battery question's), the screen's answer never read it: kept as NOT ASKED, never "not published"
+     and never "did not answer". Through the registry's own reader and the real door. */
+  var ae = HS.byKey('ace'), GL = [39.7029, -75.1118], gpath = { paths: [[[GL[1] - 0.001, GL[0] + 7 / 111320], [GL[1] + 0.001, GL[0] + 7 / 111320]]] };
+  var aload = HS.normalize(ae, ae, [{ layer: HS.layersFor(ae, 'load')[0], features: [{ attributes: { FEEDERID: 'NJ0748', Capacity_MW: 5.86 }, geometry: gpath }] }], { lat: GL[0], lng: GL[1], mode: 'load' });
+  assert.equal(HS.layersFor(ae, 'load').length, 1, 'ACE: one layer answers a load question');
+  var aans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'ace', display: ae.display, eiaId: ae.eiaIds[0] }], states: ['NJ'], confident: true, source: 't' },
+    [{ entry: ae, r: { outcome: 'features', circuits: aload, source: { key: 'ace', label: 'ACE hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 7 } } }], [], GL[0], GL[1]);
+  var ascr = G.fromHosting({ status: 200, body: aans }).hosting;
+  assert.equal(ascr.loadKw, 5860); assert.equal(ascr.genKw, null, 'no generation figure is on a load answer here, and none is made up');
+  assert.deepEqual(ascr.battery, { sizedOn: 'load', kw: 5860, publishedKw: 5860, queuedKw: null, queue: null, exportKw: null, genKw: null, genQueuedKw: null, genQueue: null, capKw: null, genNotAsked: true });
+  assert.equal(G.fromHosting({ status: 200, body: Object.assign({}, cans, { battery: Object.assign({}, cans.battery, { genNotAsked: true }) }) }).hosting.battery.genNotAsked, undefined, 'a generation side that was read is not "not asked"');
+  /* and a generation figure that rode in on such an answer is not taken as the generation side: the question did not
+     read its queue or its restriction, so it would be half a reading */
+  var half = aload.map(function (c) { return Object.assign({}, c, { sides: Object.assign({}, c.sides, { gen: { kw: 3353, band: null, queuedKw: null, queue: null, capKw: null, capNote: null } }) }); });
+  var hans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'ace', display: ae.display, eiaId: ae.eiaIds[0] }], states: ['NJ'], confident: true, source: 't' },
+    [{ entry: ae, r: { outcome: 'features', circuits: half, source: { key: 'ace', label: 'ACE hosting capacity', grain: 'circuit', addressResolved: true, distanceM: 7 } } }], [], GL[0], GL[1]);
+  assert.equal(hans.battery.exportKw, null); assert.equal(hans.battery.genKw, null); assert.equal(hans.battery.genNotAsked, true, 'half a generation reading is not a generation side');
+  /* a load map a battery question does not read (Rockland's EV headroom): the door gives no block, so the screen keeps none */
+  var re = HS.byKey('reco'), MT = [41.0468, -74.0229], mpath = { paths: [[[MT[1] - 0.001, MT[0] + 20 / 111320], [MT[1] + 0.001, MT[0] + 20 / 111320]]] };
+  var rload = HS.normalize(re, re, HS.layersFor(re, 'load').map(function (l, i) { return { layer: l, features: [{ attributes: i === 0 ? { CIRCUIT: '29-9-13', SUBSTATION: '29A', LOCAL_VOLTAGE: 13.2, PV_SECTION: 2.3, QUEUED_DER: 0 } : { CIRCUIT: '29-9-13', EV_HEADROOM: 3.1 }, geometry: mpath }] }; }), { lat: MT[0], lng: MT[1], mode: 'load' });
+  var rans = HC.compose({ unit: { kw: 75, kwh: 0, name: 'Compute load' } }, 'load', { candidates: [{ registryKey: 'reco', display: re.display, eiaId: re.eiaIds[0] }], states: ['NJ'], confident: true, source: 't' },
+    [{ entry: re, r: { outcome: 'features', circuits: rload, source: { key: 'reco', label: 'Rockland hosting capacity', grain: 'line-section', addressResolved: true, distanceM: 20 } } }], [], MT[0], MT[1]);
+  var rscr = G.fromHosting({ status: 200, body: rans });
+  assert.equal(rscr.hosting.loadKw, 3100, 'the screen keeps the answer to its own question'); assert.equal(rscr.hosting.genKw, 2300); assert.equal(rscr.utility.key, 'reco');
+  assert.equal(rans.battery, null); assert.equal(rscr.hosting.battery, null, 'EV headroom is never called the battery’s load side');
   /* a screen kept before the fix is read again */
   assert.equal(G.hostingCurrent({ hosting: { coverage: 'read', note: 'x' } }), false); assert.equal(G.hostingCurrent({ hosting: real }), true); assert.equal(G.hostingCurrent({ hosting: null }), true);
   /* the rate book by ZIP only when it knows the ZIP itself: never its fallback or a state default */

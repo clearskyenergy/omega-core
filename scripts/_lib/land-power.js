@@ -17,12 +17,20 @@
         batch (listing-circuit.js BULK, and ComEd through its own service).
         Anywhere else the read is one parcel at a time, asked for by name.
 
+   The figure written on the row is the BATTERY's (2026-12-29, Thomas: "Yes,
+   use net load"): the room on the load side where the door sizes a battery
+   there, with what the generation side has left said beside it. Until then a
+   parcel whose generation side was full read "published 0 kW" and ranked
+   last with megawatts of load capacity on its circuit.
+
    The engines are the platform's own (site-engines.js), handed in, so this
    file holds no lookup and no registry of its own. A fact a person already
    wrote on the sheet is never overwritten: a different reading is REPORTED.
    Nothing here is a verdict: a published figure is a screening figure. */
 'use strict';
 var LS = require('./land-screen');
+/* a circuit's and a substation's names as the utility prints them: the ONE rule Omega Prime and Grid Check read */
+var NAMES = require('../../omega-grid-verdict.js').OmegaGridVerdict.names;
 var num = LS.num, str = LS.str;
 var KM_MI = 0.621371;
 
@@ -83,6 +91,14 @@ function check(row, eng, opts) {
   });
 }
 
+/* The room for a battery on the load side, where the door judges it there (grid-screen.js batteryOf); null where it does not. */
+function batteryOf(h) { var b = h && h.battery; return b && b.sizedOn === 'load' && num(b.kw) != null ? b : null; }
+function batteryWords(b) {
+  return 'a battery is sized on the load side: ' + Math.round(b.kw) + ' kW, ' + (b.exportKw == null
+    ? (b.genUnanswered ? 'the generation side did not answer this time' : b.genNotAsked ? 'the generation side was not read' : 'what it can send back is not published')
+    : b.exportKw > 0 ? 'about ' + Math.round(b.exportKw) + ' kW to send back' : 'nothing to send back');
+}
+
 /* What the reading adds to the row. Blanks are filled; a fact already on the sheet stays, and a different reading is named. */
 function apply(row, read) {
   var out = {}, differs = [], k;
@@ -105,14 +121,16 @@ function apply(row, read) {
   var h = read.hosting;
   if (h) {
     if (h.coverage === 'read') {
-      var kw = h.storageKw != null ? h.storageKw : h.genKw != null ? h.genKw : h.loadKw != null ? h.loadKw : h.publishedKw;
-      var side = h.storageKw != null ? 'storage' : h.genKw != null ? 'generation (export)' : h.loadKw != null ? 'load' : str(h.side);
+      var bt = batteryOf(h), nm = NAMES({ id: h.circuit, alias: h.circuitAlias, substation: h.substation, substationName: h.substationName }, read.utility && read.utility.key);
+      var kw = bt ? bt.kw : h.storageKw != null ? h.storageKw : h.genKw != null ? h.genKw : h.loadKw != null ? h.loadKw : h.publishedKw;
+      var side = bt ? 'load' : h.storageKw != null ? 'storage' : h.genKw != null ? 'generation (export)' : h.loadKw != null ? 'load' : str(h.side);
       out.hostingKw = kw == null ? '' : Math.round(kw); out.hostingSide = side; out.hostingAsOf = str(h.refreshed);
       var parts = [];
-      if (h.storageKw != null) parts.push('storage ' + Math.round(h.storageKw) + ' kW');
+      /* the both-ways figure is not the battery's where the battery is sized on the load side */
+      if (!bt && h.storageKw != null) parts.push('storage ' + Math.round(h.storageKw) + ' kW');
       if (h.genKw != null) parts.push('generation ' + Math.round(h.genKw) + ' kW');
       if (h.loadKw != null) parts.push('load ' + Math.round(h.loadKw) + ' kW');
-      out.hostingNote = [str(h.source) || 'the utility’s published map', h.circuit ? 'circuit ' + h.circuit : '', h.substation ? 'substation ' + h.substation : '', parts.join(', '),
+      out.hostingNote = [str(h.source) || 'the utility’s published map', nm.id ? 'circuit ' + nm.id + (nm.other ? ' (' + nm.other + ')' : '') : '', nm.substation ? 'substation ' + nm.substation : '', parts.join(', '), bt ? batteryWords(bt) : '',
         h.queuedKw != null ? 'queue ' + Math.round(h.queuedKw) + ' kW' + (h.queueNetted ? ' (already netted)' : '') : 'queue not published', h.verify || ''].filter(Boolean).join(' · ');
     } else {
       out.hostingKw = ''; out.hostingSide = ''; out.hostingAsOf = '';
@@ -123,4 +141,4 @@ function apply(row, read) {
   return { row: out, differs: differs };
 }
 
-module.exports = { check: check, apply: apply, mayBatch: mayBatch, allowedSet: allowedSet };
+module.exports = { check: check, apply: apply, mayBatch: mayBatch, allowedSet: allowedSet, batteryOf: batteryOf, batteryWords: batteryWords };

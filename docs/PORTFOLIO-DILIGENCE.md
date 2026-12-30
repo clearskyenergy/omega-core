@@ -385,7 +385,11 @@ pattern, so every handler runs its own sign-in and plan gate:
   - It also gives the lateral estimate.
 - **`/api/hosting-capacity`** (as a load): the serving utility by territory
   and, where the utility publishes it (ComEd and the registry's others),
-  the circuit's load hosting figure.
+  the circuit's load hosting figure. The circuit and its substation are
+  named as the utility prints them (ComEd: Feeder F575, alias F3563;
+  Substation TDC457, alias S0589), and where a battery is sized on the load
+  side the line says that figure (2026-12-29, `docs/HOSTING-PJM.md`, tenth
+  pass).
 - **The rate book by ZIP** (`api/_lib/utility-rates`): used only when the
   territory names no utility, and never its fallback or a state default
   (the book answers PG&E for a Los Angeles ZIP).

@@ -105,7 +105,10 @@ function pointQueryUrl(lat, lon, layer, distance) {
   var q = {
     f: 'json', geometry: lon + ',' + lat, geometryType: 'esriGeometryPoint', inSR: 4326,
     spatialRel: 'esriSpatialRelIntersects', distance: NEAREST_M, units: 'esriSRUnit_Meter',
-    outFields: 'Feeder,Feeder_N,SS_N,BESS_HC,PV_HC_kW,EV_HC_kW,Feeder_Q', returnGeometry: false
+    /* SS, FDR_BP and Queue_RD since 2026-12-29: ComEd's map prints the substation (SS: TDC457) beside its alias
+       (SS_N: S0589) and whether a battery profile exists; a card that kept only the alias called it "Substation".
+       Layers 71 to 75 all carry the three (their field lists, read that day). */
+    outFields: 'Feeder,Feeder_N,SS,SS_N,BESS_HC,PV_HC_kW,EV_HC_kW,Feeder_Q,FDR_BP,Queue_RD', returnGeometry: false
   };
   if (distance === 0) { delete q.distance; delete q.units; }
   else if (distance > 0) q.distance = distance;

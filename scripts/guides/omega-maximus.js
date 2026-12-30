@@ -5,8 +5,9 @@
 
    It runs /editor-v2 (Omega Maximus) in Chromium from a local port and walks
    one site the way a designer does: New, the site address, Find on the map,
-   the county's parcel lines, Use as site boundary, the building marked as an
-   obstruction, View › Icons, Does this site work? → a BESS build in hand,
+   the county's parcel lines, Use as site boundary with the building FEMA has
+   on the lot, the Buildable area, a planted strip marked as an obstruction,
+   View › Icons, Does this site work? → a BESS build in hand,
    put down on the yard it was offered, a DCFC build moved to the frontage,
    turned with R and clicked down, Run, Outputs (the permit set and the
    one-line), 3D, Save to workspace, Funding — and what a workspace without
@@ -14,8 +15,9 @@
      · the aerial photo (Google's satellite through the Maps JavaScript API on
        the page's own key, Esri World Imagery under it, credited on the page
        as the map credits it), the address search (OpenStreetMap Nominatim),
-       the county parcel layer, the permit set's photo (USGS National Map) and
-       the 3D ground (USGS 3DEP) are the public services the page itself calls;
+       the county parcel layer, the building footprints (FEMA USA Structures),
+       the permit set's photo (USGS National Map), the 3D ground (USGS 3DEP)
+       and the substation 3D points at are the public services the page itself calls;
      · /api/parcel is the REAL handler, asking the county itself;
      · /api/guided-build is the REAL planner, /api/cost-rollup the REAL cost
        engine, /api/value-stack the REAL handler (scripts/_lib/editor-v2-server.js),
@@ -66,10 +68,11 @@ var CAPTURE_ONLY = process.argv.indexOf('--capture-only') > 0;
 /* The site: a warehouse on 51st Avenue in west Phoenix, on Maricopa County's
    parcel layer, whose address the search places on its own roof. */
 var SITE = { address: '802 S 51st Ave, Phoenix, AZ 85043', zip: '85043', state: 'AZ', at: { lat: 33.4387666, lng: -112.1706532 } };
-/* the building, in feet from that point (OpenStreetMap's outline of the
-   building the search matched), and where each build goes: the open yard
-   north of it, and the lot along 51st Avenue */
-var BUILDING = [[-151, -157], [-94, -158], [-92, -71], [146, -75], [145, -145], [195, -146], [197, -45], [147, -44], [149, 46], [218, 44], [221, 195], [152, 196], [152, 179], [-145, 184]];
+/* what is marked by hand, in feet from that point: the planted strip inside
+   the lot's west line, read off the photo (the building comes with the lot
+   line, from FEMA's footprints). Then where each build goes: the open yard
+   north of the building, and the lot along 51st Avenue */
+var PLANTED = [[-262, -185], [-215, -185], [-215, 305], [-262, 305]];
 var YARD = { x: 40, y: 265 }, FRONT = { x: 300, y: 60 };
 
 var server = http.createServer(function (req, res) {
@@ -141,14 +144,31 @@ async function capture(browser) {
     return route.abort();
   });
 
+  /* Google's own tiles on the wire. The page's tilesLoaded() is the first answer, but a change of view that ends on
+     tiles the map already holds clears it and Google sends no second 'tilesloaded' (the weekly channel, 2026-12-29:
+     zooming in a step at a time left it false for good). So the builder also reads the wire itself: the map has
+     loaded tiles before, none is in flight, and none has been asked for or has landed for a second and a half. */
+  var wire = { flying: {}, seen: 0, last: Date.now() };
+  function photoTile(u) { return /^https:\/\/(maps\.googleapis\.com\/maps\/vt|khms\d*\.google(apis)?\.com\/)/.test(u); }
+  page.on('request', function (r) { if (photoTile(r.url())) { wire.flying[r.url()] = 1; wire.seen++; wire.last = Date.now(); } });
+  function landed(r) { if (photoTile(r.url())) { delete wire.flying[r.url()]; wire.last = Date.now(); } }
+  page.on('requestfinished', landed);
+  page.on('requestfailed', landed);
   async function photoReady() {
-    await page.waitForFunction(function () {
-      var d = OmegaEditorV2App.debug();
-      if (d.map && d.map.source === 'google') return OmegaEditorV2Satellite.tilesLoaded();
-      var imgs = document.querySelectorAll('#map img'); if (!imgs.length) return false;
-      for (var i = 0; i < imgs.length; i++) if (imgs[i].style.visibility !== 'hidden' && !imgs[i].complete) return false;
-      return true;
-    }, null, { timeout: 30000 });
+    var t0 = Date.now(), how;
+    for (;;) {
+      how = await page.evaluate(function () {
+        var d = OmegaEditorV2App.debug();
+        if (d.map && d.map.source === 'google') return OmegaEditorV2Satellite.tilesLoaded() ? 'in' : 'google';
+        var imgs = document.querySelectorAll('#map img'); if (!imgs.length) return '';
+        for (var i = 0; i < imgs.length; i++) if (imgs[i].style.visibility !== 'hidden' && !imgs[i].complete) return '';
+        return 'in';
+      });
+      if (how === 'in') break;
+      if (how === 'google' && wire.seen && !Object.keys(wire.flying).length && Date.now() - wire.last > 1500) break;
+      assert(Date.now() - t0 < 30000, 'the photo under the drawing loaded within 30 s (' + (how || 'Esri') + ', ' + Object.keys(wire.flying).length + ' of Google\'s tiles still in flight)');
+      await page.waitForTimeout(150);
+    }
     await page.waitForTimeout(700);
   }
   /* where a point of the drawing is on the page, and a crop around it */
@@ -244,17 +264,29 @@ async function capture(browser) {
     await page.click('#btn-new');
     await page.waitForFunction(function () { return document.getElementById('app').getAttribute('data-section') === 'site' && document.activeElement && document.activeElement.id === 'site-address-go'; });
     await page.keyboard.type(SITE.address, { delay: 6 });
-    await snap('01-address-panel', await boxOf('#side-site', 6));
+    var top = await page.locator('#side-site').boundingBox(), low = await page.locator('#site-buildings-block').boundingBox();
+    await snap('01-address-panel', { x: top.x - 6, y: top.y - 6, width: top.width + 12, height: low.y + low.height - top.y + 14 });
   });
   /* 2. Find on the map: the block around the address, on its photo */
   await step('find', async function () {
-    await page.click('#site-address-find');
-    await page.waitForFunction(function () { return /Anchor set/.test(document.getElementById('status').textContent); }, null, { timeout: 20000 });
+    /* the public address search turns a busy address away for a while (HTTP 629 off its cache, seen 2026-12-29):
+       the page says so and the person presses Find again, so the builder does, slowly, never faster than its policy */
+    var tries = 0, said = '';
+    for (;;) {
+      tries++;
+      await page.click('#site-address-find');
+      await page.waitForFunction(function () { return /Anchor set|did not answer|No match/.test(document.getElementById('status').textContent); }, null, { timeout: 30000 });
+      said = await status();
+      if (/Anchor set/.test(said)) break;
+      assert(tries < 6 && /did not answer/.test(said), 'the address search answered within six tries: ' + said);
+      await page.waitForTimeout(25000);
+    }
+    facts.findTries = tries;
     await photoReady();
     var d = await view();
     assert(d.map && d.map.tiles > 0 && !d.map.note, 'the photo is on: ' + JSON.stringify(d));
-    /* the building outline is in feet from this point: a search that moved it would misplace the outline */
-    assert(feetApart(d.anchor, SITE.at) < 25, 'the address search still lands where the outline was measured from: ' + JSON.stringify(d.anchor));
+    /* the strip and the two builds are in feet from this point: a search that moved it would misplace them */
+    assert(feetApart(d.anchor, SITE.at) < 25, 'the address search still lands where the site was measured from: ' + JSON.stringify(d.anchor));
     facts.findView = d;
     facts.imagery = await page.evaluate(function () {
       var d = OmegaEditorV2App.debug();
@@ -277,22 +309,35 @@ async function capture(browser) {
   await step('boundary', async function () {
     await page.click('#parcel-use');
     await page.waitForFunction(function () { return /lot line now/.test(document.getElementById('status').textContent); }, null, { timeout: 5000 });
+    /* the building already on the lot comes with it, from FEMA's footprints */
+    await page.waitForFunction(function () { return /Found \d+ building|did not answer|No building|has no building/.test(document.getElementById('status').textContent); }, null, { timeout: 40000 });
     facts.boundaryStatus = await status();
+    facts.buildings = (await view()).buildings;
+    assert(facts.buildings.length === 1 && /FEMA/.test(facts.buildings[0].source) && facts.buildings[0].heightFt > 0, 'the warehouse came with the lot line, with its height: ' + facts.boundaryStatus);
     await page.click('#parcel-detail-close');
     await page.keyboard.press('Escape');
     await photoReady();
     facts.lotView = await view();
     await snap('04-boundary', await canvasBox());
+    /* what is left: the Site tab's Buildable area */
+    await page.click('#stages [data-stage="site"]');
+    await page.setViewportSize({ width: 1440, height: 1500 });
+    await page.waitForFunction(function () { return !!document.getElementById('buildable-net'); }, null, { timeout: 5000 });
+    await page.waitForTimeout(400);
+    facts.buildable = await page.innerText('#site-buildable-block');
+    await snap('05-buildable', await boxOf('#site-buildable-block', 6));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
   });
   /* the county's lines off again: the lot line stays */
   await page.click('#site-parcels');
-  /* 5. Mark the building: Obstruction, its corners typed on the command line
-     (a point is x,y in feet from the site point; Enter on an empty line
-     closes it), so a guided build keeps off the roof */
+  /* 5. Mark what the footprints do not know: Obstruction, its corners typed on
+     the command line (a point is x,y in feet from the site point; Enter on an
+     empty line closes it), so a guided build keeps off it */
   await step('obstruction', async function () {
     await page.click('[data-tool="obstruction"]');
-    for (var i = 0; i < BUILDING.length; i++) {
-      await page.fill('#cmd', BUILDING[i][0] + ',' + BUILDING[i][1]);
+    for (var i = 0; i < PLANTED.length; i++) {
+      await page.fill('#cmd', PLANTED[i][0] + ',' + PLANTED[i][1]);
       await page.press('#cmd', 'Enter');
     }
     await page.press('#cmd', 'Enter');
@@ -319,7 +364,6 @@ async function capture(browser) {
     await page.waitForTimeout(300);
     facts.bessLead = await page.innerText('#build-lead');
     facts.bessFields = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#build-fields label'), function (l) { return l.innerText.replace(/\s+/g, ' ').trim(); }); });
-    await snap('07-bess-form', await boxOf('#dlg-build', 8));
     await page.click('#build-place');
     var h = await inHand('BESS');
     assert(!h.clash && Math.abs(h.clear.x - YARD.x) < 160 && Math.abs(h.clear.y - YARD.y) < 120, 'it is offered on clear ground in the yard, where the view was: ' + JSON.stringify(h));
@@ -350,9 +394,13 @@ async function capture(browser) {
     await page.click('[data-build="dcfc"]');
     await page.waitForFunction(function () { return document.getElementById('dlg-build').open; }, null, { timeout: 5000 });
     facts.dcfcLead = await page.innerText('#build-lead');
+    await page.waitForTimeout(300);
+    facts.dcfcValues = await page.evaluate(function () { return ['count', 'kw'].map(function (k) { return +document.querySelector('#dlg-build [data-field="' + k + '"]').value; }); });
+    await snap('07-dcfc-form', await boxOf('#dlg-build', 8));
     facts.dcfcFields = await page.evaluate(function () { return Array.prototype.map.call(document.querySelectorAll('#build-fields label'), function (l) { return l.innerText.replace(/\s+/g, ' ').trim(); }); });
     await page.click('#build-place');
     var h = await inHand('DCFC');
+    assert(facts.dcfcValues[0] > 1 && (await status()).indexOf(facts.dcfcValues[0] + ' fast chargers, ' + facts.dcfcValues[1] + ' kW each') === 0, 'it builds what the form says: ' + facts.dcfcValues + ' / ' + await status());
     /* by hand: to the frontage, then R turns it to run along 51st Avenue */
     var s = await screenOf(FRONT);
     await page.mouse.move(s.x - 80, s.y + 50);
@@ -455,10 +503,20 @@ async function capture(browser) {
   /* 12. 3D */
   await step('3d', async function () {
     await page.click('#btn-3d');
-    await page.waitForFunction(function () { return OmegaEditorV2View3D.isOpen() && OmegaEditorV2View3D.debug().triangles > 0; }, null, { timeout: 30000 });
+    /* the ground, the photo and the nearest published substation are read after
+       the first frame, each by one request that can be dropped: 3D says so and
+       stays flat, so it is closed and opened again until all three are in */
+    for (var tries = 1; ; tries++) {
+      await page.waitForFunction(function () { return OmegaEditorV2View3D.isOpen() && OmegaEditorV2View3D.debug().triangles > 0; }, null, { timeout: 30000 });
+      var whole = await page.waitForFunction(function () { var d = OmegaEditorV2View3D.debug(); return d.imagery && d.elevation === 'usgs-3dep' && d.sub; }, null, { timeout: 20000 }).then(function () { return true; }, function () { return false; });
+      if (whole) break;
+      assert(tries < 5, '3D read the photo, the USGS ground and the substation: ' + JSON.stringify(await page.evaluate(function () { var d = OmegaEditorV2View3D.debug(); return { imagery: d.imagery, elevation: d.elevation, sub: d.sub }; })));
+      await page.evaluate(function () { OmegaEditorV2View3D.close(); });
+      await page.click('#btn-3d');
+    }
     await page.waitForTimeout(4000);
-    facts.view3d = await page.evaluate(function () { var d = OmegaEditorV2View3D.debug(); return { mode: d.mode, triangles: d.triangles, imagery: d.imagery, elevation: d.elevation, civil: d.civil && d.civil.note }; });
-    await snap('15-3d', await canvasBox());
+    facts.view3d = await page.evaluate(function () { var d = OmegaEditorV2View3D.debug(); return { mode: d.mode, triangles: d.triangles, imagery: d.imagery, elevation: d.elevation, sub: d.sub, civil: d.civil && d.civil.note }; });
+    await snap('15-3d', await boxOf('.v3d', 0));
     await page.evaluate(function () { OmegaEditorV2View3D.close(); });
   });
   /* 13. Save to workspace (an in-memory store here) */
@@ -537,6 +595,9 @@ function parts(list) {
   out = out.map(function (n, i) { return i && /^[A-Z][a-z]/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n; });
   return out.length > 1 ? out.slice(0, -1).join(', ') + ' and ' + out[out.length - 1] : (out[0] || '');
 }
+/* the building the lot line brought, in the editor's own words */
+function foundWords(f) { var m = /Found (\d+ buildings? on the lot \([^)]*\)(?::[^.]*)?)/.exec(f.boundaryStatus || ''); return m ? m[1] : ''; }
+function buildingFt(f) { var b = (f.buildings || [])[0]; return b && b.heightFt ? Math.round(b.heightFt) : ''; }
 function short(n) { n = +String(n).replace(/,/g, ''); return n >= 1e6 ? '$' + (n / 1e6).toFixed(2) + 'M' : '$' + Math.round(n / 1000) + 'k'; }
 
 /* ── the PDF ──────────────────────────────────────────────────────────── */
@@ -573,38 +634,41 @@ function guideHtml(img, f) {
       '<div><b>' + builds.length + '</b><span>guided builds,<br>planned on the server</span></div>' +
       '<div><b>' + short(run.installed) + '</b><span>installed, priced off<br>the drawing by Run</span></div>' +
       '<div><b>' + (f.sheetCount || 12) + ' sheets</b><span>in the permit set,<br>from the same drawing</span></div>' +
-    '</div><p class="foot">ClearSky-OMEGA · Omega Maximus · Guide · October 2026</p></section>';
+    '</div><p class="foot">ClearSky-OMEGA · Omega Maximus · Guide · ' + new Date().toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'America/Phoenix' }) + '</p></section>';
 
   var p2 = page('Omega Maximus', '<h1>From an address to a permit set</h1>' +
     '<p>Omega Maximus is the full site editor. You type an address, set the lot line from the county\'s parcel, mark what is in the way, and let a guided build lay out the equipment, then put it down where you want it. Run prices the drawing and works out the value stack and the IRR on the server. Outputs turns the same drawing into a permit set, a one-line, a bill of materials and a 3D view, and Save puts it in your workspace as a project.</p>' +
     '<p>This guide walks one site from start to finish: a warehouse on 51st Avenue in west Phoenix, ' + esc(acres) + ' acres on Maricopa County\'s parcel layer.</p>' +
     cards([['Find', 'Type the address. The editor opens on the block around it, on the aerial photo.'], ['Lot line', 'Show the county\'s parcel lines and use the parcel as the lot line.'],
-      ['Mark', 'Draw what is in the way as an obstruction. Builds keep clear of it.'], ['Build', 'Pick a guided build. It comes in hand on clear ground: put it down where you want it.'],
+      ['Mark', 'The buildings come with the lot line. Draw anything else as an obstruction.'], ['Build', 'Pick a guided build. It comes in hand on clear ground: put it down where you want it.'],
       ['Run', 'Installed cost, value stack and IRR, from the server.'], ['Hand over', 'Permit set, one-line, BOM and 3D. Save it, send it to funding.']]) +
-    shot('10-site', 'The site in this guide, built: the warehouse marked as an obstruction (red), a ' + esc(take.kw) + ' kW / ' + esc(take.kwh) + ' kWh battery in the yard to the north, and ' + esc(take.chargers) + ' fast chargers (' + esc(take.chargerKw) + ' kW in all) on the lot along 51st Avenue. The takeoff on the right counts what is on the drawing. Imagery: ' + esc(f.imagery || '') + '.', 'wide'));
+    shot('10-site', 'The site in this guide, built: the warehouse and the planted strip marked as obstructions (red), a ' + esc(take.kw) + ' kW / ' + esc(take.kwh) + ' kWh battery in the yard to the north, and ' + esc(take.chargers) + ' fast chargers (' + esc(take.chargerKw) + ' kW in all) on the lot along 51st Avenue. The takeoff on the right counts what is on the drawing. Imagery: ' + esc(f.imagery || '') + '.', 'wide'));
 
   var p3 = page('Step 1 · Find the site', '<h1>Find the site</h1><div class="two narrowpic"><div>' +
     '<p>Open Omega Maximus from your workspace: <b>Design › Omega Maximus</b>, or go to <b>/editor-v2</b>.</p>' +
     '<h3>New starts at the address</h3><p><b>New</b> opens a blank project on the <b>Site</b> tab with the cursor in <b>Site address</b>. Type the street address, or latitude, longitude, and press Enter or <b>Find on the map</b>.</p>' +
     '<p>The map moves there and opens on the block around the point, about 700 feet across, on the aerial photo, scaled to the latitude. The drawing is in feet from that point.</p>' +
     callout('Nothing is saved until you press <b>Save to workspace</b>. A drawing in progress is kept on this computer, and the editor offers it back if the tab closes.') +
-    '</div><div>' + shot('01-address-panel', 'The Site tab.', 'panel') + '</div></div>' +
+    '</div><div>' + shot('01-address-panel', 'The Site tab.', 'panel mid') + '</div></div>' +
     shot('02-found', 'Find on the map: the block around ' + esc(SITE.address) + ', on the aerial photo (' + esc(f.imagery || '') + ').', 'wide'));
 
   var p4 = page('Step 2 · Set the lot line', '<h1>Set the lot line</h1>' +
     '<p><b>Show parcel lines</b>, beside Find on the map, draws the county\'s lot lines over the photo and looks up the parcel under the site point. The card names it: <b>APN ' + esc(parcel.apn) + ' · ' + esc(acres) + ' acres · ' + esc(parcel.county) + '</b>. It never shows the owner. The lines come from ' + SOURCES.length + ' public county and state parcel layers, and from Regrid where a workspace has it.</p>' +
     '<p><b>Use as site boundary</b> turns that parcel into the drawing\'s lot line and zooms to it. If the address point is not on the lot you want, move the map until that lot is in the middle and press <b>Look up at the map centre</b>.</p>' +
-    '<div class="two">' + shot('03-parcel', 'Parcel lines on (yellow), and the card for the parcel under the address.') + shot('04-boundary', 'Use as site boundary: the lot line (blue), ' + esc(acres) + ' acres, and the view on the lot.') + '</div>' +
-    callout('An assessor\'s line is a tax map, not a survey. The card and the status bar both say so: confirm it before you design to it.'));
+    '<p>The buildings already on the lot come with it, from FEMA\'s building footprints, else OpenStreetMap. Each is an obstruction, with its height for 3D. Here: ' + esc(foundWords(f)) + '. <b>Find buildings</b> on the Site tab looks again.</p>' +
+    '<div class="two">' + shot('03-parcel', 'Parcel lines on (yellow), and the card for the parcel under the address.') + shot('04-boundary', 'Use as site boundary: the lot line, ' + esc(acres) + ' acres, and the warehouse on it (red). The green is what is left to build on.') + '</div>' +
+    callout('An assessor\'s line is a tax map, not a survey. The card and the status bar both say so: confirm it before you design to it.') +
+    '<div class="two"><div><h3>What is left to build on</h3><p><b>Buildable area</b> on the Site tab takes the setback, the buildings and the obstructions off the lot, line by line, and shades what is left on the plan. Type a setback and it is taken off all round.</p><p><b>Read the ground slope</b> asks USGS for the ground and takes off what is steeper than the limit you type. Until you press it, nothing is taken off for slope, and the panel says so.</p></div><div>' +
+      shot('05-buildable', 'Buildable area for this lot, on the Site tab.', 'panel low') + '</div></div>');
 
   var p5 = page('Step 3 · Mark what is in the way', '<h1>Mark what is in the way</h1>' +
-    '<p>A guided build cannot see the photo. Draw anything it must not sit on with <b>Obstruction</b> in the Site group: click its corners, and Enter closes it. A building, a pond, an easement. <b>Setback</b> and <b>Fence</b> draw the other limits.</p>' +
-    '<p>The command line under the drawing takes points as well as clicks: <b>x,y</b> in feet from the site point, <b>@dx,dy</b> from the last point, or a distance and an angle (<b>40&lt;90</b>). The warehouse here was traced that way, from its outline in OpenStreetMap.</p>' +
-    shot('05-obstruction', 'The warehouse marked as an obstruction (red): no build will be placed on it. Imagery: ' + esc(f.imagery || '') + '.', 'wide'));
+    '<p>A guided build cannot see the photo. The buildings came with the lot line; draw anything else it must not sit on with <b>Obstruction</b> in the Site group: click its corners, and Enter closes it. A pond, an easement, a row of trees. <b>Setback</b> and <b>Fence</b> draw the other limits.</p>' +
+    '<p>The command line under the drawing takes points as well as clicks: <b>x,y</b> in feet from the site point, <b>@dx,dy</b> from the last point, or a distance and an angle (<b>40&lt;90</b>). The planted strip inside the west lot line was marked that way.</p>' +
+    shot('05-obstruction', 'The warehouse, and the planted strip on the left marked by hand (red): no build will be placed on them. Imagery: ' + esc(f.imagery || '') + '.', 'wide'));
 
   var p6 = page('Step 4 · Pick a guided build', '<h1>Pick a guided build</h1>' +
     '<p><b>Does this site work?</b> on the Site tab asks the first question. <b>Yes</b> opens the guided builds. <b>No</b> keeps the drawing and records what is in the way, in your words. Every build is also on the ribbon, on every tab.</p>' +
-    '<div class="two">' + shot('06-choose', 'Yes, build it: the eight builds.') + shot('07-bess-form', 'BESS build: the arrangement, the battery kW and the hours.') + '</div>' +
+    '<div class="two">' + shot('06-choose', 'Yes opens the eight builds, on BESS build: the arrangement, the battery kW and the hours.') + shot('07-dcfc-form', 'DCFC build, from the ribbon: each build asks only for its own numbers.') + '</div>' +
     '<table class="list">' + builds.map(function (b) { return '<tr><td>' + esc(b[0]) + '</td><td>' + esc(b[1]) + '</td></tr>'; }).join('') + '</table>' +
     '<p class="small">The plan is made on the server from the lot line, the obstructions and the numbers in the form. Nothing about how a build is laid out runs in the browser.</p>');
 
@@ -633,8 +697,11 @@ function guideHtml(img, f) {
   var p9 = page('Step 6 · Outputs', '<h1>Outputs</h1><div class="two run"><div>' +
     '<p><b>Outputs</b> turns the same drawing into what you hand over:</p>' +
     '<table class="list"><tr><td>Permit set + plot plan</td><td>' + esc(f.sheetCount || 12) + ' sheets: cover, site plan, equipment, single-line, schedules, placards, grounding and the checks. Preview, PDF or DXF.</td></tr>' +
+    '<tr><td>10% design</td><td>The preliminary set an engineer starts from: cover, general notes, site and BESS layouts, single-line, three-line and specifications. PDF, an editable PowerPoint, or DXF. What is not on the project prints as not on the project.</td></tr>' +
     '<tr><td>One-line</td><td>Sheet E-002 on its own, from the placed equipment.</td></tr>' +
     '<tr><td>Bill of materials</td><td>The placed equipment and conduit, and <b>Request a quote in Logic</b>.</td></tr>' +
+    '<tr><td>Client proposal</td><td>A proposal, a quote and a site map for your customer, priced on the server from the saved drawing. You set the margin, then print it or send one link they can approve.</td></tr>' +
+    '<tr><td>Site host agreement</td><td>The agreement for this site, filled from the drawing. Edit the terms and the parties, then send each signer their own link.</td></tr>' +
     '<tr><td>Drawing file</td><td>PNG, PDF or DXF of the linework; the whole project as a file, and Import to open one.</td></tr>' +
     '<tr><td>Checks</td><td>What the set could not fill, to review. A blank stays blank; nothing is invented.</td></tr>' +
     '<tr><td>Hand off</td><td>The same saved project, opened in OMEGA Prime, in Logic, or pushed to funding.</td></tr></table>' +
@@ -643,7 +710,7 @@ function guideHtml(img, f) {
 
   var p10 = page('Step 6 · The set, the one-line and 3D', '<h1>The permit set, the one-line and 3D</h1>' +
     shot('13-permit', 'The permit set\'s site plan, on the USGS photo. Previous and Next page through the sheets; Export PDF writes the whole set.', 'wide') +
-    '<div class="two">' + shot('14-sld', 'The one-line (E-002), drawn from the placed equipment.') + shot('15-3d', '3D: the site in place on the photo. Close returns to the plan.') + '</div>');
+    '<div class="two">' + shot('14-sld', 'The one-line (E-002), drawn from the placed equipment.') + shot('15-3d', '3D: the site on the photo and the USGS ground, the warehouse at ' + esc(buildingFt(f)) + ' ft. The red line points at the nearest published substation. <b>2D</b> returns to the plan.') + '</div>');
 
   var p11 = page('Save, reopen and fund', '<h1>Save, reopen and fund</h1>' +
     '<p><b>Save to workspace</b> stores the drawing as a project in your workspace, under the name in the header. A priced Run goes with it: the installed estimate becomes the project\'s capex (' + (f.saved && f.saved.capex ? '$' + Number(f.saved.capex).toLocaleString('en-US') : '') + ' here), with the battery size, the incentives and the year-one revenue, so the workspace shows the same figures Run did. <b>Open</b> lists the workspace\'s projects. <b>Save here</b> keeps a copy on this computer only.</p>' +
@@ -682,7 +749,7 @@ function guideHtml(img, f) {
     '.shot.strip{padding:.1in .6in}.shot.tall img{max-height:7.3in;width:auto;max-width:100%;margin:0 auto}' +
     'figcaption{font-size:10.5px;line-height:1.45;color:#5c6d7e;margin-top:.07in}' +
     '.two{display:grid;grid-template-columns:1fr 1fr;gap:.25in;align-items:start}.two.run{grid-template-columns:1.12fr .88fr}.two.narrowpic{grid-template-columns:1.25fr .75fr}' +
-    '.shot.panel img{max-height:3.6in;width:auto;max-width:100%;margin:0 auto}.two .shot{margin:.06in 0}' +
+    '.shot.panel img{max-height:3.6in;width:auto;max-width:100%;margin:0 auto}.shot.mid img{max-height:2.75in}.shot.low img{max-height:2.75in}.two .shot{margin:.06in 0}' +
     '.callout{border-left:4px solid #2f8a5b;background:#eef6f1;padding:.1in .14in;margin:.12in 0;font-size:12px;line-height:1.5;border-radius:0 6px 6px 0}' +
     'table{border-collapse:collapse;width:100%;margin:.04in 0 .1in;font-size:11.5px}td{padding:4px 6px;border-bottom:1px solid #e1e7ed;vertical-align:top}' +
     'table.list td:first-child{font-weight:700;color:#15283a;white-space:nowrap;width:1.45in}td.r{text-align:right;white-space:nowrap}td.tier{color:#2f8a5b;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}';
@@ -705,6 +772,14 @@ async function run() {
     var img = {}; Object.keys(got.shots).forEach(function (k) { img[k] = uri(got.shots[k]); });
     var ctx = await browser.newContext(), doc = await ctx.newPage();
     await doc.setContent(guideHtml(img, f), { waitUntil: 'load' });
+    /* nothing runs off a page or under its number */
+    var over = await doc.evaluate(function () {
+      return Array.prototype.map.call(document.querySelectorAll('.page'), function (p) {
+        var c = p.querySelector('.content'), end = c.lastElementChild.getBoundingClientRect().bottom;
+        return { page: p.querySelector('.num').textContent, over: Math.round(end - p.querySelector('.num').getBoundingClientRect().top) };
+      }).filter(function (x) { return x.over > 0; });
+    });
+    assert(!over.length, 'every page fits: ' + JSON.stringify(over));
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     await doc.pdf({ path: OUT, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: { top: 0, bottom: 0, left: 0, right: 0 } });
     var pages = await doc.evaluate(function () { return document.querySelectorAll('.page,.cover').length; });

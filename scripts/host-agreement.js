@@ -21,7 +21,7 @@ function slug(s) { return String(s || '').replace(/[\/\\:*?"<>|\u0000-\u001f]+/g
 
 function build(template, v) {
   var JSZip = require('../vendor/screening-jszip.min.js');
-  var from = v.writtenFor || {}, tenant = v.tenant || {}, other = !!(from.name && String(from.name).trim() !== String(tenant.legalName || tenant.name || '').trim());
+  var from = v.writtenFor || {}, tenant = v.tenant || {}, other = !HA.sameParty(from, tenant);
   return JSZip.loadAsync(template).then(function (zip) {
     var parts = Object.keys(zip.files).filter(function (n) { return /^word\/(document|header\d*|footer\d*)\.xml$/.test(n); });
     if (parts.indexOf('word/document.xml') < 0) throw new Error('That file is not a Word document.');
@@ -31,6 +31,7 @@ function build(template, v) {
         var xml = p[1];
         if (p[0] === 'word/document.xml') { var r = HA.fill(xml, v.terms, tenant); xml = r.xml; report = r; }
         if (other) { xml = HA.rebrand(xml, from, tenant); if (/header/.test(p[0])) xml = HA.dropPictures(xml); }
+        else if (p[0] === 'word/document.xml') xml = HA.legalName(xml, from, tenant);
         zip.file(p[0], xml);
       });
       return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });

@@ -827,19 +827,63 @@
     addFace(mesh, [w[4], w[7], w[6], w[5]], mix(color, 0.9));
     addFace(mesh, [w[0], w[4], w[5], w[1]], mix(color, 0.55));
   }
+  /* A footprint cut into triangles that stay inside it (ear clipping; a plain
+     outline, no holes), each as three of the ring's own points. The roof was a
+     fan from the middle of the ring: on an L-shaped building that fan spills
+     over the yard in the L's corner and turns some of its triangles face down,
+     which the sun then leaves dark. A ring that crosses itself falls back to
+     the fan for whatever is left, so a roof is always drawn. */
+  function roofTris(ring) {
+    var pts = [], out = [], i, k, p, q;
+    function same(a, b) { return Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6; }
+    function turn(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+    for (i = 0; i < (ring || []).length; i++) {
+      p = { x: +ring[i].x, y: +ring[i].y }; q = pts[pts.length - 1];
+      if (isFinite(p.x) && isFinite(p.y) && (!q || !same(p, q))) pts.push(p);
+    }
+    if (pts.length > 1 && same(pts[0], pts[pts.length - 1])) pts.pop();
+    if (pts.length < 3) return out;
+    var twice = 0;
+    for (i = 0; i < pts.length; i++) { q = pts[(i + 1) % pts.length]; twice += pts[i].x * q.y - q.x * pts[i].y; }
+    if (twice < 0) pts.reverse();
+    var tries = pts.length * pts.length + 8;
+    while (pts.length > 3 && tries-- > 0) {
+      var cut = -1, flat = false;
+      for (i = 0; i < pts.length && cut < 0; i++) {
+        var a = pts[(i + pts.length - 1) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length], t = turn(a, b, c);
+        if (Math.abs(t) < 1e-9) { cut = i; flat = true; break; }     /* a point on a straight wall: no triangle of its own */
+        if (t < 0) continue;                                          /* an inside corner is never an ear */
+        var clear = true;
+        for (k = 0; k < pts.length && clear; k++) {
+          p = pts[k];
+          if (p === a || p === b || p === c || same(p, a) || same(p, b) || same(p, c)) continue;
+          if (turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0) clear = false;
+        }
+        if (clear) cut = i;
+      }
+      if (cut < 0) break;
+      if (!flat) out.push([pts[(cut + pts.length - 1) % pts.length], pts[cut], pts[(cut + 1) % pts.length]]);
+      pts.splice(cut, 1);
+    }
+    if (pts.length === 3) { if (Math.abs(turn(pts[0], pts[1], pts[2])) >= 1e-9) out.push([pts[0], pts[1], pts[2]]); }
+    else if (pts.length > 3) { for (i = 1; i + 1 < pts.length; i++) out.push([pts[0], pts[i], pts[i + 1]]); }
+    return out;
+  }
   function addPrism(mesh, ring, floor, roof, color) {
     if (!ring || ring.length < 3) return;
-    var i, cx = 0, cz = 0, top = [], bot = [];
-    for (i = 0; i < ring.length; i++) { cx += ring[i].x; cz += ring[i].y; }
-    cx /= ring.length; cz /= ring.length;
-    var cc = [cx, roof, cz];
+    var i, top = [], bot = [], tris = roofTris(ring), a, b, c, s;
     for (i = 0; i < ring.length; i++) {
       top.push([ring[i].x, roof, ring[i].y]);
       bot.push([ring[i].x, floor, ring[i].y]);
     }
+    /* the roof, every triangle face up, so one roof is one colour in the sun */
+    for (i = 0; i < tris.length; i++) {
+      a = [tris[i][0].x, roof, tris[i][0].y]; b = [tris[i][1].x, roof, tris[i][1].y]; c = [tris[i][2].x, roof, tris[i][2].y];
+      if (triNormal(a, b, c)[1] < 0) { s = b; b = c; c = s; }
+      addTri(mesh, a, b, c, color);
+    }
     for (i = 0; i < ring.length; i++) {
       var j = (i + 1) % ring.length;
-      addTri(mesh, cc, top[i], top[j], color);
       addFace(mesh, [bot[i], bot[j], top[j], top[i]], mix(color, 0.8));
     }
   }
@@ -2825,6 +2869,7 @@
     cameraEye: cameraEye,
     compose: compose,
     pickMesh: pickMesh,
+    roofTris: roofTris,
     clipPath: clipPath,
     placeGrid: placeGrid,
     pointerPath: pointerPath,

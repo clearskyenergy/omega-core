@@ -407,19 +407,29 @@
   }
 
   var drawing = null;
+  /* what the drawing already says, for a form with these fields. A kW box is
+     the battery's only beside Hours: on DCFC build it is each charger's, and a
+     drawn battery's kW once landed there (1,000 kW each, built at the 400 cap) */
+  function carried(keys, s) {
+    var out = {}, has = function (k) { return keys.indexOf(k) >= 0; };
+    if (has('kw') && has('hours') && s.bessKw > 0) {
+      out.kw = String(s.bessKw);
+      var h = s.bessKwh > 0 ? Math.round((s.bessKwh / s.bessKw) * 10) / 10 : 0;
+      if (h >= 0.5 && h <= 8) out.hours = String(h);
+    }
+    if (has('solarKw')) out.solarKw = solarAcOf(s);
+    return out;
+  }
   function prefill() {
     if (!drawing || typeof document === 'undefined') return;
     D = D || root.OmegaEditorV2Doc;
-    var s = D.summary(drawing);
-    var kw = document.querySelector('#dlg-build [data-field="kw"]');
-    var hours = document.querySelector('#dlg-build [data-field="hours"]');
-    var solar = document.querySelector('#dlg-build [data-field="solarKw"]');
-    if (kw && s.bessKw > 0) kw.value = String(s.bessKw);
-    if (hours && s.bessKw > 0 && s.bessKwh > 0) {
-      var h = Math.round((s.bessKwh / s.bessKw) * 10) / 10;
-      if (h >= 0.5 && h <= 8) hours.value = String(h);
+    var els = document.querySelectorAll('#dlg-build [data-field]'), keys = [], i, k;
+    for (i = 0; i < els.length; i++) keys.push(els[i].getAttribute('data-field'));
+    var from = carried(keys, D.summary(drawing));
+    for (i = 0; i < els.length; i++) {
+      k = els[i].getAttribute('data-field');
+      if (from[k] != null) els[i].value = from[k];
     }
-    if (solar) solar.value = solarAcOf(s);
   }
 
   function showNeedSignIn() {
@@ -628,7 +638,7 @@
   var api = {
     place: place, contextOf: contextOf, situate: situate, spotFor: spotFor, open: open, suggest: suggest,
     centreOf: centreOf, movePlan: movePlan, movable: movable, clashes: clashes, solids: solids, onLotAll: onLotAll,
-    ask: ask, solarAcOf: solarAcOf, clearDraft: clearDraft, resume: resume,
+    ask: ask, solarAcOf: solarAcOf, carried: carried, clearDraft: clearDraft, resume: resume,
     VERSION: 'editor-v2-build/3'
   };
   root.OmegaEditorV2Build = api;

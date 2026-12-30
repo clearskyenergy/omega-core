@@ -68,6 +68,16 @@ async function shown(db,org,set){
    (listing-circuit.js) so its pin, card and export carry it afterwards; a bare point (an
    address somebody searched) is answered and nothing is kept. A listing pinned to the
    centre of its ZIP is refused: the circuit there is somebody else's. */
+/* THE LOAD QUESTION, BESIDE THE BATTERY QUESTION (2026-12-29, Tommy: "Extend to others first"). A battery here is
+   sized on the load side its utility publishes (listing-circuit.js LOAD_SIZED). The door's battery answer carries
+   that side for every utility but the three that publish it on a map of its own (FirstEnergy Ohio: LOAD_APART),
+   so for those the door is asked its own LOAD question at the same point, in-process and under the same gate, and
+   the reading keeps both. One more lookup of that utility's public map per listing, only where its battery map was
+   read. A load map that does not answer is null: the reading keeps the battery map's figure and is asked again. */
+async function loadBeside(H,answer,lat,lng,deps){
+  if(!LC.asksLoad(answer))return null;
+  try{return await H.run({lat:lat,lng:lng,mode:'load'},deps);}catch(e){return null;}
+}
 async function readCircuit(db,org,set,b,caller,deps){
   var H=require('./hosting-capacity')._helpers;
   await require('./_lib/package-access').withCaller(caller,H.MODULES,{produce:false});
@@ -83,8 +93,9 @@ async function readCircuit(db,org,set,b,caller,deps){
     lat=b.lat===null||b.lat===undefined||b.lat===''?NaN:Number(b.lat);lng=b.lng===null||b.lng===undefined||b.lng===''?NaN:Number(b.lng);
     if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)throw A.httpError(400,'A listing id, or lat and lng, is required');
   }
-  var answer=await H.run({lat:lat,lng:lng,mode:'storage'},deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(m){console.log('[hosting]',org,m);},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}});
-  var rd=LC.reading(answer,new Date().toISOString()),stored=false;
+  var doorDeps=deps||{fetchJson:H.liveFetchJson,now:Date.now,log:function(m){console.log('[hosting]',org,m);},db:function(){return A.isDegraded&&A.isDegraded()?null:db;}};
+  var answer=await H.run({lat:lat,lng:lng,mode:'storage'},doorDeps);
+  var rd=LC.reading(answer,new Date().toISOString(),await loadBeside(H,answer,lat,lng,doorDeps)),stored=false;
   if(row&&LC.storable(answer)&&LC.fits(row,rd)){stored=await LC.save(db,org,set,id,rd);delete READS[keyOf(org,set)];}
   /* what the page lays onto its card: the same fields the overlay gives a stored reading */
   var laid=LC.applyTo(row||{id:'',lat:lat,lon:lng},rd),f=laid.circuit&&laid.circuit.national?{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility,published:laid.published||null}:null;
@@ -159,15 +170,6 @@ function liveVicinity(lat,lng,opts,deadline){
   var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
   return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
 }
-/* WHAT THE UTILITY'S MAP IS ASKED (2026-12-29, Tommy, of 6100 S King Dr: "the site clearly has the ability for a 2.7mWh
-   bess"). Several circuits can be published at one point and the door puts the best one FOR THE MODE first. The battery's
-   own study asked in load mode, so it was judged on the circuit with the most room for new load (Z13786: 950 kW of load,
-   0 kW for storage) while the card, which asks for a battery, read Z13731 at 560 kW. The battery's study asks for a battery. */
-function hostingAsk(lat,lng,bess,card){
-  if(!bess)return {lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}};
-  var z=card&&card.size||{},kw=Number(z.kw),kwh=Number(z.kwh);
-  return {lat:lat,lng:lng,mode:'storage',unit:{kw:kw>0?kw:100,kwh:kwh>0?kwh:0,name:'Battery'}};
-}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
   var F=require('./_lib/feasibility'),G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{},card=b.card&&typeof b.card==='object'?b.card:{};
@@ -197,7 +199,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   });
   var rr=await Promise.all([
     quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
-    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})(hostingAsk(lat,lng,b.scope==='bess',card));}),
+    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'}});}),
     parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
@@ -270,8 +272,17 @@ async function readAerial(b,deps){
   return {tiles:out};
 }
 /* Available kW on a row's attributed circuit: the published hosting capacity
-   less the queue ahead of it. Holds are the browser's ledger, not the server's. */
+   less the queue ahead of it. Holds are the browser's ledger, not the server's.
+   A row sized on its load side (2026-12-29, Tommy: "Use net load", then "Extend
+   to others first"; ComEd: circuit-attribution.js sizeOf; every utility that
+   publishes a load side: listing-circuit.js LOAD_SIZED) carries that side as its
+   figure, and as its queue only a queue of LOAD its utility takes off (FirstEnergy
+   Ohio), so this is the load capacity as published, less nothing else. */
 function avail(r){return r.nameplate==null?null:Math.max(0,r.nameplate-(r.queue||0));}
+/* Is the row's figure its utility's load side? The pass's own word on the row. */
+function onLoad(r){return !!(r&&r.circuit&&r.circuit.sized==='load');}
+/* One published figure off the row's record, or null: a blank is never a zero. */
+function pub(r,k){var p=r&&r.published,v=p&&typeof p==='object'?p[k]:null;return typeof v==='number'&&isFinite(v)&&v>=0?v:null;}
 /* TERRITORY TAGS, for prioritising a list (Tommy, 2026-12-08: "marks or tags anything in PJM
    territory or ComEd territory … a tag column so we can prioritize sites"). ONE rule, read
    by the listings table's filter, the export's Tags column, the map pins and the cards:
@@ -472,6 +483,10 @@ async function attributeCircuits(db,org,b){
    because every publish resets the manifest's marks. */
 function toAttribute(d){
   if(!d.circuitsDone&&Number(d.located||0)-Number(d.approximate||0)>Number(d.circuitsTried||0))return true;
+  /* A new ladder RE-READS rows already tried (ladder 4: every attributed row, for its two sides), which is rarely one call's
+     work, and each call's publish writes a fresh manifest without the done mark while every row still counts as tried. The
+     manifest's own count of rows still to ask (circuitsDue, api/_lib/site-catalog.js) brings the worker back until none is left. */
+  if(!d.circuitsDone&&Number(d.circuitsDue||0)>0)return true;
   /* Finished under an earlier ladder (layer 75 alone): its empty rows are asked again, down the block grains. */
   return !!(d.circuitsDone&&d.circuitsLadder!==circ.VERSION&&Number(d.located||0)>Number(d.approximate||0));
 }
@@ -514,7 +529,7 @@ async function readListings(db,org,b){
       try{answer=await H.run({lat:r.lat,lng:r.lon,mode:'storage'},deps);}catch(e){answer=null;fail('threw: '+String(e&&e.message||e).slice(0,60));}
       asked++;
       try{
-        if(answer&&LC.storable(answer))rd=LC.reading(answer,new Date().toISOString());
+        if(answer&&LC.storable(answer))rd=LC.reading(answer,new Date().toISOString(),await loadBeside(H,answer,r.lat,r.lon,deps));
         else if(answer)fail(answer.coverage==='unreachable'?'unreachable':(answer.territory&&answer.territory.approximate)?'territory approximate':(answer.body&&answer.body.sideUnanswered)?'a side did not answer':'not kept ('+String(answer.coverage).slice(0,20)+')');
         if(rd&&!LC.fits(r,rd)){rd=null;fail('does not fit the row');}
       }catch(e){rd=null;fail('reading threw: '+String(e&&e.message||e).slice(0,60));}
@@ -532,8 +547,12 @@ async function readListings(db,org,b){
   /* The mark stops the worker walking a finished set every tick. It lapses with the readings
      (REFRESH_DAYS), or in RETRY_DAYS while a listing's map has still to answer. */
   if(done){
-    var waiting=0;Object.keys(reads).forEach(function(id){if(!keep[id]&&reads[id].coverage==='unreachable')waiting++;});
-    Object.keys(keep).forEach(function(id){if(keep[id].coverage==='unreachable')waiting++;});
+    /* ... and while a listing of this pass's states holds a figure whose LOAD side has still to be read (its
+       load map did not answer, or the reading was kept before that side was: listing-circuit.js unsized) */
+    var inPass={},passStates=LC.bulkStates();data.rows.forEach(function(r){if(passStates.indexOf(String(r.state||'').trim().toUpperCase())>=0)inPass[r.id]=true;});
+    var waits=function(id,rd){return rd.coverage==='unreachable'||(inPass[id]===true&&LC.unsized(rd));};
+    var waiting=0;Object.keys(reads).forEach(function(id){if(!keep[id]&&waits(id,reads[id]))waiting++;});
+    Object.keys(keep).forEach(function(id){if(waits(id,keep[id]))waiting++;});
     await manifestRef(db,org,set).set({readsDone:true,readsAt:new Date().toISOString(),readsWaiting:waiting,readsFor:LC.signature()},{merge:true});
   }
   var out={asked:asked,read:read,none:none,failed:failed,kept:kept,remainingToRead:remaining,done:done,stopped:stop,count:data.manifest.count,ms:Date.now()-start};
@@ -625,7 +644,9 @@ async function nameNextCatalogue(db,budgetMs){
    row with no circuit says nothing, never 0. */
 /* Every placed listing as a pin, for the map: [id, lat, lon, lease 0|1, available kW or
    null, approximate 0|1, circuit 0 not asked yet | 1 asked, none published | 2 on a circuit,
-   on its parcel 0|1, circuit read at the address 1 | in a block 0, read from its own utility's map 1 | ComEd's pass 0].
+   on its parcel 0|1, circuit read at the address 1 | in a block 0, read from its own utility's map 1 | ComEd's pass 0,
+   … and, only where one side of the circuit is at zero and the other is not, which side still has capacity and its kW;
+   and, only where the figure is the utility's load side, that it is and what the generation side publishes].
    One compact answer for the whole catalogue (a state is under a megabyte), so the map can
    show all of it at once; a pin carries no address, price or owner, and the card is read
    through the ordinary search by id. Any member of the workspace. */
@@ -636,14 +657,26 @@ function pinsOf(data){
     if(r.lat==null||r.lon==null)return;
     var has=!!(r.circuit&&r.circuit.status==='attributed'),a=has?avail(r):null,p=r.geocode&&r.geocode.precision,lot=p==='parcel'?1:p==='address'?2:p==='between'?3:(r.geocode&&r.geocode.status==='matched'&&r.geocode.source===importer.LISTING_PIN?4:0);
     if(lot===1)onParcel++;else if(lot===2)atAddressPoint++;else if(lot===3)betweenLots++;else if(lot===4)listingPosition++;
-    pins.push([r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
+    var pin=[r.id,Math.round(r.lat*1e5)/1e5,Math.round(r.lon*1e5)/1e5,r.listed&&r.listed.forLease?1:0,a==null?null:Math.round(a),
       r.geocode&&r.geocode.status==='matched'?0:1,has?2:(r.circuit&&r.circuit.attempted?1:0),lot,has&&r.circuit.addressResolved===false?0:1,r.circuit&&r.circuit.national?1:0,
       /* [10] territory tags as bits: 1 ComEd, 2 PJM. */
       (function(t){return (t.indexOf('ComEd')>=0?1:0)+(t.indexOf('PJM')>=0?2:0);})(tagsOf(r)),
       /* [11] 1 = the figure is to VERIFY (listing-circuit.js verifyOf; ComEd's own: a circuit not resolved at the address).
          [12] where there is no circuit figure, the nearest transmission station's load limit, MW (never a circuit's kW). */
       r.circuit&&r.circuit.national?((r.circuit.verify&&r.circuit.verify.length)?1:0):(has&&r.circuit.addressResolved===false?1:0),
-      !has&&r.circuit&&r.circuit.station&&typeof r.circuit.station.loadMw==='number'?r.circuit.station.loadMw:null]);
+      !has&&r.circuit&&r.circuit.station&&typeof r.circuit.station.loadMw==='number'?r.circuit.station.loadMw:null];
+    /* [13],[14] ONE SIDE AT ZERO (2026-12-23), only on a pin that has it: nothing is left for a battery that charges
+       and exports, and the utility still publishes capacity on the other side. [13] 1 = the LOAD side has [14] kW
+       (no generation capacity); 2 = the GENERATION side has [14] kW (no load capacity). The pin is then never the
+       struck-out "0 kW" of a circuit with nothing (circuit-attribution.js standing). */
+    var one=has?circ.standing(r,a):null;
+    if(one)pin.push(one.side==='load'?1:2,Math.round(one.kw));
+    /* [15],[16] SIZED ON THE LOAD SIDE (2026-12-29, "Use net load"), only on a pin whose figure [4] is its utility's
+       load side as published: [15] 1, and [16] what the generation side publishes, kW (null: not published), so the
+       pin can say which figure it shows and that a 2,810 kW circuit has no generation capacity. [13] is then 0 and
+       [14] null unless a side stands at zero, which keeps a page loaded before this reading the pin as it did. */
+    if(has&&onLoad(r)){if(!one)pin.push(0,null);pin.push(1,pub(r,'PV_HC_kW')!=null?Math.round(pub(r,'PV_HC_kW')):null);}
+    pins.push(pin);
   });
   return {version:data.manifest.version,total:data.rows.length,placed:pins.length,unplaced:data.rows.length-pins.length,onParcel:onParcel,atAddressPoint:atAddressPoint,betweenLots:betweenLots,listingPosition:listingPosition,pins:pins};
 }
@@ -666,7 +699,16 @@ var EXPORT_COLUMNS=['Address','City','State','ZIP','Property type','Listing','As
      carries no people, and nothing is guessed. */
   'Full address','Property subtype','Crexi listing ID','Google Maps link','Listing headline','Listed by',
   'Broker 1','Broker 1 firm','Broker 1 phone','Broker 1 email','Broker 2','Broker 2 firm','Broker 2 phone','Broker 2 email',
-  'Broker 3','Broker 3 firm','Broker 3 phone','Broker 3 email','Other phone on listing','Other email on listing','Listing details captured'];
+  'Broker 3','Broker 3 firm','Broker 3 phone','Broker 3 email','Other phone on listing','Other email on listing','Listing details captured',
+  /* THE CIRCUIT AS ITS UTILITY NAMES IT, BOTH PUBLISHED SIDES AND WHICH ONE THE CAPACITY IS (2026-12-29, after
+     480-484 W 16th St in Chicago Heights; Tommy: "we show the subtation and the feeder etc we are not giving accurate
+     deatils"), last, so every column before keeps its place. ComEd names a circuit and its substation twice (Feeder
+     and Feeder Alias, Substation and Substation Alias); the Substation column above is the key a circuit is filed
+     under, which on ComEd is the ALIAS. Substation name is the one the utility's map leads with, blank where the row
+     holds only the alias (a row not read again since the names were kept). A side the utility does not publish is
+     blank, never 0. Capacity basis: "load" (the load side as published), "both" (the smaller side or the utility's own
+     battery figure, less its queue) or "generation". */
+  'Feeder alias','Substation name','Substation alias','Battery profile exists?','Load capacity kW','Generation capacity kW','Both ways kW','Capacity basis'];
 var EXPORT_PART=5000;
 function fullAddress(r){return r.fullAddress||[r.addr,r.city,[r.state,r.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');}
 function reach(r){
@@ -675,6 +717,19 @@ function reach(r){
   for(var i=0;i<3;i++)out.push(b[i]&&b[i].name||'',b[i]&&b[i].firm||'',b[i]&&b[i].phone||'',b[i]&&b[i].email||'');
   out.push(d.phone||'',d.email||'',d.capturedAt?String(d.capturedAt).slice(0,10):'');
   return out;
+}
+/* The last eight columns of the sheet (EXPORT_COLUMNS says what each is). ComEd's row: by ComEd's own pass (not
+   national) or ComEd answering through the utility lookup. */
+function circuitNames(r,has){
+  if(!has)return ['','','','','','','',''];
+  var p=r.published&&typeof r.published==='object'?r.published:{},nat=r.circuit&&r.circuit.national?r.circuit:null,comed=!nat||nat.utilityKey==='comed';
+  function s(v){return typeof v==='string'?v.trim():'';}
+  function n(k){var v=pub(r,k);return v==null?'':v;}
+  var sub=comed?s(p.SS):s(r.sub),alias=comed?s(p.SS_N)||s(r.sub):'',fa=s(p.Feeder_N);
+  if(alias&&alias===sub)alias='';
+  if(fa&&fa===s(r.feederId))fa='';
+  var basis=onLoad(r)?'load':(nat&&/^gen/.test(String(nat.basis||''))?'generation':'both');
+  return [fa,sub,alias,s(p.FDR_BP),n('EV_HC_kW'),n('PV_HC_kW'),n('BESS_HC'),basis];
 }
 function exportRows(data,b){
   if(!data.manifest)throw A.httpError(404,'No listing snapshot imported for this workspace');
@@ -688,13 +743,27 @@ function exportRows(data,b){
     if(r.circuit&&r.circuit.national){var vf=r.circuit.verify||[],sn=r.circuit.station;
       if(has)grain=vf.length?'VERIFY with the utility: '+LC.verifyText(vf):'at the address, direct from the utility';
       else if(sn)grain='VERIFY: no circuit is published; nearest '+sn.utility+' transmission station '+sn.name+', '+sn.loadMw+' MW load limit, '+sn.miles+' mi (not this site\'s circuit)';}
+    /* SIZED ON THE LOAD SIDE (2026-12-29): the capacity is the utility's load side as published, and the sheet says
+       so where it says how the figure was read, with what the generation side has beside it. The Queued column is
+       then what the utility publishes in its queue (generation waiting to connect), which is NOT taken off the
+       figure: blank where it publishes none, never a 0 that reads as an empty queue. */
+    var sizedLoad=has&&onLoad(r),queued=has?(sizedLoad?(pub(r,'Feeder_Q')!=null?pub(r,'Feeder_Q'):''):(r.queue||0)):'';
+    if(sizedLoad){
+      /* "net" is ComEd's own word for its two figures and no other utility's */
+      var nat=r.circuit.national?r.circuit:null,net=!nat||nat.utilityKey==='comed'?'net ':'',g=nat&&nat.gen,both=nat&&nat.both;
+      grain+=(grain?'; ':'')+net+'load capacity'+(pub(r,'PV_HC_kW')!=null?', '+net+'generation capacity '+pub(r,'PV_HC_kW')+' kW':', generation side not published');
+      /* a restriction on new generation, a queue of LOAD and the utility's own battery figure, each said where it is one */
+      if(g&&g.capKw!=null)grain+=' (restricted to '+g.capKw+' kW of new generation)';
+      if(nat&&nat.loadQueuedKw>0)grain+='; '+nat.loadQueuedKw+' kW of load in queue, '+(nat.loadQueue==='subtract'?'taken off the capacity':'not taken off');
+      if(both)grain+='; the utility\'s own battery figure, both ways, '+both.kw+' kW'+(both.other?' on '+(both.id||both.name||'another circuit'):'');
+    }
     return [r.addr||'',r.city||'',r.state||'',r.zip||'',r.type||'',l.forLease?(l.forSale?'sale & lease':'for lease'):'for sale',
       l.askPrice!=null?l.askPrice:'',l.askRate||'',r.sqft!=null?r.sqft:'',r.lotAcres!=null?r.lotAcres:'',util.nameOf(r),
-      has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',has?(r.queue||0):'',has&&a!=null?a:'',grain,
-      where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||'',tagsOf(r).join('; ')].concat(reach(r));
+      has?r.feederId:'',has?(r.sub||''):'',has&&r.nameplate!=null?r.nameplate:'',queued,has&&a!=null?a:'',grain,
+      where,r.lat!=null?r.lat:'',r.lon!=null?r.lon:'',l.url||'',r.observedAt||'',tagsOf(r).join('; ')].concat(reach(r),circuitNames(r,has));
   });
   return {columns:EXPORT_COLUMNS,rows:rows,part:part,parts:parts,total:data.rows.length,version:data.manifest.version,
-    source:data.manifest.source,note:'Snapshot, not a live feed. Capacity is the utility\'s published figure less its queue. ComEd: the circuit at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: its own published figure for the listings a person has opened, read at that point; the rest are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
+    source:data.manifest.source,note:'Snapshot, not a live feed. A published hosting-capacity map is an estimate: a circuit that reads as having nothing left is verified with the utility before a site on it is ruled out. The last eight columns give the circuit as its utility names it (ComEd: Feeder alias, and the Substation name its map leads with beside the Substation alias the Substation column holds), both published sides, and Capacity basis: which of them the capacity is. Where a utility publishes a load side, capacity is that side as published, which a battery is sized on (ComEd: its Estimated Net Load Capacity; a range: its low end): Capacity read says "load capacity" and gives the generation side beside it; Queued kW is the generation waiting in the utility\'s queue and is not taken off that figure, and a queue of load is named in Capacity read with whether it was taken off. A row not read again since that rule (2026-12-29), and any utility that publishes generation only, still shows the published figure less its queue, with no "load capacity" in Capacity read. ComEd: the circuit is the one at the address where ComEd publishes one there, else the best circuit in the block (Capacity read says which). Any other utility: read at the listing\'s point; the rest are named only. Broker and contact columns are filled for listings whose Crexi page has been captured; the rest are blank, not unknown.'};
 }
 module.exports._helpers={readCircuit:readCircuit,readContext:readContext,readFeasibility:readFeasibility,readAerial:readAerial,liveVicinity:liveVicinity,passOrder:passOrder,runNextPass:runNextPass,shown:shown,readListings:readListings,nextCatalogueToRead:nextCatalogueToRead,readNextCatalogue:readNextCatalogue,setsOf:setsOf,pinsAnswer:pinsAnswer,eachCatalogue:eachCatalogue,pinsOf:pinsOf,nameUtilities:nameUtilities,nextCatalogueToName:nextCatalogueToName,nameNextCatalogue:nameNextCatalogue,exportRows:exportRows,tagsOf:tagsOf,select:select,catalog:catalog,finishMatching:finishMatching,nextCatalogueToMatch:nextCatalogueToMatch,matchNextCatalogue:matchNextCatalogue,
   attributeCircuits:attributeCircuits,nextCatalogueToAttribute:nextCatalogueToAttribute,attributeNextCatalogue:attributeNextCatalogue};

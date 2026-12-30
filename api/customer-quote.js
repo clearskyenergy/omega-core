@@ -95,6 +95,8 @@ var PRICE = require('./price-site')._helpers;
 /* the ONE Run input (a browser file, CommonJS-exported); the ONE battery
    list is Q.unitsFor (the same list prime-order checks the order line on) */
 var PP = require('../omega-prime-project.js');
+/* the one rule for how a circuit and its substation are named (ComEd's alias is never called the substation) */
+var GV = require('../omega-grid-verdict.js').OmegaGridVerdict;
 
 var CLOSED = ['pending', 'suspended', 'cancelled'], STALE_MS = 10 * 60 * 1000;
 var TENANT_ACTIONS = ['preview', 'save', 'send', 'withdraw', 'handoff'], PUBLIC_ACTIONS = ['approve', 'decline', 'question'];
@@ -177,21 +179,26 @@ function runInputOf(unit, layout) {
 }
 function clean(o) { var out = {}; Object.keys(o || {}).forEach(function (k) { if (o[k] !== undefined && o[k] !== null) out[k] = o[k]; }); return out; }
 function sourceHash(project) { var pr = project.prime || {}; return Q.layoutHash(pr.layout || {}) + ':' + str(pr.unitKey || (pr.unit && pr.unit.key) || '', 120); }
-/* The circuit as the Circuit step names it ("Circuit L5131 · substation
-   S0711"): the utility's own circuit id first, the source's other name for
-   it only beside it (ComEd's queue-report number, "queue report F1978"),
-   then its substation. A source with no id leads with its name ("nearest
-   transformer point"). */
-function circuitLine(c) {
+/* The circuit as the Circuit step names it: the utility's own circuit id
+   first, the source's other name for it only beside it, then its substation.
+   A source with no id leads with its name ("nearest transformer point").
+   ComEd names both twice (2026-12-29): "F575 (alias F3563) · substation
+   TDC457 (alias S0589)". Its Substation Alias is never printed as the
+   substation, and a project whose circuit was read before the names were
+   carried says "substation alias S0711". The rule is the Circuit step's own
+   (omega-grid-verdict.js names). */
+function circuitLine(c, utilityKey) {
   if (!c || typeof c !== 'object') return str(c, 160);
-  var id = str(c.id || c.feeder, 60), name = str(c.name, 60), sub = str(c.substation, 60);
-  return [(id || name) + (id && name && name !== id ? ' (' + name + ')' : ''), sub ? 'substation ' + sub : ''].filter(Boolean).join(' · ');
+  var n = GV.names({ id: str(c.id || c.feeder, 60), name: str(c.name, 60), alias: str(c.alias, 60), substation: str(c.substation, 60),
+    substationName: str(c.substationName, 60), utility: str(c.utility, 60), utilityKey: c.utilityKey }, utilityKey);
+  return [n.lead + (n.other ? ' (' + n.other + ')' : ''), n.substation ? 'substation ' + n.substation : ''].filter(Boolean).join(' · ');
 }
 function siteOf(project) {
   var pr = project.prime || {}, s = pr.site || {}, h = pr.hosting || {}, g = project.grid || {}, ms = project.mapState || {};
   var util = h.utility && typeof h.utility === 'object' ? (h.utility.display || h.utility.name || '') : (h.utility || '');
-  var circ = circuitLine(h.circuit);
-  if (!circ && g.circuit) circ = circuitLine(g.circuit);
+  var utilKey = h.utility && typeof h.utility === 'object' ? h.utility.key : null;
+  var circ = circuitLine(h.circuit, utilKey);
+  if (!circ && g.circuit) circ = circuitLine(g.circuit, utilKey);
   var address = s.addr || s.label || project.address || project.name || '';
   return { address: str(address, 400), lat: isFinite(+s.lat) ? +s.lat : (isFinite(+ms.lat) ? +ms.lat : null), lng: isFinite(+s.lng) ? +s.lng : (isFinite(+ms.lng) ? +ms.lng : null),
     zip: str(s.zip, 10) || (PP.zipOf ? PP.zipOf(address) : ''), utility: str(util, 160), circuit: str(circ, 160) };

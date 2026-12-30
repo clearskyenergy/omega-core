@@ -7,8 +7,10 @@
  * Atlas service answers the nearest substation; /api/hosting-capacity is the
  * REAL door's run() on a fake network, as render-omega-prime.js runs it (the
  * territory layers and the utility's own map are the only things faked).
- *   ComEd   3400 S Federal St: ComEd named, circuit F0297 at 10,725 kW net,
- *           the ComEd sentence byte for byte, the other circuit counted,
+ *   ComEd   3400 S Federal St: ComEd named, circuit F0297 judged on its
+ *           16,100 kW of net load capacity (2026-12-29: "Yes, use net load"),
+ *           the DER queue off the generation side beside it (10,725 kW to
+ *           export), the ComEd sentence byte for byte, the other circuit counted,
  *           ComEd's own map to check, and the answer on S.grid in the record
  *           Omega Prime writes (GV.fromHosting)
  *   Mesa    29 W Main St, Mesa AZ: the city's own electric service area map
@@ -56,16 +58,20 @@ var CHICAGO = { lat: 41.81522, lng: -87.62261, addr: '3400 S Federal St, Chicago
 var MESA = { lat: 33.4152, lng: -111.8329, addr: '29 W Main St, Mesa, AZ 85201',
   sub: { name: 'Mesa Downtown', voltageKv: 69, distanceKm: 0.62, owner: 'Salt River Project' } };
 var XXL = { mfr: 'FENECON', model: 'Industrial XXL', kw: '2508', kwh: '5015', qty: '1' };
-var COMED_SAY = 'Circuit F0297 has about 10,725 kW of room: 15,620 kW published, less 4,895 kW already queued. The 2.5 MW unit fits with 8,217 kW to spare.';
+var COMED_SAY = 'Circuit F0297 has about 16,100 kW of room on the load side, which a battery is sized on: 16,100 kW published. The 2.5 MW unit fits with 13,592 kW to spare. The generation side has about 10,725 kW of room (15,620 kW published, less 4,895 kW already queued), so the unit could also export at its full size.';
 
 function Esri(rows) { return { features: rows.map(function (r) { return { attributes: { NAME: r[1], Utility_ID: r[0], TYPE: r[2], STATE: r[3] || '', HOLDING_CO: r[1], Total_Customer_Count_2024: r[4] || null, Shape__Area: r[5] || null } }; }) }; }
 var COMED = { features: [
-  { attributes: { Feeder: 'F0297', SS_N: 'Crawford TSS 21', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
-  { attributes: { Feeder: 'F0301', SS_N: 'Crawford TSS 21', BESS_HC: 900, PV_HC_kW: 900, EV_HC_kW: 2400, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
+  { attributes: { Feeder: 'F0297', Feeder_N: 'F1297', SS: 'Crawford TSS 21', SS_N: 'S0021', FDR_BP: 'Yes', BESS_HC: 15620, PV_HC_kW: 15620, EV_HC_kW: 16100, Feeder_Q: 4895, Queue_RD: '09/30/2026' } },
+  { attributes: { Feeder: 'F0301', Feeder_N: 'F1301', SS: 'Crawford TSS 21', SS_N: 'S0021', BESS_HC: 900, PV_HC_kW: 900, EV_HC_kW: 2400, Feeder_Q: 100, Queue_RD: '09/30/2026' } }] };
 /* the territory layers and the utility's map, as the door asks them:
    Chicago, Mesa, and Site Plan's sample parcel in Phoenix. NET.cityMapDown:
    the City of Mesa's own service-area map does not answer. */
-var NET = { cityMapDown: false };
+var NET = { cityMapDown: false, comed: null };
+/* ComEd's H321 in Albany, as its own map shows it (2026-12-23): 2,810 kW of net load capacity, none for generation,
+   34 kW of DER queued. The record Tommy's first screenshot was of. */
+var H321 = { features: [{ attributes: { Feeder: 'H321', Feeder_N: 'F3863', SS: 'TSS132', SS_N: 'S0662', FDR_BP: 'No', BESS_HC: 0, PV_HC_kW: 0, EV_HC_kW: 2810, Feeder_Q: 34.18, Queue_RD: '11/24/2026' } }] };
+var H321_SAY = 'Circuit H321 has about 2,810 kW of room on the load side, which a battery is sized on: 2,810 kW published. The 2.5 MW unit fits with 302 kW to spare. The generation side has no room (0 kW published, less 34 kW already queued): a battery here does not export, or limits its export, and sending power back to the grid needs the utility\'s study.';
 function netFor(lng) {
   var mesa = lng < -100, phoenix = lng < -112;
   return function (url) {
@@ -80,7 +86,7 @@ function netFor(lng) {
       if (NET.cityMapDown) return Promise.reject(new Error('the city\'s map is down'));
       return Promise.resolve({ features: [{ attributes: { FACILITYID: 'ELSA2' }, geometry: square(MESA.lat, MESA.lng, 1500) }] });
     }
-    if (url.indexOf(CS.SERVICE) === 0) return Promise.resolve(JSON.parse(JSON.stringify(COMED)));
+    if (url.indexOf(CS.SERVICE) === 0) return Promise.resolve(JSON.parse(JSON.stringify(NET.comed || COMED)));
     return Promise.resolve({ features: [] });
   };
 }
@@ -388,22 +394,60 @@ async function shot(p, name) {
     var v1 = await p.evaluate(function () {
       var el = document.getElementById('omega-grid-panel'), g = S.grid || {};
       var util = el.querySelector('a[data-gp="verify"]');
-      return { text: el.textContent, verify: util ? { href: util.getAttribute('href'), text: util.textContent, target: util.target } : null,
+      var vb = el.querySelector('[data-gp="verdict"]');
+      return { text: el.textContent, verify: util ? { href: util.getAttribute('href'), text: util.textContent, target: util.target } : null, verdictState: vb ? vb.getAttribute('data-state') : null,
         grid: JSON.parse(JSON.stringify({ circuit: g.circuit, verdict: g.verdict, substation: g.substation, substations: (g.substations || []).length })) };
     });
     ok('ComEd is named as the serving utility, with what it publishes', /Serving utility\s*ComEd\s*hosting capacity/.test(v1.text), v1.text.slice(0, 400));
-    ok('the net is read first: 10,725 kW, room left after the queue', /10,725 kW\s*room left after the queue \(net\)/.test(v1.text) && v1.text.indexOf('10,725 kW') < v1.text.indexOf('15,620 kW'), v1.text.slice(0, 600));
-    ok('the queue is subtracted here, as ComEd publishes its figure gross', /− 4,895 kW/.test(v1.text) && /subtracted here; the utility does not/.test(v1.text) && /the utility’s headline, gross of the queue/.test(v1.text));
+    /* A BATTERY IS JUDGED ON THE LOAD SIDE (2026-12-29, Tommy: "Yes, use net load"): ComEd's net load capacity is the
+       figure, as published; the DER queue is generation waiting to connect and comes off the generation side below it */
+    var card1 = v1.text.slice(v1.text.indexOf('Circuit at the parcel'));
+    ok('the load side is read first: 16,100 kW, room on the load side, as published', /16,100 kW\s*room on the load side, as published/.test(card1) &&
+      /Published load capacity\s*16,100 kW\s*the load side, which a battery is sized on/.test(card1) && /Room left\s*16,100 kW/.test(card1) && /Headroom after this unit\s*13,592 kW/.test(card1), card1.slice(0, 900));
+    ok('the DER queue comes off the generation side, never the battery\'s figure', card1.indexOf('Published load capacity') < card1.indexOf('Generation side · export') &&
+      /Generation side · export\s*Published\s*15,620 kW\s*Queued DER on the feeder\s*− 4,895 kW\s*generation waiting to connect, subtracted here\s*Room to export\s*10,725 kW/.test(card1) &&
+      !/subtracted here; the utility does not|gross of the queue|room left after the queue/.test(v1.text) &&
+      /Queue: a battery is judged on the load side, and nothing is taken off it\. The DER queued is generation waiting to connect, listed with the generation side\./.test(card1), card1.slice(0, 1400));
+    ok('a unit that fits both sides is a plain Fits: no condition', v1.verdictState === 'fits' && v1.grid.verdict.caution === undefined, v1.verdictState);
     ok('the ComEd sentence, byte for byte', v1.text.indexOf(COMED_SAY) >= 0 && v1.grid.verdict && v1.grid.verdict.say === COMED_SAY, v1.grid.verdict);
-    ok('two circuits answer; the nearest with a published figure is judged', /2 circuits answer at this point; the nearest with a published figure is judged\./.test(v1.text));
+    ok('two circuits answer; the nearest with a published figure is judged, the most load room between equals',
+      /2 circuits answer at this point; the nearest with a published figure is judged, and between circuits the same distance away the one with the most room on the load side\./.test(v1.text) &&
+      /Circuits read here: F0297 · 16,100 kW of load capacity published · \d+ m; F0301 · 2,400 kW of load capacity published · \d+ m\./.test(v1.text), v1.text.slice(v1.text.indexOf('Circuits read here'), v1.text.indexOf('Circuits read here') + 240));
     ok('where the power comes from', /Where the power comes from/.test(v1.text) && /Crawford TSS 21/.test(v1.text));
+    /* ComEd names a circuit and its substation twice (2026-12-29): the alias is never printed as the substation */
+    ok('the circuit and its substation as ComEd\'s own map names them', /out of Crawford TSS 21 \(alias S0021\)/.test(v1.text) && /F0297 · alias F1297/.test(v1.text) && /Battery profile exists\?\s*Yes/.test(v1.text) && !/queue report|out of S0021/.test(v1.text), v1.text.slice(0, 1600));
     ok('ComEd\'s own map, to check it', !!v1.verify && v1.verify.href === CS.REFERER && /Check it on ComEd's hosting capacity map/.test(v1.verify.text) && v1.verify.target === '_blank', v1.verify);
-    ok('the answer is on S.grid in the record Prime writes', v1.grid.circuit && v1.grid.circuit.utility === 'ComEd' && v1.grid.circuit.utilityKey === 'comed' && v1.grid.circuit.netKw === 10725 &&
+    ok('the answer is on S.grid in the record Prime writes', v1.grid.circuit && v1.grid.circuit.utility === 'ComEd' && v1.grid.circuit.utilityKey === 'comed' && v1.grid.circuit.netKw === 16100 && v1.grid.circuit.sized === 'load' && v1.grid.circuit.exportKw === 10725 && v1.grid.circuit.bothKw === 10725 && v1.grid.verdict.caution === undefined &&
       v1.grid.circuit.coverage === 'read' && v1.grid.verdict.key === 'fits' && v1.grid.substation && v1.grid.substation.name === 'Crawford' && v1.grid.substations === 1, v1.grid);
     var box1 = await p.evaluate(function () { var r = document.getElementById('omega-grid-panel').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, w: innerWidth }; });
     ok('the panel is inside the screen', box1.l >= 0 && box1.r <= box1.w, box1);
     await p.evaluate(function () { var d = document.querySelector('#omega-grid-panel details'); if (d) d.open = true; });
     shots.push(await shot(p, 'grid-panel-comed'));
+
+    /* ── ComEd, load capacity and none for generation: Fits, with a condition, never a stop ──
+       (2026-12-23, Tommy, of H321: "we need to properly reflect the net load capcity for bess"; 2026-12-29: "Yes, use
+       net load"). The circuit read "No capacity"; a battery is judged on the 2,810 kW the load side carries, and the
+       generation side is the condition on sending power back. */
+    NET.comed = H321;
+    await p.click('#omega-grid-panel [data-gp="rerun"]');
+    var t1b = await answered(p, /ComEd circuit H321/);
+    NET.comed = null;
+    ok('Check again on a circuit with load capacity and none for generation answers', !!t1b && calls.hosting.length === 2, { errs: errs.slice(0, 4) });
+    var v1b = await p.evaluate(function () {
+      var el = document.getElementById('omega-grid-panel'), g = S.grid || {}, vb = el.querySelector('[data-gp="verdict"]');
+      return { text: el.textContent, verdictState: vb ? vb.getAttribute('data-state') : null, verdictText: vb ? vb.textContent : '', border: vb ? getComputedStyle(vb).borderTopColor : '',
+        grid: JSON.parse(JSON.stringify({ circuit: g.circuit, verdict: g.verdict })) };
+    });
+    var card1b = v1b.text.slice(v1b.text.indexOf('Circuit at the parcel'));
+    ok('it fits, on the load side: 2,810 kW, in the server\'s sentence', v1b.grid.verdict && v1b.grid.verdict.key === 'fits' && v1b.grid.verdict.say === H321_SAY && v1b.verdictText.indexOf(H321_SAY) >= 0 && /^Fits/.test(v1b.verdictText) &&
+      /2,810 kW\s*room on the load side, as published/.test(card1b) && /Published load capacity\s*2,810 kW/.test(card1b) && /Headroom after this unit\s*302 kW/.test(card1b), { say: v1b.grid.verdict && v1b.grid.verdict.say, card: card1b.slice(0, 500) });
+    ok('in amber, as a condition: the generation side has no room to send power back', v1b.verdictState === 'ok' && v1b.grid.verdict.caution === true && /217,\s*119,\s*6/.test(v1b.border) &&
+      /Generation side · export\s*Published\s*0 kW\s*Queued DER on the feeder\s*− 34 kW\s*generation waiting to connect, subtracted here\s*Room to export\s*0 kW\s*a battery that does not export, or limits its export, is not held by this/.test(card1b),
+      { state: v1b.verdictState, border: v1b.border, card: card1b.slice(0, 900) });
+    ok('never a stop from the generation side: no "No capacity", no red', !/No capacity|circuit is full|No-Go|Needs a study/i.test(v1b.verdictText) && !/220,\s*38,\s*38/.test(v1b.border), v1b.verdictText);
+    ok('the record says how it was judged and what could be sent back', v1b.grid.circuit && v1b.grid.circuit.sized === 'load' && v1b.grid.circuit.netKw === 2810 && v1b.grid.circuit.publishedKw === 2810 && v1b.grid.circuit.queuedKw === null &&
+      v1b.grid.circuit['export'] === 'none' && v1b.grid.circuit.exportKw === 0 && v1b.grid.circuit.bothKw === 0 && v1b.grid.circuit.gen && v1b.grid.circuit.gen.kw === 0 && v1b.grid.circuit.gen.queuedKw === 34, v1b.grid.circuit);
+    shots.push(await shot(p, 'grid-panel-comed-load-side'));
 
     /* ── Mesa, Arizona: the real utility, never one utility's words ── */
     await at(p, MESA);
@@ -412,7 +456,7 @@ async function shot(p, name) {
     ok('Check again at Mesa answers', !!t2, { errs: errs.slice(0, 4) });
     var h2 = calls.hosting[calls.hosting.length - 1] || { body: {} };
     ok('Mesa: one more question to the door, at the new point, with the Mesa substation',
-      calls.hosting.length === 2 && Math.abs(h2.body.lat - MESA.lat) < 1e-9 && h2.body.substation && h2.body.substation.name === 'Mesa Downtown', h2.body);
+      calls.hosting.length === 3 && Math.abs(h2.body.lat - MESA.lat) < 1e-9 && h2.body.substation && h2.body.substation.name === 'Mesa Downtown', h2.body);
     var v2 = await p.evaluate(function () {
       var el = document.getElementById('omega-grid-panel'), g = S.grid || {}, a = el.querySelector('a[data-gp="verify"]');
       return { text: el.textContent, html: el.innerHTML, items: [].map.call(el.querySelectorAll('li'), function (li) { return li.textContent; }),
