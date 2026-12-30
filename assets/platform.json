@@ -1,18 +1,30 @@
 {
-  "generatedAt": "2026-12-29T18:10:34.389Z",
+  "generatedAt": "2026-12-30T03:43:20.957Z",
   "repo": "omega-core",
   "tools": [
     {
-      "lastPush": "2026-11-09T21:05:23-06:00",
+      "lastPush": "2026-12-29T14:35:32-06:00",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Merge main into logic/editor-lite-included",
-      "commits": 282,
+      "lastMsg": "Merge main into editor/der-conduit-routing",
+      "commits": 286,
       "file": "editor.html",
       "title": "Site Map Designer Pro",
       "area": "Design",
-      "kb": 11179,
+      "kb": 11224,
       "scripts": 280,
-      "lines": 180131
+      "lines": 180899
+    },
+    {
+      "lastPush": "2026-12-29T18:24:47-06:00",
+      "lastBy": "clearskyenergy",
+      "lastMsg": "Battery Feasibility 0 reads the battery's circuit, says when several are at the point, and names the portal it was run f",
+      "commits": 78,
+      "file": "clearsky-sitefinder.html",
+      "title": "Site Finder",
+      "area": "Siting",
+      "kb": 729,
+      "scripts": 25,
+      "lines": 11823
     },
     {
       "lastPush": "2026-10-13T14:15:35-05:00",
@@ -27,18 +39,6 @@
       "lines": 1786
     },
     {
-      "lastPush": "2026-12-22T17:40:27Z",
-      "lastBy": "clearskyenergy",
-      "lastMsg": "ComEd hosting capacity: read the December 2026 service (new gateway, new app, renamed fields) (#478)",
-      "commits": 71,
-      "file": "clearsky-sitefinder.html",
-      "title": "Site Finder",
-      "area": "Siting",
-      "kb": 669,
-      "scripts": 25,
-      "lines": 11215
-    },
-    {
       "lastPush": "2026-10-18T16:12:12-05:00",
       "lastBy": "clearskyenergy",
       "lastMsg": "Fix Eversource export crash: restore designRate on the EV cost workbook page. buildModel called designRate(form, DATA.pl",
@@ -51,16 +51,16 @@
       "lines": 8199
     },
     {
-      "lastPush": "2026-12-23T11:52:31-06:00",
+      "lastPush": "2026-12-29T18:01:36-06:00",
       "lastBy": "clearskyenergy",
-      "lastMsg": "ComEd Capacity Finder: Continue with Google on its own sign-in gate, and a reset message that says what is known",
-      "commits": 8,
+      "lastMsg": "Site Finder: a battery is sized on net load capacity, both sides and ComEd's own names are shown, and a published figure",
+      "commits": 10,
       "file": "comed-capacity.html",
       "title": "ComEd Capacity Finder",
       "area": "Siting",
-      "kb": 324,
+      "kb": 331,
       "scripts": 7,
-      "lines": 6312
+      "lines": 6398
     },
     {
       "lastPush": "2026-10-02T20:11:31-05:00",
@@ -104,47 +104,47 @@
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
       "commits": 3,
       "file": "edge-fund-power-calculator.html",
-      "title": "Site power sizing for AI compute — EDGE FUND",
+      "title": "Edge Fund Power Calculator",
       "area": "Sizing",
       "kb": 212,
       "scripts": 2,
       "lines": 100
     },
     {
-      "lastPush": "2026-11-09T18:50:16-06:00",
+      "lastPush": "2026-12-29T20:01:16Z",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Workspace hub: the hexes are the person's to choose too",
-      "commits": 50,
+      "lastMsg": "Omega Maximus: client proposal and site host agreement from the drawing, batteries drawn at real size, and a quality pas",
+      "commits": 51,
       "file": "workspace.html",
       "title": "Omega Workspace",
       "area": "Workspace",
       "kb": 206,
       "scripts": 23,
-      "lines": 2058
+      "lines": 2068
     },
     {
-      "lastPush": "2026-12-10T14:23:20-06:00",
+      "lastPush": "2026-12-29T18:01:36-06:00",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Grid Atlas asks the utility's hosting capacity at the pin, and has Satellite on the map (#473)",
-      "commits": 25,
+      "lastMsg": "Site Finder: a battery is sized on net load capacity, both sides and ComEd's own names are shown, and a published figure",
+      "commits": 26,
       "file": "grid-atlas.html",
       "title": "Grid Atlas",
       "area": "Siting",
-      "kb": 186,
+      "kb": 192,
       "scripts": 17,
-      "lines": 3018
+      "lines": 3065
     },
     {
-      "lastPush": "2026-10-20T08:49:32-05:00",
+      "lastPush": "2026-12-29T18:01:36-06:00",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Merge remote-tracking branch 'origin/main' into prime/live-data-fixes",
-      "commits": 29,
+      "lastMsg": "Site Finder: a battery is sized on net load capacity, both sides and ComEd's own names are shown, and a published figure",
+      "commits": 30,
       "file": "omega-prime.html",
       "title": "Omega Prime",
       "area": "Design",
-      "kb": 182,
+      "kb": 185,
       "scripts": 19,
-      "lines": 2328
+      "lines": 2363
     },
     {
       "lastPush": "2026-10-02T20:11:31-05:00",
@@ -171,10 +171,10 @@
       "lines": 2632
     },
     {
-      "lastPush": "2026-10-02T20:11:31-05:00",
+      "lastPush": "2026-12-29T18:01:36-06:00",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Fix Finance mobile layouts and BESS portfolio styling (#245)",
-      "commits": 15,
+      "lastMsg": "Site Finder: a battery is sized on net load capacity, both sides and ComEd's own names are shown, and a published figure",
+      "commits": 16,
       "file": "clearsky-cost-estimator.html",
       "title": "Cost Estimator",
       "area": "Economics",
@@ -188,7 +188,7 @@
       "lastMsg": "Site Finder as the workspace: portfolio sites reach the CRM, tools open as tabs (#467)",
       "commits": 35,
       "file": "portfolio.html",
-      "title": "Portfolio · Omega Workspace",
+      "title": "Portfolio & Assets",
       "area": "Workspace",
       "kb": 131,
       "scripts": 17,
@@ -200,7 +200,7 @@
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
       "commits": 2,
       "file": "ClearSky_Enlarged_Plot_Plan_Generator.html",
-      "title": "ClearSky CAD — Enlarged Plot Plan Generator",
+      "title": "Enlarged Plot Plan Generator",
       "area": "Design",
       "kb": 122,
       "scripts": 1,
@@ -212,7 +212,7 @@
       "lastMsg": "ComEd VPP: price-site and valuestack.html move to the approved Rider SDVPP rate (#266)",
       "commits": 5,
       "file": "valuestack.html",
-      "title": "BESS Value Stack & Site Revenue Analyzer . ClearSky-OMEGA",
+      "title": "BESS Value Stack & Site Revenue Analyzer",
       "area": "Economics",
       "kb": 117,
       "scripts": 11,
@@ -224,7 +224,7 @@
       "lastMsg": "Fix Finance mobile layouts and BESS portfolio styling (#245)",
       "commits": 2,
       "file": "apartment-bess.html",
-      "title": "Residential BESS Portfolio Analyzer — ClearSky",
+      "title": "Residential BESS Portfolio Analyzer",
       "area": "Economics",
       "kb": 114,
       "scripts": 2,
@@ -248,7 +248,7 @@
       "lastMsg": "Portfolio: the funding list, a utility upgrade mark, one right-sized pod a site, the offtake partner's pro forma, a dili",
       "commits": 21,
       "file": "site-crm.html",
-      "title": "Site · Omega Workspace",
+      "title": "Site record",
       "area": "Workspace",
       "kb": 107,
       "scripts": 16,
@@ -327,6 +327,18 @@
       "lines": 391
     },
     {
+      "lastPush": "2026-12-29T20:01:16Z",
+      "lastBy": "clearskyenergy",
+      "lastMsg": "Omega Maximus: client proposal and site host agreement from the drawing, batteries drawn at real size, and a quality pas",
+      "commits": 35,
+      "file": "projects.html",
+      "title": "My Projects",
+      "area": "Admin",
+      "kb": 75,
+      "scripts": 21,
+      "lines": 1387
+    },
+    {
       "lastPush": "2026-10-13T14:15:35-05:00",
       "lastBy": "clearskyenergy",
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
@@ -337,18 +349,6 @@
       "kb": 75,
       "scripts": 7,
       "lines": 996
-    },
-    {
-      "lastPush": "2026-10-20T06:13:33-05:00",
-      "lastBy": "clearskyenergy",
-      "lastMsg": "Merge origin/main into prime/teleios: Editor v2, the design order and the Logic journey, beside Prime's Proposal and Tra",
-      "commits": 34,
-      "file": "projects.html",
-      "title": "My Projects",
-      "area": "Admin",
-      "kb": 74,
-      "scripts": 21,
-      "lines": 1370
     },
     {
       "lastPush": "2026-09-26T16:21:39Z",
@@ -387,16 +387,16 @@
       "lines": 781
     },
     {
-      "lastPush": "2026-10-17T20:20:40-05:00",
+      "lastPush": "2026-12-29T20:01:16Z",
       "lastBy": "clearskyenergy",
-      "lastMsg": "Omega Prime → Omega Teleios: Clean Cell units, the drawing carried into Site Map, a tracked proposal in the workspace's ",
-      "commits": 8,
+      "lastMsg": "Omega Maximus: client proposal and site host agreement from the drawing, batteries drawn at real size, and a quality pas",
+      "commits": 9,
       "file": "rfq.html",
       "title": "Quote Desk",
       "area": "Sell",
-      "kb": 58,
+      "kb": 60,
       "scripts": 12,
-      "lines": 1013
+      "lines": 1030
     },
     {
       "lastPush": "2026-10-17T22:19:22-05:00",
@@ -464,7 +464,7 @@
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
       "commits": 2,
       "file": "branded-report.html",
-      "title": "DER generation and storage — 1901 Convention Ctr Dr, Miami Beach, FL",
+      "title": "Branded report",
       "area": "Economics",
       "kb": 51,
       "scripts": 0,
@@ -481,6 +481,18 @@
       "kb": 50,
       "scripts": 1,
       "lines": 571
+    },
+    {
+      "lastPush": "2026-12-29T21:04:19Z",
+      "lastBy": "clearskyenergy",
+      "lastMsg": "Omega Maximus: the solar year is for the array as drawn (#495)",
+      "commits": 38,
+      "file": "editor-v2.html",
+      "title": "Omega Maximus",
+      "area": "Design",
+      "kb": 46,
+      "scripts": 50,
+      "lines": 750
     },
     {
       "lastPush": "2026-10-02T20:11:31-05:00",
@@ -505,18 +517,6 @@
       "kb": 44,
       "scripts": 5,
       "lines": 880
-    },
-    {
-      "lastPush": "2026-11-09T21:53:12-06:00",
-      "lastBy": "clearskyenergy",
-      "lastMsg": "Omega Maximus: the stage never scrolls, and four things said right",
-      "commits": 34,
-      "file": "editor-v2.html",
-      "title": "Omega Maximus",
-      "area": "Design",
-      "kb": 42,
-      "scripts": 43,
-      "lines": 698
     },
     {
       "lastPush": "2026-09-18T08:54:17-05:00",
@@ -596,7 +596,7 @@
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
       "commits": 6,
       "file": "account-settings.html",
-      "title": "OMEGA Signal",
+      "title": "Account settings (OMEGA Signal)",
       "area": "Admin",
       "kb": 34,
       "scripts": 7,
@@ -620,7 +620,7 @@
       "lastMsg": "Protect trial endpoints and preserve project routing across OMEGA",
       "commits": 3,
       "file": "workspace-v2.html",
-      "title": "Omega Workspace",
+      "title": "Omega Workspace (v2)",
       "area": "Workspace",
       "kb": 33,
       "scripts": 20,
@@ -795,6 +795,18 @@
       "lines": 324
     },
     {
+      "lastPush": "2026-12-29T20:01:16Z",
+      "lastBy": "clearskyenergy",
+      "lastMsg": "Omega Maximus: client proposal and site host agreement from the drawing, batteries drawn at real size, and a quality pas",
+      "commits": 1,
+      "file": "agreement.html",
+      "title": "Site Host Agreement",
+      "area": "Sell",
+      "kb": 17,
+      "scripts": 2,
+      "lines": 268
+    },
+    {
       "lastPush": "2026-10-13T14:15:35-05:00",
       "lastBy": "clearskyenergy",
       "lastMsg": "Editor IP protection: the cost engine, the rate book, the scorers and the price books move to the server; solar priced p",
@@ -812,7 +824,7 @@
       "lastMsg": "Connect portfolio compute screening to the Site Map network engine (#247)",
       "commits": 3,
       "file": "screening.html",
-      "title": "Screening · OMEGA",
+      "title": "Screening",
       "area": "Siting",
       "kb": 16,
       "scripts": 11,
@@ -884,7 +896,7 @@
       "lastMsg": "A way home from every page, in every workspace",
       "commits": 2,
       "file": "fiber-data-review.html",
-      "title": "Omega · U.S. Fiber Evidence",
+      "title": "U.S. Fiber Evidence",
       "area": "Siting",
       "kb": 10,
       "scripts": 2,
@@ -980,7 +992,7 @@
       "lastMsg": "A way home from every page, in every workspace",
       "commits": 2,
       "file": "usa-fiber-map.html",
-      "title": "USA Fiber Map · OMEGA Grid Atlas",
+      "title": "USA Fiber Map",
       "area": "Siting",
       "kb": 2,
       "scripts": 3,

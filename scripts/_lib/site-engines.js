@@ -3,7 +3,8 @@
 
    ONE place where a local script reaches Grid Atlas (the address, the
    substations), the national hosting-capacity door (whose wire it is and what
-   the utility publishes), the parcel lookup, the fiber check, the water
+   the utility publishes), the parcel lookup (and, on the lot it finds, the
+   platform's measure of the clear ground), the fiber check, the water
    record and what stands on and around the lot (the jurisdiction, hydrants
    and roads, wetlands, soils, terrain, EPA's register). Every one is the platform's own code, called in this process: never
    a second copy of a lookup, a registry or a rule. The Land desk's power
@@ -60,6 +61,30 @@ function make(opts) {
       var P = api('parcel')._helpers, licensed = opts.licensed === true && !!process.env.REGRID_TOKEN;
       return P.lookup(LOCAL.CALLER, { regrid: licensed }, Number(body.lat), Number(body.lng), { near: body.near === true })
         .then(function (out) { return { status: 200, body: out }; }, function (e) { return { status: e && e.status || 502, body: { error: String(e && e.message || e).slice(0, 200) } }; });
+    },
+    /* THE LOT UNDER A POINT AND WHAT IS CLEAR ON IT (2026-12-29, the Land desk's usable-ground screen). The lot
+       through `parcel` above (the public layers, the licensed source only as said there, and the nearest lot
+       within 100 ft when the point is on none, which the answer says), the buildings on it from FEMA's record
+       (structures.js), then the platform's own measure (assess-space.js), as the study door and the portfolio's
+       space step do it: nothing is measured in this file. The answer is the parcel as the assessment keeps it
+       (assess-door.js parcelOf) with the measure's summary on `space`; the outline is used here and never
+       returned. `footprints` says how many buildings the record found on the lot and whether the service cut
+       its answer short, so a caller can tell a whole reading from part of one. Called on the engines themselves
+       (`eng.space(lat, lng)`): the lot is asked through their own `parcel`. */
+    space: function (lat, lng) {
+      var D = api('_lib/portfolio/assess-door'), SP = api('_lib/portfolio/assess-space'), now = new Date().toISOString();
+      /* 1 ft past the lot's own box: no neighbour is wanted, only the lot's buildings and whether the answer was
+         whole. `opts.fetch` is structures.js's own seam (a test hands its fetch; unset, it is this runtime's). */
+      var built = function (ring) { return api('_lib/portfolio/structures').around(ring, 1, opts.fetch); };
+      return this.parcel({ lat: lat, lng: lng, near: true }).then(function (pr) {
+        var b = pr && pr.status === 200 && pr.body && pr.body.ok === true ? pr.body : null, ring = b && Array.isArray(b.ring) && b.ring.length >= 3 ? b.ring : null;
+        if (!ring) return D.parcelOf(pr, now, b ? SP.measure(null, null, {}) : null);
+        return Promise.resolve(ring).then(built).then(null, function (e) { return { ok: false, reason: String(e && e.message || e).slice(0, 120) }; }).then(function (bl) {
+          var out = D.parcelOf(pr, now, SP.measure(ring, bl, {}));
+          out.footprints = bl && bl.ok === true && Array.isArray(bl.list) ? { found: bl.list.length, partial: bl.partial === true } : null;
+          return out;
+        });
+      });
     },
     network: function (body) { return G.invoke(api('network-proximity'), req(body), G.TIMEOUT.network); },
     water: function (lat, lng) { return api('_lib/site-water').read(lat, lng, { fetchJson: H.liveFetchJson }); },

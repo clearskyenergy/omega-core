@@ -3059,7 +3059,7 @@ same data (mission.html › Sales, `npm run check:sales`).
 department ... identify all large parcels of land in the pjm territory that
 i can put bess on for this voltus contract and to find the owners and
 secure a lease agreement with them it needs to ahve land in areas by
-substations"). The desk is Cole Hartley, `land`, one of eleven pods on
+substations"). The desk is Cole Hartley, `land`, one of twelve pods on
 Mission Control's Office floor (`mission.html` `OFFICE_DESKS`); its job note
 is the jarvis repo's `agents/office/land.md`. ONE row a parcel moves through
 four scripts, each offline or read-only, none deployed (`scripts/` never
@@ -3094,6 +3094,22 @@ ships) and none of them calling an owner or a utility:
   (pure, `scripts/tests/tlandscreen.js`): three verdict words
   (`screen-pass`, `needs-facts`, `out`), a blank never defaulted, never
   "qualified", interconnection never judged. It stamps when it ran (`at`).
+- **Usable ground** (2026-12-29, Tommy: "... looks for FOM projects and finds
+  parcles that has at least .25 acre of usable land in the comed territory"):
+  the power check's `--space` reads the lot under a row's point and measures
+  it with `assess-space.js measure` through `site-engines.js` `space` (the
+  outline is never kept), writing `usableAcres` (clear square feet in acres),
+  `usableNote` and `usableAt`, blanks only. Only a whole reading of the row's
+  own lot is written; anything less stays blank with the reason in
+  `power.json`, never a zero. The screen asks only when the terms carry
+  `screen.minUsableAcres`: blank is `needs-facts`, under is `out`, total
+  acreage never stands in, and `screen.minAcres` stays its own rule. Clear
+  ground is the public record's (the lot line and the buildings, a stated
+  clearance from each): parking, paving and easements are not read. A lot
+  is read only where a public parcel layer answers a point (in ComEd's
+  territory today: Cook, DuPage, Lake, Kane, Grundy, LaSalle, Lee, Boone and
+  Winnebago); elsewhere the cell stays blank unless the licensed source is
+  asked for.
 - **The land book**, `scripts/land-book.js` on `scripts/_lib/land-book.js`
   (pure, `scripts/tests/tlandbook.js`): ONE ladder and ONE status a parcel.
   Identified and Screened are read off the screen, never set by hand; Letter
@@ -3140,7 +3156,9 @@ priorities: it is never a sign-in, and a seat approves nothing.
 
 **Mission Control** (`mission.html`) reads all of it from the brain on the
 Mac (`/office/exec`, `/office/exec/assign`, `/land/book`, `/land/update`,
-`/land/screen`, `/devco/studies`, `/devco/study`, `/devco/reveal`), never a
+`/land/screen`, `/land/packages`, `/land/package`, `/land/reveal`,
+`/devco/studies`, `/devco/study`, `/devco/reveal`, and since 2026-12-29
+`/roadmap`, `/workspaces` and `/money/*`, below), never a
 second copy of a rule. A Mac that does not answer, or a brain older than a
 route, is said; no empty pipeline is drawn in its place.
 - **One grid, nothing on anything** (Tommy, over a floor whose name tags ran
@@ -3215,7 +3233,7 @@ route, is said; no empty pipeline is drawn in its place.
 - **The rail is five groups and the Command Center's left column is a deck**
   (2026-12-29, Tommy: "a nicer cleaner format easier to read ... a format on
   how we access the tools ... and doesnt overlap on another"). From 1281 px
-  wide the 22 screens sit under Today, Business, Agents, Products and System
+  wide the 24 screens sit under Today, Business, Agents, Products and System
   (`.navGroup`, a wrapper only: every reader still asks for `.navItem`). A
   group folds to its heading, which carries the sum of its screens' counts;
   the screen you are on shows even in a folded group; opening a group that
@@ -3230,7 +3248,12 @@ route, is said; no empty pipeline is drawn in its place.
   560 px in a panel that clips. The Platform list is
   `scripts/build-platform-manifest.js`'s output: run it when a tool page is
   added (it had not been since September, so Omega Maximus and Omega Prime
-  were missing); its area table has no "Other" left.
+  were missing); its area table has no "Other" left. A tool whose `<title>`
+  is a browser tab's and not its name (a sample address, the page it sits
+  inside, the same words as its neighbour) is named in the builder's `NAMES`,
+  and the Index draws each tool as ONE link whose words stay in its card
+  (2026-12-29, Tommy, of cards whose text ran out of their boxes: "this is a
+  little sloppy still").
 
 **Landman works a tenant's own sites, and writes its site host agreement**
 (2026-12-29, Tommy: "select a tenant i.e solela or WIP and then pull the data
@@ -3287,12 +3310,162 @@ each Connections name with the room its text needs, no text on text down
 the left column, the core's name (and a figure's credit line) inside the
 hole, and a panel expanded out of a scrolling column still filling the
 window. It fails 37 times on the page as it was.
+Since 2026-12-29 every screen on the rail is opened at both sizes and held
+by `SPILLS` too (no text running out of the box it is drawn in; like
+`TEXT_COLLISIONS` it proves on a planted case that it catches one), the rail
+is held to its window (a group folds from the foot before a heading is cut
+off, and never on the click that opened one), and a ROAD pass runs the road
+map, the Workspace, the money book, Cole's work and the signed mark on
+`scripts/_lib/mission-road-double.js` (invented companies and sums; it
+answers as the brain's modules do, refusals in their words) with a second
+real land book behind the ComEd desk. `--only screens|road|older|command`
+runs one pass while a screen is being worked on and says so on its last
+line (it is not the check); `--mode <display mode>` narrows the Command
+Center pass.
 A table cell must lay out as a cell: `.num` is the quick-pick badge
 elsewhere on the page and once boxed the tables' numbers, which are
-`landNum`. **Nothing here is switched on by a merge**: a desk or a seat
+`landNum`. The same trap twice more: `.note` is the dialog's note (a plain
+line is `.lineNote`) and `.n` / `.v` are the stat tiles' (a Workspace
+place's name is `.wsPlace .n`, which resets the font). A panel's bar keeps
+room for the panel's two corner controls (`.panel > .boardBar`). **Nothing here is switched on by a merge**: a desk or a seat
 runs only when it is named in `.jarvis/office/config.json` `jobs`, the
 brain serves a new route only after a restart, and a desk's checkout
 tracks `origin/main`, so a script reaches a desk only once it is merged.
+
+## The road map, the Workspace, the money book and the ComEd desk (2026-12-29)
+
+**Mission Control is built around what earns** (Tommy asked for
+it to show only the open work and sales that pertain to his partners). Four things, each
+a FILE on the Mac that the brain serves and only Thomas changes, from
+Mission Control on his own Mac. **The page and this repository name no
+partner, no link and no figure**: omega-core is public, so every name, sum
+and address is read from the Mac, and the tests' are invented
+(`scripts/_lib/mission-road-double.js`).
+
+- **The road map** (`inputs/roadmap.json`; jarvis `jarvis_roadmap.py`; `GET`
+  and `POST /roadmap`, one change a call: `set`, `partner.set`,
+  `partner.remove`, `off.set`, `goal.set`, `since.set`): the partners, each
+  ACTIVE, PROJECTED (not funded) or a PROSPECT, with its other names, its
+  people and its email domains; what is OFF it; the day it counts from; and
+  ONE goal (how many, of what, by when, for which partner). The goal's count
+  is never typed: it is the sites marked signed under the Landman tenant
+  whose key is the partner's (`data/land/agreements/<tenant>/sites.json`, the
+  mark made on a tenant site's panel, `#tenSigned`, two presses, `POST
+  /land/site {signed}`), and what he said on a date (`stated.leads`) is kept
+  as he said it. WHAT PERTAINS is judged from what a piece of work itself
+  carries: an address at a partner's own domain, or a partner's name, short
+  name, other name or person as a whole word; a partner wins over the off
+  list. With the focus on (`mc.focus`, on by default) Tasks, the Outbox and
+  Sales show what pertains, and what is off the road map is ONE chip away,
+  counted; nothing is deleted or changed by the focus. Clearing what is off
+  it is `rmSweep`, only when he presses it: the twin's own verbs, twenty-five
+  a call, a status and never a delete. Open work is the vault's Active
+  Priorities note, read live. The goal is said on the Workspace, in
+  Landman's note and on the overview (`rmGoalWords`). The road map is
+  CHANGED at the foot of the Workspace home (`wsRoadDraw`: a company's
+  standing, its people and domain, a new company, the goal, the off list),
+  each a two-step press that sends one change and shows the Mac's own
+  sentence, a refusal included; nothing is offered while the Mac is not
+  answering or is older than the screen. A projected company's money is NOT
+  counted by its standing: the tag on its line in the money book does that.
+- **The Workspace** (Tommy: "everything works in the jarvis app/
+  command center so i dont have to have multiple tabs on chrome ... a tab that
+  is its own computer"): the rail's second screen. Its switcher is the road map's
+  partners, the companies in `inputs/workspaces.json` (`GET` / `POST
+  /workspaces`: `company.set`, `link.set`, `link.remove`; a link is https,
+  never carries an `@`, and belongs to a company on file, so the page sends
+  `company.set` first for one the file does not hold) and the Landman
+  tenants, merged by key; a company's standing is the road map's word. A
+  place opens in a TAB INSIDE THE APP (`wsPlan`): a platform tool in a
+  same-origin frame (a phone opens a heavy tool the browser's way), a Drive
+  folder through Drive's own embeddable folder view, a Drive file's preview,
+  a Sheet or a Doc in a frame, and anything else in ONE window the app owns
+  and reuses by name (`wsWindow`), never a new browser tab each time. A site
+  that refuses framing opens in that window until ITS OWN header names
+  Mission Control; that is a change to that site and its deploy, never made
+  from here. A Google account is chosen by the `/u/N` path, never by an
+  address in a link: `wsClean` takes `authuser`, `email`, `login_hint`,
+  `ouid` and `usp` off whatever is pasted. With a brain older than the
+  screen a link is kept in this browser only, and said.
+- **The money book** (Tommy: a business and a personal profit and loss
+  with a working budget, watched by Ada): the Money screen on `inputs/money/book.json`
+  (its log beside it, reports in `data/money/reports/`; jarvis
+  `jarvis_money.py`; `GET /money/book`, `POST /money/update`, `POST
+  /money/report`, which refuse a caller with no Origin). Two books, business
+  and personal; unless he sets a fixed owner's pay the business's whole net
+  is his income. An income line is ACTUAL, PROJECTED or a PROSPECT: only
+  actual is counted, projected shows in its own column and in the "if
+  funded" figure, a prospect has no amount and is in no total, and a line's
+  standing changes ONLY by the tag (`income.tag`, his alone), never by an
+  edit. Expenses are the budget; a bill has a due date and a paid mark (one
+  whose amount varies takes what was paid); a balance and a credit score are
+  points he enters, and every trend is worked out from them (one month
+  entered says so; nothing is invented). *What Ada is watching* is derived.
+  The report is the module's own HTML in a frame that runs no script, and
+  the page prints it. **Ada reads the book, reports what is due and what
+  moved, and never pays a bill or moves money**: that is Thomas's. With a
+  road map on file the Clients book counts the road map's income lines and
+  nothing from platform clients; no organisation's billing record is
+  changed by it.
+- **The ComEd site-sales desk** (Tommy: "a sales agent that works with cole
+  and looks for FOM projects and finds parcles that has at least .25 acre of
+  usable land in the comed territory ... email building owners asking for
+  their bill to see if they qualify"): Dana Whitlock, `hostsales`, on the
+  CSO's lane beside Cole, one run a weekday. It keeps its OWN book: the same
+  three scripts on its own folder (`data/land/comed/`), its own terms
+  (`inputs/land/comed-fom.json`, which name the zone, the usable ground a
+  lot must have and whose paper a letter is on) and its own approvals
+  (`comed-approvals.jsonl`), served under `GET /land/book?book=comed` and
+  `book: 'comed'` on `/land/update` and `/land/screen`. It has no mailbox
+  and nothing leaves it: a first letter to an owner is a drafted packet in
+  its folder and an APPROVAL; the letter's words are in its job note, ask
+  for the owner's electric bill, say the two programmes plainly (behind the
+  meter may lower the bill, front of the meter is a lease payment, and the
+  space is leased either way) and carry no figure. Landman's picker is
+  Battery programme · ComEd site sales · the tenants (`LAND_DESKS`,
+  `landBooks`): the screen draws the book that is on screen, a task handed
+  over from it goes to that desk's queue, and an answer that does not say it
+  is the ComEd book (a brain from before it) is never drawn as one.
+- **Cole's work on a site** (Tommy: "cole should be able to develop for the
+  site a 10% drawing like we put into the system already for these projects
+  as well as a sales ppt pitch deck to the site owner"; of the parcel's
+  panel: "should allow me to assign cole that here"; "cole also needs to be
+  able to run feaasbility reports frommthe landman tab"): a land-book
+  parcel's panel and a tenant site's panel on Landman carry *Cole's work on
+  this site* (`coleWork`): three ticks (the feasibility report, the 10%
+  drawing, the owner pitch deck), the arrangement (not decided, front of the
+  meter, behind the meter) and, for a parcel, whose paper the deck is on (a
+  tenant's site is on that tenant's). *Hand it to Cole* asks for the report
+  at `/devco/study` with `desk: 'land'` (Site Finder's own study, by Dev
+  Co's rule and no second copy) and for the drawing and the deck at
+  `/land/package` as ONE package; `coleFiles` lists what was made under the
+  ticks (the verdict, the files by kind, what was left blank, *Show the
+  folder in Finder*), and a job in flight is found by the site's id. A
+  parcel sends what the book knows of it and never the contract's per-site
+  maximum as its battery. Everything made is a DRAFT on the Mac: nothing is
+  sent to an owner from the page, and a first letter stays an approval.
+  **The drawing and the deck are not switched on**: `scripts/site-package.js`
+  is not in this repository yet (its sheets still print labels over each
+  other on the editor's current exporter), so the Mac answers
+  `/land/packages` with `ready: false` and why, and the page offers the
+  feasibility report alone and says so.
+- **A company's intake form in Landman** (Tommy: filter Landman
+  between what is on one company's intake form and another company's sites): a company may keep the sites it takes in on a
+  Google Sheet. Which sheet is a file on the Mac (`inputs/land/intake.json`,
+  by tenant key), never here; jarvis `jarvis_intake.py` reads it as the
+  read-only service account and has no way to write to it (`GET
+  /land/intake?tenant=[&fresh=1]`, a caller with no Origin refused: the rows
+  carry owners' phones and emails). Columns are found by heading; words
+  ("TBD", a range) stay words; the last good read stands in, marked, when
+  Google does not answer. On the page (`tenFormLoad`, `tenRows`) the form's
+  sites and the starred ones are ONE list with a filter for where each came
+  from (`#landSrc`: All sources · Intake form · Site Finder), and `landWho`
+  `every` is all the companies at once, each row naming its own. One
+  property on both, told by street and ZIP, is one row, the tracker's, its
+  blanks filled from the form; two companies' rows are never joined. The
+  form's meter column is the BTM / FOM mark until one is saved here, its
+  status words join the ladder, and terms, studies and agreements work on a
+  form's site as on a starred one (id `intake-<site ID>`).
 
 ## Silmarillion 2.0 — joint development
 

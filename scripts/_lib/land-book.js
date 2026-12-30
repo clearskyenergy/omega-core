@@ -164,6 +164,13 @@ function view(screen, events, terms, today) {
     return { id: sheetRow ? sheetRow.id : s.id, stage: where, stageLabel: st ? st.label : (where === 'out' ? 'Out' : where), stageAt: s ? s.stageAt : '', gate: st && st.gate || '',
       closedWhy: s ? s.closedWhy : '', onScreen: !!sheetRow,
       address: row ? row.address : '', county: row ? row.county : '', state: row ? row.state : '', apn: row ? row.apn : '', zone: row ? row.zone : '', acres: row ? row.acres : null,
+      /* where the parcel is, off the sheet: a study or a drawing of it is located by this point, never by a street
+         address that may resolve to the town (2026-12-29). Null when the sheet has none: never a guess. */
+      lat: row && isFinite(Number(row.lat)) && row.lat !== '' && row.lat != null ? Number(row.lat) : null, lng: row && isFinite(Number(row.lng)) && row.lng !== '' && row.lng != null ? Number(row.lng) : null,
+      /* the lot's clear ground, where the screen asked for it (terms.screen.minUsableAcres): the figure the power
+         check's --space measured or a person wrote, and its one sentence. Null when it was not asked or not
+         measured: never a zero, and the lot's acreage above never stands in for it. */
+      usableAcres: row && row.usableAcres != null && row.usableAcres !== '' && isFinite(Number(row.usableAcres)) ? Number(row.usableAcres) : null, usableNote: row && row.usableNote ? String(row.usableNote) : '',
       verdict: row ? row.verdict || '' : '', reasons: row && row.reasons || [], missing: row && row.missing || [],
       substation: row ? row.substation : '', subKv: row ? row.subKv : null, substationMiles: row ? row.substationMiles : null,
       utility: row ? row.utility : '', power: row ? row.power : '', hostingKw: row ? row.hostingKw : null, hostingAsOf: row ? row.hostingAsOf : '',
@@ -212,7 +219,7 @@ function summary(v) {
 }
 
 /* the facts a stage event carries with it, off the screen's row */
-var SNAP = ['address', 'county', 'state', 'apn', 'zone', 'acres', 'substation', 'subKv', 'substationMiles', 'utility', 'power', 'hostingKw', 'hostingAsOf', 'zoning', 'floodZone', 'owner', 'ownerMailing', 'siteKw', 'leaseThrough', 'verdict'];
+var SNAP = ['address', 'county', 'state', 'apn', 'lat', 'lng', 'zone', 'acres', 'usableAcres', 'usableNote', 'substation', 'subKv', 'substationMiles', 'utility', 'power', 'hostingKw', 'hostingAsOf', 'zoning', 'floodZone', 'owner', 'ownerMailing', 'siteKw', 'leaseThrough', 'verdict'];
 function snapOf(row) { if (!row) return null; var o = {}; SNAP.forEach(function (k) { if (row[k] != null && row[k] !== '') o[k] = row[k]; }); return o; }
 
 module.exports = { snapOf: snapOf, STAGES: STAGES, CLOSED: CLOSED, LEASE_KINDS: LEASE_KINDS, CONTACT: CONTACT, reduce: reduce, judge: judge, view: view, summary: summary, standing: standing, leaseGaps: leaseGaps, controlItems: controlItems };

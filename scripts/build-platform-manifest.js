@@ -59,7 +59,8 @@ var AREAS = [
   ['Siting',    ['sitefinder', 'grid-atlas', 'comed', 'site-discovery', 'site-optimizer', 'greenfield', 'screening', 'fiber']],
   ['Sizing',    ['battery-sizer', 'compute-power', 'edge-fund', 'conductor', 'power-flow', 'interconnection', 'bess-iso', 'bess-grid-sizing', 'datacenter-compute']],
   ['Economics', ['cost-estimator', 'proforma', 'valuestack', 'ev-cost', 'apartment-bess', 'degradation', 'vpp-', 'investment', 'financing', 'branded-report']],
-  ['Sell',      ['sales-proposal', 'proposal', 'marketplace', 'quote', 'rfq', 'offerings', 'spatco', 'orders']],
+  /* agreement.html: the signing page of a site host agreement sent out from a drawing, a document that goes to a counterparty */
+  ['Sell',      ['sales-proposal', 'proposal', 'marketplace', 'quote', 'rfq', 'offerings', 'spatco', 'orders', 'agreement']],
   ['Operate',   ['om-console', 'field-service', 'fleet', 'sla-', 'owner-reporting', 'site-lifecycle', 'ev-closeout']],
   /* before Admin: logic-admin.html is Omega Logic's, and "admin" would take it */
   ['Omega Logic', ['omega-logic', 'logic-', 'po-inbox', 'customer-po', 'customer-start']],
@@ -78,13 +79,34 @@ function areaOf(file) {
   return 'Other';
 }
 
+/* WHAT A TOOL IS CALLED ON THE MAP, WHERE ITS <title> DOES NOT SAY.
+
+   A title is written for a browser tab. Some carry a sample address, some the
+   name of the page they sit inside, and two say the same words as their
+   neighbour, so on a list they read as mistakes (Thomas, 2026-12-29, of the
+   Index: "this is a little sloppy still"). Keep this short: a tool whose
+   title is right needs no line here. */
+var NAMES = {
+  'account-settings.html': 'Account settings (OMEGA Signal)',
+  'branded-report.html': 'Branded report',
+  'edge-fund-power-calculator.html': 'Edge Fund Power Calculator',
+  'fiber-data-review.html': 'U.S. Fiber Evidence',
+  'portfolio.html': 'Portfolio & Assets',
+  'screening.html': 'Screening',
+  'site-crm.html': 'Site record',
+  'usa-fiber-map.html': 'USA Fiber Map',
+  'workspace-v2.html': 'Omega Workspace (v2)'
+};
+
 function titleOf(src, file) {
+  if (NAMES[file]) return NAMES[file];
   var m = src.slice(0, 8000).match(/<title>([\s\S]*?)<\/title>/i);
   if (!m) return file.replace(/\.html$/, '');
   return m[1]
     .replace(/&middot;/g, '·').replace(/&amp;/g, '&').replace(/&mdash;/g, '—')
-    .replace(/\s*[·—|-]+\s*ClearSky[- ]?OMEGA\s*$/i, '')
-    .replace(/^ClearSky[- ]?OMEGA\s*[·—|-]+\s*/i, '')
+    /* the brand at either end, whatever mark the page put between: a middle dot, a dash, a bar or a full stop */
+    .replace(/\s*[·—|.-]+\s*ClearSky(?:[- ]?OMEGA)?\s*$/i, '')
+    .replace(/^ClearSky[- ]?(?:OMEGA|CAD)\s*[·—|.-]+\s*/i, '')
     /* Stripping the brand off "ClearSky OMEGA -- Site Map Designer Pro" leaves
        the dash behind, and a tool called "- Site Map Designer Pro" looks like
        a bug because it is one. */

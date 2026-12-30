@@ -25,7 +25,7 @@
    signup and the request in Needs you, logging a reply (the double holds
    it), and the settings refusing a gmail.com sender and saving a
    clearsky-usa.com one. Then the OFFICE view on the same book: the floor's
-   eleven pods on ONE grid, a row a lane of the board, Sales lit off a run
+   twelve pods on ONE grid, a row a lane of the board, Sales lit off a run
    minutes old, Billing amber off one three days old, the rest dark, and
    every name tag MEASURED clear of every other tag, pod and colleague
    (Thomas, 2026-12-22: "very organized and not overlaping"); the board's
@@ -60,6 +60,20 @@ var ROOT = path.join(__dirname, '..');
 var PW = process.env.PLAYWRIGHT || (function () { try { return require.resolve('playwright'); } catch (e) { return '/opt/node22/lib/node_modules/playwright'; } })();
 var chromium; try { chromium = require(PW).chromium; } catch (e) { console.log('render-mission-sales: Playwright not found (' + PW + '); skipped'); process.exit(0); }
 var shotsAt = (function () { var i = process.argv.indexOf('--shots'); return i >= 0 ? (process.argv[i + 1] || os.tmpdir()) : null; })();
+/* --only screens|road|older|command runs ONE pass while a screen is being worked on. The last line then says so:
+   a partial run is never the check. */
+var ONLY = (function () { var i = process.argv.indexOf('--only'); return i >= 0 ? String(process.argv[i + 1] || '') : ''; })();
+if (ONLY && ['screens', 'road', 'older', 'command'].indexOf(ONLY) < 0) { console.error('--only takes screens, road, older or command'); process.exit(2); }
+function runs(k) { return !ONLY || ONLY === k; }
+/* To a screen from the rail, as a person goes: open its group if it is folded, then click it. The rail folds a
+   group by itself when its open groups would run past its foot, so a screen's row is not always drawn. */
+async function railGo(pg, v) {
+  await pg.evaluate(function (x) { var b = document.querySelector('#nav .navItem[data-view="' + x + '"]'), g = b && b.closest('.navGroup'); if (g && g.classList.contains('shut')) g.querySelector('.navHead').click(); }, v);
+  await pg.click('#nav .navItem[data-view="' + v + '"]');
+}
+/* --mode <display mode> narrows the Command Center pass to one mode (with --only command) */
+var ONE_MODE = (function () { var i = process.argv.indexOf('--mode'); return i >= 0 ? String(process.argv[i + 1] || '') : ''; })();
+if (ONE_MODE && ONLY !== 'command') { console.error('--mode goes with --only command'); process.exit(2); }
 if (shotsAt && !fs.existsSync(shotsAt)) fs.mkdirSync(shotsAt, { recursive: true });
 
 /* ── the Mac's brain, stood in ──
@@ -68,6 +82,7 @@ if (shotsAt && !fs.existsSync(shotsAt)) fs.mkdirSync(shotsAt, { recursive: true 
    as jarvis_sites.land_update maps it. Stand-in terms only: a counterparty's
    clauses, dates and prices are never in the repository. */
 var LSCREEN = require('./_lib/land-screen'), LANDCLI = require('./land-book');
+var ROAD = require('./_lib/mission-road-double');   /* the road map, the companies, the money book and a site's package: invented, every one */
 var LAND_TERMS = { contract: 'Stand-in capacity contract', zones: ['COMED'], maxIcapKw: 1000, leaseThrough: { COMED: '2099-05-31' }, caps: { COMED: 3000 },
   siteControl: [{ key: 'access', label: 'Stand-in right of access' }, { key: 'assign', label: 'Stand-in survives a sale' }] };
 var LAND_BASE = { id: 'P1', address: '1 Test Rd', county: 'Will', state: 'IL', apn: '1', lat: 41.5, lng: -88.1, acres: 6, zoning: 'I-2', floodZone: 'X', utility: 'ComEd', substation: 'S', subLat: 41.505, subLng: -88.1, subKv: 34.5, owner: 'O LLC', ownerMailing: 'PO Box 1' };
@@ -89,7 +104,25 @@ function landReset() {
    [['--id', 'P2', '--next', 'Send the LOI countersigned', '--due', '2020-01-02'], 'desk']
   ].forEach(function (x) { var r = landRun(x[0], x[1]); if (r.code !== 0) throw new Error('land fixture: ' + r.out); });
 }
-function landBook() { var v = JSON.parse(landRun(['--json']).out); return Object.assign(v, { ok: true, ready: true, home: LAND.dir, termsOnFile: true, sheet: true, screened: true }); }
+function landBook() { var v = JSON.parse(landRun(['--json']).out); return Object.assign(v, { ok: true, ready: true, home: LAND.dir, termsOnFile: true, sheet: true, screened: true, book: '' }); }
+/* THE SECOND BOOK, the ComEd site-sales desk's own: the same real script on its own folder, its own stand-in terms
+   (which ask for usable ground) and its own approvals, as jarvis_sites serves it under ?book=comed. */
+var COMED = null;
+var COMED_TERMS = { contract: 'Stand-in ComEd site hosts', zones: ['COMED'], maxIcapKw: 500, leaseThrough: { COMED: '2099-05-31' }, siteControl: [{ key: 'access', label: 'Stand-in right of access' }], screen: { minAcres: 0.25, minUsableAcres: 0.25 } };
+function comedRun(args, who) { return LANDCLI.main(['--dir', COMED.dir, '--terms', COMED.terms, '--approvals', COMED.approvals].concat(args), who === 'thomas' ? { LAND_BOOK_BY: 'thomas' } : {}); }
+function comedReset() {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-comed-')), appr = fs.mkdtempSync(path.join(os.tmpdir(), 'mission-comed-appr-'));
+  COMED = { dir: dir, terms: path.join(appr, 'comed-fom.json'), approvals: path.join(appr, 'comed-approvals.jsonl') };
+  var base = { county: 'Cook', state: 'IL', lat: 41.9, lng: -87.9, zoning: 'I-1', floodZone: 'X', utility: 'ComEd', substation: 'T', subLat: 41.905, subLng: -87.9, subKv: 34.5, ownerMailing: 'PO Box 9' };
+  function row(o) { return Object.assign({}, base, o); }
+  fs.writeFileSync(COMED.terms, JSON.stringify(COMED_TERMS));
+  fs.writeFileSync(path.join(dir, 'candidates.csv'), LSCREEN.toSheet([
+    row({ id: 'C1', address: '10 Stand-In Way', apn: '11', acres: 0.9, usableAcres: 0.41, usableNote: '0.41 ac clear of the lot line and the building', owner: 'Yard Owner LLC' }),
+    row({ id: 'C2', address: '20 Stand-In Way', apn: '12', acres: 0.6, owner: 'Second Yard Trust' }),
+    row({ id: 'C3', address: '30 Stand-In Way', apn: '13', acres: 0.5, usableAcres: 0.1, owner: 'Tight Lot Inc' })]));
+  require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'land-screen.js'), '--candidates', path.join(dir, 'candidates.csv'), '--terms', COMED.terms, '--out', dir], { stdio: 'pipe' });
+}
+function comedBook() { var v = JSON.parse(comedRun(['--json']).out); return Object.assign(v, { ok: true, ready: true, home: COMED.dir, termsOnFile: true, sheet: true, screened: true, book: 'comed' }); }
 /* The first run on the Mac: the terms are on file and nothing else is. The REAL book on an empty folder, wrapped
    the way the brain wraps it (jarvis_sites.land_book: no sheet, no screen). */
 function landBookEmpty() {
@@ -103,8 +136,8 @@ function landUpdate(b) {
   Object.keys(FIELDS).forEach(function (k) { if (b[k] == null) return; var v = String(b[k]).trim(); if (k === 'next') args = args.concat(v ? [FIELDS[k], v] : [FIELDS[k]]); else if (v) args = args.concat([FIELDS[k], v]); });
   if (b.undo === true && b.check != null) args.push('--undo');
   if (b.note) args = args.concat(['--note', String(b.note)]);
-  var r = landRun(args, 'thomas');
-  return { ok: r.code === 0, refused: r.code === 3, message: String(r.out || '').trim(), book: landBook() };
+  var r = (b.book === 'comed' ? comedRun : landRun)(args, 'thomas');
+  return { ok: r.code === 0, refused: r.code === 3, message: String(r.out || '').trim(), book: b.book === 'comed' ? comedBook() : landBook() };
 }
 /* ONE general rule for "nothing overlaps": inside `sel`, no two pieces of drawn text share space. A piece is an
    element with text and no element children; what is measured is its TEXT, a line at a time, cut down to what is
@@ -136,6 +169,45 @@ function TEXT_COLLISIONS(sel) {
   }
   return bad.filter(function (x, k) { return bad.indexOf(x) === k; }).slice(0, 8);
 }
+/* The other half of "nothing is sloppy": inside `sel`, no text is painted outside the box that holds it. A box is
+   an ancestor with a border or a fill of its own that neither scrolls nor clips; text that runs past its edge is
+   what a card too short for its words looks like (Thomas, 2026-12-29, of the Index: "this is a little sloppy
+   still"). Text a scroller or a clip cuts is not drawn, so it is not a spill; text under an element placed by
+   hand (absolute, fixed) is that element's business; a closed fold-out is not drawn at all. 2 px of tolerance.
+   Returns what spills, in words. Runs in the page. */
+function SPILLS(sel) {
+  var root = document.querySelector(sel); if (!root) return ['nothing matches ' + sel];
+  function alpha(c) { var m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return 0; var p = m[1].split(',').map(function (x) { return parseFloat(x); }); return p.length > 3 ? p[3] : 1; }
+  function boxed(s) {
+    if (alpha(s.backgroundColor) > 0.05 || (s.backgroundImage && s.backgroundImage !== 'none')) return true;
+    return ['Top', 'Right', 'Bottom', 'Left'].some(function (k) { return parseFloat(s['border' + k + 'Width']) > 0 && s['border' + k + 'Style'] !== 'none' && alpha(s['border' + k + 'Color']) > 0.05; });
+  }
+  var bad = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+  while ((n = walker.nextNode())) {
+    if (!n.nodeValue.trim()) continue;
+    var e = n.parentElement; if (!e || e.closest('svg,select,option,textarea,script,style,title')) continue;
+    var range = document.createRange(); range.selectNodeContents(n);
+    var rects = [].slice.call(range.getClientRects()).filter(function (r) { return r.width > 1 && r.height > 1; }); if (!rects.length) continue;
+    var p, s, hidden = false, chain = [];
+    for (p = e; p && p !== document.documentElement; p = p.parentElement) {
+      s = getComputedStyle(p); if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity === 0) { hidden = true; break; }
+      if (p.tagName === 'DETAILS' && !p.open && !(e.closest('summary') && e.closest('summary').parentElement === p)) { hidden = true; break; }   /* folded away */
+      chain.push({ p: p, s: s }); if (p === root) break;
+    }
+    if (hidden) continue;
+    rects.forEach(function (r) {
+      var i, c, q, out;
+      for (i = 0; i < chain.length; i++) {
+        c = chain[i]; q = c.p.getBoundingClientRect();
+        if (i > 0 && /absolute|fixed/.test(chain[i - 1].s.position)) return;          /* placed by hand, outside the flow */
+        out = r.left < q.left - 2 || r.right > q.right + 2 || r.top < q.top - 2 || r.bottom > q.bottom + 2;
+        if (c.s.overflowX !== 'visible' || c.s.overflowY !== 'visible') { if (out) return; continue; }   /* a scroller or a clip: nothing of it is drawn outside */
+        if (out && boxed(c.s) && c.s.display !== 'inline') { bad.push('"' + n.nodeValue.trim().slice(0, 30) + '" runs out of its box (' + String(c.p.className || c.p.tagName).slice(0, 30) + ')'); return; }
+      }
+    });
+  }
+  return bad.filter(function (x, k) { return bad.indexOf(x) === k; }).slice(0, 10);
+}
 /* The Command Center, measured. Facts only; the pass below judges them. A panel is taken as DRAWN: its box
    cut to what the scrolling boxes above it let through, so a panel scrolled out of its column is not "under
    the bar", and one that is position:fixed (expanded) is taken whole. */
@@ -152,7 +224,9 @@ function COMMAND_FIT() {
     [].forEach.call(g.getClientRects(), function (q) { if (q.width < 1 || q.height < 1) return; o.lines++; o.left = Math.min(o.left, q.left); o.top = Math.min(o.top, q.top); o.right = Math.max(o.right, q.right); o.bottom = Math.max(o.bottom, q.bottom); });
     return o; }
   var panels = [].filter.call(view.querySelectorAll('.cmdGrid .panel'), shown), sched = view.querySelector('[data-widget="schedule"]');
-  var layer = document.getElementById('coreLayer'), label = layer.querySelector('.coreLabel'), hole = view.querySelector('.coreHole').getBoundingClientRect(), core = { shown: false };
+  var layer = document.getElementById('coreLayer'), label = layer.querySelector('.coreLabel'), hole = view.querySelector('.coreHole').getBoundingClientRect(),
+    /* when the name is not drawn, the reading says which of the three hid it */
+    core = { shown: false, layer: { visibility: getComputedStyle(layer).visibility, opacity: getComputedStyle(layer).opacity, cls: layer.className }, label: getComputedStyle(label).visibility, hole: [hole.left, hole.top, hole.right, hole.bottom].map(Math.round) };
   if (getComputedStyle(layer).visibility !== 'hidden' && +getComputedStyle(layer).opacity > 0 && getComputedStyle(label).visibility !== 'hidden') {
     var n = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
     [].forEach.call(label.children, function (c) { var q = textBox(c); if (!q.lines) return; n.left = Math.min(n.left, q.left); n.top = Math.min(n.top, q.top); n.right = Math.max(n.right, q.right); n.bottom = Math.max(n.bottom, q.bottom); });
@@ -183,12 +257,12 @@ var SEAT_LANE = { coo: 'Delivery: the software, the customers we already have, t
 function execFresh() {
   function seat(key, short, title, agent, desks, time, on, last) { return { key: key, short: short, title: title, lane: SEAT_LANE[key], desks: desks, holder: { kind: 'agent', name: agent }, enabled: on, times: [time], days: [0, 3], lastRun: last }; }
   return { ok: true, officeEnabled: true, ceoOffice: ['admin', 'plan', 'chief'],
-    jobsOn: ['admin', 'billing', 'chief', 'coo', 'incentive', 'land', 'legal', 'plan', 'projectdev', 'sales', 'software', 'support'],   /* Dev Co, Marketing and Offtake are off */
+    jobsOn: ['admin', 'billing', 'chief', 'coo', 'incentive', 'land', 'legal', 'plan', 'projectdev', 'sales', 'software', 'support'],   /* Dev Co, Site Sales, Marketing and Offtake are off */
     health: { lastAnswered: new Date(Date.now() - 3600000).toISOString(), stoppedSince: 0, lastStop: null },                        /* the office is producing */
     seats: [
     seat('coo', 'COO', 'Chief Operating Officer', 'Victor Lang', ['software', 'support', 'legal', 'projectdev'], '16:40', true, { finishedAt: new Date(Date.now() - 36e5).toISOString(), status: 'completed', summary: 'Brief sent' }),
     seat('cfo', 'CFO', 'Chief Financial Officer', 'Priya Raman', ['billing', 'incentive'], '16:45', false, null),
-    seat('cso', 'CSO', 'Chief Strategy Officer', 'Iris Calloway', ['land', 'devco'], '16:50', false, null),
+    seat('cso', 'CSO', 'Chief Strategy Officer', 'Iris Calloway', ['land', 'hostsales', 'devco'], '16:50', false, null),
     seat('cgo', 'CGO', 'Chief Growth Officer', 'Marcus Bell', ['sales', 'marketing', 'linkedin', 'offtake'], '16:55', false, null)] };
 }
 var STUDY_ON_FILE = { id: '2026-12-22-9-filed-st', at: new Date(Date.now() - 864e5).toISOString(), address: '9 Filed St, Joliet, IL', title: 'Feasibility 1', decision: 'go-conditional', words: 'Go to Feasibility 2, with conditions',
@@ -210,26 +284,42 @@ function brainStub(route, u, B) {
     seat.holder = body.kind === 'person' ? { kind: 'person', name: body.name, email: String(body.email).toLowerCase() } : { kind: 'agent', name: { coo: 'Victor Lang', cfo: 'Priya Raman', cso: 'Iris Calloway', cgo: 'Marcus Bell' }[seat.key] };
     return send(200, Object.assign({}, B.exec, { ok: true, holder: seat.holder }));
   }
+  /* ?book=comed is the ComEd desk's own book. A brain from before it knows one book and answers every question
+     with that one (B.comed === 'old'): its answer never says it is the ComEd book. */
+  if (p === '/land/book' && /[?&]book=comed\b/.test(u) && B.land !== 'old') { B.comedAsked = (B.comedAsked || 0) + 1; return send(200, B.comed === 'old' ? Object.assign(landBook(), { book: undefined }) : comedBook()); }
   if (p === '/land/book') return B.land === 'old' ? send(404, { ok: false, error: 'not found' }) : send(200, B.land === 'empty' ? landBookEmpty() : landBook());
   if (p === '/land/update') return send(200, landUpdate(body));
-  if (p === '/land/screen') return send(200, { ok: true, message: 'Screened 5 parcels.', book: landBook() });
+  if (p === '/land/screen') return send(200, body.book === 'comed' ? { ok: true, message: 'Screened 3 parcels.', book: comedBook() } : { ok: true, message: 'Screened 5 parcels.', book: landBook() });
   if (p === '/land/tenants') return B.tenants === 'old' ? send(404, { ok: false, error: 'not found' }) : send(200, { ok: true, ready: true, why: '', template: true, writtenFor: 'Stand-In Developer Co', home: '/stand-in/inputs/land',
     fields: require('./_lib/host-agreement').FIELDS, sites: B.tenSites,
     tenants: [{ key: 'one', org: 'ten.example', name: 'Ten Co', legalName: 'Ten Co LLC', short: 'Ten', attn: 'Pat Standin', email: 'pat@ten.example', phone: '(555) 010-0000', missing: ['state of organisation', 'entity type'] },
       { key: 'two', org: 'nobody.example', name: 'Second Tenant With A Long Name', legalName: 'Second Tenant LLC', short: 'Second', missing: [] }] });
-  if (p === '/land/site') { B.tenSites[body.tenant] = B.tenSites[body.tenant] || {}; var row = B.tenSites[body.tenant][body.siteId] = Object.assign({}, B.tenSites[body.tenant][body.siteId], { terms: body.terms, name: body.name, at: new Date().toISOString() }); B.tenAsked.push(body); return send(200, { ok: true, site: row }); }
+  /* a company's intake form, as the Mac's reader hands it over: none on file unless a pass says so (B.intake[key]) */
+  if (p === '/land/intake') {
+    if (B.intake === 'old') return send(404, { ok: false, error: 'no such path' });
+    var ik = (/[?&]tenant=([^&]+)/.exec(u) || [])[1] || ''; B.intakeAsked = (B.intakeAsked || []).concat([u]);
+    return send(200, Object.assign({ ok: true, tenant: ik, on: false, rows: [] }, (B.intake || {})[ik]));
+  }
+  if (p === '/land/site') {
+    /* the terms and the signed mark are two facts: a body that carries one leaves the other as it was */
+    B.tenSites[body.tenant] = B.tenSites[body.tenant] || {};
+    var row = Object.assign({}, B.tenSites[body.tenant][body.siteId], { name: body.name, at: new Date().toISOString() });
+    if ('terms' in body) row.terms = body.terms;
+    if ('signed' in body) row.signed = body.signed ? { on: body.signed.on, at: new Date().toISOString() } : null;
+    B.tenSites[body.tenant][body.siteId] = row; B.tenAsked.push(body); return send(200, { ok: true, site: row });
+  }
   if (p === '/land/agreement') { var site = B.tenSites[body.tenant] && B.tenSites[body.tenant][body.siteId]; if (!site) return send(400, { ok: false, error: 'Save the site\u2019s terms first.' });
     site.exports = (site.exports || []).concat([{ at: new Date().toISOString(), file: 'DRAFT Site Host Agreement - stand-in.docx', folder: 'x' }]); B.tenAsked.push({ agreement: body });
     return send(200, { ok: true, shown: 'DRAFT Site Host Agreement - stand-in.docx', unfilled: ['Effective date', 'Site host email'], derived: [], rebranded: true, missing: [], site: site }); }
   if (p === '/devco/studies') {
     /* a study is seen running once, and is on file the next time the page asks */
     var out = { ok: true, ready: true, running: B.running.filter(function (j) { return !j.filed; }).map(function (j) { return { id: j.id, address: j.address, status: 'running', startedAt: j.startedAt, error: '' }; }), studies: B.studies.slice(), home: '/stand-in/devco', why: '' };
-    B.running.forEach(function (j) { if (!j.filed && j.seen) { j.filed = true; B.studies.unshift(Object.assign({}, STUDY_ON_FILE, { id: '2026-12-23-' + j.id, at: new Date().toISOString(), address: j.address })); } j.seen = true; });
+    B.running.forEach(function (j) { if (!j.filed && j.seen) { j.filed = true; B.studies.unshift(Object.assign({}, STUDY_ON_FILE, { id: '2026-12-23-' + j.id, at: new Date().toISOString(), address: j.address, desk: j.desk })); } j.seen = true; });
     return send(200, out);
   }
   if (p === '/devco/study') {
     if (!/\d/.test(String(body.address || ''))) return send(400, { ok: false, error: 'Give the street address with its city and state, or the parcel\u2019s latitude and longitude.' });
-    var job = { id: 'study-' + (B.running.length + 1), address: body.address, startedAt: new Date().toISOString() }; B.running.push(job);
+    var job = { id: 'study-' + (B.running.length + 1), address: body.address, desk: body.desk || 'devco', startedAt: new Date().toISOString() }; B.running.push(job);
     return send(200, { ok: true, id: job.id, address: job.address });
   }
   if (p === '/devco/reveal') return send(200, { ok: true, shown: STUDY_ON_FILE.deck });
@@ -345,7 +435,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   await new Promise(function (r) { server.listen(0, '127.0.0.1', r); });
   var port = server.address().port, base = 'http://127.0.0.1:' + port;
   var browser = await chromium.launch(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {});
-  for (var vp of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 'phone', width: 390, height: 844 }]) {
+  for (var vp of runs('screens') ? [{ name: 'desktop', width: 1440, height: 1000 }, { name: 'phone', width: 390, height: 844 }] : []) {
     reset();   /* each viewport starts from the same book */
     landReset();
     var B = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
@@ -444,8 +534,8 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-sales-' + vp.name + '.png'), fullPage: vp.name === 'phone' });
 
     /* The Office opens on people at desks; Team remains available. */
-    await page.click(vp.name === 'phone' ? '#moreTab' : '.navItem[data-view="office"]');
-    if (vp.name === 'phone') await page.click('#moreList .navItem[data-view="office"]');
+    if (vp.name === 'phone') { await page.click('#moreTab'); await page.click('#moreList .navItem[data-view="office"]'); }
+    else await railGo(page, 'office');
     await page.waitForSelector('#officeFloor .seatedColleague', { timeout: 15000 }).catch(function () {});
     await page.waitForTimeout(400);
     var o = await page.evaluate(function () {
@@ -459,9 +549,10 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       };
     });
     ok(await page.isVisible('#officeFloor') && await page.getByRole('button',{name:'Office map',exact:true}).getAttribute('aria-pressed')==='true', 'the Office floor opens by default');
-    ok(await page.locator('#officeFloor .seatedColleague').count()===11, 'every department has a seated colleague regardless of run history');
+    ok(await page.locator('#officeFloor .seatedColleague').count()===12, 'every department has a seated colleague regardless of run history');
     ok(o.view === 'office', 'the Office view opens' + (vp.name === 'phone' ? ' from More' : ''), o.view);
-    ok(o.rooms.join(',') === 'software:never,sales:ran,support:never,land:never,marketing:never,legal:never,devco:never,offtake:never,projectdev:never,admin:never,billing:late', 'eleven pods back to front: Sales lit, Billing amber, the rest dark', o.rooms);
+    ok(o.rooms.join(',') === 'software:never,sales:ran,support:never,land:never,marketing:never,legal:never,hostsales:never,offtake:never,projectdev:never,admin:never,devco:never,billing:late', 'twelve pods back to front: Sales lit, Billing amber, the rest dark', o.rooms);
+    ok(await page.locator('#officeFloor g.room[data-desk="hostsales"]').getAttribute('aria-label').then(function (t) { return /Dana Whitlock · Site Sales · never ran/.test(t); }), 'Site Sales has its pod, in the CSO\'s lane beside Land');
     ok(await page.locator('#officeFloor g.room[data-desk="land"]').getAttribute('aria-label').then(function (t) { return /Cole Hartley · Land · never ran/.test(t); }) && await page.locator('#officeDepartmentDock button[aria-label="Open Land · Cole Hartley"]').count() === 1, 'the Land desk has its room and its place in the dock');
     ok(await page.locator('#officeFloor g.room[data-desk="devco"]').getAttribute('aria-label').then(function (t) { return /Rhea Donovan · Dev Co · never ran/.test(t); }), 'Dev Co has its pod');
     /* ONE grid, nothing on top of anything (Thomas, over a floor whose name tags ran across each other:
@@ -518,7 +609,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
         twice: twice, astray: astray, unseated: floorDesks.filter(function (d) { return d !== 'admin' && !seen[d]; }),
         dock: [].map.call(document.querySelectorAll('#officeDepartmentDock button'), function (b) { return b.getAttribute('aria-label').replace(/^Open | · .*$/g, ''); }) };
     });
-    ok(fl.signs === 12 && fl.names.indexOf('Nora Hale / \u25cf Sales') >= 0 && fl.names.indexOf('Owen Takahashi / \u25cf Compute Project Dev') >= 0 && fl.names.indexOf('Thomas Gilmer / CEO · your office') >= 0, 'a name tag a desk, and one for Thomas', fl.names);
+    ok(fl.signs === 13 && fl.names.indexOf('Nora Hale / \u25cf Sales') >= 0 && fl.names.indexOf('Owen Takahashi / \u25cf Compute Project Dev') >= 0 && fl.names.indexOf('Dana Whitlock / \u25cf Site Sales · ComEd') >= 0 && fl.names.indexOf('Thomas Gilmer / CEO · your office') >= 0, 'a name tag a desk, and one for Thomas', fl.names);
     ok(!fl.bad.length, 'no name tag touches another tag, a pod, a colleague or the lane letters, and every name fits its tag', fl.bad.slice(0, 8));
     await page.waitForFunction(function () { var b = document.querySelector('#officeDepartmentDock button[data-desk="devco"] small'); return b && /Off$/.test(b.textContent); }, null, { timeout: 8000 }).catch(function () {});
     var dockSays = await page.evaluate(function () { var o = { lines: [] }; [].forEach.call(document.querySelectorAll('#officeDepartmentDock button[data-desk]'), function (b) { var s = b.querySelector('small'); o[b.dataset.desk] = s.textContent; o[b.dataset.desk + 'Title'] = b.title;
@@ -548,7 +639,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(fl.sizes.length === 1, 'every pod is one size: one grid', fl.sizes);
     ok(fl.bands === 5 && fl.lanes.slice().sort().join(',') === 'CEO,CFO,CGO,COO,CSO', 'five lanes on the floor, each lettered', fl.lanes);
     ok(!fl.twice.length && !fl.unseated.length && !fl.astray.length, 'one seat a desk, and every desk sits in its own seat\'s lane', [fl.twice, fl.unseated, fl.astray]);
-    ok(fl.dock.join(',') === 'Software,Support,Legal,Compute Project Dev,Sales,Marketing,Compute Offtake,Billing,Land,Dev Co,Chief of Staff', 'the dock is in the floor\'s own order, a lane together', fl.dock);
+    ok(fl.dock.join(',') === 'Software,Support,Legal,Compute Project Dev,Sales,Marketing,Compute Offtake,Billing,Land,Site Sales,Dev Co,Chief of Staff', 'the dock is in the floor\'s own order, a lane together', fl.dock);
     /* every panel carries two small controls in its top right corner (expand, minimise): the floor's counter keeps clear of them */
     var corner = await page.evaluate(function () {
       var p = document.querySelector('.floorPanel'), c = document.getElementById('floorRunCount').getBoundingClientRect(), sc = document.getElementById('officeFloor').parentElement;
@@ -567,7 +658,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     /* the board: four seats, read from the runner */
     var bd = await page.evaluate(function () { return [].map.call(document.querySelectorAll('#officeBoard .seat'), function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); }); });
     ok(bd.length === 4 && /^COO\s*Manage ›\s*Victor Lang\s*Delivery · AI officer\s*4 desks · last brief /.test(bd[0]) && /^CFO\s*Manage ›\s*Priya Raman\s*Money · AI officer\s*1 desk \+ Incentive scout · not switched on yet$/.test(bd[1])
-      && /^CSO\s*Manage ›\s*Iris Calloway\s*Sites · AI officer\s*2 desks · not switched on yet$/.test(bd[2]) && /^CGO\s*Manage ›\s*Marcus Bell\s*Revenue · AI officer\s*3 desks \+ LinkedIn post · not switched on yet$/.test(bd[3]),
+      && /^CSO\s*Manage ›\s*Iris Calloway\s*Sites · AI officer\s*3 desks · not switched on yet$/.test(bd[2]) && /^CGO\s*Manage ›\s*Marcus Bell\s*Revenue · AI officer\s*3 desks \+ LinkedIn post · not switched on yet$/.test(bd[3]),
       'the board is one slim strip: COO, CFO, CSO, CGO, each with its lane, who holds it, how many desks and where it stands', bd);
     ok(await page.locator('#officeBoard .seat[data-seat="cso"]').getAttribute('aria-label') === 'Manage the CSO seat · Chief Strategy Officer · Iris Calloway' && await page.locator('#officeBoard button').count() === 0, 'a seat\'s card is the one control for the seat, and names its title; no desk is listed twice');
     ok(await page.evaluate(function () { var b = document.getElementById('officeBoard'), kids = [].slice.call(b.children), r = kids.map(function (c) { return c.getBoundingClientRect(); });
@@ -575,7 +666,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       return kids.every(function (c) { return c.scrollWidth <= c.clientWidth + 1; }); }), 'the board\'s cards never overlap and nothing runs out of one');
     ok(o.papers === 1, 'one paper on the Sales desk for today\'s entry', o.papers);
     ok(/Sales: answered 1 demo request/.test(o.side) && /2 LATEST/.test(o.side) && /Cold email is blocked/.test(o.side) && /1 desk is overdue/.test(o.side) && !/No desk has logged/.test(o.side) && /1 desk has a plan for/.test(o.side), 'the overview: the runs, the needs, the plan waiting', o.side.slice(0, 700));
-    ok(new RegExp('1 of 11 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
+    ok(new RegExp('1 of 12 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
     ok(/1 approval is waiting on you: #BILLING-20261006-1 \(billing: credit of one month/.test(o.side) && !/SALES-20261004-1/.test(o.side) && /1 handoff between desks this week: support → theo #SUPPORT-20261006-1/.test(o.side), 'the protocol: the open approval named (the declined one not), the handoff counted', o.side.slice(0, 1200));
     ok(o.pill === '2', 'the pill counts the two actions: the plan to approve and the approval waiting', o.pill);
     if (vp.name === 'phone') ok(o.sw <= o.vw + 1, 'no sideways scroll on a phone (office)', [o.sw, o.vw]);
@@ -648,10 +739,10 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       /* the floor redraws itself once a minute (and whenever the tab is opened again): that never takes away words still being typed */
       await page.fill('#deskTask', 'Half a task I am still typing');
       await page.evaluate(function () { document.getElementById('deskTask').blur(); document.getElementById('deskTaskSec').dataset.probe = 'kept'; });
-      await page.click('.navItem[data-view="office"]'); await page.waitForTimeout(300);
+      await railGo(page, 'office'); await page.waitForTimeout(300);
       ok(await page.inputValue('#deskTask') === 'Half a task I am still typing' && await page.getAttribute('#deskTaskSec', 'data-probe') === 'kept', 'a redraw nobody asked for leaves a half-typed task where it is');
       await page.fill('#deskTask', ''); await page.evaluate(function () { document.getElementById('deskTask').blur(); });
-      await page.click('.navItem[data-view="office"]'); await page.waitForTimeout(300);
+      await railGo(page, 'office'); await page.waitForTimeout(300);
       ok(await page.getAttribute('#deskTaskSec', 'data-probe') === null && await page.locator('#deskTask').count() === 1, 'and with nothing typed the drawer is redrawn as before');
       await page.click('#officeBack');
       await page.waitForTimeout(200);
@@ -778,7 +869,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
 
     /* ── LANDMAN: site host leases, on the real land-book rule ── */
     if (vp.name === 'phone') { await page.click('#moreTab'); await page.click('#moreList .navItem[data-view="land"]'); }
-    else await page.click('.navItem[data-view="land"]');
+    else await railGo(page, 'land');
     await page.waitForSelector('#landLadder .landStage', { timeout: 15000 }).catch(function () {});
     await page.waitForTimeout(300);
     function landRead() {
@@ -930,7 +1021,9 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(!/not switched on/.test(await page.textContent('#landNote')) && await page.locator('#landMain tr[data-id]').count() >= 4, 'switched on again, the line goes and the book reads as before');
 
     /* a tenant's own sites: the picker, its Site Finder CRM through the REAL door, the BTM / FOM mark, the terms and the export */
-    ok(await page.locator('#landWho button').count() === 3 && await page.getAttribute('#landWho button[data-who="book"]', 'aria-pressed') === 'true', 'the tenants on file are offered beside the battery programme');
+    ok(await page.locator('#landWho button').count() === 5 && await page.getAttribute('#landWho button[data-who="book"]', 'aria-pressed') === 'true'
+      && (await page.evaluate(function () { return [].map.call(document.querySelectorAll('#landWho button'), function (x) { return x.dataset.who; }).join(); })) === 'book,comed,one,two,every',
+      'the picker offers the two books, then the tenants on file, then every company at once, the battery programme first');
     await page.click('#landWho button[data-who="one"]');
     await page.waitForSelector('#landMain tr[data-site]', { timeout: 8000 }).catch(function () {});
     var tn = await page.evaluate(function () { var t = function (q) { var n = document.querySelector(q); return n ? n.textContent : ''; };
@@ -977,6 +1070,102 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(await page.locator('#landLadder .landStage').count() === 9 && !(await page.evaluate(function () { return document.getElementById('landTask').hidden; })), 'back on the battery programme, the land book is as it was');
     B.tenSites = {}; B.tenAsked = [];
 
+    /* the company's intake form beside its tracker: one list, a filter for where a site came from, the sheet's own words */
+    var LONG = 'Ask the owner for the last twelve bills and the deed, then size the battery on the meter it is behind, then write to the utility about the service. '.repeat(3).trim();
+    function formRow(n, street, zip, more) { return Object.assign({ id: 'intake-ONE-00' + n, siteId: 'ONE-00' + n, name: 'Form Site ' + n, street: street, cityStateZip: 'Elgin, IL ' + zip, address: street + ', Elgin, IL ' + zip, zip: zip, status: 'Under Review', meter: '' }, more); }
+    B.intake = { one: { on: true, title: 'Stand-in intake', url: 'https://docs.google.com/spreadsheets/d/stand-in/edit', stale: false, trouble: '', notes: [], readAt: new Date().toISOString(), rows: [
+      formRow(1, '1 Tracker Street', '60120', { name: 'The tracked one', meter: 'fom', meterWords: 'Front-of-the-Meter (FTM)', contact: 'Robin Standin', ownerPhone: '(555) 010-0001', substation: 'Stand-in Sub', kw: 940, mw: '0.94', kwh: 3750, mwh: '3.75' }),
+      formRow(2, '30 Form Rd', '60121', { meter: 'btm', meterWords: 'Behind-the-Meter (BTM)', owner: 'Form Owner LLC', utility: 'Stand-In Electric', kw: 940, mw: '0.94', kwh: 3750, mwh: '3.75', next: LONG, assignee: 'Sam', notes: 'Kept as typed. ' + LONG, mapLink: 'https://maps.example.com/x' }),
+      formRow(3, '31 Form Rd', '60121', { status: 'On hold', mwWords: 'TBD', capacityMw: '16-20 (published range)' })] } };
+    async function formView() { return page.evaluate(function () { var t = function (q) { var n = document.querySelector(q); return n ? n.textContent : ''; };
+      return { note: t('#landNote'), src: [].map.call(document.querySelectorAll('#landSrc button'), function (x) { return x.textContent; }).join(' | '), hidden: document.getElementById('landSrc').hidden, ladder: [].map.call(document.querySelectorAll('#landLadder .landStage'), function (x) { return x.dataset.stage + '=' + x.querySelector('.n').textContent; }).join(' '),
+        cfg: [].map.call(document.querySelectorAll('#landTabs button[data-cfg]'), function (x) { return x.textContent; }).join(' | '), rows: [].map.call(document.querySelectorAll('#landMain tr[data-site]'), function (r) { return r.dataset.of + ':' + r.dataset.site; }), text: t('#landMain'), side: t('#landSide') }; }); }
+    await page.click('#landWho button[data-who="one"]'); await page.click('#landRefresh');
+    await page.waitForFunction(function () { return document.querySelectorAll('#landMain tr[data-site]').length === 4; }, null, { timeout: 9000 }).catch(function () {});
+    var fv = await formView();
+    ok(/Ten Co · 2 sites in its Site Finder CRM, read [^;]+; 3 on its intake form, read /.test(fv.note) && !fv.hidden && fv.src === 'All sources · 4 | Intake form · 3 | Site Finder · 2', 'the note counts both lists, and the filter says where each site came from; a site on both is one row', [fv.note, fv.src]);
+    ok(B.intakeAsked.some(function (x) { return /tenant=one&fresh=1/.test(x); }), 'Refresh reads the sheet again');
+    ok(/form:Under Review=2/.test(fv.ladder) && /form:On hold=1/.test(fv.ladder) && /dev=1/.test(fv.ladder) && fv.cfg === 'All · 4 | FOM · 1 | BTM · 1 | Compute · 0 | Not marked · 2', 'the form\u2019s own status words join the ladder, and its meter column is the mark until one is saved', [fv.ladder, fv.cfg]);
+    ok(await page.getAttribute('#landNote a', 'href') === 'https://docs.google.com/spreadsheets/d/stand-in/edit', 'the sheet itself is one click away');
+    var tc3 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc3.length, 'nothing overlaps with the form\u2019s sites listed', tc3);
+    await page.click('#landSrc button[data-src="form"]'); fv = await formView();
+    ok(fv.rows.join() === 'one:ten.example__a,one:intake-ONE-002,one:intake-ONE-003' && !/dev=/.test(fv.ladder) && /also on the intake form · ONE-001/.test(fv.text) && /as the form says/.test(fv.text) && /TBD/.test(fv.text) && fv.text.indexOf(LONG) < 0, 'Intake form alone: its three sites, a size typed as words left as words, a long next step cut in the table', [fv.rows, fv.ladder]);
+    await page.click('#landLadder button[data-stage="form:On hold"]'); fv = await formView();
+    ok(fv.rows.join() === 'one:intake-ONE-003', 'a status on the ladder narrows it to those sites', fv.rows);
+    await page.click('#landSrc button[data-src="crm"]'); fv = await formView();
+    ok(fv.rows.sort().join() === 'one:ten.example__a,one:ten.example__b' && !/form:/.test(fv.ladder), 'Site Finder alone: the tracker as it was', fv.rows);
+    await page.click('#landSrc button[data-src="all"]');
+    await page.click('#landMain tr[data-site="intake-ONE-002"]'); await page.waitForSelector('#tenForm');
+    var fs2 = await page.evaluate(function () { var v = function (k) { var n = document.querySelector('#tenForm [data-term="' + k + '"]'); return n ? (n.type === 'checkbox' ? n.checked : n.value) : null; };
+      return { addr: v('propertyAddress'), csz: v('propertyCityStateZip'), host: v('hostLegalName'), util: v('utility'), mw: v('mw'), mwh: v('mwh'), btm: v('btm'), fom: v('fom'), kind: document.getElementById('coleKind').value, form: document.getElementById('tenIntake').textContent, side: document.getElementById('landSide').textContent }; });
+    ok(fs2.addr === '30 Form Rd' && fs2.csz === 'Elgin, IL 60121' && fs2.host === 'Form Owner LLC' && fs2.util === 'Stand-In Electric' && fs2.mw === '0.94' && fs2.mwh === '3.75' && fs2.btm === true && fs2.fom === false && fs2.kind === 'BTM', 'the agreement starts from what the form says, the mark ticked', fs2);
+    ok(/On the intake form · ONE-002/.test(fs2.form) && fs2.form.indexOf('Kept as typed.') > 0 && /To change it, change the sheet\./.test(fs2.form) && /read off Ten Co’s intake form as a start/.test(fs2.side) && fs2.side.indexOf(LONG) > 0, 'the side shows the form\u2019s own words in full and says where to change them');
+    var tc4 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc4.length, 'nothing overlaps with a form site open', tc4);
+    await page.uncheck('#tenForm [data-term="btm"]'); await page.check('#tenForm [data-term="fom"]'); await page.click('#tenSave');
+    await page.waitForFunction(function () { return /Saved\./.test((document.getElementById('tenSay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    fv = await formView();
+    ok(B.tenAsked.length === 1 && B.tenAsked[0].siteId === 'intake-ONE-002' && B.tenAsked[0].terms.fom === true && /FOM · 2 \| BTM · 0/.test(fv.cfg), 'a mark saved here wins over the form\u2019s, and is kept for that site on the Mac', [B.tenAsked[0] && B.tenAsked[0].siteId, fv.cfg]);
+    if (shotsAt) { await page.evaluate(function () { window.scrollTo(0, 0); }); await page.screenshot({ path: path.join(shotsAt, 'mission-land-intake-' + vp.name + '.png'), fullPage: true }); }
+
+    /* every company at once, the second one with a form and no readable tracker */
+    B.intake.two = { on: true, title: 'Second intake', url: 'javascript:alert(1)', stale: true, trouble: 'Google did not answer', notes: ['1 row has no site ID.'], readAt: '2026-12-01T12:00:00Z', rows: [formRow(1, '1 Tracker Street', '60120', { name: 'Not the same company' })] };
+    await page.click('#landWho button[data-who="every"]'); await page.click('#landRefresh');
+    await page.waitForFunction(function () { return document.querySelectorAll('#landMain tr[data-of="two"]').length === 1 && document.querySelectorAll('#landMain tr[data-of="one"]').length === 4; }, null, { timeout: 9000 }).catch(function () {});
+    fv = await formView();
+    ok(fv.rows.length === 5 && /All sources · 5 \| Intake form · 4 \| Site Finder · 2/.test(fv.src) && await page.locator('#landMain tr[data-of="two"] td[data-label="Company"]').textContent() === 'Second', 'every company in one list, each row naming its own; two companies\u2019 rows are never joined', [fv.rows, fv.src]);
+    ok(/Second Tenant With A Long Name’s sites could not be read: .+? They are the starred sites of its own Site Finder, so only its intake form is shown\./.test(fv.note) && /intake form could not be read just now: Google did not answer\. What is shown is the read of /.test(fv.note) && /1 row has no site ID\./.test(fv.note), 'a tracker or a sheet that did not answer is said, with what is shown in its place', fv.note);
+    ok(await page.locator('#landNote a').count() === 1, 'only a Google Sheets address is made a link');
+    await page.click('#landMain tr[data-of="two"]'); await page.waitForSelector('#tenIntake');
+    fv = await formView();
+    ok(/CompanySecond Tenant With A Long Name/.test(fv.side) && /Developer \/ operator: Second Tenant LLC/.test(fv.side), 'a site opened from the joint list is worked on its own company\u2019s paper');
+    var tc5 = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'); ok(!tc5.length, 'nothing overlaps with every company listed', tc5);
+    var tw2 = await page.evaluate(function () { return [document.documentElement.scrollWidth, window.innerWidth]; }); ok(tw2[0] <= tw2[1] + 1, 'and nothing scrolls sideways', tw2);
+    if (shotsAt) { await page.evaluate(function () { window.scrollTo(0, 0); }); await page.screenshot({ path: path.join(shotsAt, 'mission-land-every-' + vp.name + '.png'), fullPage: true }); }
+    /* a Mac whose brain is older than the reader: the tracker stands, and the gap is said */
+    B.intake = 'old'; await page.click('#landWho button[data-who="one"]'); await page.click('#landRefresh');
+    await page.waitForFunction(function () { return /does not read an intake form yet/.test(document.getElementById('landNote').textContent); }, null, { timeout: 9000 }).catch(function () {});
+    fv = await formView();
+    ok(/does not read an intake form yet/.test(fv.note) && fv.hidden && fv.rows.length === 2, 'an older brain: the tracker as it was, and what is missing said', [fv.note, fv.hidden]);
+    B.intake = {}; B.tenSites = {}; B.tenAsked = [];
+    await page.click('#landWho button[data-who="book"]'); await page.click('#landRefresh');
+    await page.waitForSelector('#landMain tr[data-id]', { timeout: 8000 }).catch(function () {});
+    ok(await page.evaluate(function () { return document.getElementById('landSrc').hidden; }), 'the source filter stands down on a land book');
+
+    /* THE COMED SITE-SALES DESK'S OWN BOOK: the same screen, its own rows, its own files, its own desk */
+    comedReset(); B.comed = ''; B.comedAsked = 0;
+    var p1Rows = await page.locator('#landMain tr[data-id]').count();
+    await page.click('#landWho button[data-who="comed"]');
+    await page.waitForSelector('#landMain tr[data-id="C1"]', { timeout: 8000 }).catch(function () {});
+    var cNote = (await page.textContent('#landNote')).replace(/\s+/g, ' '), cIds = await page.evaluate(function () { return [].map.call(document.querySelectorAll('#landMain tr[data-id]'), function (r) { return r.dataset.id; }).join(); });
+    ok(B.comedAsked >= 1 && cIds === 'C1,C2' && /Stand-in ComEd site hosts\. 3 parcels in the book/.test(cNote) && !/P1|P2|Sample Ave/.test(await page.textContent('#landMain')),
+      'ComEd site sales shows that desk\u2019s own book and none of the battery programme\u2019s parcels', [cIds, cNote.slice(0, 200)]);
+    await page.click('#landMain tr[data-id="C1"]'); await page.waitForSelector('#landSide #landMine', { timeout: 8000 }).catch(function () {});
+    ok(/Usable ground\s*0\.41 ac clear · 0\.41 ac clear of the lot line and the building/.test((await page.textContent('#landSide')).replace(/\s+/g, ' ')), 'a lot\u2019s usable ground is on its panel as measured, with its sentence', (await page.textContent('#landSide')).replace(/\s+/g, ' ').slice(0, 400));
+    await page.click('#landMine');
+    await page.waitForFunction(function () { return /Recorded|Not recorded/.test((document.getElementById('landSay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    var cPost = B.asked.filter(function (a) { return a.path === '/land/update'; }).slice(-1)[0], cAppr = fs.existsSync(COMED.approvals) ? fs.readFileSync(COMED.approvals, 'utf8').trim().split('\n').map(function (l) { return JSON.parse(l); }) : [];
+    var bAppr = fs.existsSync(LAND.approvals) ? fs.readFileSync(LAND.approvals, 'utf8') : '';
+    ok(cPost && cPost.body.book === 'comed' && cPost.body.id === 'C1' && cAppr.length === 1 && cAppr[0].id === 'C1' && cAppr[0].stage === 'letter-approved' && !/"id":"C1"/.test(bAppr)
+      && /Letter approved/.test(await page.textContent('#landMain tr[data-id="C1"]')),
+      'approving a first letter there writes to the ComEd book\u2019s own approvals, never the battery programme\u2019s, and the row moves', [cPost && cPost.body, cAppr]);
+    await page.click('#landTask'); await page.waitForSelector('.officeDialog #landTaskText');
+    var cDlg = (await page.textContent('.officeDialog')).replace(/\s+/g, ' ');
+    await page.fill('#landTaskText', 'Work Cook County this week, one substation at a time'); await page.click('#landTaskGo');
+    await page.waitForFunction(function () { return /Queued/.test(document.querySelector('.officeDialog').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(/Hand Dana a task/.test(cDlg) && /it drafts and sends nothing/.test(cDlg) && brainTasks.some(function (t) { return t.job === 'hostsales' && /Cook County/.test(t.task); }) && /Queued\. Dana picks it up/.test(await page.textContent('.officeDialog')),
+      'a task handed over from that book goes to the Site Sales desk\u2019s queue, under its own rules', cDlg.slice(0, 260));
+    await page.click('.officeDialog .officeClose');
+    var cClash = await page.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]'), cSpill = await page.evaluate(SPILLS, '.view[data-view="land"]');
+    ok(!cClash.length && !cSpill.length, 'nothing overlaps or leaves its box on the ComEd book', [cClash, cSpill]);
+    if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-land-comed-' + vp.name + '.png') });
+    /* a Mac whose brain is from before the second book answers the question with the first: never shown as ComEd's */
+    B.comed = 'old'; await page.click('#landRefresh');
+    await page.waitForFunction(function () { return /older than this screen/.test(document.getElementById('landNote').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(/does not keep the ComEd site-sales book yet: it is older than this screen/.test(await page.textContent('#landNote')) && !(await page.$('#landMain tr[data-id]')), 'an older brain\u2019s answer is never drawn as the ComEd book: the screen says the Mac is older, and shows no parcel', await page.textContent('#landNote'));
+    B.comed = ''; await page.click('#landWho button[data-who="book"]');
+    await page.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
+    ok(await page.locator('#landMain tr[data-id]').count() === p1Rows && !(await page.$('#landMain tr[data-id="C1"]')), 'and the battery programme\u2019s book comes back whole, with none of the other book\u2019s rows');
+
     if (vp.name === 'desktop') {
       /* the Command Center: the Sales panel and its door, and Needs you */
       await page.click('.navItem[data-view="command"]');
@@ -1018,7 +1207,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       if (shotsAt) await page.screenshot({ path: path.join(shotsAt, 'mission-sales-desktop-after.png') });
     }
     await page.locator('.navItem[data-view=tasks]').first().evaluate(function(b){b.click();});
-    await page.locator('#todos button').filter({hasText:/^ARCHIVE$/}).click();
+    await page.locator('#taskArchiveGo').click();
     await page.waitForSelector('#todos button:text-is("RESTORE")');
     ok((await page.locator('#todos').textContent()).indexOf('Archived project follow-up')>=0,'archive is accessible');
     await page.locator('#todos button:text-is("RESTORE")').click();
@@ -1041,6 +1230,368 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await page.close();
   }
 
+  /* ── THE ROAD MAP: the screens that follow it ────────────────────────────────────────────────────────────
+     Thomas, 2026-12-29: one place to bring up a company's own workspace and links without a browser tab each;
+     open work, tasks, the outbox and sales narrowed to the partners the business is working with now, with
+     everything else kept; the book counting those partners' income lines and nothing from platform clients; a
+     money book Ada keeps; the one goal counted from sites marked signed; and Cole handed a site's feasibility
+     report, 10% drawing and owner deck from the Landman tab. The Mac's files are stood in
+     (scripts/_lib/mission-road-double.js: every name and figure invented). At the installed app's window on a
+     laptop and on a phone, and every screen measured twice over: no text on text, and none out of its box. */
+  var DAYMS = 86400000;
+  function roadTwin() {
+    function t(id, title, days, asked) { return { id: id, title: title, size: 'S', type: 'do', urgency: 'med', proposedAt: Date.now() - days * DAYMS, askedBy: asked || null, rank: +id.slice(1) }; }
+    return { counts: { backlog: 9, drafts: 7, meetings: 4, queued: 2, people: 12 }, spend: { perDay: 0, perMonth: 0, measuredToDate: 0 }, schedule: [], people: [], routines: [], features: [], runs: [], feed: [],
+      todos: [t('t1', 'Send Ten Co the site list for the next four host agreements', 2), t('t2', 'Birch Industrial Partners: confirm the portal address and who signs in', 3), t('t3', 'Cedar Compute: ask whether the funding has closed', 4),
+        t('t4', 'Elm Charging: resend the charger portfolio spreadsheet', 20), t('t5', 'Follow up with Elm Charging about the pilot invoice', 70), t('t6', 'Book the accountant for the year-end close', 5, 'tom@clearsky-usa.com'),
+        t('t7', 'Renew the conference badge', 6), t('t8', 'Old idea: a newsletter for installers', 120, 'tom@clearsky-usa.com'), t('t9', 'Dogwood Partners: first call with Robin Standin', 1)],
+      draftList: [{ id: 'd1', subject: 'The next four sites', to: 'pat@ten.example', emailContext: null }, { id: 'd2', subject: 'Birch Industrial Partners: portal access', to: 'ops@somewhere.example', emailContext: null },
+        { id: 'd3', subject: 'Charger portfolio follow-up', to: 'grant@elmcharging.example', emailContext: null }, { id: 'd4', subject: 'Elm Charging: pilot invoice', to: 'grant@elmcharging.example', emailContext: null },
+        { id: 'd5', subject: 'Re: Elm Charging site list', to: 'grant@elmcharging.example', emailContext: null }, { id: 'd6', subject: 'Quarterly newsletter', to: null, emailContext: null }, { id: 'd7', subject: 'Cedar Compute funding', to: null, emailContext: null }] };
+  }
+  var CLIENT_BOOK = { at: new Date().toISOString(), totals: { orgs: 3, due: 5000, paid: 1200, outstanding: 3800, overdue: 1, overdueAmount: 1299, notBilled: 1 },
+    clients: [{ orgId: 'ten.example', name: 'Ten Co', tier: 'pro', outstanding: 0, lastPaidAt: new Date(Date.now() - 20 * DAYMS).toISOString() }, { orgId: 'elmcharging.example', name: 'Elm Charging', tier: 'standard', outstanding: 1299, overdue: true, daysOverdue: 40 },
+      { orgId: 'other.example', name: 'Other Co', tier: '', outstanding: 0 }], finance: [] };
+  for (var rv of runs('road') ? [{ name: 'laptop', width: 1440, height: 830 }, { name: 'phone', width: 390, height: 844 }] : []) {
+    reset(); landReset();
+    var rB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
+    var R = ROAD.state({ tenant: { key: 'one', name: 'Ten Co', short: 'Ten', domain: 'ten.example' } });
+    R.signed = (function (b) { return function () { var s = b.tenSites.one || {}; return Object.keys(s).filter(function (k) { return s[k].signed; }).length; }; })(rB);
+    var rTwin = roadTwin(), rActed = [], rErrors = [], rTag = 'road map, ' + rv.name;
+    var rPage = await browser.newPage({ viewport: { width: rv.width, height: rv.height } });
+    await rPage.addInitScript(function () { try { localStorage.setItem('jarvisNavShut', '[]'); } catch (e) { /* no storage */ } });
+    rPage.on('pageerror', function (e) { rErrors.push(String(e.stack || e.message).split('\n').slice(0, 4).join(' | ')); });
+    await rPage.route('**/*', (function (R, rB, rTwin, rActed) { return function (route) {
+      var u = route.request().url(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type,authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+      function json(code, obj) { return route.fulfill({ status: code, contentType: 'application/json', headers: cors, body: typeof obj === 'string' ? obj : JSON.stringify(obj) }); }
+      /* a platform tool opened in a tab is stood in: what is judged here is the tab and its frame. The tool's own
+         page has its own render check, and with no network here its map library never loads. */
+      if (u.indexOf(base) === 0 && route.request().isNavigationRequest() && route.request().frame().parentFrame()) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>Stand-in tool</title><p>A platform tool, stood in.</p>' });
+      if (u.indexOf(base) === 0) return route.continue();
+      if (/127\.0\.0\.1:8795\/health/.test(u)) return json(200, '{"ok":true}');
+      if (/127\.0\.0\.1:8795\/office\/queue/.test(u)) return json(200, '{"ok":true,"waiting":[],"recent":[]}');
+      if (/127\.0\.0\.1:8795\//.test(u)) {
+        var hit = ROAD.stub(route, u, R); if (hit) return hit;
+        if (/127\.0\.0\.1:8795\/(office\/exec|land\/|devco\/)/.test(u)) return brainStub(route, u, rB);
+        return route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(404, '{"ok":false,"error":"not found"}');
+      }
+      if (/gstatic\.com\/firebasejs\/.*firebase-app\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_APP });
+      if (/gstatic\.com\/firebasejs\/.*firebase-auth\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_AUTH });
+      if (/gstatic\.com\/firebasejs\/.*firebase-firestore\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_FS });
+      if (/cloudfunctions\.net\/twinChat/.test(u)) {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+        if (/\/business/.test(u)) return json(200, CLIENT_BOOK);
+        if (/\/act(\?|$)/.test(u)) {
+          var a = JSON.parse(route.request().postData() || '{}'); rActed.push(a);
+          if (a.kind === 'backlog') rTwin.todos = rTwin.todos.filter(function (x) { return (a.ids || []).indexOf(x.id) < 0; }); else rTwin.draftList = rTwin.draftList.filter(function (x) { return (a.ids || []).indexOf(x.id) < 0; });
+          return json(200, { ok: true, did: (a.ids || []).length });
+        }
+        return json(200, rTwin);
+      }
+      return route.abort();
+    }; })(R, rB, rTwin, rActed));
+    console.log('\n' + rTag);
+    async function rView(v, ms) { await rPage.evaluate(function (x) { document.querySelector('#nav .navItem[data-view="' + x + '"]').click(); }, v); await rPage.waitForTimeout(ms || 700); }
+    async function rClean(what) {
+      var sp = await rPage.evaluate(SPILLS, '.view.on'), co = await rPage.evaluate(TEXT_COLLISIONS, '.view.on'), wide = await rPage.evaluate(function () { return document.documentElement.scrollWidth - window.innerWidth; });
+      ok(!sp.length && !co.length && wide <= 1, rTag + ': ' + what + ': no text out of its box, none on other text, nothing sideways', { spills: sp, collisions: co, wide: wide });
+    }
+    function rText(sel) { return rPage.evaluate(function (q) { var n = document.querySelector(q); return n ? n.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel); }
+    function rPosted(pathRe) { return R.asked.concat(rB.asked).filter(function (x) { return pathRe.test(x.path); }); }
+
+    /* the Command Center: the goal is the first thing on the overview, counted by the Mac */
+    await rPage.goto(base + '/mission.html?view=command', { waitUntil: 'load' });
+    await rPage.waitForFunction(function () { return /SITE HOST AGREEMENTS SIGNED/i.test(document.getElementById('overview').innerText); }, null, { timeout: 15000 }).catch(function () {});
+    var ov = await rText('#overview');
+    ok(/^TEN · SITE HOST AGREEMENTS SIGNED 0 of 6 · 62 days left · 3 leads/i.test(ov), rTag + ': the overview opens on the goal: who, how many of how many, the days left and the leads as stated', ov.slice(0, 200));
+    ok(/5 on the road map · 9 in all/.test(ov) && /3 on the road map · 7 in all/.test(ov), rTag + ': what is on his plate and waiting to go out is counted on the road map, with the whole beside it', ov.slice(0, 400));
+
+    /* the detector is only worth having if it sees a spill: a line too long for a bordered box is caught, by name */
+    await rPage.evaluate(function () { var h = document.querySelector('.view.on'), b = document.createElement('div'); b.className = 'spillProbe'; b.style.cssText = 'width:60px;height:14px;border:1px solid #fff;white-space:nowrap;font:14px system-ui'; b.textContent = 'a line far too long for its box'; h.appendChild(b); });
+    var spProbe = await rPage.evaluate(SPILLS, '.view.on');
+    await rPage.evaluate(function () { [].forEach.call(document.querySelectorAll('.spillProbe'), function (e) { e.remove(); }); });
+    ok(spProbe.some(function (x) { return /a line far too long/.test(x) && /spillProbe/.test(x); }), rTag + ': the spill rule does catch text that runs out of its box', spProbe);
+
+    /* the Index: a card is a link with room for its words (Comfort mode once squeezed a card to a button's 36 px) */
+    await rView('index', 900);
+    var ix = await rPage.evaluate(function () { var c = [].slice.call(document.querySelectorAll('.view.on .ixCard')); return { n: c.length, links: c.filter(function (x) { return x.tagName === 'A' && x.getAttribute('href'); }).length, minH: Math.round(Math.min.apply(null, c.map(function (x) { return x.getBoundingClientRect().height; }))),
+      views: c.filter(function (x) { return /[?&]view=(workspace|money)$/.test(x.getAttribute('href') || ''); }).length }; });
+    ok(ix.n >= 60 && ix.links === ix.n && ix.minH >= 44 && ix.views === 2, rTag + ': every Index card is a link tall enough for its words, the Workspace and Money among them', ix);
+    await rClean('the Index');
+
+    /* the Workspace: the companies on the road map and on Landman, each company's own links, and a tool as a tab inside the app */
+    await rView('workspace', 1200);
+    var ws = await rPage.evaluate(function () { return { cos: [].map.call(document.querySelectorAll('#wsCos button'), function (b) { return b.textContent.replace(/\s+/g, ' ').trim(); }), on: (document.querySelector('#wsCos button[aria-pressed="true"]') || {}).dataset.co,
+      goal: document.getElementById('wsGoal').textContent, groups: [].map.call(document.querySelectorAll('#wsHome .wsGroup h4'), function (h) { return h.textContent; }), rows: document.querySelectorAll('#wsHome .wsPlace').length,
+      modes: [].map.call(document.querySelectorAll('#wsHome .wsGroup[data-group] .wsPlace'), function (a) { return a.querySelector('.n').textContent + ' = ' + (a.querySelector('.w') || {}).textContent; }) }; });
+    ok(ws.cos.join(' | ') === 'Ten Co | Birch Industrial Partners | Cedar Computeprojected | Dogwood Partnersprospect | Second Tenant With A Long Name' && ws.on === 'one', rTag + ': the switcher lists the road map\u2019s partners with their standing, then a Landman tenant that is not on it', ws.cos);
+    ok(/^Ten: 0 of 6 site host agreements signed · 62 days to /.test(ws.goal), rTag + ': the goal is said on the company it belongs to', ws.goal);
+    ok(ws.groups.indexOf('Ten · Its own workspace') >= 0 && ws.groups.indexOf('Ten · Google Drive') >= 0 && ws.groups.indexOf('Ten · Sheets and documents') >= 0 && ws.groups.indexOf('Google Drive accounts') >= 0 && ws.rows >= 12, rTag + ': its own links by kind, the Drive accounts, and the platform\u2019s tools', ws.groups);
+    ok(ws.modes.some(function (m) { return /^Ten portal = own window$/.test(m); }) && ws.modes.some(function (m) { return /^Site intake master = /.test(m); }), rTag + ': each link says how it opens: a site that refuses a frame gets its own window', ws.modes);
+    await rClean('the Workspace');
+    var wsTool = await rPage.evaluate(function () { var a = [].filter.call(document.querySelectorAll('#wsHome .wsGroup:not([data-group]) .wsPlace'), function (x) { var w = x.querySelector('.w'); return w && w.textContent === 'opens here'; })[0]; if (!a) return null; var n = a.querySelector('.n').textContent; a.click(); return n; });
+    await rPage.waitForTimeout(900);
+    var wsTab = await rPage.evaluate(function () { var f = document.querySelector('#wsStage iframe'), q = f && f.getBoundingClientRect(), s = document.getElementById('wsStage').getBoundingClientRect();
+      return { tabs: [].map.call(document.querySelectorAll('#wsTabs .wsTab'), function (t) { return t.textContent.replace(/\s+/g, ' ').trim(); }), src: f && f.getAttribute('src'), w: q ? Math.round(q.width) : 0, h: q ? Math.round(q.height) : 0, inside: !!q && q.left >= s.left - 1 && q.right <= s.right + 1 && q.bottom <= window.innerHeight + 1 }; });
+    ok(wsTool && wsTab.tabs.length === 2 && wsTab.src && (wsTab.src.indexOf(base + '/') === 0 || !/^https?:/.test(wsTab.src)) && wsTab.w >= 300 && wsTab.h >= 200 && wsTab.inside, rTag + ': a platform tool opens as a tab inside the app, from this same site, in a frame that fits', [wsTool, wsTab]);
+    await rPage.evaluate(function () { document.querySelector('#wsTabs .wsTab .x').click(); }); await rPage.waitForTimeout(300);
+    ok(await rPage.locator('#wsTabs .wsTab').count() === 1 && await rPage.locator('#wsStage iframe').count() === 0, rTag + ': closing the tab takes its frame away');
+    /* A link for a company the links file has not heard of (it is on the road map alone). The brain refuses a link
+       for a company it does not hold, so the page adds the company under its own name first, then the link, and
+       an address copied out of Drive loses the account number Drive puts on it. */
+    await rPage.click('#wsCos button[data-co="cedar"]'); await rPage.waitForTimeout(400);
+    await rPage.fill('#wsHome .wsAdd input[type="text"]', 'Cedar data room');
+    await rPage.fill('#wsHome .wsAdd input[type="url"]', 'https://drive.google.com/drive/folders/1StandInFolderIdStandInFolderId02?usp=drivesdk&ouid=123456789012345678901');
+    await rPage.click('#wsHome .wsAdd .landBtn.go');
+    await rPage.waitForFunction(function () { return [].some.call(document.querySelectorAll('#wsHome .wsPlace .n'), function (n) { return n.textContent === 'Cedar data room'; }); }, null, { timeout: 8000 }).catch(function () {});
+    var wsPosts = rPosted(/^\/workspaces$/);
+    ok(wsPosts.length === 2 && wsPosts[0].body.op === 'company.set' && wsPosts[0].body.company.key === 'cedar' && wsPosts[0].body.company.name === 'Cedar Compute' && wsPosts[0].body.company.status === 'projected'
+      && wsPosts[1].body.op === 'link.set' && wsPosts[1].body.company === 'cedar' && wsPosts[1].body.link.label === 'Cedar data room' && wsPosts[1].body.link.group === 'drive'
+      && wsPosts[1].body.link.url === 'https://drive.google.com/drive/folders/1StandInFolderIdStandInFolderId02',
+      rTag + ': a link for a company the links file does not hold yet: the company is added first under its own name, then the link, with no account number in the address', wsPosts.map(function (x) { return x.body; }));
+    var wsNew = await rPage.evaluate(function () { return { said: (document.querySelector('#wsHome .wsAdd .landMsg') || {}).textContent || '', rows: [].map.call(document.querySelectorAll('#wsHome .wsGroup[data-group] .wsPlace'), function (a) { return a.querySelector('.n').textContent + ' = ' + (a.querySelector('.w') || {}).textContent; }) }; });
+    ok(wsNew.rows.indexOf('Cedar data room = opens here') >= 0 && !/Not kept/.test(wsNew.said), rTag + ': and the link shows under that company, as a folder that opens inside the app', wsNew);
+    await rClean('the Workspace, a link added');
+    await rPage.click('#wsCos button[data-co="one"]'); await rPage.waitForTimeout(400);
+
+    /* the money book */
+    await rView('money', 1200);
+    var mTabs = ['overview', 'pnl', 'budget', 'bills', 'savings', 'report'];
+    for (var mi = 0; mi < mTabs.length; mi++) { await rPage.click('#moneyWrap .landTabs button[data-tab="' + mTabs[mi] + '"]'); await rPage.waitForTimeout(250); await rClean('Money \u203a ' + mTabs[mi]); }
+    await rPage.click('#moneyWrap .landTabs button[data-tab="overview"]'); await rPage.waitForTimeout(250);
+    var mo = await rPage.evaluate(function () { return { head: document.getElementById('moneyN').textContent, tiles: [].map.call(document.querySelectorAll('.moneyTile'), function (t) { return t.innerText.replace(/\s+/g, ' ').trim(); }),
+      lines: [].map.call(document.querySelectorAll('tr[data-line]'), function (t) { return t.innerText.replace(/\s+/g, ' ').trim(); }), watch: [].map.call(document.querySelectorAll('.moneyWatch'), function (t) { return t.innerText.replace(/\s+/g, ' ').trim(); }), pill: document.getElementById('nMoney').textContent }; });
+    ok(/^2027 · AS OF DEC 29, 2026$/.test(mo.head) && /\$84,000/.test(mo.tiles[0]) && /\$30,000/.test(mo.tiles[1]), rTag + ': the book opens on the first year with income, dated the day the Mac read it: what is committed, and what is only projected, apart', [mo.head, mo.tiles]);
+    ok(mo.lines.length === 4 && /Cedar Compute.*projected/i.test(mo.lines[2]) && /Dogwood Partners.*prospect/i.test(mo.lines[3]) && mo.watch.length === 3 && mo.pill === '2', rTag + ': each income line with its standing, what Ada is watching, and the rail counting what needs him', [mo.lines, mo.watch, mo.pill]);
+    await rPage.click('tr[data-line="i3"] button');
+    ok(/^Yes: count it/.test(await rPage.textContent('tr[data-line="i3"] button')) && !rPosted(/^\/money\/update$/).length, rTag + ': tagging a projected line as funded asks once more before anything is written');
+    await rPage.click('tr[data-line="i3"] button');
+    await rPage.waitForFunction(function () { return /is now actual/.test((document.getElementById('moneySay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
+    var tagged = rPosted(/^\/money\/update$/);
+    ok(tagged.length === 1 && tagged[0].body.op === 'income.tag' && tagged[0].body.id === 'i3' && tagged[0].body.status === 'actual' && /\$114,000/.test(await rText('.moneyTile')), rTag + ': the second press tags it, and the year counts it from then', [tagged, await rText('.moneyTile')]);
+    await rPage.click('#moneyWrap .landTabs button[data-tab="bills"]'); await rPage.waitForTimeout(250);
+    ok(/Nothing here pays a bill or moves money/.test(await rText('#moneyWrap')), rTag + ': the bills screen says it records a payment he made and makes none');
+    /* Savings and credit, read from the book's own trends: the total of the balances entered, the book's sentence
+       where there is nothing to compare yet, a change once a second month is entered, and an account kind the book takes */
+    await rPage.click('#moneyWrap .landTabs button[data-tab="savings"]'); await rPage.waitForTimeout(250);
+    var sv1 = await rPage.evaluate(function () { return [].map.call(document.querySelectorAll('.moneyTile'), function (t) { return t.innerText.replace(/\s+/g, ' ').trim(); }); });
+    ok(/^SAVINGS \$5,200 Only one month of balances is entered/i.test(sv1[0]) && /^CREDIT SCORE 701 /i.test(sv1[2]) && /^CREDIT TARGET 740 39 to go$/i.test(sv1[3]), rTag + ': savings and credit read the book’s own trends: the total entered, its sentence where there is no change yet, the points to the target', sv1);
+    var svForm = await rPage.evaluate(function () { var f = [].filter.call(document.querySelectorAll('#moneyWrap details, #moneyWrap .mForm'), function (d) { return /Record a balance/.test(d.textContent); })[0]; if (!f) return false; if (f.tagName === 'DETAILS') f.open = true; else { var b = f.querySelector('summary, button'); if (b) b.click(); } return true; });
+    await rPage.waitForTimeout(200);
+    var svKinds = await rPage.evaluate(function () { var s = [].filter.call(document.querySelectorAll('#moneyWrap select'), function (x) { return [].some.call(x.options, function (o) { return o.value === 'checking'; }); })[0]; return s ? [].map.call(s.options, function (o) { return o.value; }) : []; });
+    ok(svForm && svKinds.join(',') === 'checking,savings,investment,credit,loan', rTag + ': an account is added as one of the kinds the book takes', svKinds);
+    await rPage.click('#moneyWrap .landTabs button[data-tab="report"]'); await rPage.waitForTimeout(250);
+    await rPage.click('#moneyRepGo');
+    await rPage.waitForSelector('.moneyFrame', { timeout: 8000 }).catch(function () {});
+    var rep = await rPage.evaluate(function () { var f = document.querySelector('.moneyFrame'); return f ? { sandbox: f.getAttribute('sandbox'), text: (f.contentDocument && f.contentDocument.getElementById('rep') || {}).textContent, h: Math.round(f.getBoundingClientRect().height) } : null; });
+    ok(rep && rep.sandbox === 'allow-same-origin allow-modals' && /^(business|personal|combined) · /.test(rep.text || '') && rep.h >= 200, rTag + ': the P&L report is the Mac\u2019s own page, shown in a frame that can run no script', rep);
+
+    /* Clients: the book counts the road map's income lines and nothing from platform clients */
+    await rView('clients', 1200);
+    var cb = await rPage.evaluate(function () { return { totals: document.getElementById('bookTotals').innerText.replace(/\s+/g, ' '), note: document.getElementById('bookNote').innerText.replace(/\s+/g, ' '), clients: document.getElementById('clients').innerText.replace(/\s+/g, ' ') }; });
+    ok(/COUNTED FROM PLATFORM CLIENTS \$0/i.test(cb.totals) && /Ten Co/i.test(cb.totals) && /COMMITTED A MONTH/i.test(cb.totals) && !/\$1,299|\$3,800|\$5,000/.test(cb.totals + cb.clients), rTag + ': the book counts the income lines and no sum owed by a platform client', cb.totals);
+    ok(/counts the road map\u2019s income lines and nothing from platform clients/.test(cb.note) && /billing record on the platform is as it was/.test(cb.note) && /not counted/.test(cb.clients) && !/overdue|late/i.test(cb.clients), rTag + ': and says each organisation\u2019s own record is untouched and not chased here', [cb.note, cb.clients]);
+    await rClean('Clients');
+
+    /* Tasks and the Outbox: the road map first, the rest folded behind one line, nothing deleted */
+    await rView('tasks', 900);
+    var tk = await rPage.evaluate(function () { var v = document.querySelector('.view.on'), f = v.querySelector('.rmFold'); return { fold: f ? f.innerText.replace(/\s+/g, ' ').trim() : '', rows: v.querySelectorAll('#todos .item, #todos .row, #todos li').length, text: document.getElementById('todos').innerText.replace(/\s+/g, ' '), pill: document.getElementById('nTasks').textContent }; });
+    ok(/^4 tasks are off the road map and not shown\. Nothing is deleted\./.test(tk.fold) && /Show everything/.test(tk.fold) && /Dismiss them \(4\)/.test(tk.fold) && tk.pill === '5', rTag + ': Tasks shows the road map\u2019s five and says four are folded away', tk);
+    ok(/Ten Co/.test(tk.text) && /Cedar Compute/.test(tk.text) && /Book the accountant/.test(tk.text) && !/Elm Charging|conference badge|newsletter for installers/.test(tk.text), rTag + ': a task that names a partner or that he asked for lately is on it; the off list and old ideas are not', tk.text.slice(0, 600));
+    await rClean('Tasks');
+    await rPage.click('.view.on .rmFold [data-act="focus"]'); await rPage.waitForTimeout(400);
+    ok(/Elm Charging/.test(await rText('#todos')) && /Road map only/.test(await rText('.view.on .rmFold')) && await rPage.textContent('#nTasks') === '9', rTag + ': Show everything brings back all nine, and the count follows');
+    await rClean('Tasks, everything shown');
+    await rPage.click('.view.on .rmFold [data-act="focus"]'); await rPage.waitForTimeout(400);
+    await rPage.click('.view.on .rmFold [data-act="sweep"]');
+    ok(/^Yes, dismiss them 4$/.test(await rPage.textContent('.view.on .rmFold [data-act="sweep"]')) && !rActed.length && /no button that brings a dismissed task back/.test(await rText('.view.on .rmFold')), rTag + ': dismissing the folded tasks asks once more and says there is no way back from this screen');
+    await rPage.click('.view.on .rmFold [data-act="sweep"]');
+    await rPage.waitForFunction(function () { return !document.querySelector('.view.on .rmFold [data-act="sweep"]'); }, null, { timeout: 8000 }).catch(function () {});
+    ok(rActed.length === 1 && rActed[0].kind === 'backlog' && rActed[0].verb === 'drop' && rActed[0].ids.slice().sort().join() === 't4,t5,t7,t8', rTag + ': the second press dismisses exactly the four that were folded, in one call', rActed);
+
+    await rView('outbox', 900);
+    var ob = await rPage.evaluate(function () { var v = document.querySelector('.view.on'), f = v.querySelector('.rmFold'); return { fold: f ? f.innerText.replace(/\s+/g, ' ').trim() : '', text: document.getElementById('drafts').innerText.replace(/\s+/g, ' '), pill: document.getElementById('nOut').textContent }; });
+    ok(/^4 drafts are off the road map and not shown\. Nothing is deleted\./.test(ob.fold) && /Park them \(4\)/.test(ob.fold) && ob.pill === '3' && /READY 2 NO RECIPIENT 1 ALL 3/.test(ob.text) && /The next four sites/.test(ob.text) && /Birch Industrial Partners: portal access/.test(ob.text) && !/Elm Charging|Charger portfolio|newsletter/i.test(ob.text), rTag + ': the Outbox counts the three drafts to, or about, a partner (two ready, one with no recipient) and folds the other four', ob);
+    await rPage.locator('#drafts .ixChip').filter({ hasText: /^ALL/ }).click(); await rPage.waitForTimeout(300);
+    var obAll = await rText('#drafts');
+    ok(/The next four sites/.test(obAll) && /Birch Industrial Partners: portal access/.test(obAll) && /Cedar Compute funding/.test(obAll) && !/Elm Charging|Charger portfolio|newsletter/i.test(obAll), rTag + ': under All, the three are listed and none of the folded four', obAll.slice(0, 300));
+    await rPage.locator('#drafts .ixChip').filter({ hasText: /^READY/ }).click(); await rPage.waitForTimeout(300);
+    await rClean('the Outbox');
+    await rPage.click('.view.on .rmFold [data-act="sweep"]'); await rPage.click('.view.on .rmFold [data-act="sweep"]');
+    await rPage.waitForFunction(function () { return !document.querySelector('.view.on .rmFold [data-act="sweep"]'); }, null, { timeout: 8000 }).catch(function () {});
+    ok(rActed.length === 2 && rActed[1].kind === 'draft' && rActed[1].verb === 'park' && rActed[1].ids.slice().sort().join() === 'd3,d4,d5,d6', rTag + ': Park them parks exactly the four, and sends none', rActed.slice(1));
+
+    /* Sales: the partners first; the platform's own board one button away */
+    await rView('sales', 1500);
+    await rPage.waitForSelector('#salesRoad tr[data-partner]', { timeout: 8000 }).catch(function () {});
+    var sr = await rPage.evaluate(function () { function shown(q) { var n = document.querySelector(q); return !!n && n.getClientRects().length > 0; }
+      return { rows: [].map.call(document.querySelectorAll('#salesRoad tr[data-partner]'), function (r) { return r.innerText.replace(/\s+/g, ' ').trim(); }), fold: (document.querySelector('#salesRoad .rmFold') || {}).innerText, tiles: shown('#salesTiles'), funnel: shown('#salesFunnel'), today: shown('#salesToday'), goal: (document.querySelector('#salesRoad [data-goal]') || {}).textContent }; });
+    ok(sr.rows.length === 4 && /^Ten Co.*Active \$4,000 counted 1 1/.test(sr.rows[0]) && /^Cedar Compute.*Projected \$2,500 counted/.test(sr.rows[2]) && /^Dogwood Partners.*Prospect no amount yet/.test(sr.rows[3]), rTag + ': Sales opens on the partners: standing, the money book\u2019s figure, and the tasks and drafts that name each', sr.rows);
+    ok(/off the road map and not shown/.test(sr.fold || '') && !sr.tiles && !sr.funnel && sr.today && /0 of 6/.test(sr.goal || ''), rTag + ': the platform\u2019s own board is folded away, Today stays, and the goal is said', sr);
+    await rClean('Sales on the road map');
+    await rPage.click('#salesRoad .rmFold [data-act="focus"]'); await rPage.waitForTimeout(500);
+    ok(await rPage.evaluate(function () { return document.querySelector('#salesTiles').getClientRects().length > 0 && document.querySelectorAll('#salesTiles .lTile').length === 8; }), rTag + ': Show everything puts the eight tiles and the rest of the board back');
+    await rClean('Sales, everything shown');
+    await rPage.click('#salesRoad .rmFold [data-act="focus"]'); await rPage.waitForTimeout(400);
+    await rPage.click('#salesRoad tr[data-partner="birch"] button'); await rPage.waitForTimeout(600);
+    ok(await rPage.evaluate(function () { return document.querySelector('.view.on').dataset.view === 'workspace' && document.querySelector('#wsCos button[aria-pressed="true"]').dataset.co === 'birch'; }), rTag + ': a partner\u2019s row opens its workspace');
+
+    /* Landman: Cole is handed a site's feasibility report, 10% drawing and owner deck from the parcel */
+    await rView('land', 1200);
+    await rPage.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
+    await rPage.click('#landMain tr[data-id="P1"]');
+    await rPage.waitForSelector('#coleWork', { timeout: 8000 }).catch(function () {});
+    var cw = await rPage.evaluate(function () { var s = document.getElementById('coleWork'); return { ticks: [].map.call(s.querySelectorAll('input[data-cole]'), function (n) { return n.dataset.cole + ':' + n.checked; }), papers: [].map.call(document.querySelectorAll('#colePaper option'), function (o) { return o.value; }), kinds: [].map.call(document.querySelectorAll('#coleKind option'), function (o) { return o.textContent; }),
+      text: s.innerText.replace(/\s+/g, ' '), old: !!document.querySelector('#landSide #landStudyGo') }; });
+    ok(cw.ticks.join() === 'study:true,drawing:true,deck:true' && cw.papers.join() === ',one,two' && cw.kinds.join() === 'Not decided yet,Front of the meter,Behind the meter' && /Nothing is sent to the owner from here/.test(cw.text) && !cw.old, rTag + ': a parcel offers Cole\u2019s three pieces of work, whose paper the deck is on, and the program', cw);
+    await rPage.click('#coleGo');
+    ok(/Say whose paper the owner deck is written on/.test(await rPage.textContent('#coleSay')) && !rPosted(/^\/(devco\/study|land\/package)$/).length, rTag + ': an owner deck with no company named is not started, and neither is the rest');
+    await rPage.selectOption('#colePaper', 'one'); await rPage.selectOption('#coleKind', 'FOM');
+    await rPage.click('#coleGo');
+    await rPage.waitForFunction(function () { return /Drawing and owner deck: started/.test(document.getElementById('coleSay').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var st = rPosted(/^\/devco\/study$/), pk = rPosted(/^\/land\/package$/);
+    ok(st.length === 1 && st[0].body.desk === 'land' && st[0].body.level === 1 && st[0].body.address === '1 Test Rd, IL' && st[0].body.lat === 41.5 && st[0].body.lng === -88.1 && st[0].body.brand === 'Ten Co', rTag + ': the feasibility report is asked for from Land, at the parcel\u2019s address and point, under the company\u2019s name', st);
+    ok(pk.length === 1 && pk[0].body.tenant === 'one' && !pk[0].body.only && pk[0].body.site.id === 'P1' && pk[0].body.site.address === '1 Test Rd, IL' && pk[0].body.site.kind === 'FOM' && pk[0].body.site.acres === 6 && pk[0].body.site.owner === 'O LLC', rTag + ': the drawing and the deck are asked for in one package, with what the book knows of the site', pk);
+    ok(/Feasibility report: started for 1 Test Rd/.test(await rPage.textContent('#coleSay')), rTag + ': and the panel says what was started');
+    await rPage.waitForSelector('#coleWork [data-cole="package"]', { timeout: 20000 }).catch(function () {});
+    /* the study is seen running twice before it is on file, and the page asks every four seconds while one runs */
+    await rPage.waitForFunction(function () { var b = document.querySelector('#coleWork .coleFiles'); return !!b && /Feasibility report\s+Go to/.test(b.innerText.replace(/\s+/g, ' ')); }, null, { timeout: 30000 }).catch(function () {});
+    var cf = await rText('#coleWork .coleFiles');
+    ok(/Feasibility report Go to Feasibility 2, with conditions/.test(cf) && /asked for from Land/.test(cf) && /Drawing and owner deck Draft/.test(cf) && /on Ten Co\u2019s paper/.test(cf) && /10% drawing \(PDF\) · 10% drawing \(PowerPoint\) · 10% drawing \(DXF\) · Owner deck \(PowerPoint, draft\)/.test(cf) && /1 thing left blank or to confirm/.test(cf), rTag + ': once made, the report\u2019s verdict and the package\u2019s files are listed on the parcel, as drafts', cf);
+    await rPage.click('#coleWork [data-cole="package"] .landBtn');
+    await rPage.waitForFunction(function () { return /Shown in Finder/.test(document.querySelector('#coleWork [data-cole="package"] .landMsg').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(rPosted(/^\/land\/reveal$/).length === 1 && /^2026-12-29-pkg-/.test(rPosted(/^\/land\/reveal$/)[0].body.id), rTag + ': Show the folder asks the Mac to show that package, by its id');
+    await rClean('Landman with Cole\u2019s work open on a parcel');
+    await rPage.click('#landClose');
+
+    /* a tenant's own site: the deck on that tenant's paper with no question asked, and the mark the goal counts */
+    await rPage.click('#landWho button[data-who="one"]');
+    await rPage.waitForSelector('#landMain tr[data-site]', { timeout: 8000 }).catch(function () {});
+    ok(/^Ten: 0 of 6 site host agreements signed/.test(await rText('#landNote [data-goal]')), rTag + ': the goal is said on the tracker of the partner it belongs to');
+    await rPage.click('#landMain tr[data-site="ten.example__a"]'); await rPage.waitForSelector('#tenSigned');
+    ok(await rPage.locator('#colePaper').count() === 0 && await rPage.isChecked('#coleWork input[data-cole="deck"]'), rTag + ': on a tenant\u2019s site the paper is that tenant\u2019s: no company is asked for');
+    await rPage.uncheck('#coleWork input[data-cole="study"]'); await rPage.uncheck('#coleWork input[data-cole="drawing"]');
+    /* the brain lists a job under the site's NAME when it was given no address to list it by: the panel finds its own by the site's id */
+    R.pkgRowByName = true;
+    await rPage.click('#coleGo');
+    await rPage.waitForFunction(function () { return /Owner deck: started/.test(document.getElementById('coleSay').textContent); }, null, { timeout: 8000 }).catch(function () {});
+    var beingMade = await rPage.waitForFunction(function () { var b = document.querySelector('#coleWork .coleFiles'); return !!b && /Drawing and deck: being made/.test(b.textContent); }, null, { timeout: 8000 }).then(function () { return true; }, function () { return false; });
+    ok(beingMade, rTag + ': while the Mac makes it the panel says so, found by the site\u2019s id when the Mac\u2019s row carries no address');
+    await rPage.waitForSelector('#coleWork [data-cole="package"]', { timeout: 20000 }).catch(function () {});
+    R.pkgRowByName = false;
+    pk = rPosted(/^\/land\/package$/);
+    ok(pk.length === 2 && pk[1].body.only === 'deck' && pk[1].body.tenant === 'one' && pk[1].body.site.id === 'ten.example__a' && pk[1].body.site.batteryKw === 5000 && rPosted(/^\/devco\/study$/).length === 1, rTag + ': the deck alone is asked for, on that tenant\u2019s paper, with the site\u2019s battery; no second study', pk.slice(1));
+    await rPage.click('#tenSignedGo');
+    ok(/^Yes: the host has signed$/.test(await rPage.textContent('#tenSignedGo')) && !rB.tenAsked.length, rTag + ': marking a site signed asks once more before anything is written');
+    await rPage.click('#tenSignedGo');
+    await rPage.waitForSelector('#tenSignedUndo', { timeout: 8000 }).catch(function () {});
+    var sg = rB.tenAsked[0] || {};
+    ok(rB.tenAsked.length === 1 && sg.tenant === 'one' && sg.siteId === 'ten.example__a' && /^\d{4}-\d\d-\d\d$/.test((sg.signed || {}).on || '') && !('terms' in sg), rTag + ': the mark is one fact sent alone: the site, the day, and no terms with it', sg);
+    await rPage.waitForFunction(function () { var g = document.querySelector('#landNote [data-goal]'); return g && /1 of 6/.test(g.textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(/^Ten: 1 of 6 site host agreements signed/.test(await rText('#landNote [data-goal]')) && /Signed ·/.test(await rText('#tenSigned')) && /signed /.test(await rText('#landMain tr[data-site="ten.example__a"]')), rTag + ': the Mac counts it: the goal reads 1 of 6, and the site says the day');
+    await rClean('Landman with a tenant\u2019s site and Cole\u2019s work open');
+    await rPage.click('#tenSignedUndo'); await rPage.click('#tenSignedUndo');
+    await rPage.waitForSelector('#tenSignedGo', { timeout: 8000 }).catch(function () {});
+    await rPage.waitForFunction(function () { var g = document.querySelector('#landNote [data-goal]'); return g && /0 of 6/.test(g.textContent); }, null, { timeout: 8000 }).catch(function () {});
+    ok(rB.tenAsked.length === 2 && rB.tenAsked[1].signed === null && /^Ten: 0 of 6/.test(await rText('#landNote [data-goal]')), rTag + ': taking the mark off is the same two presses, and the count goes back');
+    /* a Mac that cannot make the drawing yet: neither it nor the deck is offered, and its own words say why */
+    R.pkgWhy = 'This Mac\u2019s checkout does not have the site package yet';
+    await rPage.click('#landRefresh'); await rPage.waitForTimeout(400); await rPage.click('#landMain tr[data-site="ten.example__b"]');
+    await rPage.waitForFunction(function () { var n = document.querySelector('#coleWork input[data-cole="deck"]'); return n && n.disabled; }, null, { timeout: 8000 }).catch(function () {});
+    var gated = await rPage.evaluate(function () { var q = function (k) { var n = document.querySelector('#coleWork input[data-cole="' + k + '"]'); return [n.checked, n.disabled]; }; return { study: q('study'), drawing: q('drawing'), deck: q('deck'), said: document.getElementById('coleWork').textContent }; });
+    ok(gated.study.join() === 'true,false' && gated.drawing.join() === 'false,true' && gated.deck.join() === 'false,true' && /cannot be made here yet: This Mac\u2019s checkout does not have the site package yet\./.test(gated.said), rTag + ': a Mac without the drawing offers the feasibility report alone and says why', gated);
+    R.pkgWhy = '';
+    await rPage.click('#landWho button[data-who="book"]');
+
+    /* every screen on the rail, with the road map's data in it */
+    var rViews = await rPage.evaluate(function () { return [].map.call(document.querySelectorAll('#nav .navItem[data-view]'), function (b) { return b.dataset.view; }); }), rBad = {};
+    for (var ri = 0; ri < rViews.length; ri++) {
+      await rView(rViews[ri], rViews[ri] === 'office' || rViews[ri] === 'trading' ? 1500 : 600);
+      var rs = await rPage.evaluate(SPILLS, '.view.on'), rc2 = await rPage.evaluate(TEXT_COLLISIONS, '.view.on'), rw = await rPage.evaluate(function () { return document.documentElement.scrollWidth - window.innerWidth; });
+      if (rs.length || rc2.length || rw > 1) rBad[rViews[ri]] = { spills: rs, collisions: rc2, wide: rw };
+    }
+    ok(rViews.length === 24 && !Object.keys(rBad).length, rTag + ': all 24 screens: no text out of its box, none on other text, nothing sideways', rBad);
+    if (shotsAt) { await rView('workspace', 900); await rPage.screenshot({ path: path.join(shotsAt, 'mission-workspace-' + rv.name + '.png') }); await rView('money', 900); await rPage.screenshot({ path: path.join(shotsAt, 'mission-money-' + rv.name + '.png') }); }
+    /* The road map is changed from the Workspace, one change a call, and the Mac's own sentence comes back (a
+       refusal too). Last in the pass, because every screen above was measured on the road map as it stood. */
+    await rView('workspace', 1200);
+    await rPage.click('#wsCos button[data-co="cedar"]'); await rPage.waitForTimeout(400);
+    async function roadSaid() { await rPage.waitForTimeout(900); return rText('#wsRoad > .landMsg'); }
+    async function roadForm(key, fill) {
+      await rPage.evaluate(function (k) { document.querySelector('#wsRoad details[data-road="' + k + '"]').open = true; }, key);
+      for (var fk in fill) { var fs1 = '#wsRoad details[data-road="' + key + '"] [data-m="' + fk + '"]'; if (await rPage.evaluate(function (q) { return document.querySelector(q).tagName; }, fs1) === 'SELECT') await rPage.selectOption(fs1, fill[fk]); else await rPage.fill(fs1, fill[fk]); }
+      await rPage.click('#wsRoad details[data-road="' + key + '"] .landBtn.go');
+      return roadSaid();
+    }
+    var rd0 = rPosted(/^\/roadmap$/).length;
+    ok(/Cedar Compute is on the road map as/.test(await rText('#wsRoad [data-road="standing"]')) && await rPage.inputValue('#wsRoad [data-road="standing"] select') === 'projected' && /not counted as income until you tag its line funded on the Money screen/.test(await rText('#wsRoad')),
+      rTag + ': the road map section says the company’s standing, and that a projected one’s money is counted only by the tag in the money book');
+    await rPage.selectOption('#wsRoad [data-road="standing"] select', 'active'); await rPage.click('#wsRoad [data-road="standing"] .landBtn');
+    ok(/^Yes: change the road map$/.test(await rPage.textContent('#wsRoad [data-road="standing"] .landBtn')) && rPosted(/^\/roadmap$/).length === rd0, rTag + ': changing a standing asks once more before anything is written');
+    await rPage.click('#wsRoad [data-road="standing"] .landBtn');
+    var rdSay = await roadSaid(), rdPost = rPosted(/^\/roadmap$/).slice(rd0);
+    ok(rdPost.length === 1 && rdPost[0].body.op === 'partner.set' && rdPost[0].body.partner.key === 'cedar' && rdPost[0].body.partner.status === 'active' && Object.keys(rdPost[0].body.partner).length === 2 && /Cedar Compute is on the road map as active/.test(rdSay)
+      && (await rPage.evaluate(function () { return document.querySelector('#wsCos button[data-co="cedar"]').textContent.replace(/\s+/g, ' ').trim(); })) === 'Cedar Compute',
+      rTag + ': the second press sends that one change, the Mac’s sentence is shown, and the switcher follows the road map', [rdPost.map(function (x) { return x.body; }), rdSay]);
+    var rdWho = await roadForm('who', { people: 'Casey Standin, Drew Standin', domains: '@Cedar.Example' }), rdWhoPost = rPosted(/^\/roadmap$/).slice(-1)[0].body;
+    ok(/Cedar Compute is on the road map as active/.test(rdWho) && rdWhoPost.op === 'partner.set' && rdWhoPost.partner.key === 'cedar' && rdWhoPost.partner.people.join('|') === 'Casey Standin|Drew Standin' && rdWhoPost.partner.domains.join() === 'cedar.example' && !('status' in rdWhoPost.partner) && !('name' in rdWhoPost.partner)
+      && (await rPage.inputValue('#wsRoad details[data-road="who"] [data-m="people"]')) === 'Casey Standin, Drew Standin' && (await rPage.inputValue('#wsRoad details[data-road="who"] [data-m="domains"]')) === 'cedar.example',
+      rTag + ': a company\u2019s people and its email domain are edited on their own, its standing and name left as they are, and read back from the Mac', [rdWho, rdWhoPost]);
+    var rdBad = await roadForm('add', { name: 'Fir Capital', short: 'Fir', status: 'prospect', people: 'Robin Standin, Ryan Standin', domains: 'not a domain' });
+    ok(/^Not changed: "not a domain" is not a domain/.test(rdBad) && !(await rPage.locator('#wsCos button[data-co="fir-capital"]').count()), rTag + ': a company the Mac refuses is not added, and its own words say why', rdBad);
+    var rdAdd = await roadForm('add', { name: 'Fir Capital', short: 'Fir', status: 'prospect', people: 'Robin Standin, Ryan Standin', domains: 'fir.example' });
+    var rdAddPost = rPosted(/^\/roadmap$/).slice(-1)[0].body;
+    ok(/Fir Capital is on the road map as a prospect/.test(rdAdd) && rdAddPost.partner.people.join('|') === 'Robin Standin|Ryan Standin' && rdAddPost.partner.domains.join() === 'fir.example' && !('key' in rdAddPost.partner)
+      && /Fir Capital\s*prospect/.test(await rText('#wsCos')), rTag + ': a new company goes on as a prospect with its people and its domain, the key left to the Mac, and is in the switcher at once', [rdAdd, rdAddPost]);
+    var rdGoal = await roadForm('goal', { target: '8' });
+    ok(/^The goal is /.test(rdGoal) && /^Ten: 0 of 8 site host agreements signed/.test(await rText('#wsGoal')) && rPosted(/^\/roadmap$/).slice(-1)[0].body.goal.target === 8, rTag + ': the goal’s target is changed here and every place that says the goal follows', [rdGoal, await rText('#wsGoal')]);
+    var rdOff = await roadForm('offAdd', { name: 'Gum Charging', aliases: 'GUMC, Gum', why: 'set aside' });
+    var rdOffPost = rPosted(/^\/roadmap$/).slice(-1)[0].body;
+    ok(/Off the road map: Elm Charging, Gum Charging\./.test(rdOff) && rdOffPost.op === 'off.set' && rdOffPost.off.length === 2 && rdOffPost.off[0].name === 'Elm Charging' && rdOffPost.off[0].aliases.join() === 'ELMC' && rdOffPost.off[1].aliases.join('|') === 'GUMC|Gum',
+      rTag + ': a name is taken off the road map with the whole list sent, nothing already on it lost', rdOffPost);
+    await rClean('the Workspace, the road map changed');
+    ok(!rErrors.length, rTag + ': no uncaught page error', rErrors);
+    await rPage.close();
+  }
+
+  /* a Mac whose brain is older than the page: every new screen says so in words and guesses nothing */
+  if (runs('older')) {
+    reset(); landReset();
+    var oB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] }, oR = ROAD.state(), oErrors = [], oTwin = roadTwin();
+    oR.old = true;
+    var oPage = await browser.newPage({ viewport: { width: 1440, height: 830 } });
+    oPage.on('pageerror', function (e) { oErrors.push(e.message); });
+    await oPage.route('**/*', function (route) {
+      var u = route.request().url(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type,authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+      if (u.indexOf(base) === 0) return route.continue();
+      if (/127\.0\.0\.1:8795\/health/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
+      if (/127\.0\.0\.1:8795\/office\/queue/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true,"waiting":[],"recent":[]}' });
+      if (/127\.0\.0\.1:8795\//.test(u)) { var hit = ROAD.stub(route, u, oR); if (hit) return hit; if (/127\.0\.0\.1:8795\/(office\/exec|land\/|devco\/)/.test(u)) return brainStub(route, u, oB); return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: '{"ok":false,"error":"not found"}' }); }
+      if (/gstatic\.com\/firebasejs\/.*firebase-app\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_APP });
+      if (/gstatic\.com\/firebasejs\/.*firebase-auth\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_AUTH });
+      if (/gstatic\.com\/firebasejs\/.*firebase-firestore\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_FS });
+      if (/cloudfunctions\.net\/twinChat/.test(u)) return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: JSON.stringify(/\/business/.test(u) ? CLIENT_BOOK : oTwin) });
+      return route.abort();
+    });
+    console.log('\nan older brain');
+    await oPage.addInitScript(function () { try { localStorage.setItem('jarvisNavShut', '[]'); } catch (e) { /* no storage */ } });
+    await oPage.goto(base + '/mission.html?view=money', { waitUntil: 'load' });
+    await oPage.waitForFunction(function () { return /older than this screen/.test(document.getElementById('moneyWrap').textContent); }, null, { timeout: 15000 }).catch(function () {});
+    ok(/does not keep the money book yet: it is older than this screen/.test(await oPage.textContent('#moneyWrap')) && !(await oPage.$('.moneyTile')), 'an older brain: Money says so and shows no figure');
+    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="tasks"]').click(); }); await oPage.waitForTimeout(700);
+    ok(!(await oPage.$('.view.on .rmFold')) && await oPage.textContent('#nTasks') === '9' && /Elm Charging/.test(await oPage.textContent('#todos')), 'an older brain: with no road map, Tasks lists everything as it always did');
+    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="clients"]').click(); }); await oPage.waitForTimeout(900);
+    ok(!/COUNTED FROM PLATFORM CLIENTS/i.test(await oPage.evaluate(function () { return document.getElementById('bookTotals').innerText; })), 'an older brain: the Clients book is as it was');
+    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="workspace"]').click(); }); await oPage.waitForTimeout(1000);
+    var ow = await oPage.evaluate(function () { return { cos: [].map.call(document.querySelectorAll('#wsCos button'), function (b) { return b.textContent.trim(); }), tools: document.querySelectorAll('#wsHome .wsPlace').length, goal: document.getElementById('wsGoal').hidden, text: document.getElementById('wsHome').innerText }; });
+    ok(ow.cos.join(' | ') === 'Ten Co | Second Tenant With A Long Name' && ow.tools >= 8 && ow.goal && /kept in this browser only/.test(ow.text), 'an older brain: the Workspace offers the Landman tenants and the platform\u2019s tools, no goal, and keeps a new link in this browser', ow);
+    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="land"]').click(); }); await oPage.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
+    await oPage.click('#landMain tr[data-id="P1"]'); await oPage.waitForSelector('#coleWork', { timeout: 8000 }).catch(function () {});
+    ok(/does not make the drawing and the deck yet: it is older than this screen/.test(await oPage.textContent('#coleWork')), 'an older brain: Cole\u2019s control says the drawing and the deck are not made yet');
+    ok(!oErrors.length, 'an older brain: no uncaught page error', oErrors);
+    await oPage.close();
+  }
+
   /* ── the Command Center at the installed app's window on a laptop ──────────────────────────────────────
      The passes above run at 1440 x 1000, where less runs over. The left column is five panels, about 1,300 px
      of them; at 830 px of window it has 620. The Mac's board is off here and its trading bot answers, which are
@@ -1050,7 +1601,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   busyTwin.counts = { backlog: 3, drafts: 56, meetings: 91, queued: 25, people: 239 };
   busyTwin.features = [{ id: 'chat', label: 'Chat', enabled: true }, { id: 'voice', label: 'Voice', enabled: false }, { id: 'sms', label: 'Text', enabled: true, blocked: 'A2P in review' }, { id: 'build', label: 'Build', enabled: true }, { id: 'routines', label: 'Routines', enabled: true }];
   busyTwin.twilio = { from: '+13125550100' };
-  for (var cc of [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }]) {
+  for (var cc of runs('command') ? [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }].filter(function (c) { return !ONE_MODE || c.mode === ONE_MODE; }) : []) {
     var tag = cc.w + ' x ' + cc.h + ' ' + cc.mode;
     reset(); landReset();
     var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
@@ -1119,10 +1670,14 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
         screens: nav.querySelectorAll('.navItem').length, holds: nav.scrollHeight, shows: nav.clientHeight,
         outside: [].filter.call(nav.querySelectorAll('.navItem, .navHead'), function (e) { if (!shown(e)) return false; var q = e.getBoundingClientRect(); return q.bottom > nb.bottom + 1 || q.right > nb.right + 1; }).length };
     });
-    ok(rail.screens === 22 && rail.groups.map(function (g) { return g.key; }).join() === 'today,business,agents,products,system', tag + ': the rail holds its 22 screens in five groups', rail.groups);
+    ok(rail.screens === 24 && rail.groups.map(function (g) { return g.key; }).join() === 'today,business,agents,products,system', tag + ': the rail holds its 24 screens in five groups', rail.groups);
     ok(rail.groups.every(function (g) { return g.sum === g.want && (g.shut ? g.items === 0 : g.items === g.all); }), tag + ': an open group shows its screens, a folded one none, and each heading counts what its screens count', rail.groups);
-    if (cc.h >= 830) ok(rail.outside === 0 && rail.holds <= rail.shows + 1, tag + ': with the day and the business open, the whole rail is on screen with nothing cut off', rail);
-    else ok(rail.holds > rail.shows && await cPage.evaluate(function () { return /auto|scroll/.test(getComputedStyle(document.getElementById('nav')).overflowY); }), tag + ': on a shorter window the screens scroll inside the rail', rail);
+    if (cc.h >= 830) ok(rail.outside === 0 && rail.holds <= rail.shows + 1 && rail.groups.filter(function (g) { return !g.shut; }).map(function (g) { return g.key; }).join() === 'today,business', tag + ': with the day and the business open, as a first visit has them, the whole rail is on screen with nothing cut off', rail);
+    /* a window too short for the day and the business together: a group folds when the page opens, by the rule a
+       click follows, so every heading is on screen and nothing has to be scrolled to be found. Only a choice the
+       person makes is written down, so the stored arrangement is as it was. */
+    else ok(rail.outside === 0 && rail.holds <= rail.shows + 1 && rail.groups.filter(function (g) { return !g.shut; }).length >= 1 && rail.groups.some(function (g) { return g.shut && (g.key === 'today' || g.key === 'business'); })
+      && await cPage.evaluate(function () { return localStorage.getItem('jarvisNavShut') === null; }), tag + ': on a shorter window a group folds when the page opens, so nothing is cut off the rail, and nothing is written down', rail);
     var rc = await cPage.evaluate(TEXT_COLLISIONS, '.rail'); ok(!rc.length, tag + ': no text on text in the rail', rc);
     await cPage.click('#nav .navGroup[data-group="products"] .navHead');
     var fit = await cPage.evaluate(function () { var nav = document.getElementById('nav'), nb = nav.getBoundingClientRect(); return { holds: nav.scrollHeight, shows: nav.clientHeight, top: nav.scrollTop, open: [].filter.call(nav.querySelectorAll('.navGroup'), function (g) { return !g.classList.contains('shut'); }).map(function (g) { return g.dataset.group; }),
@@ -1149,7 +1704,12 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-platform-' + cc.mode + '.png') });
     await cPage.click('#nav .navGroup[data-group="products"] .navHead');
     await cPage.click('#nav .navItem[data-view="command"]');
-    await cPage.waitForTimeout(1500);   /* the core layer fades back in, and a figure stands up again */
+    /* the core layer fades back in, and a figure stands up again: in a figure mode that holds the page for seconds
+       where there is no GPU, so the settled layer is waited for, never a guessed delay (a reading taken mid-fade
+       said the name was not drawn) */
+    await cPage.waitForTimeout(600);
+    if (cc.mode !== 'silver') await cPage.waitForFunction(function () { return +getComputedStyle(document.getElementById('coreLayer')).opacity >= 0.99; }, null, { timeout: 40000 }).catch(function () {});
+    await cPage.waitForTimeout(300);   /* the name is seated on the next frame */
     if (shotsAt && cc.h === 830) await cPage.screenshot({ path: path.join(shotsAt, 'mission-command-' + cc.mode + '-back.png') });
     f = await cPage.evaluate(COMMAND_FIT);
     if (cc.mode === 'silver') ok(!f.core.shown, tag + ': Silver Orbit draws its own identity in the hole; the layer\u2019s name is not shown', f.core);
@@ -1158,7 +1718,9 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     else if (cc.mode === 'doom') console.log('  --  ' + tag + ': the figure did not load here, so there is no credit line to judge');
     /* a panel expanded out of a scrolling column is not held by it */
     await cPage.evaluate(function () { document.querySelector('.panel[data-widget="sales"] > .zoomBtn').click(); });
-    await cPage.waitForTimeout(250);
+    /* it grows into place: measured once it has stopped, not a quarter of a second in */
+    await cPage.waitForFunction(function () { var p = document.querySelector('.panel[data-widget="sales"]'), t = getComputedStyle(p).transform; return p.classList.contains('zoom') && (t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'); }, null, { timeout: 40000 }).catch(function () {});
+    await cPage.waitForTimeout(120);
     var big = await cPage.evaluate(function () { var p = document.querySelector('.panel[data-widget="sales"]'), q = p.getBoundingClientRect(); return { zoom: p.classList.contains('zoom'), w: Math.round(q.width), h: Math.round(q.height), top: Math.round(q.top), left: Math.round(q.left) }; });
     ok(big.zoom && big.w >= cc.w - 40 && big.h >= cc.h - 40 && big.top <= 20 && big.left <= 20, tag + ': a panel expanded out of a scrolling column fills the window', big);
     await cPage.keyboard.press('Escape');
@@ -1169,5 +1731,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   }
   await browser.close();
   server.close();
-  if (process.exitCode) console.error('\nrender-mission-sales: FAILED'); else console.log('\nrender-mission-sales: all checks passed');
+  if (process.exitCode) console.error('\nrender-mission-sales: FAILED');
+  else if (ONLY) console.log('\nrender-mission-sales: the ' + ONLY + ' pass passed. The other passes were not run: this is not the check.');
+  else console.log('\nrender-mission-sales: all checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

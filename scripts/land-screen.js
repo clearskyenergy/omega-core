@@ -16,6 +16,13 @@
    counterparty's agreement is confidential, so none of it is in this
    repository; the rule and the words are (scripts/_lib/land-screen.js).
 
+   The desk's own screening assumptions ride in the same file under `screen`,
+   and every output says they are assumptions. One is asked only when it is
+   there: `screen.minUsableAcres` (Thomas, 2026-12-29: "... finds parcles that
+   has at least .25 acre of usable land ..."), read against the sheet's
+   usableAcres, which the power check measures with --space. The lot-size
+   screen (`screen.minAcres`) is another rule and is still applied beside it.
+
    What it does NOT do, on purpose: it calls nobody and reads nothing off
    the network, never writes to Firestore, never judges interconnection
    capacity, and never calls a parcel "qualified".

@@ -14,7 +14,15 @@
      out           a fact on the record puts it outside; `reasons` says which
    Nothing is ever "qualified": a pass is a parcel worth calling the owner
    about. Interconnection capacity is the utility's to say and is not judged
-   here. A blank is a blank: no fact is defaulted. */
+   here. A blank is a blank: no fact is defaulted.
+
+   USABLE GROUND is asked only when the terms carry `screen.minUsableAcres`
+   (Thomas, 2026-12-29: "... looks for FOM projects and finds parcles that has
+   at least .25 acre of usable land ..."). It is the lot's ground clear of the
+   lot line and of the buildings, as the power check's --space measured it
+   (scripts/land-power.js) or a person wrote it: the sheet's usableAcres. A
+   lot's total acreage is another fact and never stands in for it. Terms
+   without the threshold screen exactly as they did before it existed. */
 'use strict';
 
 var EARTH_MI = 3958.7613;
@@ -59,7 +67,7 @@ function cleanTerms(t) {
   t = t || {};
   var zones = (t.zones || []).map(zoneKey).filter(Boolean);
   var s = t.screen || {};
-  return {
+  var out = {
     contract: str(t.contract),
     zones: zones,
     maxIcapKw: num(t.maxIcapKw),
@@ -73,6 +81,11 @@ function cleanTerms(t) {
       minSiteKw: num(s.minSiteKw)
     }
   };
+  /* the clear ground a parcel must have (acres). On the terms only when the terms file carries it: absent is
+     "not asked", and terms that never named it are the terms they were, key for key */
+  var usable = num(s.minUsableAcres);
+  if (usable != null) out.screen.minUsableAcres = usable;
+  return out;
 }
 
 function screenRow(row, terms) {
@@ -84,6 +97,16 @@ function screenRow(row, terms) {
   var acres = num(row.acres);
   if (acres == null) missing.push('acreage');
   else if (acres < T.screen.minAcres) reasons.push(acres + ' ac is under the ' + T.screen.minAcres + ' ac screen');
+
+  /* USABLE GROUND (Thomas, 2026-12-29: "... finds parcles that has at least .25 acre of usable land ..."), only
+     when the terms ask for it. The figure is the sheet's usableAcres: the lot's ground clear of the lot line and
+     of the buildings, as the power check measured it or a person wrote it. A blank is a missing fact and is
+     named; the acreage above is the size of the whole lot, a different fact, and never answers for it. */
+  var asksUsable = T.screen.minUsableAcres != null, usable = asksUsable ? num(row.usableAcres) : null;
+  if (asksUsable) {
+    if (usable == null) missing.push('usable ground: the lot’s clear ground has not been measured (run the power check with --space; where a lot could not be read, power.json says why)');
+    else if (usable < T.screen.minUsableAcres) reasons.push(usable + ' ac of usable ground is under the ' + T.screen.minUsableAcres + ' ac screen');
+  }
 
   var lat = num(row.lat), lng = num(row.lng), sLat = num(row.subLat), sLng = num(row.subLng), dist = null;
   if (lat == null || lng == null) missing.push('parcel coordinates');
@@ -116,7 +139,7 @@ function screenRow(row, terms) {
 
   var verdict = reasons.length ? 'out' : (missing.length ? 'needs-facts' : 'screen-pass');
   var through = z.zone && T.leaseThrough[z.zone] ? str(T.leaseThrough[z.zone]) : '';
-  return {
+  var out = {
     id: str(row.id), address: str(row.address), county: str(row.county), state: str(row.state), apn: str(row.apn),
     zone: z.zone, zoneBasis: z.basis, acres: acres, substation: str(row.substation), subKv: num(row.subKv), substationMiles: dist,
     floodZone: flood, zoning: str(row.zoning), owner: owner, ownerMailing: str(row.ownerMailing), utility: str(row.utility),
@@ -127,6 +150,10 @@ function screenRow(row, terms) {
     siteKw: verdict === 'out' ? 0 : (T.maxIcapKw || null),
     leaseThrough: through, source: str(row.source)
   };
+  /* the figure, its sentence and its time ride the row only when the question was asked: a screen that does not
+     ask it writes the rows it always wrote */
+  if (asksUsable) { out.usableAcres = usable; out.usableNote = str(row.usableNote); out.usableAt = str(row.usableAt); }
+  return out;
 }
 
 function rank(a, b) {
@@ -172,11 +199,23 @@ function parseCsv(text) {
 }
 function csvCell(v) { v = v == null ? '' : (Array.isArray(v) ? v.join('; ') : String(v)); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 var OUT_COLUMNS = ['id', 'verdict', 'zone', 'state', 'county', 'address', 'apn', 'acres', 'substation', 'subKv', 'substationMiles', 'power', 'hostingKw', 'hostingSide', 'hostingAsOf', 'floodZone', 'zoning', 'landUse', 'utility', 'owner', 'ownerMailing', 'siteKw', 'leaseThrough', 'reasons', 'missing', 'hostingNote', 'utilityNote', 'powerAt', 'source'];
-function toCsv(rows) { return [OUT_COLUMNS.join(',')].concat(rows.map(function (r) { return OUT_COLUMNS.map(function (k) { return csvCell(r[k]); }).join(','); })).join('\n') + '\n'; }
+/* The table's columns. The usable-ground columns join it only when the rows carry them, which is only when the
+   terms asked the question (screenRow): the figure beside the lot's acreage, its sentence and its time with the
+   other notes. A screen that does not ask writes the table it always wrote. */
+function outColumns(rows) {
+  if (!(rows || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, 'usableAcres'); })) return OUT_COLUMNS;
+  var cols = OUT_COLUMNS.slice();
+  cols.splice(cols.indexOf('acres') + 1, 0, 'usableAcres');
+  cols.splice(cols.indexOf('powerAt') + 1, 0, 'usableNote', 'usableAt');
+  return cols;
+}
+function toCsv(rows) { var cols = outColumns(rows); return [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (k) { return csvCell(r[k]); }).join(','); })).join('\n') + '\n'; }
 
 var IN_COLUMNS = ['id', 'address', 'county', 'state', 'apn', 'lat', 'lng', 'acres', 'zoning', 'floodZone', 'utility', 'pjmZone', 'substation', 'subLat', 'subLng', 'subKv', 'owner', 'ownerMailing', 'source',
   /* what the intake and the power check add (scripts/land-intake.js, scripts/land-power.js); a sheet without them still reads */
-  'landUse', 'geocode', 'subOwner', 'utilityNote', 'hostingKw', 'hostingSide', 'hostingAsOf', 'hostingNote', 'powerAt'];
+  'landUse', 'geocode', 'subOwner', 'utilityNote', 'hostingKw', 'hostingSide', 'hostingAsOf', 'hostingNote', 'powerAt',
+  /* the lot's clear ground, its one sentence and when it was measured (the power check's --space, or a person) */
+  'usableAcres', 'usableNote', 'usableAt'];
 
 /* The candidate sheet, written back: the known columns in order, then any column a person added, kept. */
 function sheetColumns(rows) {
@@ -200,6 +239,10 @@ function summary(res) {
   L.push('');
   L.push('Terms (from the terms file): zones ' + (T.zones.join(', ') || 'not on file') + '; largest battery per site ' + (T.maxIcapKw != null ? T.maxIcapKw + ' kW' : 'not on file') + '.');
   L.push('Screening assumptions (the desk’s, not the contract’s): at least ' + T.screen.minAcres + ' ac, within ' + T.screen.maxSubstationMiles + ' mi of a substation, outside FEMA zones ' + T.screen.floodOut.join('/') + '.');
+  /* the usable-ground assumption is said only where it is applied */
+  var asksUsable = T.screen.minUsableAcres != null;
+  if (asksUsable) L.push('Usable ground (the desk’s assumption too): at least ' + T.screen.minUsableAcres + ' ac clear of the lot line and of the buildings on the lot, as the power check’s --space measured it on the public record or a person wrote it; ' +
+    res.rows.filter(function (r) { return r.usableAcres != null; }).length + ' of ' + res.rows.length + ' parcels carry a figure. Parking, paving, easements and the zoning setback are not read, and a lot’s total acreage never stands in for it.');
   L.push('A pass is a parcel worth calling the owner about. Interconnection capacity is the utility’s to say and is not judged here.');
   var checked = res.rows.filter(function (r) { return r.powerAt; }).length, withKw = res.rows.filter(function (r) { return r.hostingKw != null; }).length;
   L.push('Power: ' + checked + ' of ' + res.rows.length + ' parcels checked (the nearest substation on the federal record, the serving utility, and the utility’s published capacity where it publishes one); ' + withKw + ' carry a published figure' + (T.screen.minSiteKw != null ? ', read against ' + T.screen.minSiteKw + ' kW' : '') + '. A published figure is a screening figure, never a will-serve.');
@@ -211,7 +254,9 @@ function summary(res) {
   L.push('## Next by parcel');
   res.rows.slice(0, 40).forEach(function (r) {
     var what = r.verdict === 'screen-pass' ? 'owner outreach (an APPROVAL packet first)' : r.verdict === 'needs-facts' ? 'find: ' + r.missing.join('; ') : r.reasons.join('; ');
-    L.push('- ' + (r.id || r.apn || r.address) + ' · ' + r.verdict + ' · ' + (r.zone || 'zone unknown') + ' · ' + (r.acres != null ? r.acres + ' ac' : 'acres unknown') + (r.substationMiles != null ? ' · ' + r.substationMiles + ' mi to ' + r.substation : '') + (r.power ? ' · ' + r.power : '') + ' → ' + what);
+    L.push('- ' + (r.id || r.apn || r.address) + ' · ' + r.verdict + ' · ' + (r.zone || 'zone unknown') + ' · ' + (r.acres != null ? r.acres + ' ac' : 'acres unknown') +
+      (asksUsable ? ' · ' + (r.usableAcres != null ? r.usableAcres + ' ac usable' : 'usable ground not measured') : '') +
+      (r.substationMiles != null ? ' · ' + r.substationMiles + ' mi to ' + r.substation : '') + (r.power ? ' · ' + r.power : '') + ' → ' + what);
   });
   return L.join('\n') + '\n';
 }

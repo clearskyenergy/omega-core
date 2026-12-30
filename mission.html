@@ -473,6 +473,9 @@ details.sSet summary{cursor:pointer;font-family:var(--mono);font-size:10px;lette
    the live counter — "2 ON THE BOOK", "211 NODES · 149 LINKS" — ran underneath
    them and you could read neither. */
 .panel > .ptitle{padding-right:62px}
+/* A bar that stands in for a panel's title row (the Whiteboard, the terminal) keeps the same room: its count
+   and its last button sat under the two corner controls whenever the pointer was over the panel. */
+.panel > .boardBar{padding-right:62px}
 .panel > .zoomBtn{position:absolute;top:6px;right:6px;z-index:3;opacity:0;
   font-size:10px;line-height:1;padding:4px 6px;min-height:0;border-radius:4px;
   transition:opacity .14s}
@@ -492,18 +495,30 @@ details.sSet summary{cursor:pointer;font-family:var(--mono);font-size:10px;lette
 /* ── the index ───────────────────────────────────────────────────────────
    Everywhere you can go, on one screen, filtered by typing. */
 .ixWrap{display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
-.ixGroup{grid-column:1/-1;font-family:var(--mono);font-size:9px;letter-spacing:2px;
-          color:var(--glow-cyan);margin:12px 0 2px;opacity:.8}
+.ixGroup{grid-column:1/-1;font-family:var(--mono);font-size:10px;letter-spacing:2px;line-height:1.4;
+          color:var(--glow-cyan);margin:14px 0 0;opacity:.85}
 .ixGroup:first-child{margin-top:0}
-.ixGrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+.ixGrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
         overflow-y:auto;min-height:0;padding-right:4px;align-content:start}
+/* A card is a LINK, never a <button>: Chrome sizes a stretched grid row from a
+   button's min-height, not from what the button holds, so Comfort's 36px floor
+   for buttons cut all 102 cards to 36px and their words ran out over the next
+   row and the headings (2026-12-29, "this is a little sloppy still"). A link
+   is sized by its content, opens inside the app on a click and in a tab of its
+   own on a ⌘-click, and both lines are held to two rows with the rest in the
+   tooltip. */
 .ixCard{background:var(--panel);border:1px solid rgba(0,243,255,.18);border-radius:7px;
-        padding:11px 12px;cursor:pointer;display:flex;flex-direction:column;gap:5px;
-        text-align:left;min-height:64px;transition:border-color .14s,transform .14s}
+        padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;
+        text-align:left;min-height:62px;min-width:0;box-sizing:border-box;color:inherit;text-decoration:none;
+        transition:border-color .14s,transform .14s}
 .ixCard:hover{border-color:var(--glow-cyan);transform:translateY(-1px)}
+.ixCard .ixn,.ixCard .ixv{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .ixCard .ixn{font-size:13px;color:var(--ink);line-height:1.3}
 .ixCard .ixk{font-family:var(--mono);font-size:8.5px;letter-spacing:1.5px;color:var(--dim)}
-.ixCard .ixv{font-family:var(--mono);font-size:10px;color:var(--glow-cyan);margin-top:auto}
+.ixCard .ixv{font-family:var(--mono);font-size:10px;line-height:1.4;color:var(--glow-cyan);margin-top:auto}
+:root[data-reading="calm"] .ixCard .ixn{font:500 14px/1.3 var(--ui)}
+:root[data-reading="calm"] .ixCard .ixv{font:12px/1.4 var(--ui);color:var(--dim)}
+:root[data-reading="calm"] .ixGroup{font:600 12px/1.4 var(--ui);letter-spacing:.8px;text-transform:uppercase}
 .ixHead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ixHead .brainQ{flex:1;min-width:160px}
 .ixChip{font-family:var(--mono);font-size:9.5px;letter-spacing:1.2px;padding:5px 10px;
@@ -511,6 +526,8 @@ details.sSet summary{cursor:pointer;font-family:var(--mono);font-size:10px;lette
 .ixChip.on{border-color:var(--glow-cyan);color:var(--glow-cyan);background:rgba(0,243,255,.08)}
 
 .addBar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:0 0 10px}
+.lineNote{font:13px/1.5 system-ui;color:#a9bccd;padding:2px 2px 10px;overflow-wrap:anywhere}
+.triBar .triArch{margin-left:auto}
 .addBar .brainQ{flex:1;min-width:190px}
 .urgPick{display:flex;gap:5px}
 
@@ -1233,6 +1250,17 @@ body.arranging .scroll{pointer-events:none}
   .navGroup.shut .navItem:not(.on){display:none}
   .navGroup.shut .navHead .pill:not(:empty){display:inline-block}
   #nav .navGroup .navItem{padding-top:5px;padding-bottom:5px;min-height:0;line-height:1.35}
+  /* A LAPTOP'S HEIGHT. The day and the business open must both fit, with every other heading in sight. Workspace
+     and Money made the rail 24 screens and took it 66px past its foot in an 830px window, so under 860px the
+     rows give a little (26px is still a row to click). A window shorter than that, or Comfort's larger words,
+     folds a group instead (the rail's own rule, run at load and when the window changes): nothing is cut off. */
+  @media(max-height:860px){
+    #nav{gap:1px}
+    #nav>.navItem{padding-top:5px;padding-bottom:5px;min-height:0;line-height:1.35}
+    .navGroup{margin-top:0}
+    #nav .navGroup .navItem{padding-top:3.5px;padding-bottom:3.5px}
+    #nav .navHead{padding-top:3px;padding-bottom:3px}
+  }
   /* the voice block gives its height back to the screens: its heading is the state line beside it */
   .railFoot>.ptitle{display:none}
   .railFoot{padding-top:8px}
@@ -1864,7 +1892,7 @@ body.officeReading::before{display:none!important}
 .floorEyebrow{font:600 10px/1.5 var(--mono);letter-spacing:2px;color:#89b8cc}
 .floorHeader h3{font:500 22px/1.3 var(--ui);letter-spacing:-.5px;margin:7px 0 0}
 .floorCount{font:500 12px/1.5 var(--ui);color:#c4dce8;border:1px solid #39566a;background:#172c3d;padding:7px 11px;border-radius:20px;white-space:nowrap}
-.floorPanel #officeFloor{height:auto;min-height:0;aspect-ratio:1217/696;background:radial-gradient(ellipse at 50% 40%,#24576a45,transparent 66%);padding:14px 0 0;box-sizing:border-box;overflow:visible}
+.floorPanel #officeFloor{height:auto;min-height:0;aspect-ratio:1388/782;background:radial-gradient(ellipse at 50% 40%,#24576a45,transparent 66%);padding:14px 0 0;box-sizing:border-box;overflow:visible}
 #officeFloor .slab{fill:url(#officeSlab);stroke:#3b6075;stroke-width:1.2}
 #officeFloor .slabEdge{fill:#091626;stroke:#244557;stroke-width:1}
 #officeFloor .tile{stroke:#7495ad;stroke-opacity:.09;stroke-width:.8}
@@ -1926,7 +1954,7 @@ body.officeReading::before{display:none!important}
 .floorScroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
 .officeSideHead{flex:none;font:600 11px/1.5 var(--ui);letter-spacing:1.6px;text-transform:uppercase;color:#93a8ba;padding:2px 66px 6px 8px;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .floorSwipe{display:none}
-@media(max-width:620px){.floorPanel #officeFloor{width:760px;max-width:none}.floorPanel .floorHeader{padding-top:34px}.floorSwipe{display:inline}}
+@media(max-width:620px){.floorPanel #officeFloor{width:866px;max-width:none}.floorPanel .floorHeader{padding-top:34px}.floorSwipe{display:inline}}
 #officeFloor .laneBand{fill:var(--department);fill-opacity:.055;stroke:var(--department);stroke-opacity:.3;stroke-width:1;stroke-dasharray:5 5}
 #officeFloor .laneTag{fill:var(--department);fill-opacity:.92;font:700 19px var(--ui);letter-spacing:4px}
 #officeFloor .deskSign{cursor:pointer}
@@ -1962,6 +1990,11 @@ body.officeReading::before{display:none!important}
 @media(max-width:620px){.officeBoard{padding:8px 12px 0}.officeBoardHead{padding:12px 16px 0}}
 /* ── Landman: site host leases. A fixed table and wrapped words, so no cell ever runs into the next. ── */
 .view[data-view="land"]{overflow-y:auto;overflow-x:hidden}
+/* Clients scrolls as one page: with the road map's income lines the book is
+   longer, and a panel squeezed to its title (or pushed under the Ask bar) is
+   worse than a scroll. Each list keeps a ceiling of its own. */
+.view[data-view="clients"]{overflow-y:auto;overflow-x:hidden}
+.view[data-view="clients"] .panel>.scroll{max-height:min(48vh,440px)}
 .landWrap{display:flex;flex-direction:column;gap:14px;font:14px/1.5 system-ui;color:#dbe7f2;padding:4px 4px 28px;min-width:0}
 .landHead{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
 .landHead h2{font:500 30px system-ui;letter-spacing:-.8px;margin:0;color:#f4f8fc}
@@ -2111,6 +2144,103 @@ body.officeReading::before{display:none!important}
 }
 
 
+/* ── WORKSPACE: the screen that is its own computer. A company, its places,
+   and the pages open as tabs inside this app. Every place is a LINK (a ⌘-click
+   still opens a browser tab) on one line with an ellipsis, so nothing wraps
+   into its neighbour; the stage is the one thing that takes the spare height. ── */
+.view[data-view="workspace"] .panel{display:flex;flex-direction:column;min-height:0}
+.wsBar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;min-width:0}
+.wsCos{display:flex;gap:4px;background:#0a142180;padding:4px;border-radius:10px;flex-wrap:wrap;max-width:100%}
+.wsCos button{font:500 13px system-ui;letter-spacing:0;text-transform:none;border:1px solid transparent;border-radius:7px;background:transparent;color:#b6c8d9;padding:7px 12px;cursor:pointer;min-height:34px;white-space:nowrap}
+.wsCos button[aria-pressed="true"]{background:#294557;color:#effaff;border-color:#4c7082}
+.wsCos button .st{font-size:11px;color:#f0c487;margin-left:6px}
+.wsGoal{margin-left:auto;font:13px/1.4 system-ui;color:#dbe8f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:100%}
+[data-goal] b{color:#a8e9c2;font-weight:600}
+[data-goal].late b{color:#f3b0b6}
+.landGoal{margin-top:4px;color:#dbe8f7}
+.wsStrip{display:flex;align-items:flex-end;gap:8px;min-width:0;border-bottom:1px solid #2a4155}
+.wsTabs{display:flex;gap:4px;align-items:flex-end;overflow-x:auto;overflow-y:hidden;min-width:0;flex:1;scrollbar-width:thin}
+.wsTab{display:flex;align-items:center;gap:4px;flex:none;max-width:210px;min-width:0;font:500 13px/1 system-ui;color:#b6c8d9;background:#0c1a29;border:1px solid #2a4155;border-bottom:0;border-radius:8px 8px 0 0;padding:0 4px 0 11px;height:34px;box-sizing:border-box;cursor:pointer;user-select:none}
+.wsTab.on{background:#1d3446;color:#effaff;border-color:#4c7082}
+.wsTab .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;line-height:1.5}
+.wsTab.home{padding-right:11px}
+.wsTab .x{flex:none;font:15px/1 system-ui;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:5px;background:transparent;color:#8ea4b7;cursor:pointer;letter-spacing:0}
+.wsTab .x:hover{background:#2a4155;color:#fff}
+.wsTools{display:flex;gap:6px;align-items:center;flex:none;padding:0 0 5px}
+.wsTools button{font:500 12.5px/1 system-ui;letter-spacing:0;text-transform:none;border:1px solid #3a556a;border-radius:6px;background:#12263a;color:#dcebf5;padding:0 10px;height:28px;min-height:0;cursor:pointer;white-space:nowrap}
+.wsTools button:disabled{opacity:.45;cursor:default}
+.wsStage{position:relative;flex:1;min-height:240px;border:1px solid #2a4155;border-top:0;border-radius:0 0 10px 10px;background:#0a1420;overflow:hidden}
+.wsFrame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0a1420}
+.wsFrame[hidden],.wsHome[hidden]{display:none}
+.wsHome{position:absolute;inset:0;overflow-y:auto;padding:14px;box-sizing:border-box}
+.wsLine{font:13px/1.55 system-ui;color:#a9bccd;margin:0 0 10px;overflow-wrap:anywhere}
+.wsLine.warn{color:#f0c487}
+.wsFacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.wsGroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start}
+.wsGroup{border:1px solid #2a4155;border-radius:10px;background:#0c1a29;padding:10px 8px 8px;min-width:0}
+.wsGroup h4{font:600 12px/1.3 system-ui;letter-spacing:.7px;text-transform:uppercase;color:#8acbdc;margin:0 4px 6px}
+.wsGroup .none{font:13px/1.5 system-ui;color:#8ea4b7;margin:0 4px 4px}
+.wsRow{display:flex;align-items:center;gap:2px;min-width:0}
+.wsPlace{display:flex;align-items:center;gap:8px;flex:1;min-width:0;box-sizing:border-box;text-decoration:none;color:#e8eef5;font:500 14px/1.3 system-ui;padding:5px 8px;border-radius:7px;min-height:36px;cursor:pointer}
+.wsPlace:hover,.wsPlace:focus-visible{background:#17293a}
+.wsPlace .n{flex:1;min-width:0;font:inherit;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.wsPlace .w{flex:none;font:11.5px/1 system-ui;color:#8ea4b7;white-space:nowrap}
+.wsRow .rm{flex:none;font:12px/1 system-ui;letter-spacing:0;text-transform:none;height:28px;min-height:0;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:#8ea4b7;cursor:pointer;white-space:nowrap}
+.wsRow .rm:hover,.wsRow .rm.ask{border-color:#6b3a41;color:#f3b0b6}
+.wsAdd{margin:14px 0 0;border-top:1px solid #22384b;padding-top:12px}
+.wsRoad h4{font:600 11px/1.4 system-ui;letter-spacing:1.2px;text-transform:uppercase;color:#8ea4b7;margin:0 0 8px}
+.wsRoad .landRow{gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.wsRoad .landRow .wsLine{margin:0}
+.wsRoad .landRow select{min-width:0;max-width:100%}
+.wsRoad .landForm label.wide{grid-column:1/-1}
+/* The road map's fold: what is off it, counted, one button away. A line of
+   words and its buttons; it wraps before it ever runs under anything. */
+.rmFold{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin:6px 0 10px;padding:8px 10px;border:1px solid #2a4155;border-radius:9px;background:#0c1a29;min-width:0}
+.rmFold .t{flex:1 1 260px;min-width:0;font:13px/1.5 system-ui;color:#c5d3e0;overflow-wrap:anywhere}
+.rmFold .t+.landBtn~.t{flex:1 1 100%}
+.rmFold .landBtn{min-height:32px;padding:5px 11px}
+.rmFold .landMsg{flex:1 1 100%}
+/* Sales under the road map: the partners first; the platform's own board is one button away */
+.salesWrap.rmOnly #salesTiles,.salesWrap.rmOnly .salesGrid>.col:not(:first-child),.salesWrap.rmOnly .salesGrid>.col:first-child>.panel:not(:first-child){display:none}
+.salesWrap.rmOnly .salesGrid{grid-template-columns:minmax(0,1fr);min-height:240px}
+/* Sales scrolls as one page: at a laptop's height the grid under the pipeline was squeezed to its titles */
+.salesWrap{overflow-y:auto;overflow-x:hidden}
+.salesGrid{min-height:min(480px,64vh)}
+#salesRoad .panel{container-type:inline-size}
+#salesRoad .rmFold{margin:10px 0 0}
+/* MONEY. One scroller; tiles that wrap; tables that become cards when narrow. */
+.view[data-view="money"] .panel{display:flex;flex-direction:column;min-height:0}
+.moneyWrap{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;container-type:inline-size;padding-right:4px}
+.moneyBody{min-width:0}
+.moneyTiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:14px 0 4px}
+.moneyTile{border:1px solid #2a4155;border-radius:10px;background:#0c1a29;padding:10px 12px;min-width:0}
+.moneyTile .t{font:600 10.5px/1.35 system-ui;letter-spacing:1px;text-transform:uppercase;color:#8ea4b7;overflow-wrap:anywhere}
+.moneyTile .v{font:600 22px/1.25 system-ui;color:#f1f7fc;margin:4px 0 2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.moneyTile .s{font:12.5px/1.45 system-ui;color:#a9bccd;overflow-wrap:anywhere}
+.moneyTile.good .v{color:#a8e9c2}.moneyTile.warnT .v{color:#f3cf93}.moneyTile.alarm .v{color:#f3b0b6}
+.moneyWatch{display:flex;gap:10px;align-items:flex-start;margin:6px 0;min-width:0}
+.moneyWatch .landChip{flex:none;min-width:44px;text-align:center}
+.moneyWatch .t{flex:1;min-width:0;font:13.5px/1.5 system-ui;color:#e6eef6;overflow-wrap:anywhere}
+.moneyAdd{margin:12px 0 0;border:1px solid #24394c;border-radius:9px;padding:0 12px;background:#0a1624}
+.moneyAdd summary{font:500 13px/1.4 system-ui;color:#b7e5ed;cursor:pointer;padding:9px 0;list-style-position:inside}
+.moneyAdd[open]{padding-bottom:10px}
+.moneyAdd .landForm{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end;margin-top:4px}
+.moneyBody .landTable input{box-sizing:border-box;width:100%;min-width:0;font:13px/1.4 system-ui;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:6px;padding:6px 8px;min-height:32px}
+.moneyBody .landRow select,.moneyBody .landRow input[type="month"]{min-height:34px}
+.moneyBody tr.moneyTotal td{border-top:2px solid #3a556a;font-weight:600;background:#0f2030}
+.moneyRep{margin-top:10px}
+.moneyFrame{display:block;width:100%;height:min(70vh,860px);border:1px solid #2a4155;border-radius:9px;background:#fff}
+@container (max-width:760px){
+  .moneyBody .landTable,.moneyBody .landTable tbody,.moneyBody .landTable tr,.moneyBody .landTable td{display:block;width:auto}
+  .moneyBody .landTable colgroup,.moneyBody .landTable thead{display:none}
+  .moneyBody .landTable tr{border:1px solid #24394c;border-radius:9px;margin:0 0 8px;padding:4px 2px;background:#0c1a29}
+  .moneyBody .landTable td{border:0;padding:4px 10px;text-align:left}
+  .moneyBody .landTable td.landNum{text-align:left}
+  .moneyBody .landTable td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font:600 10px/1.3 system-ui;letter-spacing:1px;text-transform:uppercase;color:#8ea4b7;margin-bottom:1px}
+}
+.wsAdd .landForm{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+@media(max-width:900px){.wsAdd .landForm{grid-template-columns:1fr}.wsGoal{margin-left:0;white-space:normal}.wsTools button .lg{display:none}}
+
 /* ── the command palette (⌘K): one box to go anywhere, open a desk, hand a
    desk a task or ask Jarvis. Over the page, never in its flow. ── */
 #pal{position:fixed;inset:0;z-index:9990;display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;background:rgba(2,8,19,.72);backdrop-filter:blur(3px)}
@@ -2162,6 +2292,7 @@ body.officeReading::before{display:none!important}
          every screen shows. The screen you are on shows even in a folded group. -->
     <nav id="nav">
       <button class="navItem on" data-view="command">◧  Command Center</button>
+      <button class="navItem" data-view="workspace">◰  Workspace<span class="pill" id="nWs"></span></button>
       <div class="navGroup" data-group="today">
         <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Today<span class="pill"></span></button>
         <button class="navItem" data-view="tasks">▤  Tasks<span class="pill" id="nTasks"></span></button>
@@ -2173,6 +2304,7 @@ body.officeReading::before{display:none!important}
       <div class="navGroup" data-group="business">
         <button class="navHead" type="button" aria-expanded="true"><span class="navCaret" aria-hidden="true"></span>Business<span class="pill"></span></button>
         <button class="navItem" data-view="clients">◈  Clients<span class="pill" id="nClients"></span></button>
+        <button class="navItem" data-view="money">¤  Money<span class="pill" id="nMoney"></span></button>
         <button class="navItem" data-view="sales">◆  Sales<span class="pill" id="nSales"></span></button>
         <button class="navItem" data-view="land">⌖  Landman<span class="pill" id="nLand"></span></button>
         <button class="navItem" data-view="proposals">➤  Proposals<span class="pill" id="nProp"></span></button>
@@ -2360,14 +2492,26 @@ body.officeReading::before{display:none!important}
       <div class="panel" data-widget="bookTotals" style="flex:none">
         <div class="ptitle">The book<span class="live" id="bookAt"></span></div>
         <div id="bookTotals"></div>
+        <div class="landNote" id="bookNote" hidden style="margin:8px 0 0"></div>
       </div>
-      <div class="panel" data-widget="clients" style="flex:1;min-height:0">
+      <div class="panel" data-widget="clients" style="flex:1 0 auto;min-height:150px">
         <div class="ptitle">Organisations on the portal</div>
         <div id="clients" class="scroll"></div>
       </div>
-      <div class="panel" data-widget="finance" style="flex:none;max-height:34%">
+      <div class="panel" data-widget="finance" style="flex:none">
         <div class="ptitle">Financing &amp; deals</div>
         <div id="finance" class="scroll"></div>
+      </div>
+    </section>
+
+    <!-- ========== MONEY ==========
+         The money book, kept on the Mac and read by Ada. Income lines, the
+         P&L for the business, for him and for both, the budget, the bills
+         and what is saved. The page works out no figure of its own. -->
+    <section class="view" data-view="money">
+      <div class="panel" data-widget="money" style="flex:1;min-height:0">
+        <div class="ptitle">Money<span class="live" id="moneyN"></span></div>
+        <div class="moneyWrap scroll" id="moneyWrap"></div>
       </div>
     </section>
 
@@ -2421,7 +2565,7 @@ body.officeReading::before{display:none!important}
         </div>
         <div class="panel" data-widget="tradeCity" style="flex:1;min-height:0;padding:0;overflow:hidden;position:relative">
           <iframe id="tcFrame" title="Trading City" style="display:none"></iframe>
-          <div id="tcDark" class="scroll" style="padding:18px"></div>
+          <div id="tcDark" class="scroll" style="padding:44px 18px 18px"></div>
         </div>
       </div>
     </section>
@@ -2531,6 +2675,22 @@ body.officeReading::before{display:none!important}
           <button id="termPop" title="Open it in its own window">POP OUT</button>
         </div>
         <div id="termHost" style="position:absolute;inset:38px 0 0 0"></div>
+      </div>
+    </section>
+
+    <!-- ========== WORKSPACE ========== -->
+    <section class="view" data-view="workspace">
+      <div class="panel" data-widget="workspace" style="flex:1;min-height:0">
+        <div class="ptitle">Workspace<span class="live" id="wsN"></span></div>
+        <div class="wsBar">
+          <div class="wsCos" id="wsCos" role="group" aria-label="Company"></div>
+          <div class="wsGoal" id="wsGoal" data-goal hidden></div>
+        </div>
+        <div class="wsStrip">
+          <div class="wsTabs" id="wsTabs" role="tablist" aria-label="Open pages"></div>
+          <div class="wsTools" id="wsTools"></div>
+        </div>
+        <div class="wsStage" id="wsStage"><div class="wsHome" id="wsHome"></div></div>
       </div>
     </section>
 
@@ -2665,6 +2825,7 @@ body.officeReading::before{display:none!important}
     <section class="view" data-view="sales">
       <div class="salesWrap">
         <div class="logicNote" id="salesNote">Reading the sales board…</div>
+        <div id="salesRoad" hidden></div>
         <div class="tileRow" id="salesTiles"></div>
         <div class="panel" style="flex:none;max-height:48vh;overflow:auto">
           <div class="ptitle">Sales pipeline · people, AI agents &amp; referrals</div>
@@ -2783,7 +2944,7 @@ body.officeReading::before{display:none!important}
             <div class="floorHeader"><div><span class="floorEyebrow">JARVIS / WORKSPACE</span><h3>Your team, in one place.</h3></div><span id="floorRunCount" class="floorCount"></span></div>
             <div class="officeBoardHead" id="officeBoardHead"></div>
             <div id="officeBoard" class="officeBoard" aria-label="The board: four seats, and the desks that report to each"></div>
-            <div class="floorScroll"><svg id="officeFloor" viewBox="-4 -4 1217 696" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The office floor: one pod a desk, a row a lane of the board. Click a desk to open it."></svg></div>
+            <div class="floorScroll"><svg id="officeFloor" viewBox="-4 -4 1388 782" preserveAspectRatio="xMidYMid meet" role="group" aria-label="The office floor: one pod a desk, a row a lane of the board. Click a desk to open it."></svg></div>
             <div id="officeDepartmentDock" class="officeDepartmentDock" aria-label="Office departments"></div>
             <div class="floorLegend"><span><i style="background:var(--good)"></i>ran on schedule</span><span><i style="background:var(--warn)"></i>overdue</span><span><i style="background:var(--dim)"></i>never ran</span><span class="floorLegendHint"><span class="floorSwipe">Swipe the floor sideways to see every desk. </span>Select a department to step inside ↗</span></div>
           </div>
@@ -2811,6 +2972,7 @@ body.officeReading::before{display:none!important}
           <div class="acts"><button class="landBtn" id="landRefresh" type="button">Refresh</button><button class="landBtn" id="landScreen" type="button" disabled>Run the screen again</button><button class="landBtn go" id="landTask" type="button">Hand Cole a task</button></div>
         </div>
         <div class="landTabs landWho" id="landWho" aria-label="Whose sites" hidden></div>
+        <div class="landTabs landWho" id="landSrc" aria-label="Where the sites come from" hidden></div>
         <div class="landNote" id="landNote">Reading the land book…</div>
         <div class="landLadder" id="landLadder" aria-label="The lease ladder: one stage a parcel"></div>
         <div class="landGrid">
@@ -4944,7 +5106,7 @@ let lastStatus={};
 async function load(){
   const u=auth.currentUser; if(!u) return;
   const badge=el('badge');
-  probeBrain().then(relayReminders).then(relayDrafts).catch(()=>{});
+  probeBrain().then(relayReminders).then(relayDrafts).catch(()=>{}).then(()=>loadRoadmap(false)).catch(()=>{});
   try{
     const tok=await u.getIdToken();
     const res=await fetch(ENDPOINT,{headers:{Authorization:'Bearer '+tok}});
@@ -6472,6 +6634,9 @@ const VIEW_WORDS = {
   messages: ['messages','my messages','the messages','texts','my texts','text messages','imessage','imessages'],
   sessions: ['sessions','my sessions','coding sessions','the sessions','agents','coding agents'],
   proposals: ['proposals','my proposals','the proposals','suggestions','what should i do','what do you propose'],
+  workspace: ['workspace','the workspace','my workspace','workspaces','my computer','the computer'],
+  money:    ['money','my money','the money','finances','my finances','the budget','my budget','bills','my bills','p and l','p&l','profit and loss'],
+  land:     ['landman','the landman','land','land desk','leases','site host agreements'],
   index:    ['index','the index'],
   brain:    ['brain','the brain','brain graph','graph'],
   people:   ['people','contacts','the people'],
@@ -6499,7 +6664,7 @@ function viewCommand(said){
       if (s === w) {
         /* A bare single word navigates only if it is unmistakably a place.
            "work" or "mail" alone is ambiguous enough that it needs the verb. */
-        const weak = ['work','mail','email','emails','core','main','graph','home','settings','accounts'];
+        const weak = ['work','mail','email','emails','core','main','graph','home','settings','accounts','land','leases','money','bills','finances'];
         if (!hadVerb && weak.includes(s)) return null;
         return view;
       }
@@ -7033,6 +7198,8 @@ function showView(name){
   if(name==='sales'){ wireSales(); loadSales(false); }
   if(name==='office'){ loadOffice(false); }
   if(name==='land'){ loadLand(false); }
+  if(name==='workspace'){ loadWorkspace(); }
+  if(name==='money'){ loadMoney(false); }
   if(name==='system'){ loadAIProvider(); }
   if(name==='brain'){ bpoke(); loadBrainInventory(); loadBrainEvidence(); loadBrain().catch(e=>{el('brainHint').textContent='Relationship graph unavailable: '+e.message;}); }
   if(name==='index'){ loadIndex(); }
@@ -7078,6 +7245,28 @@ function showView(name){
   paint(); sums();
   const nav=document.getElementById('nav');
   if(nav && window.MutationObserver) new MutationObserver(sums).observe(nav,{subtree:true,childList:true,characterData:true});
+  /* NOTHING IS CUT OFF, when the page opens and when the window or the reading size changes too: the rule a
+     click follows. A rail whose open groups run past its foot (Comfort's larger words in a laptop window) folds
+     groups from the foot up, the one you are in last, until every heading is on screen. Only a choice you make
+     is written down, so a taller window next time opens as you left it. Never on a click: the click's own rule
+     keeps the group you just opened. */
+  function fit(){ if(!nav||!window.matchMedia||!window.matchMedia('(min-width:1281px)').matches) return;
+    const on=nav.querySelector('.navItem.on'), mine=on&&on.closest('.navGroup');
+    const open=groups.filter(x=>!shut.includes(x.dataset.group)).reverse().sort((a,b)=>(a===mine)-(b===mine));
+    let folded=false;
+    while(nav.scrollHeight>nav.clientHeight+1 && open.length){ shut=shut.concat(open.shift().dataset.group); folded=true; paint(); }
+    if(folded) nav.scrollTop=0; }
+  let fitT=null; const fitSoon=()=>{ clearTimeout(fitT); fitT=setTimeout(fit,120); };
+  /* only when the window really changed size: the deck sends a resize of its own to have the column measured
+     again, and that must not fold a group the person has just opened in a window too short for any */
+  let winW=window.innerWidth, winH=window.innerHeight;
+  requestAnimationFrame(fit); window.addEventListener('load',fit);
+  window.addEventListener('resize',()=>{ if(window.innerWidth===winW&&window.innerHeight===winH) return; winW=window.innerWidth; winH=window.innerHeight; fitSoon(); });
+  /* the rail has no height until the sign-in has answered and the app is drawn, and that is when it is first
+     measured: its own box, watched, says so (and says when the window's height changes it) */
+  if(nav&&window.ResizeObserver) new ResizeObserver(fitSoon).observe(nav);
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fit).catch(()=>{});
+  if(window.MutationObserver) new MutationObserver(fitSoon).observe(document.documentElement,{attributes:true,attributeFilter:['data-reading']});
 
   const strip=document.querySelector('.deckTabs[data-deck="left"]'); if(!strip) return;
   const tabs=[...strip.querySelectorAll('button[data-tab]')];
@@ -7350,15 +7539,16 @@ function renderNeeds(s){
   const out=[];
   /* The draft rides on the row (4th slot) so a click can open it — only when
      it has an id, because a row that opens nothing must not offer to. */
-  (s.draftList||[]).forEach(d=>{ if(!d.to) out.push(['warn', d.subject||'(no subject)', 'needs a recipient', d.id?d:null]); });
+  (s.draftList||[]).forEach(d=>{ if(!d.to && (!rmOn()||rmDraftOn({label:d.subject,to:d.to}))) out.push(['warn', d.subject||'(no subject)', 'needs a recipient', d.id?d:null]); });
   (s.todos||[]).forEach(t=>{ if(t.status==='blocked') out.push(['bad', t.title||'(untitled)', 'blocked']); });
   if((s.counts||{}).queued) out.push(['info', (s.counts.queued)+' meetings waiting to be analysed','queued']);
   /* The sales board's two things only he can do: approve a signup (on the
      console) and answer a demo request a business day old. 5th slot: where
      the click goes. */
   if(salesData){
-    ((salesData.approvals||{}).pending||[]).forEach(p=>out.push(['warn','Approve '+(p.name||p.orgId), (p.waitingDays>=1?Math.round(p.waitingDays)+'d':'new')+' · signup', null, ()=>showView('sales')]));
-    ((salesData.inbound||{}).unanswered||[]).filter(u=>u.businessDays>=1).forEach(u=>out.push(['warn','Answer '+(u.name||u.email), 'demo request', null, ()=>showView('sales')]));
+    const offMap=(text,addr)=>rmOn()&&rmOf(text,salesAddr(addr))==='off';
+    ((salesData.approvals||{}).pending||[]).filter(p=>!offMap(p.name,p.orgId)).forEach(p=>out.push(['warn','Approve '+(p.name||p.orgId), (p.waitingDays>=1?Math.round(p.waitingDays)+'d':'new')+' · signup', null, ()=>showView('sales')]));
+    ((salesData.inbound||{}).unanswered||[]).filter(u=>u.businessDays>=1&&!offMap(u.name,u.email)).forEach(u=>out.push(['warn','Answer '+(u.name||u.email), 'demo request', null, ()=>showView('sales')]));
   }
 
   /* A draft row is not clamped: its click means "open", not "expand". */
@@ -7497,9 +7687,9 @@ function renderTasks(){
   const host=el('todos'); if(!host) return;
   host.textContent='';
 
-  const archiveButton=document.createElement('button'); archiveButton.textContent='ARCHIVE';
-  archiveButton.addEventListener('click',showTaskArchive); host.appendChild(archiveButton);
-  const policy=document.createElement('div'); policy.className='note'; policy.textContent='Tasks with no activity for 14 days move to Archive. High-priority tasks stay active.'; host.appendChild(policy);
+  /* `.note` is the whiteboard's sticky note (absolute, 190 px wide, dark ink):
+     a line of words given that class became a ghost box over the chips, and
+     "backlog is empty" could not be read. A plain line is `.lineNote`. */
   const hidden=triaged.filter(r=>r.noise||r.dupeOf).length;
   const bar=document.createElement('div'); bar.className='triBar';
   const mkChip=(label,on,fn)=>{
@@ -7510,7 +7700,18 @@ function renderTasks(){
   mkChip('AS RANKED',   sortMode!=='priority', ()=>{ sortMode='rank'; renderTasks(); });
   mkChip(hideNoise ? ('HIDING '+hidden) : ('SHOWING ALL '+triaged.length), !hideNoise,
          ()=>{ hideNoise=!hideNoise; renderTasks(); });
+  const arch=mkChip('ARCHIVE', false, showTaskArchive); arch.classList.add('triArch'); arch.id='taskArchiveGo'; arch.setAttribute('role','button'); arch.tabIndex=0;
+  arch.title='What the 14-day rule moved off this list';
+  arch.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); showTaskArchive(); } });
   host.appendChild(bar);
+  const policy=document.createElement('div'); policy.className='lineNote'; policy.textContent='Tasks with no activity for 14 days move to Archive. High-priority tasks stay active.'; host.appendChild(policy);
+  /* The road map (2026-12-29): what names a
+     partner shows, and so does what he asked for himself since its date. The
+     rest is one button away and counted; nothing is changed until he presses
+     Dismiss, and that sets a status, never deletes. */
+  const allRows=visibleTasks(), offRows=roadmap?allRows.filter(r=>!rmTaskOn(r)):[];
+  rmFoldInto(host,{kind:'backlog',noun:'task',off:offRows.map(r=>r.t),sweep:{label:'Dismiss them',verb:'drop',done:'dismissed',
+    words:'They leave this list and stop counting. Each one stays on record in the brain; this screen has no button that brings a dismissed task back.'}});
 
   /* Put something on the list by hand. The twin fills this from meetings;
      until now nothing let HIM add to it, so a thing that came up in a corridor
@@ -7553,9 +7754,9 @@ function renderTasks(){
   addBar.appendChild(go);
   host.appendChild(addBar);
 
-  const v=visibleTasks();
-  if(!v.length){ const d=document.createElement('div'); d.className='note';
-    d.textContent='backlog is empty'; host.appendChild(d); return; }
+  const v=rmOn()?allRows.filter(rmTaskOn):allRows;
+  if(!v.length){ const d=document.createElement('div'); d.className='lineNote';
+    d.textContent=allRows.length?'Nothing on the list names a road-map partner.':'backlog is empty'; host.appendChild(d); return; }
 
   v.forEach(r=>{
     const row=document.createElement('div'); row.className='row';
@@ -7571,6 +7772,7 @@ function renderTasks(){
        stop believing. */
     const bits=r.why.slice(0,3);
     if(r.dupes) bits.push('+'+r.dupes+' like it');
+    const moves=roadmap?rmTaskKey(r):null; if(moves&&moves!=='off') bits.unshift(rmName(moves));
     meta.textContent=bits.join(' · ');
 
     const size=document.createElement('span'); size.className='v';
@@ -8325,7 +8527,7 @@ function renderPlan(evts){
   placed.sort((x,y)=>x.at-y.at);
 
   if(!placed.length){
-    const d=document.createElement('div'); d.className='note';
+    const d=document.createElement('div'); d.className='lineNote';
     d.textContent='The day is full. Nothing fits without moving something, and moving it is your call.';
     host.appendChild(d); return;
   }
@@ -8417,7 +8619,9 @@ function renderOutbox(){
 
   const orgNames=clientOrgs();
 
-  const rows=outboxAll.map(d=>{
+  /* the road map: a draft to a partner's own address, or one that names a partner, shows; the rest is counted and one button away */
+  const offDrafts=roadmap?outboxAll.filter(d=>!rmDraftOn(d)):[];
+  const rows=(rmOn()?outboxAll.filter(rmDraftOn):outboxAll).map(d=>{
     const t=draftTriage(d,orgNames);
     const recipients=String(d.to||'').split(/[,;]/).map(a=>a.trim());
     const validRecipients=recipients.length>0 && recipients.every(a=>/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(a));
@@ -8446,12 +8650,14 @@ function renderOutbox(){
   if(folded) { const f=document.createElement('span'); f.className='triWhy';
     f.style.marginLeft='4px'; f.textContent=folded+' folded as duplicates'; bar.appendChild(f); }
   host.appendChild(bar);
+  rmFoldInto(host,{kind:'draft',noun:'draft',off:offDrafts,sweep:{label:'Park them',verb:'park',done:'parked',
+    words:'A parked draft leaves the Outbox and is never sent. Each one stays on record in the brain; this screen has no button that brings one back.'}});
 
   const show = outFilter==='ready' ? ready : outFilter==='stuck' ? stuck
              : ready.concat(stuck);
   if(!show.length){
-    const d=document.createElement('div'); d.className='note';
-    d.textContent='nothing waiting'; host.appendChild(d); return;
+    const d=document.createElement('div'); d.className='lineNote';
+    d.textContent=(rmOn()&&offDrafts.length)?'No draft waiting is to, or about, a road-map partner.':'nothing waiting'; host.appendChild(d); return;
   }
 
   /* The number on the row is the number he SAYS. It has to match what is on
@@ -8793,16 +8999,23 @@ function taskButtons(id, row, titleEl){
 
 function renderOverview(s){
   const c=s.counts||{};
-  rows(el('overview'), [
-    ['ON YOUR PLATE', num(c.backlog), (c.backlog||0)>100?'warn':'cy'],
-    ['WAITING TO GO OUT', num(c.drafts)],
+  /* Under the road map the plate is what moves a partner: the count the Tasks and Outbox screens show, with the twin's whole count beside it. */
+  let plate=num(c.backlog), plateCls=(c.backlog||0)>100?'warn':'cy', out=num(c.drafts);
+  if(rmOn()){
+    try{ const on=triaged.filter(r=>!(r.noise||r.dupeOf)&&rmTaskOn(r)).length; plate=on+' on the road map · '+num(c.backlog)+' in all'; plateCls='cy'; }catch(_){ }
+    try{ out=outboxAll.filter(rmDraftOn).length+' on the road map · '+num(c.drafts)+' in all'; }catch(_){ }
+  }
+  const goal=roadmap&&roadmap.goal&&roadmap.goal.target?rmGoalRow():null;
+  rows(el('overview'), (goal?[goal]:[]).concat([
+    ['ON YOUR PLATE', plate, plateCls],
+    ['WAITING TO GO OUT', out],
     ['MEETINGS ON FILE', num(c.meetings)],
     ['IN QUEUE', num(c.queued), (c.queued||0)?'warn':'good'],
     ['PEOPLE KNOWN', num(c.people==null?null:c.people)]
-  ]);
+  ]));
   /* Each count is a door to the screen it counts. On the phone this is the
      shortest path from "143 on your plate" to the plate. */
-  const doors=['tasks','outbox','calendar','system','people'];
+  const doors=(goal?['land']:[]).concat(['tasks','outbox','calendar','system','people']);
   [...el('overview').querySelectorAll('.row')].forEach((r,i)=>{
     if(!doors[i]) return;
     r.classList.add('rowClick'); r.setAttribute('role','link'); r.tabIndex=0;
@@ -8812,6 +9025,7 @@ function renderOverview(s){
   set('nTasks', c.backlog||''); set('nOut', c.drafts||'');
   set('nCal', (s.schedule||[]).length||''); set('nPeople', c.people||'');
   set('nRout', (s.routines||[]).length||'');
+  rmPills();                       /* under the road map the rail counts what the screens show */
 }
 
 /* renderDay() owns #week. This used to render a flat list into the SAME
@@ -8844,16 +9058,20 @@ let bookLoaded=false, book=null;
    thousands. Two formatters because they answer two different questions. */
 function usd(n){ return '$'+Number(n||0).toLocaleString('en-US'); }
 
-async function loadBook(force){
-  if(bookLoaded && !force) return;
-  bookLoaded=true;
-  try{
-    const t=await token();
-    const r=await fetch(CHAT+'/business',{headers:{Authorization:'Bearer '+t}});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    const b=await r.json();
-    book=b;                      /* the brain joins people to orgs through this */
-
+/* WHAT THE BOOK COUNTS. Thomas, 2026-12-29: "in the book, we need to zero out
+   the payents from clients, we are now going only to intenral prospects". With
+   a road map on file the book is the road map's income lines (the money book,
+   kept on the Mac): what is actual is counted, what is projected is shown and
+   not counted until he tags it funded, a prospect has no amount. Nothing a
+   platform client pays is counted and no client row carries a sum or a late
+   mark. This page changes no organisation's own billing record: that stays
+   what the platform holds. Without a road map the book is what it was. */
+function renderBook(){
+  const b=book; if(!b||!el('bookTotals')) return;
+  const note=el('bookNote');
+  const at=el('bookAt'); if(at) at.textContent=String(b.at||'').slice(11,16)+' UTC';
+  if(!roadmap){
+    if(note){ note.hidden=true; note.textContent=''; }
     rows(el('bookTotals'), [
       ['ORGANISATIONS', num(b.totals.orgs), 'cy'],
       ['BILLED', usd(b.totals.due)],
@@ -8865,14 +9083,48 @@ async function loadBook(force){
          nothing are different facts. */
       ['NOT PRICED YET', num(b.totals.notBilled), b.totals.notBilled?'warn':'']
     ]);
-    const at=el('bookAt'); if(at) at.textContent=String(b.at||'').slice(11,16)+' UTC';
-
     listInto('clients', b.clients, c=>({
       left: c.name + (c.tier? '  ·  '+c.tier : '  ·  not priced'),
       right: c.outstanding>0 ? usd(c.outstanding)+(c.overdue?('  '+c.daysOverdue+'d late'):'')
                              : (c.lastPaidAt? 'paid '+c.lastPaidAt : 'nothing due'),
       cls: c.overdue?'bad':(c.outstanding>0?'warn':'good')
     }), 'no organisations');
+    return;
+  }
+  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?moneyBook.income:null;
+  const of=st=>(inc||[]).filter(l=>l.status===st), sum=a=>a.reduce((n,l)=>n+(Number(l.monthly)||0),0);
+  const act=of('actual'), proj=of('projected'), pros=of('prospect');
+  const list=[['COUNTED FROM PLATFORM CLIENTS', '$0', 'good']];
+  if(inc){
+    act.forEach(l=>list.push([String(l.name||l.payer||'income').toUpperCase(), usd(l.monthly)+' a month', 'good']));
+    proj.forEach(l=>list.push([String(l.name||l.payer||'income').toUpperCase()+' · PROJECTED', usd(l.monthly)+' a month · not counted until funded', 'warn']));
+    pros.forEach(l=>list.push([String(l.name||l.payer||'income').toUpperCase()+' · PROSPECT', l.monthly?usd(l.monthly)+' a month · not counted':'no amount yet', '']));
+    list.push(['COMMITTED A MONTH', usd(sum(act)), 'good']);
+    if(proj.length) list.push(['IF WHAT IS PROJECTED IS FUNDED', usd(sum(act)+sum(proj))+' a month', 'warn']);
+    if(!inc.length) list.push(['INCOME LINES', 'none on file yet · add them on Money', 'warn']);
+  } else list.push(['INCOME LINES', moneyErr==='old'?'this Mac’s brain is older than this screen':moneyErr==='offline'?'the Mac is not answering':'not read from the Mac yet', 'warn']);
+  list.push(['ORGANISATIONS ON THE PLATFORM', num(b.totals.orgs), 'cy']);
+  rows(el('bookTotals'), list);
+  if(note){ note.hidden=false; note.textContent='Since '+(roadmap.setAt?landDay(roadmap.setAt):'the road map was set')+' the book counts the road map’s income lines and nothing from platform clients. Each organisation’s own billing record on the platform is as it was; it is not shown or chased here.'; }
+  listInto('clients', b.clients, c=>{
+    const k=rmOf(c.name, c.orgId?'x@'+c.orgId:''), p=k&&k!=='off'?rmPartner(k):null;
+    return { left: c.name + (c.tier? '  ·  '+c.tier : '  ·  not priced'),
+             right: p?(p.status==='active'?'on the road map':p.status==='projected'?'projected':'prospect'):'not counted',
+             cls: p?(p.status==='active'?'good':'warn'):'' };
+  }, 'no organisations');
+}
+async function loadBook(force){
+  if(bookLoaded && !force) return;
+  bookLoaded=true;
+  try{
+    const t=await token();
+    const r=await fetch(CHAT+'/business',{headers:{Authorization:'Bearer '+t}});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const b=await r.json();
+    book=b;                      /* the brain joins people to orgs through this */
+    renderBook();
+    /* the book's income is the money book's lines: read them once the organisations are in */
+    if(roadmap && !moneyBook && !moneyBusy) loadMoney(false).then(()=>{ try{ renderBook(); }catch(_){ } });
 
     const f=b.finance||{}, d=b.deals||{};
     rows(el('finance'), [
@@ -8986,8 +9238,10 @@ function renderSalesOwners(){
   const form=el('salesOwnerForm');
   function draw(){
     body.textContent=''; const visible=list.filter(p=>(filter.value==='Active sales' && p.stage!=='won' && p.stage!=='lost' && (!!p.owner || p.stage!=='target'))||filter.value==='All owners'||(filter.value==='Unassigned'?!p.owner:p.owner&&p.owner.name===filter.value));
+    const shown=rmOn()?visible.filter(p=>{ const k=rmOf([p.company,p.referral,p.owner&&p.owner.name].filter(Boolean).join(' '),salesAddr(p.id)); return k&&k!=='off'; }):visible;
     if(!visible.length){ body.textContent='No sales recorded for this owner.'; return; }
-    visible.forEach(p=>{
+    if(!shown.length){ body.textContent='No sale on the pipeline names a road-map partner. '+visible.length+' other'+(visible.length===1?' is':'s are')+' kept and not shown.'; return; }
+    shown.forEach(p=>{
       const row=document.createElement('div'); row.className='row'; const desc=document.createElement('span'); desc.className='k';
       desc.textContent=(p.company||p.id)+' · '+(p.owner?p.owner.name+' ('+p.owner.kind+')':'Unassigned')+' · '+p.stage+' · '+(p.dealValue==null?'Value not set':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(p.dealValue))+(p.referral?' · Referral: '+p.referral:'')+(p.next&&p.next.action?' · Next: '+p.next.action+(p.next.due?' — '+p.next.due:''):' · No follow-up set');
       const edit=document.createElement('button'); edit.textContent='EDIT'; edit.onclick=()=>{
@@ -9006,8 +9260,43 @@ function renderSalesOwners(){
   };}
 }
 
+/* THE ROAD MAP ON SALES. Thomas, 2026-12-29: "any open work or sales details
+   needs to pertain to the new road map". With a road map on file the screen opens on
+   the partners: each one's standing, what its income line says (the money
+   book's figure, never this page's), and the tasks and drafts that name it.
+   The platform's own board (its numbers, funnel, prospects and LinkedIn) is
+   folded behind one button and nothing in it is changed; Today stays, less
+   what the off list names. */
+function salesAddr(id){ id=String(id||''); return id.indexOf('@')>=0?id:(id?'x@'+id:''); }
+function renderSalesRoad(){
+  const host=el('salesRoad'), wrap=host&&host.closest('.salesWrap'); if(!host) return;
+  host.textContent=''; if(wrap) wrap.classList.toggle('rmOnly', rmOn());
+  host.hidden=!roadmap; if(!roadmap) return;
+  const pan=officeH('div','panel'); pan.style.flex='none'; pan.dataset.widget='salesRoad';
+  const title=officeH('div','ptitle','The road map'), g=officeH('span','live'); g.setAttribute('data-goal',''); g.hidden=true; title.appendChild(g); pan.appendChild(title);
+  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?moneyBook.income:null;
+  const t=landTable([['Partner','26%'],['Standing','14%'],['A month','18%','landNum'],['Tasks','10%','landNum'],['Drafts','10%','landNum'],['','22%']]);
+  (roadmap.partners||[]).forEach(p=>{
+    const tr=officeH('tr'); tr.dataset.partner=p.key;
+    landTd(tr,p.name,[(p.people||[]).join(', '),p.note].filter(Boolean).join(' · '));
+    landTd(tr,officeH('span','landChip'+(p.status==='active'?' good':p.status==='projected'?' warn':''),p.status==='active'?'Active':p.status==='projected'?'Projected':'Prospect'));
+    const mine=(inc||[]).filter(l=>rmOf((l.name||'')+' '+(l.payer||''),'')===p.key), amt=mine.filter(l=>l.monthly!=null).reduce((n,l)=>n+Number(l.monthly),0);
+    landTd(tr,!inc?dash:!mine.length?'no income line':mine.every(l=>l.monthly==null)?'no amount yet':mUsd(amt),mine.length?(mine.some(l=>l.status==='actual')?'counted':mine.some(l=>l.status==='projected')?'projected · not counted':'prospect · not counted'):null,'landNum');
+    let nt=0, nd=0; try{ nt=triaged.filter(r=>!(r.noise||r.dupeOf)&&rmTaskKey(r)===p.key).length; }catch(_){ } try{ nd=outboxAll.filter(d=>rmDraftKey(d)===p.key).length; }catch(_){ }
+    landTd(tr,String(nt),null,'landNum'); landTd(tr,String(nd),null,'landNum');
+    const open=officeH('button','landBtn','Open its workspace'); open.type='button'; open.style.minHeight='30px'; open.style.padding='4px 10px'; open.addEventListener('click',()=>{ try{ wsPick(p.key); }catch(_){ } showView('workspace'); });
+    landTd(tr,open); t.body.appendChild(tr);
+  });
+  landMount(pan,t);
+  const fold=officeH('div','rmFold'); fold.dataset.focus='board';
+  fold.appendChild(officeH('span','t',rmFocus?'The platform’s own sales board (its numbers, funnel, prospects and LinkedIn) is off the road map and not shown. Nothing in it is changed.':'Showing the platform’s own sales board as well.'));
+  const tog=officeH('button','landBtn',rmFocus?'Show everything':'Road map only'); tog.type='button'; tog.dataset.act='focus'; tog.addEventListener('click',()=>rmSetFocus(!rmFocus)); fold.appendChild(tog);
+  pan.appendChild(fold); host.appendChild(pan);
+  rmGoalDraw();
+  if(!inc && !moneyBusy && !moneyErr && brainOn) loadMoney(false).then(()=>{ try{ if(moneyBook) renderSalesRoad(); }catch(_){ } });
+}
 function renderSales(){
-  renderSalesOwners();
+  renderSalesOwners(); renderSalesRoad();
   const d=salesData; if(!d) return;
   const cfg=d.config||{}, ap=d.approvals||{}, pend=ap.pending||[], inb=d.inbound||{}, out=d.outreach||{}, o30=out.d30||{},
         li=d.linkedin||{}, fu=d.funnel||{}, cand=d.candidates||{};
@@ -9049,14 +9338,15 @@ function renderSales(){
   const td=el('salesToday');
   if(td){
     td.textContent='';
-    (d.today||[]).forEach(t=>{
+    const todayAll=d.today||[], todayOn=rmOn()?todayAll.filter(t=>rmOf((t.label||'')+' '+(t.why||''),salesAddr(t.who))!=='off'):todayAll;
+    todayOn.forEach(t=>{
       let link=null;
       if(t.url) link={href:t.url, text:t.kind==='approve'?'REVIEW ↗':'OPEN ↗'};
       else if(t.who) link={href:'https://mail.google.com/mail/u/0/#search/'+encodeURIComponent('to:'+t.who+' OR from:'+t.who+' OR in:drafts '+t.who), text:'GMAIL ↗'};
       sItem(td, t.priority, t.label, t.why+(t.who?' · '+t.who:''), link);
     });
-    if(!(d.today||[]).length) sEmpty(td,'Nothing waits on you: no signup to approve, no request unanswered, no account due.');
-    const n=el('salesTodayN'); if(n) n.textContent=(d.today||[]).length?(d.today.length+' ITEMS'):'';
+    if(!todayOn.length) sEmpty(td,todayAll.length?'Nothing on the road map waits on you. '+todayAll.length+' item'+(todayAll.length===1?' is':'s are')+' off it.':'Nothing waits on you: no signup to approve, no request unanswered, no account due.');
+    const n=el('salesTodayN'); if(n) n.textContent=todayOn.length?(todayOn.length+' ITEMS'):'';
   }
 
   const sg=el('salesSug');
@@ -9236,7 +9526,15 @@ const OFFICE_DESKS=[
      note is jarvis/agents/office/devco.md; the study is Site Finder's own
      (scripts/feasibility-run.js on api/_lib/feasibility.js), never re-judged
      by the desk or by this page. Dev Co has no mailbox. */
-  {key:'devco', name:'Dev Co', who:'Rhea', last:'Donovan', mail:'', lead:'Site feasibility · no mailbox', sched:'weekdays 10:20', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,2], seat:'cso',
+  /* Thomas, 2026-12-29: "we then need to add a sales agent that works with cole
+     and looks for FOM projects and finds parcles that has at least .25 acre of
+     usable land in the comed territory and this agent is responsible for that
+     area". Beside Cole in the CSO's lane. It has no mailbox and sends nothing:
+     its first letter to an owner is a draft that waits for Thomas. */
+  {key:'hostsales', name:'Site Sales', who:'Dana', last:'Whitlock', mail:'', lead:'ComEd territory · no mailbox', sched:'weekdays 9:15', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,2], seat:'cso', short:'Site Sales · ComEd',
+   role:'Owns ComEd’s territory with Cole: finds front-of-meter sites with at least a quarter acre of usable ground near a substation, and drafts the first letter asking the owner for a recent electric bill, which decides whether the property fits behind the meter (a lower bill, and we still lease the space) or front of the meter (a lease payment alone).',
+   may:'Reads public records and runs the land screen, the study and the site package. Never calls or emails an owner: each first letter is a draft you approve, with no rent, term or promise in it.', tools:'Land screen · Site Finder study · Site package'},
+  {key:'devco', name:'Dev Co', who:'Rhea', last:'Donovan', mail:'', lead:'Site feasibility · no mailbox', sched:'weekdays 10:20', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,2], seat:'cso',
    role:'Takes an address and runs Site Finder’s feasibility study on it: the grid screen, the serving utility and what its map publishes, the parcel and its clear ground, fiber, water and flood. Brings back the go / no-go for a battery, compute or both, the conditions, and the deck.',
    may:'Runs studies and files each deck on its own. It never re-judges the study and never tells an owner, a utility or a customer a result: the recommendation goes to Thomas, and each condition is handed to the desk that closes it.', sends:true, tools:'OMEGA Site Finder · Gmail · Google Drive'},
   {key:'marketing', name:'Marketing', who:'Mila', last:'Sorensen', mail:'marketing@clearsky-usa.com', sched:'weekdays 10:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,1], seat:'cgo',
@@ -9252,7 +9550,7 @@ const OFFICE_DESKS=[
   {key:'billing', name:'Billing', who:'June', last:'Castellano', mail:'billing@clearsky-usa.com', sched:'weekdays 9:35', days:[1,2,3,4,5], perDay:1, grace:30, cell:[3,1], seat:'cfo',
    role:'A/R aging and open invoices from QuickBooks, billing questions answered, reminders at 7 and 14 days, and the weekly P&L to Thomas on Monday.',
    may:'Sends the first two reminders. 30+ days, a dispute, a refund or a credit waits for Thomas’s APPROVE. Never changes an invoice, never charges a card.', sends:true, tools:'QuickBooks · Gmail'},
-  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,2], seat:'ceo',
+  {key:'admin', name:'Chief of Staff', who:'Ada', last:'Lindqvist', mail:'admin@clearsky-usa.com', sched:'weekdays 7:35 · Sun 7:05 PM', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,3], seat:'ceo',
    role:'Your day, personal finances, and follow-through across every department. Ada keeps the brief short: bills to verify, cash to reserve, and the next income or savings action.',
    may:'Weekday money check, Monday review and Friday look-ahead. Household sources must be verified; scheduled payments are not confirmed payments. You approve transactions.', tools:'Private twin · Gmail · Google Calendar · Office reports'},
   {key:'legal', name:'Legal', who:'Legal', last:'assistant', lead:'Scott Henry · General Counsel', mail:'scott@clearsky-usa.com', sched:'weekdays 9:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,0], seat:'coo',
@@ -9267,13 +9565,13 @@ const OFFICE_DESKS=[
    float clear above its own colleague: OFFICE_POD and OFFICE_TAG change
    together or the tags meet (scripts/render-mission-sales.js measures them). */
 const OFFICE_POD={w:5,d:4,ax:5,ay:5,left:1,back:1,right:1,front:3};
-const OFFICE_COLS=4, OFFICE_ROWS=3;
+const OFFICE_COLS=4, OFFICE_ROWS=4;   /* a fourth row since 2026-12-29: the CSO's lane took a third desk, and your own office (Ada, and your pod) is the front row */
 const OFFICE_WIDTH=OFFICE_POD.left+OFFICE_COLS*OFFICE_POD.w+(OFFICE_COLS-1)*OFFICE_POD.ax+OFFICE_POD.right;   /* 37 tiles */
-const OFFICE_DEPTH=OFFICE_POD.back+OFFICE_ROWS*OFFICE_POD.d+(OFFICE_ROWS-1)*OFFICE_POD.ay+OFFICE_POD.front;   /* 26 tiles */
+const OFFICE_DEPTH=OFFICE_POD.back+OFFICE_ROWS*OFFICE_POD.d+(OFFICE_ROWS-1)*OFFICE_POD.ay+OFFICE_POD.front;   /* 35 tiles */
 const OFFICE_TAG={w:184,h:46,lift:38};
 function officeCell(c,r){ return {x:OFFICE_POD.left+c*(OFFICE_POD.w+OFFICE_POD.ax), y:OFFICE_POD.back+r*(OFFICE_POD.d+OFFICE_POD.ay), w:OFFICE_POD.w, d:OFFICE_POD.d}; }
 OFFICE_DESKS.forEach(d=>{ d.room=officeCell(d.cell[0],d.cell[1]); });
-const OFFICE_LOBBY=officeCell(3,2);   /* Thomas's own pod, beside Ada */
+const OFFICE_LOBBY=officeCell(2,3);   /* Thomas's own pod, beside Ada */
 /* The board (Thomas, 2026-12-22: "an exec board that is my COO, CFO, CSO and
    CGO, and that i can have either agents or eventually asign real people to
    these roles and connect them via their gmail account"). A copy of
@@ -9408,7 +9706,7 @@ function officeState(){
   return {by, week, runs:acts.filter(a=>a.kind==='agent-run'), approvals, handoffs};
 }
 /* ── the floor ── an isometric pod a desk; iso() is the city's projection */
-function officeIso(x,y,z){ return [500+(x-y)*19, 70+(x+y)*9.5-(z||0)]; }
+function officeIso(x,y,z){ return [6+OFFICE_DEPTH*19+(x-y)*19, 70+(x+y)*9.5-(z||0)]; }   /* the floor's left corner sits 6 in from the edge, whatever the grid */
 function officePoly(pts,cls){ const p=document.createElementNS('http://www.w3.org/2000/svg','polygon'); p.setAttribute('points',pts.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')); if(cls) p.setAttribute('class',cls); return p; }
 function officeText(x,y,cls,txt,anchor){ const t=document.createElementNS('http://www.w3.org/2000/svg','text'); t.setAttribute('x',x.toFixed(1)); t.setAttribute('y',y.toFixed(1)); t.setAttribute('class',cls); t.setAttribute('text-anchor',anchor||'middle'); t.textContent=txt; return t; }
 function officeBox(g,x,y,w,d,h,topCls,sideCls){
@@ -10141,30 +10439,46 @@ function officeSeatDialog(key){
 let landBook=null, landErr='', landAt=0, landBusy=false, landSel=null, landTab='pipeline', landStageF=null, landSay=null, landWired=false;
 let landStudies=null, studiesErr='', studyTimer=null; const studyLists=new Set();
 const LAND_SHOW=200;
+/* TWO BOOKS, ONE SCREEN. The battery programme's book is Cole's; the ComEd site-sales desk keeps its own (its own
+   sheet, its own terms, its own approvals), and the Mac serves it under ?book=comed. Everything drawn below is the
+   book that is on screen: landBook. A brain older than the second book answers the question with the first, so an
+   answer that does not say it is the ComEd book is never shown as one. */
+const LAND_DESKS={book:{job:'land',who:'Cole',q:'',terms:'terms.json',county:'Work Will County this week: every substation, parcels of an acre and up within a mile.',rules:'the Land desk’s own rules: a first letter to an owner, any number and any utility request still come to you as an approval.',
+    first:'Cole starts one on his first run, or hand him a county.',emptyOn:': hand him a county to start, or wait for his first run.',emptyOff:', once his desk is switched on.'},
+  comed:{job:'hostsales',who:'Dana',q:'comed',terms:'comed-fom.json',county:'Work Cook County this week: industrial lots with open ground beside the building, near a substation.',rules:'the Site Sales desk’s own rules: it drafts and sends nothing, and a first letter to an owner comes to you as an approval.',
+    first:'Dana starts one on the desk’s first run, or hand the desk a county.',emptyOn:': hand the desk a county to start, or wait for its first run.',emptyOff:', once the desk is switched on.'}};
+const landBooks={};
+function landDesk(){ return LAND_DESKS[landWho==='comed'?'comed':'book']; }
 function landWire(){
   if(landWired) return; landWired=true;
-  el('landRefresh').addEventListener('click',()=>loadLand(true));
+  el('landRefresh').addEventListener('click',()=>{ landPkgs=null; loadLand(true); });
   el('landScreen').addEventListener('click',landRunScreen);
   el('landTask').addEventListener('click',landTaskDialog);
 }
 async function loadLand(force){
   if(landBusy) return;
-  if(landBook && !force && Date.now()-landAt<60000){ renderLand(); return; }
+  const desk=landDesk(), kept=landBooks[desk.q];
+  if(kept && !force && Date.now()-kept.at<60000){ landBook=kept.book; landAt=kept.at; renderLand(); return; }
   landBusy=true; landErr='';
   try{
     if(!brainOn) await probeBrain();
     if(!brainOn){ landBook=null; landErr='offline'; }
     else{
       try{ landTen=await brainAsk('/land/tenants'); tenErr=''; }catch(e){ landTen=null; tenErr=e.status===404?'old':(e.message||'unreadable'); }
-      if(tenantOf(landWho)) await tenLoad(landWho,force);
-      landBook=await brainAsk('/land/book'); landAt=Date.now();
-      if(force||!officeExec) await loadOfficeExec();   /* whether Cole's desk is switched on is the runner's to say */
+      await Promise.all(tenGroup().map(t=>tenLoad(t.key,force)));
+      const got=await brainAsk('/land/book'+(desk.q?'?book='+desk.q:''));
+      if(desk.q && got.book!==desk.q){ const e=new Error('old'); e.status=404; throw e; }
+      landKeep(desk.q,got);
+      if(force||!officeExec) await loadOfficeExec();   /* whether a desk is switched on is the runner's to say */
       try{ landStudies=await brainAsk('/devco/studies'); studiesErr=''; }catch(e){ landStudies=null; studiesErr=e.status===404?'old':(e.message||'unreadable'); }
     }
   }catch(e){ landBook=null; landErr=e.status===404?'old':(e.message||'unreadable'); }
   finally{ landBusy=false; }
+  if(landDesk()!==desk){ loadLand(false); return; }   /* the other book was picked while this one was being read */
   renderLand();
 }
+/* keep an answer under the book it is for, and show it only when that book is the one on screen */
+function landKeep(q,book){ landBooks[q]={book:book,at:Date.now()}; if(landDesk().q===q){ landBook=book; landAt=landBooks[q].at; } }
 function landKw(kw){ return kw==null||kw===''||isNaN(kw)?dash:(kw>=1000?(Math.round(kw/100)/10)+' MW':Math.round(kw)+' kW'); }
 function landDay(iso){ if(!iso) return ''; const s=String(iso), d=new Date(s.length<=10?s+'T12:00:00':s); return isNaN(d)?s:d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
 function landStageOf(key){ return landBook&&landBook.stages?landBook.stages.find(s=>s.key===key):null; }
@@ -10178,8 +10492,8 @@ function landSelect(id){ landSel=(landSel===id)?null:id; landSay=null; renderLan
 async function landUpdate(change, done){
   landSay={text:'recording…',ok:true}; landPaintSay();
   try{
-    const r=await brainAsk('/land/update',change);
-    if(r.book && r.book.ready){ landBook=r.book; landAt=Date.now(); }
+    const q=landDesk().q, r=await brainAsk('/land/update',q?Object.assign({},change,{book:q}):change);
+    if(r.book && r.book.ready) landKeep(q,r.book);
     const why=String(r.message||'').replace(/^REFUSED:\s*/,'').split('\n')[0].trim();
     landSay={text:r.ok?(done||'Recorded.'):('Not recorded: '+(why||'the land book refused that')+'.').replace(/\.\.$/,'.'), ok:!!r.ok};
   }catch(e){ landSay={text:'Not recorded: '+e.message, ok:false}; }
@@ -10188,18 +10502,20 @@ async function landUpdate(change, done){
 function landPaintSay(){ const m=el('landSay'); if(m){ m.textContent=landSay?landSay.text:''; m.className='landMsg'+(landSay&&landSay.ok?' ok':''); } }
 async function landRunScreen(){
   const b=el('landScreen'), note=el('landNote'); b.disabled=true; const was=note.textContent; note.textContent='Running the screen over the sheet…';
-  try{ const r=await brainAsk('/land/screen',{}); if(r.book && r.book.ready){ landBook=r.book; landAt=Date.now(); } renderLand(); if(!r.ok) el('landNote').textContent='The screen did not finish: '+(r.message||'no reason given'); }
+  const q=landDesk().q;
+  try{ const r=await brainAsk('/land/screen',q?{book:q}:{}); if(r.book && r.book.ready) landKeep(q,r.book); renderLand(); if(!r.ok) el('landNote').textContent='The screen did not finish: '+(r.message||'no reason given'); }
   catch(e){ note.textContent=was; note.className='landNote warn'; note.textContent='The screen was not run: '+e.message; b.disabled=false; }
 }
 function landTaskDialog(){
-  officeDialog('Hand Cole a task',(form,msg)=>{
-    form.appendChild(officeH('p','officeHint','One task, in your words. Cole starts within a minute or two under the Land desk’s own rules: a first letter to an owner, any number and any utility request still come to you as an approval.'));
-    if(officeJobOn('land')===false) form.appendChild(officeH('p','landNote warn','Cole’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is.'));
-    const task=officeField(form,'The task','','textarea'); task.id='landTaskText'; task.maxLength=2000; task.placeholder='Work Will County this week: every substation, parcels of an acre and up within a mile.';
-    const go=officeButton(form,'Hand it to Cole',async()=>{
+  const desk=landDesk(), who=desk.who;
+  officeDialog('Hand '+who+' a task',(form,msg)=>{
+    form.appendChild(officeH('p','officeHint','One task, in your words. '+who+' starts within a minute or two under '+desk.rules));
+    if(officeJobOn(desk.job)===false) form.appendChild(officeH('p','landNote warn',who+'’s desk is not switched on in the office’s config on the Mac, so the runner will refuse a task until it is.'));
+    const task=officeField(form,'The task','','textarea'); task.id='landTaskText'; task.maxLength=2000; task.placeholder=desk.county;
+    const go=officeButton(form,'Hand it to '+who,async()=>{
       const w=task.value.trim(); if(w.length<8){ msg.textContent='Say what you want done.'; return; }
       go.disabled=true; msg.textContent='handing it over…';
-      try{ await brainAsk('/office/assign',{job:'land',task:w}); task.value=''; msg.textContent='Queued. Cole picks it up at the next tick.'; }
+      try{ await brainAsk('/office/assign',{job:desk.job,task:w}); task.value=''; msg.textContent='Queued. '+who+' picks it up at the next tick.'; }
       catch(e){ msg.textContent='Not queued: '+e.message; }
       finally{ go.disabled=false; }
     }); go.id='landTaskGo';
@@ -10210,9 +10526,9 @@ function renderLand(){
   const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), main=el('landMain'), side=el('landSide'), zones=el('landZones'), pill=el('nLand');
   if(!note) return;
   landWhoDraw();
-  const tenant=tenantOf(landWho);
-  el('landScreen').hidden=!!tenant; el('landTask').hidden=!!tenant;
-  if(tenant){ renderTenant(tenant); return; }
+  const group=tenGroup(), tenant=group.length>0;
+  el('landScreen').hidden=tenant; el('landTask').hidden=tenant; el('landSrc').hidden=true;
+  if(tenant){ renderTenant(group); return; }
   [ladder,tabs,main,side,zones].forEach(n=>{ n.textContent=''; });
   const b=landBook, ready=!!(b&&b.ready);
   el('landScreen').disabled=!(ready&&b.sheet&&b.termsOnFile); el('landTask').disabled=!brainOn;
@@ -10221,7 +10537,7 @@ function renderLand(){
   el('landZonesPanel').hidden=!ready;
   if(!ready){
     note.textContent=!b?(landErr==='offline'?'The Mac that runs the office is not answering. The land book is one folder on that Mac (the sheet, the screen, the log of what happened), so nothing is shown here rather than an empty pipeline.'
-        :landErr==='old'?'The runner on this Mac does not know the land book yet. Restart JARVIS to load it.'
+        :landErr==='old'?(landWho==='comed'?'This Mac’s brain does not keep the ComEd site-sales book yet: it is older than this screen. Once JARVIS is updated and restarted, it is shown here.':'The runner on this Mac does not know the land book yet. Restart JARVIS to load it.')
         :'The land book could not be read: '+landErr+'.')
       :(b.why||'The land book is not ready on this Mac.');
     landTabsDraw(tabs,false);
@@ -10231,11 +10547,12 @@ function renderLand(){
   const n=b.parcels.length;
   note.appendChild(document.createTextNode('As of '+sStamp(b.at)+'. '+(b.contract?b.contract+'. ':'')+n+' parcel'+(n===1?'':'s')+' in the book'+(b.screenAt?' · screened '+sStamp(b.screenAt):' · not screened yet')+'.'));
   const warn=[];
-  if(!b.termsOnFile) warn.push('The contract’s terms file is not on the Mac, so nothing can be screened.');
-  const coleOff=officeJobOn('land')===false;
-  if(!b.sheet) warn.push(coleOff?'There is no candidate sheet yet, and Cole’s desk is not switched on in the office’s config, so no run is coming until it is.'
-    :'There is no candidate sheet yet: Cole starts one on his first run, or hand him a county.');
-  else if(coleOff) warn.push('Cole’s desk is not switched on in the office’s config, so nobody is working this book: it changes only when you change it here.');
+  const desk=landDesk(), who=desk.who;
+  if(!b.termsOnFile) warn.push((desk.q?'This book’s terms file is not on the Mac (inputs/land/'+desk.terms+')':'The contract’s terms file is not on the Mac')+', so nothing can be screened.');
+  const coleOff=officeJobOn(desk.job)===false;
+  if(!b.sheet) warn.push(coleOff?'There is no candidate sheet yet, and '+who+'’s desk is not switched on in the office’s config, so no run is coming until it is.'
+    :'There is no candidate sheet yet: '+desk.first);
+  else if(coleOff) warn.push(who+'’s desk is not switched on in the office’s config, so nobody is working this book: it changes only when you change it here.');
   if(b.claimed) warn.push(b.claimed+' stage claim'+(b.claimed===1?'':'s')+' in the desk’s log '+(b.claimed===1?'was':'were')+' ignored: your three stages are read only from your own approvals.');
   if(b.badLines||b.skipped) warn.push(((b.badLines||0)+(b.skipped||0))+' line(s) in the log were not understood and are left out.');
   warn.forEach(w=>{ const s=officeH('div','landNote warn',w); note.appendChild(s); });
@@ -10274,7 +10591,7 @@ function landTabsDraw(tabs,ready){
 function landPipelineDraw(main){
   const b=landBook, rows=b.parcels.filter(p=>landStageF?p.stage===landStageF:p.stage!=='out');
   if(landStageF){ const st=landStageOf(landStageF), r=officeH('div','landRow'); r.appendChild(officeH('span','landNote','Showing '+rows.length+' at “'+(st?st.label:landStageF)+'”'+(st?': '+st.what.toLowerCase()+'.':'.'))); const c=officeH('button','landBtn','Show all'); c.type='button'; c.addEventListener('click',()=>{ landStageF=null; renderLand(); }); r.appendChild(c); main.appendChild(r); }
-  if(!rows.length){ main.appendChild(officeH('p','landEmpty',b.parcels.length?'No parcel is at that stage.':'No parcels yet. Cole works outward from substations one county at a time'+(officeJobOn('land')===false?', once his desk is switched on.':': hand him a county to start, or wait for his first run.')+' A list from a county or a property-data export goes in through the intake and lands here.')); return; }
+  if(!rows.length){ main.appendChild(officeH('p','landEmpty',b.parcels.length?'No parcel is at that stage.':'No parcels yet. '+landDesk().who+' works outward from substations one county at a time'+(officeJobOn(landDesk().job)===false?landDesk().emptyOff:landDesk().emptyOn)+' A list from a county or a property-data export goes in through the intake and lands here.')); return; }
   const t=landTable([['Parcel','22%'],['Zone','10%'],['Acres','9%','landNum'],['Substation','17%'],['Power','14%'],['Stage','13%'],['Next step','15%']]);
   rows.slice(0,LAND_SHOW).forEach(p=>{
     const tr=officeH('tr',landSel===p.id?'sel':null); tr.dataset.id=p.id; tr.tabIndex=0;
@@ -10316,6 +10633,7 @@ function landLeasesDraw(main){
    study runs, so what is being typed is never wiped. ── */
 function studiesRepaint(){
   studyLists.forEach(l=>{ if(!l.isConnected) studyLists.delete(l); else studiesList(l); });
+  try{ coleRepaint(); }catch(_){ }
   const t=document.querySelector('#landTabs [data-tab="studies"]'), n=landStudies&&landStudies.studies?landStudies.studies.length:0;
   if(t) t.textContent='Site studies'+(n?' · '+n:'');
   clearTimeout(studyTimer);
@@ -10388,14 +10706,53 @@ function studiesList(list){
    on the Mac (POST /land/site). POST /land/agreement writes a new DRAFT .docx
    on the tenant's paper and shows it in Finder. This page holds none of the
    agreement's words, no party's details and no rule of the fill; it never
-   mails, signs or asks for a host's bank details. */
-let landTen=null, tenErr='', landWho='book', tenSel=null, tenCfgF='all', tenStageF=null, tenTab='sites', tenSay=null;
+   mails, signs or asks for a host's bank details.
+
+   A COMPANY'S INTAKE FORM STANDS BESIDE ITS TRACKER (2026-12-29, Thomas: filter
+   between what is on one company's form and another company's sites). The form is the company's own Google Sheet, named in a file on the
+   Mac and read there, never written to (GET /land/intake). Its rows and the
+   starred sites are one list with a filter for where each came from, and
+   landWho 'every' is all the companies on file in that same list. The sheet's
+   words are shown as they are typed. A site on both, told by its street and
+   ZIP, is one row: the tracker's, its blanks filled from the form. */
+let landTen=null, tenErr='', landWho='book', tenSelK='', tenSrcF='all', tenSel=null, tenCfgF='all', tenStageF=null, tenTab='sites', tenSay=null;
+const tenIn={}, TEN_SRC=[['all','All sources'],['form','Intake form'],['crm','Site Finder']];
 const tenSites={}, TEN_MARK={fom:'FOM',btm:'BTM',compute:'Compute'}, TEN_CFG=[['all','All'],['fom','FOM'],['btm','BTM'],['compute','Compute'],['none','Not marked']];
 try{ landWho=localStorage.getItem('mc.landWho')||'book'; }catch(_){ }
 function tenantOf(key){ return landTen&&landTen.tenants?landTen.tenants.find(t=>t.key===key)||null:null; }
 function tenSaved(key,id){ const all=landTen&&landTen.sites&&landTen.sites[key]; return (all&&all[id])||null; }
-function tenMarks(key,id){ const r=tenSaved(key,id), t=(r&&r.terms)||{}; return Object.keys(TEN_MARK).filter(k=>t[k]===true); }
-async function tenLoad(key,force){
+/* the mark: what was saved for the site here, else what the intake form's meter column says */
+function tenSavedMarks(key,id){ const r=tenSaved(key,id), t=(r&&r.terms)||{}; return Object.keys(TEN_MARK).filter(k=>t[k]===true); }
+function tenMarks(key,s){ const m=tenSavedMarks(key,s.id); return m.length?m:TEN_MARK[s.meter]?[s.meter]:[]; }
+/* the companies on screen: one, every one of them, or none (a land book) */
+function tenGroup(){ const ts=(landTen&&landTen.tenants)||[]; if(landWho==='every') return ts.length>1?ts:[]; const t=tenantOf(landWho); return t?[t]:[]; }
+function tenLoad(key,force){ return Promise.all([tenCrmLoad(key,force),tenFormLoad(key,force)]); }
+async function tenFormLoad(key,force){
+  const have=tenIn[key]; if(have&&!have.err&&!force&&Date.now()-have.at<60000) return;
+  try{ const j=await brainAsk('/land/intake?tenant='+encodeURIComponent(key)+(force?'&fresh=1':''),undefined,50000); tenIn[key]=Object.assign({},j,{at:Date.now(),err:''}); }
+  catch(e){ tenIn[key]={on:false,old:e.status===404,rows:null,at:Date.now(),err:e.status===404?'old':(e.message||'unreadable')}; }
+}
+/* one property on two lists: the same house number and street, and the same ZIP. Short of both, nothing is matched. */
+const TEN_WAY={street:'st',avenue:'ave',av:'ave',road:'rd',drive:'dr',boulevard:'blvd',lane:'ln',court:'ct',place:'pl',parkway:'pkwy',highway:'hwy',north:'n',south:'s',east:'e',west:'w'};
+function tenPlace(x){
+  const zip=(String(x.cityStateZip||x.address||'').match(/\b(\d{5})(?:-\d{4})?\s*$/)||[])[1], st=String(x.street||String(x.address||'').split(',')[0]).toLowerCase().replace(/[^a-z0-9 ]+/g,' ').trim().split(/\s+/).map(w=>TEN_WAY[w]||w).join(' ');
+  return zip&&/^\d+[a-z]? \S/.test(st)?st+'|'+zip:'';
+}
+function tenRows(t){
+  const d=tenSites[t.key], n=tenIn[t.key], crm=d&&d.sites, form=n&&n.rows; if(!crm&&!form) return null;
+  const out=(crm||[]).map(x=>Object.assign({},x,{crm:true})), by={}; out.forEach(x=>{ const k=tenPlace(x); if(k&&!by[k]) by[k]=x; });
+  (form||[]).forEach(r=>{
+    const k=tenPlace(r), x=k?by[k]:null;
+    if(!x||x.form){ out.push(Object.assign({},r,{form:r})); return; }
+    x.form=r; ['owner','ownerPhone','utility','substation','meter','assignee'].forEach(f=>{ if(!x[f]&&r[f]) x[f]=r[f]; });
+    if(!x.kw&&!x.kwh) ['kw','kwh','mw','mwh'].forEach(f=>{ if(r[f]) x[f]=r[f]; });
+    if(!tenSaved(t.key,x.id)&&tenSaved(t.key,r.id)) x.id=r.id;   /* what was typed for it before it was starred stays with it */
+  });
+  return out;
+}
+function tenSrcHit(x,f){ return f==='all'||!!x[f]; }
+function tenClip(v,n){ const w=String(v||''); return w.length>n?w.slice(0,n).replace(/\s+\S*$/,'')+'…':w; }
+async function tenCrmLoad(key,force){
   const t=tenantOf(key); if(!t) return;
   const have=tenSites[key]; if(have&&have.sites&&!force&&Date.now()-have.at<60000) return;
   try{
@@ -10408,103 +10765,145 @@ async function tenLoad(key,force){
   }catch(e){ tenSites[key]={sites:null,stages:[],more:false,at:Date.now(),err:e.message||'unreadable'}; }
 }
 function landWhoPick(key){
-  landWho=key; tenSel=null; tenSay=null; tenStageF=null; tenCfgF='all'; landSel=null; landSay=null;
+  const was=landDesk();
+  landWho=key; tenSel=null; tenSay=null; tenStageF=null; tenCfgF='all'; tenSrcF='all'; landSel=null; landSay=null;
   try{ localStorage.setItem('mc.landWho',key); }catch(_){ }
-  renderLand();
-  if(tenantOf(key)) tenLoad(key,false).then(()=>{ if(landWho===key) renderLand(); });
+  const ts=tenGroup(); if(ts.length){ renderLand(); ts.forEach(t=>tenLoad(t.key,false).then(()=>{ if(landWho===key) renderLand(); })); return; }
+  /* a book: the one kept for it is shown at once (never the other book's rows), then read again when it is stale */
+  const kept=landBooks[landDesk().q]; landBook=kept?kept.book:null; landAt=kept?kept.at:0; if(landDesk()!==was) landErr='';
+  renderLand(); loadLand(false);
 }
 function landWhoDraw(){
   const h=el('landWho'); if(!h) return; h.textContent='';
-  const ts=(landTen&&landTen.tenants)||[]; h.hidden=!ts.length;
-  if(landWho!=='book' && landTen && !tenantOf(landWho)) landWho='book';
-  [['book','Battery programme']].concat(ts.map(t=>[t.key,t.name||t.key])).forEach(x=>{
+  const ts=(landTen&&landTen.tenants)||[]; h.hidden=false;
+  if(landWho!=='book' && landWho!=='comed' && landTen && !tenGroup().length) landWho='book';
+  [['book','Battery programme'],['comed','ComEd site sales']].concat(ts.filter(t=>['book','comed','every'].indexOf(t.key)<0).map(t=>[t.key,t.name||t.key])).concat(ts.length>1?[['every',ts.length===2?ts.map(t=>t.short||t.name).join(' + '):'Every company']]:[]).forEach(x=>{
     const b=officeH('button',null,x[1]); b.type='button'; b.dataset.who=x[0]; b.setAttribute('aria-pressed',String(landWho===x[0])); b.addEventListener('click',()=>landWhoPick(x[0])); h.appendChild(b);
   });
 }
-function renderTenant(t){
-  const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), main=el('landMain'), side=el('landSide'), pill=el('nLand');
-  [ladder,tabs,main,side,el('landZones')].forEach(n=>{ n.textContent=''; }); el('landZonesPanel').hidden=true; if(pill) pill.textContent='';
-  const d=tenSites[t.key], sites=d&&d.sites, paper=t.legalName||t.name;
-  note.className='landNote'+(sites?'':' warn'); note.textContent='';
-  if(!d) note.textContent='Reading '+t.name+'’s sites…';
-  else if(!sites) note.textContent=t.name+'’s sites could not be read: '+d.err+'. They are the starred sites of its own Site Finder, so nothing is shown here rather than an empty list.';
-  else note.appendChild(document.createTextNode(t.name+' · '+sites.length+' site'+(sites.length===1?'':'s')+' in its Site Finder CRM, read '+sStamp(new Date(d.at).toISOString())+'. An agreement goes out on '+paper+'’s paper.'));
-  const warn=[];
-  if(landTen && !landTen.ready && landTen.why) warn.push(landTen.why);
-  if(t.missing&&t.missing.length) warn.push('Not on file for '+paper+'’s paper: '+t.missing.join(', ')+'. They stay blank on an agreement until they are added to agreement.json on the Mac ('+landTen.home+').');
-  if(d&&d.more) warn.push('Only the 500 most recently changed sites are shown.');
-  warn.forEach(w=>note.appendChild(officeH('div','landNote warn',w)));
-  ((d&&d.stages)||[]).forEach(st=>{
-    const c=sites?sites.filter(x=>x.stage===st.key).length:0, b=officeH('button','landStage'+(c?'':' zero')); b.type='button'; b.dataset.stage=st.key; b.setAttribute('aria-pressed',String(tenStageF===st.key));
-    b.appendChild(officeH('span','n',String(c))); b.appendChild(officeH('span','l',st.label)); b.appendChild(officeH('span','g',t.short||t.name));
-    b.addEventListener('click',()=>{ tenStageF=(tenStageF===st.key)?null:st.key; tenTab='sites'; renderLand(); }); ladder.appendChild(b);
+function renderTenant(ts){
+  const note=el('landNote'), ladder=el('landLadder'), tabs=el('landTabs'), src=el('landSrc'), main=el('landMain'), side=el('landSide'), pill=el('nLand'), many=ts.length>1;
+  [ladder,tabs,src,main,side,el('landZones')].forEach(n=>{ n.textContent=''; }); el('landZonesPanel').hidden=true; if(pill) pill.textContent='';
+  const per=ts.map(t=>({t:t,d:tenSites[t.key],n:tenIn[t.key]||{},rows:tenRows(t)})), read=per.some(p=>p.rows), all=[];
+  per.forEach(p=>(p.rows||[]).forEach(x=>all.push({t:p.t,s:x})));
+  note.className='landNote'+(read||per.some(p=>!p.d)?'':' warn'); note.textContent='';
+  per.forEach(p=>{
+    const t=p.t, d=p.d, n=p.n, paper=t.legalName||t.name, line=officeH('div'), forms=n.rows?n.rows.length:0; note.appendChild(line);
+    const said=[];
+    if(!d) said.push(p.rows?'reading its Site Finder…':'');
+    else if(d.sites) said.push(d.sites.length+' site'+(d.sites.length===1?'':'s')+' in its Site Finder CRM, read '+sStamp(new Date(d.at).toISOString()));
+    if(n.rows) said.push(forms+' on its intake form, read '+sStamp(n.readAt));
+    if(!d&&!p.rows) line.textContent='Reading '+t.name+'’s sites…';
+    else if(said.length) line.appendChild(document.createTextNode(t.name+' · '+said.filter(Boolean).join('; ')+'. '+(many?'':'An agreement goes out on '+paper+'’s paper. ')));
+    if(n.rows&&/^https:\/\/docs\.google\.com\//.test(n.url||'')){ const a=officeH('a',null,'Open the intake form'); a.href=n.url; a.target='_blank'; a.rel='noopener'; a.style.color='#9fd3df'; line.appendChild(a); }
+    const warn=[];
+    if(d&&!d.sites) warn.push(t.name+'’s sites could not be read: '+d.err+'. They are the starred sites of its own Site Finder, so '+(n.rows?'only its intake form is shown.':'nothing is shown here rather than an empty list.'));
+    if(n.on&&n.trouble) warn.push(t.name+'’s intake form could not be read'+(n.rows?' just now: '+n.trouble+'. What is shown is the read of '+sStamp(n.readAt)+'.':': '+n.trouble+'.'));
+    else if(n.err&&!n.old) warn.push(t.name+'’s intake form could not be read: '+n.err+'.');
+    (n.notes||[]).forEach(w=>warn.push('On '+t.name+'’s intake form: '+w));
+    if(!many&&t.missing&&t.missing.length) warn.push('Not on file for '+paper+'’s paper: '+t.missing.join(', ')+'. They stay blank on an agreement until they are added to agreement.json on the Mac ('+landTen.home+').');
+    if(d&&d.more) warn.push('Only the 500 most recently changed sites'+(many?' of '+t.name:'')+' are shown.');
+    warn.forEach(w=>note.appendChild(officeH('div','landNote warn',w)));
   });
+  if(landTen && !landTen.ready && landTen.why) note.appendChild(officeH('div','landNote warn',landTen.why));
+  if(per.some(p=>p.n.old)) note.appendChild(officeH('div','landNote warn','This Mac’s brain does not read an intake form yet: it is older than this screen. Once JARVIS is updated and restarted, the form’s sites are listed here too.'));
+  /* the goal, where its partner's sites are: counted by the Mac from the sites marked signed */
+  if(roadmap && roadmap.goal && roadmap.goal.target && ts.some(t=>rmOf([t.name,t.legalName,t.short].filter(Boolean).join(' '), t.org?'x@'+t.org:'')===roadmap.goal.partner)){
+    const g=officeH('div','landNote landGoal'); g.setAttribute('data-goal',''); note.appendChild(g); rmGoalDraw(); }
+  /* where the sites come from: offered once a form is on file */
+  const hasForm=per.some(p=>p.n.rows); if(!hasForm) tenSrcF='all'; src.hidden=!hasForm;
+  if(hasForm) TEN_SRC.forEach(x=>{ const c=all.filter(r=>tenSrcHit(r.s,x[0])).length, b=officeH('button',null,x[1]+' · '+c); b.type='button'; b.dataset.src=x[0]; b.setAttribute('aria-pressed',String(tenSrcF===x[0]));
+    b.addEventListener('click',()=>{ tenSrcF=x[0]; tenStageF=null; tenTab='sites'; renderLand(); }); src.appendChild(b); });
+  const seen=all.filter(r=>tenSrcHit(r.s,tenSrcF));
+  /* the ladder: the tracker's own stages, then the form's own status words */
+  const tile=(key,label,group)=>{ const c=seen.filter(r=>tenStageHit(r.s,key)).length, b=officeH('button','landStage'+(c?'':' zero')); b.type='button'; b.dataset.stage=key; b.setAttribute('aria-pressed',String(tenStageF===key));
+    b.appendChild(officeH('span','n',String(c))); b.appendChild(officeH('span','l',label)); b.appendChild(officeH('span','g',group));
+    b.addEventListener('click',()=>{ tenStageF=(tenStageF===key)?null:key; tenTab='sites'; renderLand(); }); ladder.appendChild(b); };
+  if(tenSrcF!=='form') ((per.find(p=>p.d&&p.d.stages&&p.d.stages.length)||{d:{}}).d.stages||[]).forEach(st=>tile(st.key,st.label,hasForm||many?'Site Finder':ts[0].short||ts[0].name));
+  if(tenSrcF!=='crm'){ const words=[]; seen.forEach(r=>{ const w=r.s.form&&(r.s.form.status||'No status'); if(w&&words.indexOf(w)<0) words.push(w); }); words.slice(0,6).forEach(w=>tile('form:'+w,tenClip(w,60),'Intake form')); }
   const st=landStudies&&landStudies.studies?landStudies.studies.length:0;
-  [['sites','Sites'+(sites?' · '+sites.length:'')],['studies','Site studies'+(st?' · '+st:'')]].forEach(x=>{
+  [['sites','Sites'+(read?' · '+seen.length:'')],['studies','Site studies'+(st?' · '+st:'')]].forEach(x=>{
     const b=officeH('button',null,x[1]); b.type='button'; b.dataset.tab=x[0]; b.setAttribute('aria-pressed',String(tenTab===x[0])); b.addEventListener('click',()=>{ tenTab=x[0]; renderLand(); }); tabs.appendChild(b);
   });
-  if(tenTab==='sites' && sites) TEN_CFG.forEach(x=>{
-    const c=x[0]==='all'?sites.length:sites.filter(s=>tenCfgHit(t.key,s.id,x[0])).length;
+  if(tenTab==='sites' && read) TEN_CFG.forEach(x=>{
+    const c=seen.filter(r=>tenCfgHit(r.t.key,r.s,x[0])).length;
     const b=officeH('button',null,x[1]+' · '+c); b.type='button'; b.dataset.cfg=x[0]; b.dataset.stage='cfg'; b.setAttribute('aria-pressed',String(tenCfgF===x[0])); b.addEventListener('click',()=>{ tenCfgF=x[0]; renderLand(); }); tabs.appendChild(b);
   });
-  if(tenTab==='studies'){ studiesDraw(main); const b=main.querySelector('[data-f="brand"]'); if(b&&!b.value) b.value=t.name; }
-  else if(!sites) main.appendChild(officeH('p','landEmpty','Nothing to show until the sites are read.'));
-  else tenSitesDraw(main,t,sites);
-  const s=tenSel&&sites?sites.find(x=>x.id===tenSel):null;
-  if(s) tenSideSite(side,t,s); else{ tenSel=null; tenSideIdle(side,t,sites); }
+  if(tenTab==='studies'){ studiesDraw(main); const b=main.querySelector('[data-f="brand"]'); if(b&&!b.value&&!many) b.value=ts[0].name; }
+  else if(!read) main.appendChild(officeH('p','landEmpty','Nothing to show until the sites are read.'));
+  else tenSitesDraw(main,ts,seen);
+  const s=tenSel?all.find(r=>r.s.id===tenSel&&r.t.key===tenSelK):null;
+  if(s) tenSideSite(side,s.t,s.s,many); else{ tenSel=null; tenSideIdle(side,ts,read?all:null,per); }
 }
 const tenOpen={}; function group0(d){ return d.dataset.group; }
-function tenCfgHit(key,id,f){ const m=tenMarks(key,id); return f==='all'?true:f==='none'?!m.length:m.indexOf(f)>=0; }
-function tenSize(s){ return s.kw?landKw(s.kw)+(s.kwh?' / '+(s.kwh>=1000?(Math.round(s.kwh/100)/10)+' MWh':Math.round(s.kwh)+' kWh'):''):dash; }
-function tenSitesDraw(main,t,sites){
-  const rows=sites.filter(s=>(!tenStageF||s.stage===tenStageF)&&tenCfgHit(t.key,s.id,tenCfgF));
-  if(!sites.length){ main.appendChild(officeH('p','landEmpty',t.name+' has no starred site in its Site Finder yet. A site is starred there to enter its tracker.')); return; }
+function tenStageHit(x,key){ return key.indexOf('form:')===0?!!x.form&&(x.form.status||'No status')===key.slice(5):x.stage===key; }
+function tenCfgHit(key,x,f){ const m=tenMarks(key,x); return f==='all'?true:f==='none'?!m.length:m.indexOf(f)>=0; }
+function tenSize(s){ const e=s.kwh?(s.kwh>=1000?(Math.round(s.kwh/100)/10)+' MWh':Math.round(s.kwh)+' kWh'):''; return s.kw?landKw(s.kw)+(e?' / '+e:''):(s.mwWords||dash); }
+function tenSitesDraw(main,ts,list){
+  const many=ts.length>1, rows=list.filter(r=>(!tenStageF||tenStageHit(r.s,tenStageF))&&tenCfgHit(r.t.key,r.s,tenCfgF));
+  if(!list.length){ main.appendChild(officeH('p','landEmpty',tenSrcF==='form'?'The intake form has no site on it yet.':many?'No site is on file for these companies yet.':ts[0].name+' has no starred site in its Site Finder yet. A site is starred there to enter its tracker.')); return; }
   if(!rows.length){ main.appendChild(officeH('p','landEmpty','No site matches that filter.')); return; }
-  const tb=landTable([['Site','28%'],['Stage','15%'],['Deployment','14%'],['Battery','12%','landNum'],['Utility','11%'],['Next step','20%']]);
-  rows.slice(0,LAND_SHOW).forEach(s=>{
-    const tr=officeH('tr',tenSel===s.id?'sel':null); tr.dataset.site=s.id; tr.tabIndex=0;
+  const tb=landTable(many?[['Site','21%'],['Company','10%'],['Stage','18%'],['Deployment','13%'],['Battery','11%','landNum'],['Utility','11%'],['Next step','16%']]:[['Site','28%'],['Stage','15%'],['Deployment','14%'],['Battery','12%','landNum'],['Utility','11%'],['Next step','20%']]);
+  rows.slice(0,LAND_SHOW).forEach(r=>{
+    const s=r.s, t=r.t, tr=officeH('tr',tenSel===s.id&&tenSelK===t.key?'sel':null); tr.dataset.site=s.id; tr.dataset.of=t.key; tr.tabIndex=0;
     landTd(tr,s.name||s.address||s.siteId,[s.name&&s.address&&s.name!==s.address?s.address:'',s.apn?'APN '+s.apn:''].filter(Boolean).join(' · '));
-    landTd(tr,officeH('span','landChip',s.stageLabel||s.stage),s.done+' of '+s.total+' steps'+(s.assignee?' · '+s.assignee:''));
-    const marks=tenMarks(t.key,s.id), cell=officeH('span'); if(!marks.length) cell.textContent=dash; marks.forEach(k=>{ cell.appendChild(officeH('span','landChip good',TEN_MARK[k])); cell.appendChild(document.createTextNode(' ')); });
+    if(many) landTd(tr,t.short||t.name);
+    const from=s.form?(s.crm?'also on the intake form':'intake form')+(s.form.siteId?' · '+s.form.siteId:''):'';
+    landTd(tr,officeH('span','landChip',s.crm?(s.stageLabel||s.stage):tenClip(s.status||'No status',40)),[s.crm?s.done+' of '+s.total+' steps':'',from,s.assignee||''].filter(Boolean).join(' · '));
+    const own=tenSavedMarks(t.key,s.id).length>0, marks=tenMarks(t.key,s), cell=officeH('span'); if(!marks.length) cell.textContent=dash; marks.forEach(k=>{ cell.appendChild(officeH('span','landChip'+(own?' good':''),TEN_MARK[k])); cell.appendChild(document.createTextNode(' ')); });
     const sv=tenSaved(t.key,s.id), ex=sv&&sv.exports&&sv.exports.length?sv.exports[sv.exports.length-1]:null;
-    landTd(tr,cell,ex?'agreement written '+sStamp(ex.at):sv?'terms saved':'');
-    landTd(tr,tenSize(s),null,'landNum'); landTd(tr,s.utility||dash,s.feeder||''); landTd(tr,s.next||dash);
-    const pick=()=>{ tenSel=(tenSel===s.id)?null:s.id; tenSay=null; renderLand(); if(tenSel && window.matchMedia('(max-width:1250px)').matches){ const x=el('landSide'); if(x) x.scrollIntoView({block:'start',behavior:'smooth'}); } };
+    landTd(tr,cell,sv&&sv.signed&&sv.signed.on?'signed '+landDay(sv.signed.on):ex?'agreement written '+sStamp(ex.at):sv&&sv.terms?'terms saved':marks.length&&!own?'as the form says':'');
+    landTd(tr,tenSize(s),null,'landNum'); landTd(tr,tenClip(s.utility,60)||dash,tenClip(s.feeder||'',60)); landTd(tr,tenClip(s.next,130)||dash);
+    const pick=()=>{ const same=tenSel===s.id&&tenSelK===t.key; tenSel=same?null:s.id; tenSelK=same?'':t.key; tenSay=null; renderLand(); if(tenSel && window.matchMedia('(max-width:1250px)').matches){ const x=el('landSide'); if(x) x.scrollIntoView({block:'start',behavior:'smooth'}); } };
     tr.addEventListener('click',pick); tr.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); pick(); } });
     tb.body.appendChild(tr);
   });
   landMount(main,tb);
   if(rows.length>LAND_SHOW) main.appendChild(officeH('p','landNote','Showing the first '+LAND_SHOW+' of '+rows.length+'. Pick a stage or a filter above to narrow it.'));
 }
-function tenSideIdle(side,t,sites){
-  side.appendChild(officeH('h3',null,t.name));
-  if(!sites){ side.appendChild(officeH('p','landNote','Nothing can be read yet.')); return; }
-  const un=sites.filter(s=>!tenMarks(t.key,s.id).length).length, out=sites.filter(s=>{ const r=tenSaved(t.key,s.id); return r&&r.exports&&r.exports.length; }).length;
-  side.appendChild(officeH('p','landNote','Pick a site to mark it BTM or FOM, run its study, type the agreement’s terms and payments, and export the agreement on '+(t.legalName||t.name)+'’s paper.'));
-  const kv=officeH('dl','landKV'); [['Sites',String(sites.length)],['Not marked yet',String(un)],['Agreements written',String(out)],['Agreement on file',landTen&&landTen.template?'Yes'+(landTen.writtenFor&&landTen.writtenFor!==(t.legalName||t.name)?', written for '+landTen.writtenFor+'; its details are replaced with '+(t.short||t.name)+'’s':''):'No']].forEach(x=>{ kv.appendChild(officeH('dt',null,x[0])); kv.appendChild(officeH('dd',null,x[1])); });
+function tenSideIdle(side,ts,all,per){
+  const many=ts.length>1, t=ts[0];
+  side.appendChild(officeH('h3',null,many?ts.map(x=>x.name).join(' + '):t.name));
+  if(!all){ side.appendChild(officeH('p','landNote','Nothing can be read yet.')); return; }
+  const un=all.filter(r=>!tenMarks(r.t.key,r.s).length).length, out=all.filter(r=>{ const x=tenSaved(r.t.key,r.s.id); return x&&x.exports&&x.exports.length; }).length;
+  side.appendChild(officeH('p','landNote','Pick a site to mark it BTM or FOM, run its study, type the agreement’s terms and payments, and export the agreement on '+(many?'its own company':t.legalName||t.name)+'’s paper.'));
+  const kv=officeH('dl','landKV'), facts=[['Sites',String(all.length)]];
+  if(many) per.forEach(p=>facts.push([p.t.short||p.t.name,p.rows?String(p.rows.length):'not read']));
+  per.forEach(p=>{ if(!p.n.old&&!p.n.err) facts.push([many?(p.t.short||p.t.name)+' intake form':'Intake form',p.n.on?(p.n.rows?p.n.title+' · '+p.n.rows.length:'not read'):p.n.at?'None on file on the Mac':'reading…']); });
+  facts.push(['Not marked yet',String(un)],['Agreements written',String(out)]);
+  if(!many) facts.push(['Agreement on file',landTen&&landTen.template?'Yes'+(landTen.writtenFor&&landTen.writtenFor!==(t.legalName||t.name)?', written for '+landTen.writtenFor+'; its details are replaced with '+(t.short||t.name)+'’s':''):'No']);
+  facts.forEach(x=>{ kv.appendChild(officeH('dt',null,x[0])); kv.appendChild(officeH('dd',null,x[1])); });
   side.appendChild(kv);
 }
+/* what the intake form says of the site, in the form's own words */
+function tenFormSide(side,f){
+  const sec=officeH('div','landSec'); sec.id='tenIntake'; sec.appendChild(officeH('h4',null,'On the intake form'+(f.siteId?' · '+f.siteId:''))); side.appendChild(sec);
+  const kv=officeH('dl','landKV'); [['Status',f.status],['Taken in',landDay(f.intakeDate)],['Contact',f.contact],['Phone',f.ownerPhone],['Email',f.ownerEmail],['Meter',f.meterWords],['Substation',f.substation],['Feeder / distance',f.feederWords],['Hosting capacity (MW)',f.capacityMw],['Headroom check',f.headroom==='-'?'':f.headroom],
+    ['Duration (hours)',f.hours],['Battery (as typed)',[f.mwWords,f.mwhWords].filter(Boolean).join(' / ')],['In PJM',[f.pjm,f.zone].filter(Boolean).join(' · ')],['ComEd rebate',f.rebate],['Voltus',f.voltus],['VPP',f.vpp],['Action owner',f.assignee],['Parcel',f.parcelWords]].forEach(r=>{ if(!r[1]) return; kv.appendChild(officeH('dt',null,r[0])); kv.appendChild(officeH('dd',null,r[1])); });
+  if(f.mapLink){ const a=officeH('a',null,'Open the map link'); a.href=f.mapLink; a.target='_blank'; a.rel='noopener noreferrer'; a.style.color='#9fd3df'; const dd=officeH('dd'); dd.appendChild(a); kv.appendChild(officeH('dt',null,'Map')); kv.appendChild(dd); }
+  sec.appendChild(kv);
+  [['Rationale',f.why],['Notes',f.notes]].forEach(r=>{ if(!r[1]) return; const d=document.createElement('details'); d.className='tenGroup'; d.appendChild(officeH('summary',null,r[0])); d.appendChild(officeH('p','landNote',r[1])); sec.appendChild(d); });
+  sec.appendChild(officeH('p','landNote','Read off the sheet as it is typed there. To change it, change the sheet.'));
+}
 async function tenSave(t,s,terms){ const r=await brainAsk('/land/site',{tenant:t.key,siteId:s.id,name:s.name||s.address||'',terms:terms}); if(landTen){ landTen.sites=landTen.sites||{}; (landTen.sites[t.key]=landTen.sites[t.key]||{})[s.id]=r.site; } return r.site; }
-function tenSideSite(side,t,s){
+function tenSideSite(side,t,s,many){
   const saved=tenSaved(t.key,s.id), had=(saved&&saved.terms)||null, fields=(landTen&&landTen.fields)||[], paper=t.legalName||t.name;
   const hd=officeH('div','landRow'), h=officeH('h3',null,s.name||s.address||s.siteId); h.style.cssText='margin:0;flex:1 1 200px;text-transform:none;letter-spacing:0;font:600 17px system-ui;color:#f4f8fc;overflow-wrap:anywhere';
   const x=officeH('button','landBtn','Close'); x.type='button'; x.addEventListener('click',()=>{ tenSel=null; tenSay=null; renderLand(); }); hd.appendChild(h); hd.appendChild(x); side.appendChild(hd);
-  const kv=officeH('dl','landKV'); [['Address',s.address],['Parcel (APN)',s.apn],['Owner on record',s.owner],['Utility',[s.utility,s.feeder].filter(Boolean).join(' · ')],['Battery',s.kw?tenSize(s):''],['Stage',(s.stageLabel||s.stage)+' · '+s.done+' of '+s.total+' steps'],['Next step',s.next],['Whose site',s.assignee]].forEach(r=>{ if(!r[1]) return; kv.appendChild(officeH('dt',null,r[0])); kv.appendChild(officeH('dd',null,r[1])); });
+  const kv=officeH('dl','landKV'); [['Company',many?t.name:''],['Address',s.address],['Parcel (APN)',s.apn],['Owner on record',s.owner],['Utility',[s.utility,s.feeder].filter(Boolean).join(' · ')],['Battery',s.kw?tenSize(s):''],['Stage',s.crm?(s.stageLabel||s.stage)+' · '+s.done+' of '+s.total+' steps':''],['Next step',s.next],['Whose site',s.assignee]].forEach(r=>{ if(!r[1]) return; kv.appendChild(officeH('dt',null,r[0])); kv.appendChild(officeH('dd',null,r[1])); });
   side.appendChild(kv);
   const say=officeH('div','landMsg'+(tenSay&&tenSay.ok?' ok':'')); say.id='tenSay'; say.textContent=tenSay?tenSay.text:'';
   const tell=(text,ok)=>{ tenSay={text:text,ok:!!ok}; say.textContent=text; say.className='landMsg'+(ok?' ok':''); };
-  /* the study */
-  const sec1=officeH('div','landSec'); sec1.appendChild(officeH('h4',null,'Feasibility study'));
-  const sr=officeH('div','landRow'), sg=officeH('button','landBtn','Run the study'), ss=officeH('span','landMsg'); sg.type='button'; sg.disabled=!brainOn||!(s.address||s.lat!=null);
-  sg.addEventListener('click',()=>{ sg.disabled=true; const body={level:1,brand:t.name}; if(s.address) body.address=s.address; if(s.lat!=null&&s.lon!=null){ body.lat=s.lat; body.lng=s.lon; }
-    studyStart(body,ss,'The result appears under Site studies.').then(()=>{ sg.disabled=false; }); });
-  sr.appendChild(sg); sr.appendChild(ss); sec1.appendChild(sr); side.appendChild(sec1);
+  /* Cole's work on this site: the feasibility report, the 10% drawing and the owner deck, on this tenant's paper */
+  if(s.form) tenFormSide(side,s.form);
+  coleWork(side,{id:s.id,name:s.name||s.address||s.siteId||'',address:s.address||'',lat:s.lat,lon:s.lon,owner:s.owner,utility:s.utility,substation:s.substation,apn:s.apn,batteryKw:s.kw,batteryKwh:s.kwh,
+    kind:had&&had.fom?'FOM':had&&had.btm?'BTM':!had&&s.meter?TEN_MARK[s.meter]||'':'',terms:had||undefined,tenant:t.key,brand:t.name});
   /* the agreement */
   const sec=officeH('div','landSec'); sec.appendChild(officeH('h4',null,'Site host agreement')); side.appendChild(sec);
   if(!fields.length){ sec.appendChild(officeH('p','landNote warn',(landTen&&landTen.why)||(tenErr==='old'?'The runner on this Mac does not know the agreement yet. Restart JARVIS to load it.':'The agreement’s form could not be read from the Mac.'))); return; }
   sec.appendChild(officeH('p','landNote','Developer / operator: '+[paper,t.attn?'Attn '+t.attn:'',t.email,t.phone].filter(Boolean).join(' · ')+'. Filled in from the tenant you are in.'));
   const all=officeH('div'); all.id='tenForm'; let group='', form=null;
-  const start=k=>{ if(had) return had[k]; const f=fields.find(z=>z.key===k); return f&&f.from&&s[f.from]!=null?s[f.from]:''; };
+  const start=k=>{ if(had) return had[k]; if(TEN_MARK[k]) return s.meter===k; const f=fields.find(z=>z.key===k); return f&&f.from&&s[f.from]!=null?s[f.from]:''; };
   const inputs={};
   fields.forEach(f=>{
     /* a section a group, folded: the mark and the money open first, the rest one click away, and the choice kept while the site is open */
@@ -10522,7 +10921,7 @@ function tenSideSite(side,t,s){
     node.dataset.term=f.key; inputs[f.key]=node; form.appendChild(l);
   });
   sec.appendChild(all);
-  if(!had) sec.appendChild(officeH('p','landNote','Nothing is saved for this site yet: the address, parcel, utility, owner and battery size above are read off '+t.name+'’s tracker as a start. The host’s bank details are never typed here; that exhibit is the host’s to complete.'));
+  if(!had) sec.appendChild(officeH('p','landNote','Nothing is saved for this site yet: the address, parcel, utility, owner and battery size above are read off '+(s.crm?t.name+'’s tracker'+(s.form?' and its intake form':''):t.name+'’s intake form')+' as a start. The host’s bank details are never typed here; that exhibit is the host’s to complete.'));
   const read=()=>{ const o={}; fields.forEach(f=>{ const n=inputs[f.key]; o[f.key]=f.kind==='check'?n.checked:n.value.trim(); }); return o; };
   const row=officeH('div','landRow'), save=officeH('button','landBtn','Save the terms'), go=officeH('button','landBtn go','Export the agreement'); save.type='button'; go.type='button'; save.id='tenSave'; go.id='tenExport';
   save.disabled=go.disabled=!brainOn; if(landTen&&!landTen.template) go.disabled=true;
@@ -10539,6 +10938,23 @@ function tenSideSite(side,t,s){
   row.appendChild(save); row.appendChild(go); sec.appendChild(row); sec.appendChild(say);
   const ex=(saved&&saved.exports)||[];
   if(ex.length) sec.appendChild(officeH('p','landNote','Written before: '+ex.slice(-3).reverse().map(e=>sStamp(e.at)).join(', ')+'. Each export is a new file; none is replaced.'));
+  /* SIGNED: the one fact the goal counts (2026-12-29). He records it, with the day, once the
+     host has signed the agreement itself. The mark is a line in the Mac's file
+     for this site; this page signs nothing and sends nothing. */
+  const sgn=officeH('div','landSec'); sgn.id='tenSigned'; sgn.appendChild(officeH('h4',null,'Signed by the host')); side.appendChild(sgn);
+  const was=saved&&saved.signed&&saved.signed.on?saved.signed:null, sr=officeH('div','landRow');
+  const mark=async v=>{
+    try{ const r=await brainAsk('/land/site',{tenant:t.key,siteId:s.id,name:s.name||s.address||'',signed:v}); if(r&&r.ok===false) throw new Error(r.refused||r.error||'refused');
+      if(landTen&&r.site){ landTen.sites=landTen.sites||{}; (landTen.sites[t.key]=landTen.sites[t.key]||{})[s.id]=r.site; }
+      tenSay={text:v?'Recorded as signed on '+landDay(v.on)+'.':'The signed mark is taken off.',ok:true}; loadRoadmap(true); }
+    catch(e){ tenSay={text:'Not recorded: '+(e.status===404?'this Mac’s brain is older than this screen':e.message),ok:false}; }
+    renderLand();
+  };
+  if(was){ sr.appendChild(officeH('span','landChip good','Signed · '+landDay(was.on))); const u=mTwice('Take the mark off','Yes: it is not signed',()=>mark(null)); u.id='tenSignedUndo'; sr.appendChild(u); }
+  else{ const on=document.createElement('input'); on.type='date'; on.value=mToday(); on.id='tenSignedOn'; on.setAttribute('aria-label','The day the host signed'); sr.appendChild(on);
+    const b=mTwice('Mark it signed','Yes: the host has signed',()=>mark({on:on.value||mToday()})); b.id='tenSignedGo'; b.disabled=!brainOn; sr.appendChild(b); }
+  sgn.appendChild(sr);
+  sgn.appendChild(officeH('p','landNote','A signed site host agreement is what the goal counts. Record it once the host has signed the agreement itself.'));
 }
 /* ── the side: what needs you, or one parcel ── */
 function landSideIdle(side){
@@ -10559,6 +10975,116 @@ function landSideIdle(side){
   side.appendChild(how);
   side.appendChild(officeH('p','landNote','Pick a parcel to see its facts, its lease and its history.'));
 }
+/* ── COLE'S WORK ON A SITE ───────────────────────────────────────────────
+   Thomas, 2026-12-29: "cole should be able to develop for the site a 10%
+   drawing like we put into the system already for these projects as well as a
+   sales ppt pitch deck to the site owner"; of the parcel's panel, "should
+   allow me to assign cole that here"; and "cole also needs to be able to run
+   feaasbility reports frommthe landman tab".
+
+   ONE control, on a land-book parcel and on a tenant's site alike. The
+   feasibility report is Site Finder's own study, run on the Mac (the run Dev
+   Co's panel starts), marked as asked for from Land. The 10% drawing and the
+   owner deck are the site package, made on the Mac by scripts/site-package.js.
+   Everything is a DRAFT in a folder on the Mac. Nothing is sent to an owner
+   from here: the first contact with an owner is an approval of its own. The
+   verdict is the study's and the drawing is the editor's; this page works
+   out neither, and says so when the Mac is older than this screen. */
+let landPkgs=null, landPkgErr='', landPkgTimer=null;
+const coleBoxes=new Set();
+const COLE_KIND={FOM:'Front of the meter',BTM:'Behind the meter','':'Not decided yet'};
+function addrKey(a){ return String(a||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,18); }
+function studyFor(address){ const k=addrKey(address); return k&&landStudies&&landStudies.studies?landStudies.studies.filter(s=>addrKey(s.address).indexOf(k)===0||k.indexOf(addrKey(s.address))===0&&addrKey(s.address).length>=8):[]; }
+function coleRepaint(){ coleBoxes.forEach(b=>{ if(!b.node.isConnected) coleBoxes.delete(b); else{ if(b.gate) b.gate(); coleFiles(b.node,b.o); } }); }
+async function pkgLoad(){
+  clearTimeout(landPkgTimer);
+  if(!brainOn){ landPkgs=null; landPkgErr='offline'; coleRepaint(); return; }
+  try{ landPkgs=await brainAsk('/land/packages'); landPkgErr=''; }catch(e){ landPkgs=null; landPkgErr=e.status===404?'old':(e.message||'unreadable'); }
+  coleRepaint();
+  if(landPkgs&&(landPkgs.running||[]).some(j=>j.status==='running')) landPkgTimer=setTimeout(pkgLoad,5000);
+}
+const COLE_FILE={'drawing-pdf':'10% drawing (PDF)','drawing-pptx':'10% drawing (PowerPoint)','drawing-dxf':'10% drawing (DXF)','deck-pptx':'Owner deck (PowerPoint, draft)','sheet-png':'drawing sheet','manifest':''};
+/* what is on file for this site, and what is running: the Mac's own lists */
+/* the Mac's own sentence, ending in ONE full stop whether or not it brought its own */
+function coleDot(s){ const t=String(s==null?'':s).trim(); return /[.!?…]$/.test(t)?t:t+'.'; }
+function coleFiles(box,o){
+  box.textContent='';
+  const st=studyFor(o.address), run=(landStudies&&landStudies.running||[]).filter(j=>j.status==='running'&&addrKey(j.address)===addrKey(o.address));
+  run.forEach(j=>box.appendChild(officeH('p','landNote','Feasibility report: running… started '+sStamp(j.startedAt))));
+  if(st.length){ const x=st[0], c=officeH('div','landStudy'); c.dataset.cole='study';
+    const h=officeH('h5',null,'Feasibility report '); h.appendChild(officeH('span','landChip'+(/^no/i.test(x.decision||x.words||'')?' bad':' good'),x.words||x.decision||'no decision')); c.appendChild(h);
+    c.appendChild(officeH('p','landNote',[x.at?sStamp(x.at):'',x.desk==='land'?'asked for from Land':'',x.gaps?x.gaps+' thing'+(x.gaps===1?'':'s')+' not read or still to close':''].filter(Boolean).join(' · ')));
+    const r=officeH('div','landRow'), show=officeH('button','landBtn',x.deck?'Show the deck in Finder':'Show the memo in Finder'), sm=officeH('span','landMsg'); show.type='button';
+    show.addEventListener('click',async()=>{ show.disabled=true; try{ const a=await brainAsk('/devco/reveal',{id:x.id}); sm.className='landMsg ok'; sm.textContent='Shown in Finder: '+a.shown; }catch(e){ sm.className='landMsg'; sm.textContent='Not shown: '+e.message; } show.disabled=false; });
+    r.appendChild(show); r.appendChild(sm); c.appendChild(r); box.appendChild(c);
+  }
+  if(landPkgErr==='old'){ box.appendChild(officeH('p','landNote warn','This Mac’s brain does not make the drawing and the deck yet: it is older than this screen. Once JARVIS is updated and restarted, they are made from here.')); return; }
+  if(!landPkgs) return;
+  /* by the site's id where the brain's row carries one: a site it knows only by its point is listed under its name, not an address */
+  (landPkgs.running||[]).filter(j=>j.status&&(j.site!=null&&j.site!==''?String(j.site)===String(o.id):addrKey(j.address)===addrKey(o.address))).forEach(j=>box.appendChild(officeH('p',j.status==='running'?'landNote':'landMsg',j.status==='running'?'Drawing and deck: being made… started '+sStamp(j.startedAt):'The package did not finish: '+(j.error||'no reason given'))));
+  const mine=(landPkgs.packages||[]).filter(k=>k.site&&String(k.site.id)===String(o.id));
+  if(mine.length){ const k=mine[0], c=officeH('div','landStudy'); c.dataset.cole='package';
+    const h=officeH('h5',null,'Drawing and owner deck '); h.appendChild(officeH('span','landChip thomas','Draft')); c.appendChild(h);
+    c.appendChild(officeH('p','landNote',[k.at?sStamp(k.at):k.day,k.tenant?'on '+((tenantOf(k.tenant)||{}).name||k.tenant)+'’s paper':'',k.earlier?k.earlier+' earlier kept':''].filter(Boolean).join(' · ')));
+    const names=(k.files||[]).map(f=>COLE_FILE[f.kind]===undefined?f.name:COLE_FILE[f.kind]).filter(Boolean), uniq=names.filter((n,i)=>names.indexOf(n)===i);
+    if(uniq.length) c.appendChild(officeH('p',null,uniq.join(' · ')));
+    if((k.gaps||[]).length){ const d=officeH('details'); d.appendChild(officeH('summary',null,k.gaps.length+' thing'+(k.gaps.length===1?'':'s')+' left blank or to confirm')); const ul=officeH('ul','landHist'); k.gaps.forEach(g=>ul.appendChild(officeH('li',null,String(g)))); d.appendChild(ul); c.appendChild(d); }
+    const r=officeH('div','landRow'), show=officeH('button','landBtn','Show the folder in Finder'), sm=officeH('span','landMsg'); show.type='button';
+    show.addEventListener('click',async()=>{ show.disabled=true; try{ const a=await brainAsk('/land/reveal',{id:k.id}); sm.className='landMsg ok'; sm.textContent='Shown in Finder: '+a.shown; }catch(e){ sm.className='landMsg'; sm.textContent='Not shown: '+e.message; } show.disabled=false; });
+    r.appendChild(show); r.appendChild(sm); c.appendChild(r); box.appendChild(c);
+  }
+}
+/* o: { id, name, address, lat, lon, acres, owner, utility, substation, batteryKw, batteryKwh, kind, terms, tenant (a key, when the site is a tenant's), brand } */
+function coleWork(side,o){
+  const sec=officeH('div','landSec'); sec.id='coleWork'; sec.appendChild(officeH('h4',null,'Cole’s work on this site')); side.appendChild(sec);
+  sec.appendChild(officeH('p','landNote','Tick what you want and hand it to Cole. Each is made on the Mac and kept there as a draft. Nothing is sent to the owner from here.'));
+  const f=officeH('div','landForm'); f.style.gridTemplateColumns='minmax(0,1fr)'; f.style.gap='6px'; sec.appendChild(f);
+  const tick=(key,label,on)=>{ const l=officeH('label','tick'), n=document.createElement('input'); n.type='checkbox'; n.checked=on; n.dataset.cole=key; l.appendChild(n); l.appendChild(document.createTextNode(label)); f.appendChild(l); return n; };
+  const tenants=(landTen&&landTen.tenants)||[];
+  const tStudy=tick('study','Feasibility report: the go / no-go for a battery, compute or both, with its deck',true);
+  const tDraw=tick('drawing','10% drawing: the site laid out to scale, as a PDF and a PowerPoint',true);
+  const tDeck=tick('deck','Owner pitch deck (PowerPoint): a draft for you to read before anything goes to the owner',!!(o.tenant||tenants.length));
+  const pick=officeH('div','landRow');
+  /* whose paper the deck is written on: the tenant the site is in, else one he picks from the companies on file */
+  let who=null;
+  if(!o.tenant){ who=document.createElement('select'); who.id='colePaper'; who.setAttribute('aria-label','Whose paper the deck is written on');
+    const none=document.createElement('option'); none.value=''; none.textContent=tenants.length?'Whose paper the deck is on…':'No company on file'; who.appendChild(none);
+    tenants.forEach(t=>{ const x=document.createElement('option'); x.value=t.key; x.textContent=t.name; who.appendChild(x); }); if(tenants.length===1) who.value=tenants[0].key; pick.appendChild(who);
+    if(!tenants.length){ tDeck.checked=false; tDeck.disabled=true; } }
+  const kind=document.createElement('select'); kind.id='coleKind'; kind.setAttribute('aria-label','Which program the deck speaks to'); ['','FOM','BTM'].forEach(k=>{ const x=document.createElement('option'); x.value=k; x.textContent=COLE_KIND[k]; kind.appendChild(x); }); kind.value=o.kind||''; pick.appendChild(kind);
+  sec.appendChild(pick);
+  if(!o.tenant&&!tenants.length) sec.appendChild(officeH('p','landNote','No company’s details are on file on the Mac (inputs/land/agreement.json), so there is no paper to write an owner deck on yet.'));
+  const row=officeH('div','landRow'), go=officeH('button','landBtn go','Hand it to Cole'), msg=officeH('div','landMsg'); go.type='button'; go.id='coleGo'; msg.id='coleSay';
+  const ready=()=>{ go.disabled=!brainOn||!(tStudy.checked||tDraw.checked||tDeck.checked); }; [tStudy,tDraw,tDeck].forEach(n=>n.addEventListener('change',ready)); ready();
+  if(!brainOn) msg.textContent='The Mac that runs Cole’s work is not answering, so nothing can be started.';
+  else if(!o.address && (o.lat==null||o.lon==null)){ go.disabled=true; msg.textContent='There is no street address or point on file for this site, so there is nothing to study or draw.'; }
+  go.addEventListener('click',async()=>{
+    const paper=o.tenant||(who&&who.value)||'';
+    if(tDeck.checked&&!paper){ msg.className='landMsg'; msg.textContent='Say whose paper the owner deck is written on.'; return; }
+    go.disabled=true; msg.className='landMsg ok'; msg.textContent='handing it over…'; const said=[]; let bad=false;
+    if(tStudy.checked){
+      const b={level:1,desk:'land'}; if(o.address) b.address=o.address; if(o.lat!=null&&o.lon!=null){ b.lat=o.lat; b.lng=o.lon; } const br=o.brand||((tenantOf(paper)||{}).name)||''; if(br) b.brand=br;
+      try{ const r=await brainAsk('/devco/study',b); said.push('Feasibility report: started for '+(r.address||o.address)+', about a minute.'); }catch(e){ bad=true; said.push('Feasibility report not started: '+coleDot(e.message)); }
+    }
+    if(tDraw.checked||tDeck.checked){
+      const site={id:o.id,name:o.name||'',address:o.address||'',kind:kind.value||''}; ['lat','lon','acres','owner','utility','substation','apn','batteryKw','batteryKwh','terms'].forEach(k=>{ if(o[k]!=null&&o[k]!=='') site[k]=o[k]; });
+      const body={site:site,tenant:paper}; if(!(tDraw.checked&&tDeck.checked)) body.only=tDraw.checked?'drawing':'deck';
+      try{ const r=await brainAsk('/land/package',body,30000); if(r&&r.ok===false) throw new Error(r.refused||r.error||'refused');
+        said.push((tDraw.checked&&tDeck.checked?'Drawing and owner deck':tDraw.checked?'Drawing':'Owner deck')+': started. A few minutes; it appears below.'); }
+      catch(e){ bad=true; said.push((tDraw.checked&&tDeck.checked?'Drawing and owner deck':tDraw.checked?'Drawing':'Owner deck')+' not started: '+coleDot(e.status===404?'this Mac’s brain is older than this screen and does not make them yet':e.message)); }
+    }
+    msg.className='landMsg'+(bad?'':' ok'); msg.textContent=said.join(' ');
+    go.disabled=false; studiesLoad(); pkgLoad();
+  });
+  row.appendChild(go); sec.appendChild(row); sec.appendChild(msg);
+  const box=officeH('div','coleFiles'); sec.appendChild(box);
+  /* the drawing and the deck are offered only where the Mac says it can make them; its own words say why not */
+  const why=officeH('p','landNote'); why.hidden=true; f.after(why);
+  const gate=()=>{ if(!landPkgs||landPkgs.ready!==false) return; [tDraw,tDeck].forEach(n=>{ n.checked=false; n.disabled=true; }); why.hidden=false; why.textContent='The 10% drawing and the owner deck cannot be made here yet: '+coleDot(landPkgs.why||'the Mac cannot make them'); ready(); };
+  coleBoxes.add({node:box,o:o,gate:gate}); gate(); coleFiles(box,o);
+  if(brainOn && !landPkgs && landPkgErr!=='old') pkgLoad();
+}
+
 function landSideParcel(side,p){
   const b=landBook, st=landStageOf(p.stage);
   const hd=officeH('div','landRow'); const h=officeH('h3',null,landName(p)); h.style.cssText='margin:0;flex:1 1 200px;text-transform:none;letter-spacing:0;font:600 17px system-ui;color:#f4f8fc;overflow-wrap:anywhere'; hd.appendChild(h); hd.appendChild(landChip(p));
@@ -10569,7 +11095,12 @@ function landSideParcel(side,p){
   kv('Where it stands',(p.stageLabel||p.stage)+(st&&st.gate?' · gate: '+st.gate:'')+(p.stageAt?' · since '+landDay(p.stageAt):''));
   if(p.closedWhy) kv('Why',p.closedWhy);
   kv('Screen',p.verdict?(p.verdict+(p.reasons.length?': '+p.reasons.join('; '):'')+(p.missing.length?' · missing: '+p.missing.join(', '):'')):'');
-  kv('Zone',p.zone); kv('Acres',p.acres==null?'':Math.round(p.acres*100)/100); kv('Zoning',p.zoning); kv('Flood zone',p.floodZone);
+  kv('Zone',p.zone); kv('Acres',p.acres==null?'':Math.round(p.acres*100)/100);
+  /* the lot's clear ground, where the screen asks for it: the figure as measured (or written), with the sentence
+     that says what it is and what it is not. Not measured is said, never drawn as a zero. */
+  if(p.usableAcres!=null) kv('Usable ground',(Math.round(p.usableAcres*100)/100)+' ac clear'+(p.usableNote?' · '+p.usableNote:''));
+  else if((p.missing||[]).some(m=>/^usable ground/.test(m))) kv('Usable ground','Not measured yet');
+  kv('Zoning',p.zoning); kv('Flood zone',p.floodZone);
   kv('Substation',p.substation?(p.substation+[p.subKv?' · '+p.subKv+' kV':'',p.substationMiles==null?'':' · '+(Math.round(p.substationMiles*100)/100)+' mi'].join('')):'');
   kv('Utility',p.utility); kv('Power',p.power?(p.power+(p.hostingAsOf?' · as of '+landDay(p.hostingAsOf):'')):'');
   kv('Owner of record',p.owner); kv('Mailing address',p.ownerMailing);
@@ -10627,14 +11158,9 @@ function landSideParcel(side,p){
     if(L.gaps.length){ ls.appendChild(officeH('p','landNote warn','Still needed before it can be signed:')); const ul=officeH('ul','landHist'); L.gaps.forEach(g=>ul.appendChild(officeH('li',null,g))); ls.appendChild(ul); }
     else if(p.stage!=='signed') ls.appendChild(officeH('p','landNote','Nothing is missing on the record.'));
   }
-  /* a study of this site */
-  const sv=officeH('div','landSec'); sv.appendChild(officeH('h4',null,'Site study · Dev Co')); side.appendChild(sv);
-  const mineS=landStudies&&landStudies.studies?landStudies.studies.filter(s=>p.address&&s.address&&s.address.toLowerCase().indexOf(p.address.toLowerCase().slice(0,18))===0):[];
-  if(mineS.length) sv.appendChild(officeH('p','landNote','On file: '+(mineS[0].words||mineS[0].decision)+' · '+sStamp(mineS[0].at)));
-  const r8=officeH('div','landRow'), sg=officeH('button','landBtn','Run the go / no-go on this site'); sg.type='button'; sg.id='landStudyGo'; const ss=officeH('span','landMsg');
-  if(!p.address){ sg.disabled=true; ss.textContent='No street address on the sheet for this parcel.'; }
-  sg.addEventListener('click',()=>{ sg.disabled=true; studyStart({address:p.address+(p.state&&!new RegExp('\\b'+p.state+'\\b').test(p.address)?', '+p.state:''),level:1},ss,'The result appears under Site studies.').then(()=>{ sg.disabled=false; }); });
-  r8.appendChild(sg); r8.appendChild(ss); sv.appendChild(r8);
+  /* Cole's work on this site: the feasibility report, the 10% drawing and the owner deck, handed over from here */
+  coleWork(side,{id:p.id,name:landName(p),address:p.address?(p.address+(p.state&&!new RegExp('\\b'+p.state+'\\b').test(p.address)?', '+p.state:'')):'',lat:p.lat,lon:p.lon==null?p.lng:p.lon,acres:p.acres,owner:p.owner,utility:p.utility,substation:p.substation,apn:p.apn,kind:p.kind||''});
+  /* the book's per-site figure is the contract's largest battery a site, never a size set for this parcel: it is not sent as the site's battery */
   /* history */
   const hs=officeH('div','landSec'); hs.appendChild(officeH('h4',null,'History')); side.appendChild(hs);
   if(!p.history.length) hs.appendChild(officeH('p','landNote','Nothing recorded yet.'));
@@ -11024,7 +11550,8 @@ if(window.ResizeObserver){
 }
 window.addEventListener('resize',fitStone);
 
-function openTool(file){ window.open(file,'_blank','noopener'); }
+/* A tool opens INSIDE the app, as a tab of the Workspace (2026-12-29: "so i dont have to have multiple tabs on chrome"). */
+function openTool(file){ const t=((platform&&platform.tools)||[]).find(x=>x.file===file); wsOpen({url:file,label:(t&&t.title)||file}); }
 
 /* One place that paints a message into the stone, so the "too heavy" card and
    the "not served" card cannot drift apart. */
@@ -11555,18 +12082,825 @@ el('zoomBack').addEventListener('click',unzoom);
    the key; the panel stays expanded for the next click. */
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&el('cardBack').hidden) unzoom(); });
 
+/* ══ MONEY ═══════════════════════════════════════════════════════════════
+   2026-12-29: a business and a personal profit and loss with a working budget,
+   kept by Thomas and watched by Ada.
+
+   The money book is a FILE on the Mac (GET /money/book, POST /money/update,
+   POST /money/report), written only from this screen and read by Ada. This
+   page holds no figure and works none out: every sum, the P&L, what is due
+   and Ada's watch list are the Mac's answer, and a sum that was never entered
+   is a dash, never a zero. An income line is ACTUAL (counted), PROJECTED
+   (shown beside the totals, counted nowhere) or a PROSPECT (no total at all),
+   and only he changes which, here. Marking a bill paid RECORDS that he paid
+   it. Nothing on this screen pays a bill, moves money or opens an account. */
+let moneyBook=null, moneyErr='', moneyAt=0, moneyBusy=false, moneyTab='overview', moneyYear=null, moneyMonth=null, moneyWhich='combined', moneySay=null, moneyRep=null;
+try{ const t=localStorage.getItem('mc.moneyTab'); if(t) moneyTab=t; }catch(_){ }
+const MONEY_TABS=[['overview','Overview'],['pnl','Profit and loss'],['budget','Budget'],['bills','Bills'],['savings','Savings and credit'],['report','Report']];
+const MONEY_BOOKS=[['business','Business'],['personal','Personal'],['combined','Both together']];
+const MONEY_ST={actual:['Actual','good'],projected:['Projected','warn'],prospect:['Prospect','']};
+function mUsd(n){ return n==null||n===''||isNaN(n)?dash:(Number(n)<0?'−':'')+'$'+Math.abs(Math.round(Number(n))).toLocaleString('en-US'); }
+function mMonth(m){ const d=new Date(String(m).slice(0,7)+'-15T12:00:00'); return isNaN(d)?String(m||''):d.toLocaleDateString('en-US',{month:'short',year:'numeric'}); }
+function mNum(v){ const s=String(v==null?'':v).replace(/[$,\s]/g,''); if(!s) return null; const n=Number(s); return isNaN(n)?NaN:n; }
+function mToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function moneyQuery(){ const q=[]; if(moneyYear) q.push('year='+moneyYear); if(moneyMonth) q.push('month='+moneyMonth); return q.length?'?'+q.join('&'):''; }
+async function loadMoney(force){
+  if(moneyBusy) return;
+  if(moneyBook && !force && Date.now()-moneyAt<60000){ renderMoney(); return; }
+  moneyBusy=true; moneyErr='';
+  try{
+    if(!brainOn) await probeBrain();
+    if(!brainOn){ moneyBook=null; moneyErr='offline'; }
+    else{
+      let j=await brainAsk('/money/book'+moneyQuery());
+      /* The year that has money in it. A book whose first line starts next January opens on next year, and says so. */
+      if(!moneyYear && j && j.ready!==false){
+        const y=Number(j.year)||new Date().getFullYear(), yr=v=>Number(String(v||'').slice(0,4))||null;
+        const dated=(j.income||[]).filter(l=>l.status!=='prospect' && yr(l.start));
+        const live=dated.some(l=>yr(l.start)<=y && (yr(l.end)||9999)>=y), next=dated.map(l=>yr(l.start)).filter(v=>v>y);
+        if(!live && next.length){ moneyYear=Math.min.apply(null,next); j=await brainAsk('/money/book'+moneyQuery()); }
+      }
+      moneyBook=j; moneyAt=Date.now();
+    }
+  }catch(e){ moneyBook=null; moneyErr=e.status===404?'old':(e.message||'unreadable'); }
+  finally{ moneyBusy=false; }
+  renderMoney(); moneyChanged();
+}
+/* what else is drawn from the book: the rail's count (what Ada says needs him) and the Clients screen's income lines */
+function moneyChanged(){
+  const n=el('nMoney'), w=(moneyBook&&moneyBook.watch)||[], hot=w.filter(x=>x.level==='red'||x.level==='amber').length;
+  if(n){ n.textContent=hot||''; n.classList.toggle('warn',w.some(x=>x.level==='red')); }
+  try{ renderBook(); }catch(_){ }
+}
+/* ONE way a change is made: the Mac's own route, then the book read again as the Mac now holds it. */
+async function moneyDo(body){
+  try{
+    const r=await brainAsk('/money/update',body);
+    if(r&&r.ok===false) throw new Error(r.refused||r.error||'the book refused it');
+    moneySay={text:(r&&r.said)||'Saved.',ok:true};
+    moneyBook=await brainAsk('/money/book'+moneyQuery()); moneyAt=Date.now();
+  }catch(e){ moneySay={text:'Not saved: '+e.message,ok:false}; }
+  renderMoney(); moneyChanged();
+}
+/* a button that asks once more before it acts: never a browser dialog */
+function mTwice(label, sure, fn){
+  const b=officeH('button','landBtn',label); b.type='button'; let armed=false;
+  b.addEventListener('click',()=>{ if(!armed){ armed=true; b.classList.add('go'); b.textContent=sure; setTimeout(()=>{ if(b.isConnected&&armed&&!b.disabled){ armed=false; b.classList.remove('go'); b.textContent=label; } },6000); return; } b.disabled=true; fn(); });
+  return b;
+}
+function mForm(host, title){
+  const box=officeH('details','moneyAdd'); box.appendChild(officeH('summary',null,title)); const f=officeH('div','landForm'); box.appendChild(f); host.appendChild(box);
+  const api={box:box, form:f, nodes:{},
+    field(key,label,node,wide){ const l=officeH('label',wide?'wide':null,label); node.dataset.m=key; l.appendChild(node); f.appendChild(l); api.nodes[key]=node; return node; },
+    text(key,label,ph,wide){ const n=document.createElement('input'); n.type='text'; n.maxLength=120; if(ph) n.placeholder=ph; return api.field(key,label,n,wide); },
+    money(key,label,ph){ const n=document.createElement('input'); n.type='text'; n.inputMode='decimal'; n.maxLength=14; n.placeholder=ph||'0'; return api.field(key,label,n); },
+    date(key,label,type){ const n=document.createElement('input'); n.type=type||'date'; return api.field(key,label,n); },
+    pick(key,label,opts){ const n=document.createElement('select'); opts.forEach(o=>{ const x=document.createElement('option'); x.value=o[0]; x.textContent=o[1]; n.appendChild(x); }); return api.field(key,label,n); },
+    go(label,fn){ const b=officeH('button','landBtn go',label); b.type='button'; const cell=officeH('label',null,'\u00a0'); cell.appendChild(b); f.appendChild(cell); const msg=officeH('div','landMsg'); box.appendChild(msg);
+      b.addEventListener('click',()=>{ msg.textContent=''; const bad=fn(api.nodes); if(bad){ msg.textContent=bad; return; } b.disabled=true; }); return b; }
+  };
+  return api;
+}
+function renderMoney(){
+  const host=el('moneyWrap'); if(!host) return;
+  const keep=host.scrollTop; host.textContent='';
+  const n=el('moneyN'), b=moneyBook;
+  if(!b){
+    host.appendChild(officeH('p','landNote warn', moneyErr==='offline' ? 'The Mac that keeps the money book is not answering, so nothing can be shown. No figure is guessed in its place.'
+      : moneyErr==='old' ? 'This Mac’s brain does not keep the money book yet: it is older than this screen. Once JARVIS is updated and restarted, the book opens here.'
+      : moneyBusy ? 'Reading the book…' : 'The money book could not be read from the Mac'+(moneyErr?': '+moneyErr:'')+'.'));
+    if(n) n.textContent=''; return;
+  }
+  if(b.ready===false){
+    host.appendChild(officeH('p','landNote warn', b.why||'No money book is on file on the Mac yet.'));
+    const go=officeH('button','landBtn go','Start the book'); go.type='button'; go.addEventListener('click',()=>{ go.disabled=true; moneyDo({op:'start'}); });
+    const row=officeH('div','landRow'); row.appendChild(go); host.appendChild(row);
+    if(moneySay) host.appendChild(officeH('div','landMsg'+(moneySay.ok?' ok':''),moneySay.text));
+    if(n) n.textContent=''; return;
+  }
+  /* the book's as-of is a DAY (the Mac's own today), never a moment: read as a moment it printed the evening before */
+  if(n) n.textContent=String(b.year||'')+(b.asOf?' · '+(String(b.asOf).length<=10?'as of '+landDay(b.asOf):sStamp(b.asOf)).toUpperCase():'');
+  /* the screens of the book, and the year it is showing */
+  const bar=officeH('div','landRow'), tabs=officeH('div','landTabs'); tabs.style.marginBottom='0'; tabs.setAttribute('role','group'); tabs.setAttribute('aria-label','The money book');
+  MONEY_TABS.forEach(t=>{ const x=officeH('button',null,t[1]); x.type='button'; x.dataset.tab=t[0]; x.setAttribute('aria-pressed',String(moneyTab===t[0]));
+    x.addEventListener('click',()=>{ moneyTab=t[0]; moneySay=null; try{ localStorage.setItem('mc.moneyTab',moneyTab); }catch(_){ } renderMoney(); }); tabs.appendChild(x); });
+  bar.appendChild(tabs);
+  const yr=document.createElement('select'); yr.setAttribute('aria-label','Year'); const thisY=new Date().getFullYear(), ys={}; [thisY-1,thisY,thisY+1,Number(b.year)||thisY].forEach(y=>{ ys[y]=1; });
+  Object.keys(ys).sort().forEach(y=>{ const o=document.createElement('option'); o.value=y; o.textContent=y; yr.appendChild(o); }); yr.value=String(b.year||thisY);
+  yr.addEventListener('change',()=>{ moneyYear=Number(yr.value); moneyMonth=null; loadMoney(true); }); bar.appendChild(yr);
+  host.appendChild(bar);
+  if(moneySay){ const m=officeH('div','landMsg'+(moneySay.ok?' ok':''),moneySay.text); m.id='moneySay'; host.appendChild(m); }
+  const body=officeH('div','moneyBody'); body.dataset.tab=moneyTab; host.appendChild(body);
+  ({overview:moneyOverview,pnl:moneyPnl,budget:moneyBudget,bills:moneyBills,savings:moneySavings,report:moneyReport}[moneyTab]||moneyOverview)(body,b);
+  host.scrollTop=keep;
+}
+function mTiles(host, list){
+  const g=officeH('div','moneyTiles'); list.forEach(t=>{ const c=officeH('div','moneyTile'+(t[3]?' '+t[3]:'')); c.appendChild(officeH('div','t',t[0])); c.appendChild(officeH('div','v',t[1])); if(t[2]) c.appendChild(officeH('div','s',t[2])); g.appendChild(c); });
+  host.appendChild(g);
+}
+function mTotals(b, which){ const p=b.pnl&&b.pnl[which]; return (p&&p.total)||{}; }
+function moneyOverview(host,b){
+  /* what Ada is watching */
+  const w=b.watch||[], sec=officeH('div','landSec'); sec.style.marginTop='4px'; sec.style.borderTop='0'; sec.appendChild(officeH('h4',null,'What Ada is watching'));
+  if(!w.length) sec.appendChild(officeH('p','landNote','Nothing on file needs you.'));
+  w.forEach(x=>{ const r=officeH('div','moneyWatch'); r.dataset.level=x.level||''; r.appendChild(officeH('span','landChip'+(x.level==='red'?' bad':x.level==='amber'?' warn':' good'), x.level==='red'?'Now':x.level==='amber'?'Soon':'Fine')); r.appendChild(officeH('span','t',x.what)); sec.appendChild(r); });
+  sec.appendChild(officeH('p','landNote','Ada reads this book, reports what is due and what moved, and never pays a bill or moves money: that is yours.'));
+  host.appendChild(sec);
+  /* the year in five numbers */
+  const T=mTotals(b,'combined'), inc=T.income||{}, exp=T.expenses||{}, net=T.net||{};
+  mTiles(host,[
+    ['Committed income · '+b.year, mUsd(inc.committed), 'the lines marked actual', 'good'],
+    ['Projected · not counted', mUsd(inc.projected), 'until you tag a line funded', inc.projected?'warnT':''],
+    ['Received so far', mUsd(inc.received), inc.received==null?'nothing recorded yet':'recorded month by month', ''],
+    ['Budgeted spending', mUsd(exp.budget), exp.spent==null?'nothing recorded as spent':mUsd(exp.spent)+' recorded as spent', ''],
+    ['Net on what is committed', mUsd(net.committed), net.withProjected!=null&&net.withProjected!==net.committed?mUsd(net.withProjected)+' if the projected lines are funded':'', net.committed<0?'alarm':'']
+  ]);
+  /* the income lines, and the one change that is his alone */
+  const s2=officeH('div','landSec'); s2.appendChild(officeH('h4',null,'Income lines')); host.appendChild(s2);
+  const lines=b.income||[];
+  if(!lines.length) s2.appendChild(officeH('p','landEmpty','No income line is on file yet. Add the first below.'));
+  else{
+    const t=landTable([['Who pays','26%'],['A month','13%','landNum'],['From','12%'],['Book','11%'],['Standing','14%'],['Yours to change','24%']]);
+    lines.forEach(l=>{
+      const tr=officeH('tr'); tr.dataset.line=l.id;
+      landTd(tr,l.name||l.payer,[l.payer&&l.payer!==l.name?l.payer:'',l.note].filter(Boolean).join(' · '));
+      landTd(tr,l.monthly==null?'no amount yet':mUsd(l.monthly),null,'landNum');
+      landTd(tr,l.start?mMonth(l.start):'',l.end?'to '+mMonth(l.end):'');
+      landTd(tr,l.book==='personal'?'Personal':'Business');
+      const st=MONEY_ST[l.status]||[l.status||'',''], chip=officeH('span','landChip'+(st[1]?' '+st[1]:''),st[0]); landTd(tr,chip,l.taggedAt?'tagged '+landDay(l.taggedAt):'');
+      const act=officeH('div','landRow'); act.style.margin='0';
+      if(l.status!=='actual') act.appendChild(mTwice('Tag as funded','Yes: count it from '+(l.start?mMonth(l.start):'its start'),()=>moneyDo({op:'income.tag',id:l.id,status:'actual'})));
+      else act.appendChild(mTwice('Back to projected','Yes: stop counting it',()=>moneyDo({op:'income.tag',id:l.id,status:'projected'})));
+      landTd(tr,act); t.body.appendChild(tr);
+    });
+    landMount(s2,t);
+    s2.appendChild(officeH('p','landNote','Actual is counted. Projected is shown beside the totals and counted nowhere. A prospect is in no total. Only you change a line’s standing.'));
+  }
+  const f=mForm(s2,'Add an income line');
+  f.text('name','Name','Who it is from');
+  f.text('payer','Who pays (the entity, if different)');
+  f.money('monthly','A month, in dollars','blank if not known');
+  f.date('start','From (first month)','month');
+  f.pick('book','Which book',[['business','Business'],['personal','Personal']]);
+  f.pick('status','Standing',[['actual','Actual: counted'],['projected','Projected: not counted'],['prospect','Prospect: no total']]);
+  f.go('Add the line',N=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(isNaN(m)) return 'The amount is not a number.'; if(m==null&&N.status.value!=='prospect') return 'Give the monthly amount, or mark it a prospect.'; if(!N.start.value&&N.status.value!=='prospect') return 'Say which month it starts.';
+    moneyDo({op:'income.set',line:{name:name,payer:N.payer.value.trim()||name,monthly:m,start:N.start.value||'',book:N.book.value,status:N.status.value}}); });
+}
+function moneyPnl(host,b){
+  const pick=officeH('div','landTabs'); pick.setAttribute('role','group'); pick.setAttribute('aria-label','Which book');
+  MONEY_BOOKS.forEach(k=>{ const x=officeH('button',null,k[1]); x.type='button'; x.dataset.book=k[0]; x.setAttribute('aria-pressed',String(moneyWhich===k[0])); x.addEventListener('click',()=>{ moneyWhich=k[0]; renderMoney(); }); pick.appendChild(x); });
+  host.appendChild(pick);
+  const op=b.ownerPay||{};
+  host.appendChild(officeH('p','landNote', moneyWhich==='combined' ? 'Both books as one: what the business pays you is not counted twice.'
+    : (op.mode==='fixed' ? 'The business pays you '+mUsd(op.monthly)+' a month. It is a cost in the business book and income in the personal one.'
+       : 'What the business nets passes to you: it is the business’s last line and the personal book’s first.')));
+  const P=(b.pnl&&b.pnl[moneyWhich])||{}, months=P.months||[];
+  if(!months.length){ host.appendChild(officeH('p','landEmpty','The Mac sent no months for this book.')); return; }
+  const t=landTable([['Month','13%'],['Income committed','13%','landNum'],['Projected','11%','landNum'],['Received','11%','landNum'],['Spending budget','13%','landNum'],['Spent','11%','landNum'],['Net committed','14%','landNum'],['Net actual','14%','landNum']]);
+  const row=(label,m,cls)=>{ const tr=officeH('tr',cls||null), i=m.income||{}, e=m.expenses||{}, x=m.net||{}; landTd(tr,label);
+    [i.committed,i.projected,i.received,e.budget,e.spent,x.committed,x.actual].forEach((v,k)=>{ const td=landTd(tr,mUsd(v),k===5&&x.withProjected!=null&&x.withProjected!==x.committed?mUsd(x.withProjected)+' with projected':null,'landNum'); if(k>=5&&v!=null&&v<0) td.style.color='#f3b0b6'; }); t.body.appendChild(tr); };
+  months.forEach(m=>row(mMonth(m.month),m));
+  if(P.total) row('The year',P.total,'moneyTotal');
+  landMount(host,t);
+  host.appendChild(officeH('p','landNote','A dash is a sum nobody has entered, never a zero. Received and Spent are what you recorded for the month; Net actual needs both.'));
+  /* how the business pays him */
+  const f=mForm(host,'How the business pays you');
+  const mode=f.pick('mode','Owner pay',[['all','Everything the business nets'],['fixed','A fixed amount a month']]); mode.value=op.mode==='fixed'?'fixed':'all';
+  const amt=f.money('monthly','The fixed amount','only when fixed'); if(op.monthly!=null) amt.value=op.monthly;
+  f.go('Save',N=>{ const m=mNum(N.monthly.value); if(N.mode.value==='fixed'&&(m==null||isNaN(m))) return 'Give the fixed monthly amount.'; moneyDo({op:'ownerPay.set',ownerPay:N.mode.value==='fixed'?{mode:'fixed',monthly:m}:{mode:'all'}}); });
+}
+function moneyBudget(host,b){
+  const B=b.budget||{}, month=B.month||b.month||'';
+  const bar=officeH('div','landRow'), mp=document.createElement('input'); mp.type='month'; mp.value=String(month).slice(0,7); mp.setAttribute('aria-label','Month');
+  mp.addEventListener('change',()=>{ if(!mp.value) return; moneyMonth=mp.value; moneyYear=Number(mp.value.slice(0,4)); loadMoney(true); });
+  bar.appendChild(officeH('span','landNote','The budget for')); bar.appendChild(mp); host.appendChild(bar);
+  const rowsB=B.rows||[];
+  if(!rowsB.length) host.appendChild(officeH('p','landEmpty','No spending line is on file yet. Add the first below: rent, payroll, software, a car, groceries.'));
+  else{
+    const t=landTable([['Line','30%'],['Book','13%'],['Budget','14%','landNum'],['Spent this month','21%'],['Left','12%','landNum'],['','10%']]), spent={};
+    rowsB.forEach(r=>{ const tr=officeH('tr'); tr.dataset.expense=r.expenseId; landTd(tr,r.name,r.category); landTd(tr,r.book==='personal'?'Personal':'Business'); landTd(tr,mUsd(r.budget),null,'landNum');
+      const inp=document.createElement('input'); inp.type='text'; inp.inputMode='decimal'; inp.maxLength=14; inp.placeholder='not recorded'; inp.value=r.spent==null?'':r.spent; inp.setAttribute('aria-label','Spent on '+r.name); spent[r.expenseId]=inp;
+      const cell=officeH('div','landRow'); cell.style.margin='0'; cell.appendChild(inp); landTd(tr,cell);
+      const left=landTd(tr,mUsd(r.left),null,'landNum'); if(r.left!=null&&r.left<0) left.style.color='#f3b0b6';
+      const rm=mTwice('Remove','Remove it?',()=>moneyDo({op:'expense.remove',id:r.expenseId})); rm.style.minHeight='28px'; rm.style.padding='3px 9px'; landTd(tr,rm); t.body.appendChild(tr); });
+    landMount(host,t);
+    const save=officeH('button','landBtn go','Record what was spent in '+mMonth(month)); save.type='button'; const msg=officeH('span','landMsg');
+    save.addEventListener('click',()=>{ const out={}; let bad='';
+      Object.keys(spent).forEach(id=>{ const v=mNum(spent[id].value); if(isNaN(v)) bad='One of the amounts is not a number.'; else out[id]=v; });
+      if(bad){ msg.textContent=bad; return; } save.disabled=true; moneyDo({op:'actual.set',month:String(month).slice(0,7),expenses:out}); });
+    const r2=officeH('div','landRow'); r2.appendChild(save); r2.appendChild(msg); host.appendChild(r2);
+    host.appendChild(officeH('p','landNote','Clearing a box and recording puts that line back to “not recorded”.'));
+  }
+  const f=mForm(host,'Add a spending line');
+  f.text('name','Name','Rent, payroll, software…');
+  f.pick('book','Which book',[['business','Business'],['personal','Personal']]);
+  f.text('category','Category','Housing, people, tools…');
+  f.money('monthly','Budget a month, in dollars');
+  f.pick('kind','Kind',[['fixed','Fixed: the same every month'],['variable','Variable: it moves']]);
+  f.go('Add the line',N=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(m==null||isNaN(m)) return 'Give the monthly budget as a number.';
+    moneyDo({op:'expense.set',expense:{name:name,book:N.book.value,category:N.category.value.trim(),monthly:m,kind:N.kind.value}}); });
+}
+const MONEY_DUE={paid:['Paid','good'],overdue:['Overdue','bad'],due:['Due now','bad'],soon:['Due soon','warn'],ok:['Not yet due','']};
+function moneyBills(host,b){
+  host.appendChild(officeH('p','landNote','Marking a bill paid records that YOU paid it, with the day and the amount. Nothing here pays a bill or moves money.'));
+  const bills=b.bills||[];
+  if(!bills.length) host.appendChild(officeH('p','landEmpty','No bill is on file yet. Add each one with the day it falls due, and Ada tells you before it does.'));
+  else{
+    const t=landTable([['Bill','24%'],['Amount','12%','landNum'],['Next due','15%'],['Standing','14%'],['Paid from','15%'],['Record it paid','20%']]);
+    bills.forEach(x=>{ const tr=officeH('tr'); tr.dataset.bill=x.id; const nx=x.next||{};
+      landTd(tr,x.name,[x.book==='personal'?'Personal':'Business',x.every?'every '+x.every:''].filter(Boolean).join(' · '));
+      landTd(tr,mUsd(x.amount),null,'landNum');
+      landTd(tr,nx.due?landDay(nx.due):'',nx.days==null?'':nx.days<0?Math.abs(nx.days)+' days late':nx.days===0?'today':'in '+nx.days+' days');
+      const st=MONEY_DUE[nx.state]||[nx.state||'','']; landTd(tr,officeH('span','landChip'+(st[1]?' '+st[1]:''),st[0]),x.autopay?'autopay is on: verify it cleared':'');
+      const lp=x.lastPaid?(typeof x.lastPaid==='string'?x.lastPaid:x.lastPaid.on):'';       /* the book keeps the day he paid it */
+      landTd(tr,x.payFrom||'',lp?'last paid '+landDay(lp):'');
+      const cell=officeH('div','landRow'); cell.style.margin='0';
+      const on=document.createElement('input'); on.type='date'; on.value=mToday(); on.setAttribute('aria-label','The day you paid '+x.name); on.style.flex='1 1 120px';
+      /* a bill whose amount varies has no sum to record until he types what he paid; left empty, none is recorded */
+      const amt=x.amount==null?document.createElement('input'):null;
+      if(amt){ amt.type='text'; amt.inputMode='decimal'; amt.maxLength=14; amt.placeholder='what you paid'; amt.setAttribute('aria-label','What you paid for '+x.name); amt.style.flex='1 1 96px'; }
+      const go=mTwice('Paid','Record it paid?',()=>{ const v=amt?mNum(amt.value):x.amount; if(amt&&isNaN(v)){ amt.value=''; amt.placeholder='a number, or empty'; go.disabled=false; return; } moneyDo({op:'bill.paid',id:x.id,on:on.value||mToday(),amount:v}); }); go.style.minHeight='34px';
+      cell.appendChild(on); if(amt) cell.appendChild(amt); cell.appendChild(go); landTd(tr,cell); t.body.appendChild(tr); });
+    landMount(host,t);
+  }
+  const f=mForm(host,'Add a bill');
+  f.text('name','Name','Mortgage, the card, the lease…');
+  f.pick('book','Which book',[['personal','Personal'],['business','Business']]);
+  f.money('amount','Amount, in dollars');
+  f.pick('every','How often',[['month','Every month'],['quarter','Every quarter'],['year','Every year'],['once','Once']]);
+  const dd=f.text('dueDay','Day of the month it is due','1 to 31'); dd.inputMode='numeric'; dd.maxLength=2;
+  f.date('dueDate','Or its due date (yearly, quarterly, once)');
+  f.text('payFrom','Paid from (the account’s name)');
+  const ex=f.pick('expenseId','Budget line it belongs to',[['','None']].concat((b.expenses||[]).map(e=>[e.id,e.name])));
+  const ap=document.createElement('input'); ap.type='checkbox'; const al=officeH('label','tick'); al.appendChild(ap); al.appendChild(document.createTextNode('Autopay is set up for it')); f.form.appendChild(al);
+  f.go('Add the bill',N=>{ const name=N.name.value.trim(), a=mNum(N.amount.value), d=N.dueDay.value.trim()?Number(N.dueDay.value):null;
+    if(!name) return 'Name the bill.'; if(a==null||isNaN(a)) return 'Give the amount as a number.'; if(d!=null&&(!(d>=1&&d<=31)||d!==Math.round(d))) return 'The day of the month is 1 to 31.'; if(d==null&&!N.dueDate.value) return 'Say when it is due: a day of the month or a date.';
+    moneyDo({op:'bill.set',bill:{name:name,book:N.book.value,amount:a,every:N.every.value,dueDay:d,dueDate:N.dueDate.value||'',autopay:ap.checked,payFrom:N.payFrom.value.trim(),expenseId:ex.value||''}}); });
+}
+function moneySavings(host,b){
+  /* The trends are the book's own (jarvis_money savings_trend, credit_trend): the total of the savings and
+     investment balances he entered, its change since the month before it, and the last score against the target.
+     Nothing is worked out here; where the book has no change to show, its own sentence says why. */
+  const tr0=b.trend||{}, g=b.goals||{}, last=a=>a&&a.length?a[a.length-1]:null, sv=tr0.savings||{}, ct=tr0.credit||{}, cr=ct.latest||last(b.credit||[]);
+  const svWord=sv.change!=null ? (sv.change>=0?'up ':'down ')+mUsd(Math.abs(sv.change))+(sv.previous&&sv.previous.month?' since '+mMonth(sv.previous.month):'')+(sv.staleSince?' · last entered '+mMonth(sv.staleSince):'')
+    : (sv.why||(sv.total!=null?'':'no balance recorded yet'));
+  const goalWord=g.savingsMonthly==null?'not set':(sv.perMonth!=null?(sv.underGoal?'behind: ':'on it: ')+mUsd(sv.perMonth)+' a month lately':'');
+  const ctWord=ct.change!=null ? (ct.change>=0?'up ':'down ')+Math.abs(ct.change)+(ct.previous&&ct.previous.at?' since '+landDay(ct.previous.at):'')+(ct.sameBureau===false?' · a different bureau':'') : '';
+  const toWord=g.creditTarget==null?'not set':(ct.toTarget!=null?(ct.toTarget>0?ct.toTarget+' to go':'reached'):'');
+  mTiles(host,[
+    ['Savings', sv.total!=null?mUsd(sv.total):dash, svWord, sv.change!=null&&sv.change<0?'alarm':''],
+    ['Savings goal', g.savingsMonthly!=null?mUsd(g.savingsMonthly)+' a month':dash, goalWord, sv.underGoal?'warnT':''],
+    ['Credit score', cr&&cr.score!=null?String(cr.score):dash, cr?[cr.bureau,landDay(cr.at),ctWord].filter(Boolean).join(' · '):(ct.why||'none recorded yet'), ct.change!=null&&ct.change<0?'alarm':''],
+    ['Credit target', g.creditTarget!=null?String(g.creditTarget):dash, toWord, '']
+  ]);
+  const s1=officeH('div','landSec'); s1.appendChild(officeH('h4',null,'Accounts')); host.appendChild(s1);
+  const acc=b.accounts||[];
+  if(!acc.length) s1.appendChild(officeH('p','landEmpty','No account is on file. Add each one by name; a balance is only ever what you record, with its date.'));
+  else{ const t=landTable([['Account','34%'],['Kind','18%'],['Balance','18%','landNum'],['As of','30%']]);
+    acc.forEach(a=>{ const tr=officeH('tr'), p=a.latest||last(a.points||[])||{}; tr.dataset.account=a.id; landTd(tr,a.name); landTd(tr,a.kind||''); landTd(tr,mUsd(p.balance),null,'landNum'); landTd(tr,p.at?landDay(p.at):'not recorded'); t.body.appendChild(tr); });
+    landMount(s1,t); }
+  if(acc.length){ const f=mForm(s1,'Record a balance'); f.pick('id','Account',acc.map(a=>[a.id,a.name])); const d=f.date('at','As of'); d.value=mToday(); f.money('balance','Balance, in dollars (a debt as a minus)');
+    f.go('Record it',N=>{ const v=mNum(N.balance.value); if(v==null||isNaN(v)) return 'Give the balance as a number.'; moneyDo({op:'account.point',id:N.id.value,at:N.at.value||mToday(),balance:v}); }); }
+  const f2=mForm(s1,'Add an account'); f2.text('name','Name','Checking, the savings account, the card…'); f2.pick('kind','Kind',[['checking','Checking'],['savings','Savings'],['investment','Investment'],['credit','Credit card'],['loan','Loan']]);
+  f2.go('Add the account',N=>{ const name=N.name.value.trim(); if(!name) return 'Name the account.'; moneyDo({op:'account.set',account:{name:name,kind:N.kind.value}}); });
+  const s2=officeH('div','landSec'); s2.appendChild(officeH('h4',null,'Credit and goals')); host.appendChild(s2);
+  const pts=(b.credit||[]).slice(-6).reverse();
+  if(pts.length){ const ul=officeH('ul','landHist'); pts.forEach(p=>{ const li=officeH('li'); li.appendChild(officeH('time',null,landDay(p.at))); li.appendChild(document.createTextNode(String(p.score)+(p.bureau?' · '+p.bureau:''))); ul.appendChild(li); }); s2.appendChild(ul); }
+  const f3=mForm(s2,'Record a credit score'); const d3=f3.date('at','As of'); d3.value=mToday(); const sc=f3.text('score','Score','300 to 850'); sc.inputMode='numeric'; sc.maxLength=3; f3.text('bureau','Where it is from','Experian, the card’s app…');
+  f3.go('Record it',N=>{ const v=Number(N.score.value); if(!(v>=300&&v<=850)) return 'A score is 300 to 850.'; moneyDo({op:'credit.point',at:N.at.value||mToday(),score:v,bureau:N.bureau.value.trim()}); });
+  const f4=mForm(s2,'Set the goals'); const gs=f4.money('savingsMonthly','Save a month, in dollars'); if(g.savingsMonthly!=null) gs.value=g.savingsMonthly; const gc=f4.text('creditTarget','Credit score to reach','300 to 850'); gc.inputMode='numeric'; gc.maxLength=3; if(g.creditTarget!=null) gc.value=g.creditTarget;
+  f4.go('Save the goals',N=>{ const a=mNum(N.savingsMonthly.value), c=N.creditTarget.value.trim()?Number(N.creditTarget.value):null; if(isNaN(a)) return 'The savings amount is not a number.'; if(c!=null&&!(c>=300&&c<=850)) return 'A score is 300 to 850.'; moneyDo({op:'goal.set',goals:{savingsMonthly:a,creditTarget:c}}); });
+}
+function moneyReport(host,b){
+  host.appendChild(officeH('p','landNote','A profit and loss report, made on the Mac from the book as it stands and kept there. What was never entered prints as “not recorded”.'));
+  const f=officeH('div','landForm'); f.style.gridTemplateColumns='repeat(auto-fit,minmax(170px,1fr))';
+  const field=(label,node)=>{ const l=officeH('label',null,label); l.appendChild(node); f.appendChild(l); return node; };
+  const which=field('Which book',document.createElement('select')); MONEY_BOOKS.forEach(k=>{ const o=document.createElement('option'); o.value=k[0]; o.textContent=k[1]; which.appendChild(o); }); which.value=moneyWhich;
+  const per=field('For',document.createElement('select')), y=String(b.year||new Date().getFullYear());
+  [[y,'The year '+y]].concat([1,2,3,4].map(q=>[y+'-Q'+q,'Quarter '+q+' of '+y]),[1,2,3,4,5,6,7,8,9,10,11,12].map(m=>{ const k=y+'-'+String(m).padStart(2,'0'); return [k,mMonth(k)]; })).forEach(o=>{ const x=document.createElement('option'); x.value=o[0]; x.textContent=o[1]; per.appendChild(x); });
+  const go=officeH('button','landBtn go','Make the report'); go.type='button'; go.id='moneyRepGo'; const cell=officeH('label',null,'\u00a0'); cell.appendChild(go); f.appendChild(cell); host.appendChild(f);
+  const msg=officeH('div','landMsg'); host.appendChild(msg);
+  const out=officeH('div','moneyRep'); host.appendChild(out);
+  const show=()=>{ out.textContent=''; if(!moneyRep) return;
+    const bar=officeH('div','landRow'), pr=officeH('button','landBtn','Print it'); pr.type='button'; bar.appendChild(pr); if(moneyRep.file) bar.appendChild(officeH('span','landNote','Kept on the Mac: '+moneyRep.file)); out.appendChild(bar);
+    /* the Mac's own page, in a frame that can run nothing: this page can print it, and it can reach nothing here */
+    const fr=document.createElement('iframe'); fr.className='moneyFrame'; fr.title='The profit and loss report'; fr.setAttribute('sandbox','allow-same-origin allow-modals'); fr.srcdoc=moneyRep.html; out.appendChild(fr);
+    pr.addEventListener('click',()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ msg.textContent='The browser would not print it from here: open the file on the Mac.'; } }); };
+  go.addEventListener('click',async()=>{ go.disabled=true; msg.className='landMsg ok'; msg.textContent='making the report…'; moneyWhich=which.value;
+    try{ const r=await brainAsk('/money/report',{book:which.value,period:per.value,fmt:'html'},60000); if(r&&r.ok===false) throw new Error(r.refused||r.error||'no report'); moneyRep={html:String(r.html||''),file:r.file||''}; msg.textContent=''; show(); }
+    catch(e){ msg.className='landMsg'; msg.textContent='No report: '+e.message; }
+    go.disabled=false; });
+  show();
+}
+
+/* ══ THE ROAD MAP ════════════════════════════════════════════════════════
+   Thomas, 2026-12-29: "any open work or sales details needs to pertain to the
+   new road map". The road map is a FILE on
+   the Mac (GET /roadmap): who the partners are, each one's standing (active,
+   projected, prospect), the goal and what is off it. This page names no
+   partner: it reads them, keeps the last answer in this browser for when the
+   Mac is not answering, and says which of the two it is showing.
+
+   WHAT PERTAINS is judged from what a piece of work itself carries: who it is
+   addressed to (an address at a partner's own domain), and whose name, short
+   name or person it names as a whole word. A partner wins over the off list.
+   Nothing is deleted or changed by the focus: what is off the road map is one
+   chip away, counted. */
+let roadmap=null, roadmapErr='', roadmapAt=0, rmFocus=true, rmBusy=null, rmIx=null, rmIxFor=null;
+let roadmapLive=false;                    /* the Mac answered /roadmap just now, with a road map or with none on file: only then can it be changed */
+try{ rmFocus=localStorage.getItem('mc.focus')!=='off'; }catch(_){ }
+function rmKept(){ try{ return JSON.parse(localStorage.getItem('mc.roadmap')||'null'); }catch(_){ return null; } }
+function loadRoadmap(force){
+  if(rmBusy) return rmBusy;
+  if(roadmap && !roadmap.kept && !force && Date.now()-roadmapAt<60000) return Promise.resolve(roadmap);
+  rmBusy=(async()=>{
+    const was=JSON.stringify(roadmap);
+    try{
+      if(!brainOn) await probeBrain();
+      if(!brainOn){ const e=new Error('offline'); e.status=0; throw e; }
+      const j=await brainAsk('/roadmap'); roadmapErr=''; roadmapLive=true;
+      if(j && j.ready!==false && (j.partners||[]).length){ roadmap=j; roadmapAt=Date.now(); try{ localStorage.setItem('mc.roadmap',JSON.stringify(j)); }catch(_){ } }
+      else{ roadmap=null; roadmapErr=(j&&j.why)||'none'; }
+    }catch(e){
+      roadmapErr=e.status===404?'old':(e.message==='offline'?'offline':(e.message||'unreadable')); roadmapLive=false;
+      const k=rmKept(); roadmap=(k&&(k.partners||[]).length)?Object.assign({},k,{kept:true}):null;
+    }
+    rmBusy=null;
+    if(JSON.stringify(roadmap)!==was){ try{ rmChanged(); }catch(_){ } }
+    return roadmap;
+  })();
+  return rmBusy;
+}
+/* The screens that are drawn from the road map are drawn again when it arrives or changes. */
+function rmChanged(){
+  try{ if(triaged.length && !taskArchiveOpen) renderTasks(); }catch(_){ }
+  try{ renderOutbox(); }catch(_){ }
+  try{ if(lastStatus&&lastStatus.counts){ renderOverview(lastStatus); renderNeeds(lastStatus); } }catch(_){ }
+  try{ rmPills(); }catch(_){ }
+  try{ rmGoalDraw(); }catch(_){ }
+  try{ renderBook(); }catch(_){ }
+  try{ if(salesData) renderSales(); }catch(_){ }
+  try{ if(document.querySelector('.view.on[data-view="workspace"]')) wsDraw(); }catch(_){ }
+  try{ if(document.querySelector('.view.on[data-view="land"]')) renderLand(); }catch(_){ }
+}
+function rmOn(){ return !!(rmFocus && roadmap); }
+function rmSetFocus(on){ rmFocus=!!on; try{ localStorage.setItem('mc.focus',on?'on':'off'); }catch(_){ } rmChanged(); }
+function rmWord(a){ return new RegExp('(^|[^a-z0-9])'+String(a).toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')+'($|[^a-z0-9])'); }
+function rmIndex(){
+  if(!roadmap) return null;
+  if(rmIx && rmIxFor===roadmap) return rmIx;
+  const mk=x=>({key:String(x.key||x.name||''),
+    words:[x.name,x.short].concat(x.aliases||[],x.people||[]).filter(w=>w&&String(w).trim().length>=3).map(rmWord),
+    domains:(x.domains||[]).map(d=>String(d).toLowerCase().trim()).filter(Boolean)});
+  rmIx={partners:(roadmap.partners||[]).map(mk), off:(roadmap.off||[]).map(mk)}; rmIxFor=roadmap;
+  return rmIx;
+}
+/* Which partner a piece of work moves: a partner's key, 'off' for what the off list names, null for neither. */
+function rmOf(text, addresses){
+  const ix=rmIndex(); if(!ix) return null;
+  const t=' '+String(text||'').toLowerCase()+' ';
+  const doms=String(addresses||'').toLowerCase().split(/[\s,;<>]+/).map(a=>a.split('@')[1]).filter(Boolean);
+  const hit=list=>list.find(p=>p.domains.some(d=>doms.some(x=>x===d||x.endsWith('.'+d)))||p.words.some(r=>r.test(t)));
+  const p=hit(ix.partners); if(p) return p.key;
+  return hit(ix.off)?'off':null;
+}
+function rmPartner(key){ return ((roadmap&&roadmap.partners)||[]).find(p=>p.key===key)||null; }
+function rmName(key){ const p=rmPartner(key); return p?(p.short||p.name||key):key; }
+/* The day the road map counts from, as a time. Work he asked for himself on or after it stays on his list whoever it names. */
+function rmSince(){ const d=roadmap&&roadmap.since?new Date(String(roadmap.since).slice(0,10)+'T00:00:00'):null; return d&&!isNaN(d)?d.getTime():null; }
+function rmGoalParts(){
+  const g=roadmap&&roadmap.goal; if(!g||!g.target) return null;
+  const p=rmPartner(g.partner), signed=Number(g.signed)||0;
+  let left=g.daysLeft; if(left==null && g.by){ const d=new Date(String(g.by)+'T23:59:59'); if(!isNaN(d)) left=Math.ceil((d-Date.now())/86400000); }
+  return {who:p?(p.short||p.name):'', signed:signed, target:g.target, what:g.counted||'signed', by:g.by||'', left:left,
+          leads:(g.stated&&g.stated.leads!=null)?g.stated.leads:null, late:left!=null&&left<0&&signed<g.target, uncounted:g.signed==null};   /* uncounted: the Mac could not count the signed sites, so the 0 is not a count */
+}
+function rmGoalTail(x){ return (x.uncounted?' · not counted yet':'')+(x.by?' · '+(x.left<0?Math.abs(x.left)+' days past ':x.left+' days to ')+landDay(x.by):''); }
+function rmGoalWords(){ const x=rmGoalParts(); return x?(x.who?x.who+': ':'')+x.signed+' of '+x.target+' '+x.what+rmGoalTail(x):''; }
+/* every place that says the goal carries data-goal, and all of them are written here */
+function rmGoalDraw(){
+  document.querySelectorAll('[data-goal]').forEach(n=>{ const x=rmGoalParts(); n.textContent=''; n.hidden=!x; if(!x) return;
+    n.classList.toggle('late',x.late); n.title=rmGoalWords();
+    if(x.who) n.appendChild(document.createTextNode(x.who+': ')); n.appendChild(officeH('b',null,x.signed+' of '+x.target));
+    n.appendChild(document.createTextNode(' '+x.what+rmGoalTail(x)+(roadmap.kept?' · as last read':''))); });
+}
+/* the same goal as the first row of the Command Center's overview */
+function rmGoalRow(){ const x=rmGoalParts();
+  return [((x.who?x.who+' · ':'')+x.what).toUpperCase(), x.signed+' of '+x.target+(x.uncounted?' · not counted yet':'')+(x.left==null?'':x.left<0?' · '+Math.abs(x.left)+' days past':' · '+x.left+' days left')+(x.leads!=null?' · '+x.leads+' leads':''), x.signed>=x.target?'good':x.late?'bad':'warn']; }
+/* The rail counts what the screen shows: with the focus on, the tasks and drafts that move a partner. */
+function rmPills(){
+  if(!rmOn()) return;
+  const set=(id,n)=>{ const e=el(id); if(e) e.textContent=n||''; };
+  try{ set('nTasks', triaged.filter(r=>!(r.noise||r.dupeOf)&&rmTaskOn(r)).length); }catch(_){ }
+  try{ set('nOut', (outboxAll||[]).filter(d=>rmDraftOn(d)).length); }catch(_){ }
+}
+function rmTaskKey(r){ const t=r.t||{}; return rmOf([t.title,t.detail,t.notes,t.org,t.person].filter(Boolean).join(' '),''); }
+function rmTaskOn(r){
+  const k=rmTaskKey(r); if(k) return k!=='off';
+  const t=r.t||{}, since=rmSince();                       /* names nobody: his own ask, made since the road map's date, stays */
+  return !!(t.askedBy && since!=null && t.proposedAt && t.proposedAt>=since);
+}
+function rmDraftKey(d){ return rmOf([d.label,d.subject,d.body,d.origin].filter(Boolean).join(' '), d.to); }
+function rmDraftOn(d){ const k=rmDraftKey(d); return !!k&&k!=='off'; }
+/* ONE way to clear what is off the road map, and only when he presses it: the
+   twin's own verbs, as him, twenty-five a call (its limit). drop and park set
+   a status; neither deletes, and every row stays in the brain. */
+async function rmSweep(kind, ids, verb, onStep){
+  let done=0;
+  for(let i=0;i<ids.length;i+=25){
+    const t=await token();
+    const r=await fetch(CHAT+'/act',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({verb:verb,kind:kind,ids:ids.slice(i,i+25)})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw Object.assign(new Error(j.error||('HTTP '+r.status)),{done:done});
+    done+=Math.min(25,ids.length-i); if(onStep) onStep(done);
+  }
+  return done;
+}
+/* The line that says what the focus is hiding, with the one control that acts on it. */
+function rmFoldInto(host, o){
+  if(!roadmap) return;
+  const box=officeH('div','rmFold'); box.dataset.focus=o.kind;
+  const line=officeH('span','t', rmFocus ? (o.off.length ? o.off.length+' '+o.noun+(o.off.length===1?' is':'s are')+' off the road map and not shown. Nothing is deleted.' : 'Everything here is on the road map.')
+    : 'Showing everything. '+o.off.length+' '+o.noun+(o.off.length===1?' is':'s are')+' off the road map.');
+  box.appendChild(line);
+  const tog=officeH('button','landBtn', rmFocus?'Show everything':'Road map only'); tog.type='button'; tog.dataset.act='focus'; tog.addEventListener('click',()=>rmSetFocus(!rmFocus)); box.appendChild(tog);
+  if(o.off.length && o.sweep){
+    const go=officeH('button','landBtn', o.sweep.label+' ('+o.off.length+')'); go.type='button'; go.dataset.act='sweep';
+    const say2=officeH('span','t'); let armed=false;
+    go.addEventListener('click',async()=>{
+      if(!armed){ armed=true; go.classList.add('go'); go.textContent='Yes, '+o.sweep.label.toLowerCase()+' '+o.off.length; say2.textContent=o.sweep.words; box.appendChild(say2);
+        setTimeout(()=>{ if(go.isConnected&&armed&&!go.disabled){ armed=false; go.classList.remove('go'); go.textContent=o.sweep.label+' ('+o.off.length+')'; say2.remove(); } },8000); return; }
+      go.disabled=true; tog.disabled=true;
+      try{ const n=await rmSweep(o.kind, o.off.map(x=>x.id).filter(Boolean), o.sweep.verb, d=>{ say2.textContent=d+' of '+o.off.length+'…'; }); say('jarvis', n+' '+o.noun+(n===1?'':'s')+' '+o.sweep.done+'. Each one is still on record in the brain.', 0); }
+      catch(e){ say('jarvis', 'Stopped after '+(e.done||0)+' of '+o.off.length+': '+e.message, 0); }
+      load();
+    });
+    box.appendChild(go);
+  }
+  if(roadmap.kept) box.appendChild(officeH('span','t','(The road map is as this browser last read it: the Mac is not answering.)'));
+  host.appendChild(box);
+}
+
+/* ══ WORKSPACE ═══════════════════════════════════════════════════════════
+   Thomas, 2026-12-29: "everything works in the jarvis app/ command center so i
+   dont have to have multiple tabs on chrome", "we should have a tab that is
+   its own computer and has access to all this stuff".
+
+   ONE screen: a company, its places, and the pages open as tabs INSIDE this
+   app. The companies are the road map's partners and the Landman tenants,
+   read from the Mac; a company's own links (its portal, its Drive folders,
+   its sheets, its board) are kept on the Mac (GET/POST /workspaces), and in
+   this browser alone until that Mac's brain knows the route. This page holds
+   no company's name and no private address.
+
+   HOW A PLACE OPENS is decided here, by what its site allows:
+     · a page of this platform, a Google Sheet, Doc or Slides file, a Drive
+       folder (Google's own embeddable list) or file preview: a tab here;
+     · everything else, Drive's own screens and any site that refuses to be
+       shown inside another (its own header's rule): ONE window of its own
+       per place, reused, never another browser tab.
+   A ⌘-click on any place still opens it the browser's way. */
+const WS_LS='mc.ws', wsFrames=new Map(), wsWins={};
+let wsData=null, wsErr='', wsBusy=null, wsSaid='', wsSt={co:null,tabs:[],on:'home',links:{}};
+try{ const k=JSON.parse(localStorage.getItem(WS_LS)||'null'); if(k&&typeof k==='object'){ wsSt.co=k.co||null; wsSt.on=k.on||'home';
+  wsSt.tabs=Array.isArray(k.tabs)?k.tabs.filter(t=>t&&t.id&&t.url).slice(0,12):[]; wsSt.links=(k.links&&typeof k.links==='object')?k.links:{}; } }catch(_){ }
+function wsKeep(){ try{ localStorage.setItem(WS_LS,JSON.stringify(wsSt)); }catch(_){ } }
+const WS_GROUPS=[['site','Its own workspace'],['drive','Google Drive'],['docs','Sheets and documents'],['track','Tracking'],['other','Other']];
+/* What every company's desk carries: this platform's own tools, by the stage of
+   the work they serve. A tool is listed only when the platform's manifest has
+   its page, so a row never leads nowhere; an '@' row changes this dashboard's
+   own screen. */
+const WS_COMMON=[
+  ['Find sites',[['clearsky-sitefinder.html','Site Finder'],['comed-capacity.html','ComEd capacity'],['grid-atlas.html','Grid Atlas'],['site-discovery.html','Site discovery']]],
+  ['Screen and model',[['portfolio.html','Portfolio and IRRs'],['valuestack.html','BESS value stack'],['proforma.html','BESS pro forma'],['battery-sizer.html','Battery sizer'],['interconnection-screener.html','Interconnection screener']]],
+  ['Design',[['editor-v2.html','Omega Maximus'],['editor.html','Site Map'],['omega-prime.html','Omega Prime']]],
+  ['Land and leases',[['@land','Landman: sites and agreements'],['clearsky-sitefinder.html#crm','Site Finder CRM']]],
+  ['Run the business',[['@money','Money'],['@openwork','Open work'],['@office','Office'],['@index','Every tool']]]
+];
+function wsLoad(force){
+  if(wsBusy) return wsBusy;
+  wsBusy=(async()=>{
+    try{ await Promise.all([loadRoadmap(force), loadPlatform()]); }catch(_){ }
+    wsErr=''; let remote=null;
+    if(!brainOn){ try{ await probeBrain(); }catch(_){ } }
+    if(brainOn){
+      try{ const j=await brainAsk('/workspaces'); if(j&&j.ok!==false) remote=j; }catch(e){ wsErr=e.status===404?'old':(e.message||'unreadable'); }
+      if(!landTen){ try{ landTen=await brainAsk('/land/tenants'); tenErr=''; }catch(e){ tenErr=e.status===404?'old':(e.message||'unreadable'); } }
+    }else wsErr='offline';
+    wsData=remote; wsBusy=null;
+    const cos=wsCompanies(true); if(cos.length){ try{ localStorage.setItem('mc.wsCos',JSON.stringify(cos.map(c=>({key:c.key,name:c.name,short:c.short,status:c.status})))); }catch(_){ } }
+  })();
+  return wsBusy;
+}
+function wsCompanies(fresh){
+  const out=[], seen={};
+  const add=(c,src)=>{ const k=String((c&&c.key)||'').toLowerCase(); if(!k) return; let o=seen[k];
+    if(!o){ o=seen[k]={key:k,name:c.name||c.key,short:c.short||'',status:'',links:null,road:false}; out.push(o); }
+    if(src==='road') o.road=true;
+    /* a company's standing is the road map's word; the links file's copy of it stands only for one not on the road map */
+    if(c.name&&src!=='land') o.name=c.name; if(c.short&&!o.short) o.short=c.short; if(c.status&&(src==='road'||!o.road)) o.status=c.status;
+    if(src==='ws'&&Array.isArray(c.links)) o.links=c.links; };
+  ((roadmap&&roadmap.partners)||[]).forEach(p=>add(p,'road'));
+  ((wsData&&wsData.companies)||[]).forEach(c=>add(c,'ws'));
+  ((landTen&&landTen.tenants)||[]).forEach(t=>add(t,'land'));
+  if(!out.length && !fresh){ try{ (JSON.parse(localStorage.getItem('mc.wsCos')||'[]')||[]).forEach(c=>add(c,'kept')); }catch(_){ } }
+  return out;
+}
+function wsLinks(c){ return wsData ? ((c&&c.links)||[]) : ((c&&wsSt.links[c.key])||[]); }
+/* An address is kept only as https, with no sign-in and no account name in it. */
+function wsClean(raw){
+  let u; try{ u=new URL(String(raw||'').trim()); }catch(_){ return {err:'That is not a whole address. Paste the link as the browser shows it, starting with https://'}; }
+  if(u.protocol!=='https:') return {err:'Only an https address is kept.'};
+  if(u.username||u.password) return {err:'An address with a sign-in in it is not kept.'};
+  Array.from(u.searchParams.keys()).forEach(k=>{ const v=u.searchParams.get(k)||''; if(/@|%40/i.test(v)||/^(authuser|email|login_hint|ouid|usp)$/i.test(k)) u.searchParams.delete(k); });
+  if(/@|%40/i.test(u.pathname+u.search)) return {err:'That address names an account. Open the page with Google’s account number in it (…/u/0/…, …/u/1/…) and paste that instead.'};
+  return {url:u.href};
+}
+function wsGroupOf(url){ try{ const h=new URL(url).hostname; return h==='docs.google.com'?'docs':h==='drive.google.com'?'drive':/(^|\.)monday\.com$/.test(h)?'track':'site'; }catch(_){ return 'other'; } }
+function wsPlan(url, open){
+  let u; try{ u=new URL(String(url||''), location.href); }catch(_){ return null; }
+  if(u.origin===location.origin){
+    /* The stone's own rule: a phone does not run a heavy tool behind the dashboard. There it opens the browser's way. */
+    const file=u.pathname.replace(/^\//,''), tool=((platform&&platform.tools)||[]).find(t=>t.file===file);
+    if(tool && window.matchMedia('(max-width:900px)').matches && tool.kb>stoneMaxKb()) return {mode:'tab',src:u.href,real:u.href};
+    return {mode:'frame',src:u.href,real:u.href,kb:tool?tool.kb:0};
+  }
+  if(u.protocol!=='https:') return null;
+  const acct=(u.pathname.match(/\/u\/(\d)\//)||[])[1];
+  if(u.hostname==='drive.google.com' && open!=='window'){
+    let m=u.pathname.match(/\/folders\/([A-Za-z0-9_-]{10,})/);
+    if(m) return {mode:'frame',src:'https://drive.google.com/embeddedfolderview?id='+m[1]+(acct?'&authuser='+acct:'')+'#list',real:u.href};
+    m=u.pathname.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/);
+    if(m) return {mode:'frame',src:'https://drive.google.com/file/d/'+m[1]+'/preview',real:u.href};
+  }
+  if(open==='frame' || (open!=='window' && u.hostname==='docs.google.com')) return {mode:'frame',src:u.href,real:u.href};
+  return {mode:'window',src:u.href,real:u.href};
+}
+function wsWindow(url, label){
+  const name='jarvis_'+String(label||url).toLowerCase().replace(/[^a-z0-9]+/g,'_').slice(0,40);
+  const old=wsWins[name]; if(old && !old.closed){ try{ old.focus(); return true; }catch(_){ } }
+  const w=Math.max(900,Math.min(1440,(screen.availWidth||1440)-80)), h=Math.max(640,Math.min(940,(screen.availHeight||900)-80));
+  /* By NAME, so a second click brings the same window forward instead of opening another. A window this page
+     has just made is blank and is sent on its way with no pointer back to this page; one that already holds
+     its site (this page was reloaded since) cannot be read from here, and is only brought forward. */
+  const win=window.open('', name, 'popup=yes,width='+w+',height='+h+',left='+Math.max(0,Math.round(((screen.availWidth||w)-w)/2))+',top='+Math.max(0,Math.round(((screen.availHeight||h)-h)/2)));
+  if(!win){ wsSaid='The browser stopped that window. Allow pop-ups for Mission Control and open it again.'; if(el('wsHome')) wsHomeDraw(); return false; }
+  let fresh=false; try{ fresh=(win.location.href==='about:blank'); }catch(_){ fresh=false; }
+  if(fresh){ try{ win.opener=null; }catch(_){ } try{ win.location.replace(url); }catch(_){ } }
+  wsWins[name]=win; try{ win.focus(); }catch(_){ }
+  return true;
+}
+function wsOpen(place){
+  const p=wsPlan(place.url, place.open);
+  if(!p){ wsSaid='That address cannot be opened: it has to be an https address.'; if(el('wsHome')) wsHomeDraw(); return; }
+  if(p.mode==='window'){ wsWindow(p.src, place.label); return; }
+  if(p.mode==='tab'){ window.open(p.src,'_blank','noopener'); return; }
+  let t=wsSt.tabs.find(x=>x.url===place.url);
+  if(!t){
+    if(wsSt.tabs.length>=12){ const old=wsSt.tabs.filter(x=>x.id!==wsSt.on).sort((a,b)=>(a.at||0)-(b.at||0))[0]; if(old) wsClose(old.id,true); }
+    t={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),url:place.url,label:String(place.label||place.url).slice(0,60),open:place.open||''}; wsSt.tabs.push(t);
+  }
+  wsSt.on=t.id; wsKeep();
+  if(!document.querySelector('.view.on[data-view="workspace"]')) showView('workspace'); else wsShow(t.id);
+}
+/* What stays loaded is weighed, not counted: a heavy tool (Site Map is 11 MB of page) weighs three, any other
+   page one, and eight is the room. Past it the page used longest ago is let go; its tab stays, and it loads
+   again when it is opened. */
+function wsWeight(t){ const p=wsPlan(t.url,t.open); return p&&p.kb>1200?3:1; }
+function wsTrim(){
+  for(let guard=0;guard<12;guard++){
+    const live=wsSt.tabs.filter(t=>wsFrames.has(t.id)); if(live.reduce((n,t)=>n+wsWeight(t),0)<=8) return;
+    const idle=live.filter(t=>t.id!==wsSt.on).sort((a,b)=>(a.at||0)-(b.at||0))[0]; if(!idle) return;
+    wsFrames.get(idle.id).remove(); wsFrames.delete(idle.id);
+  }
+}
+function wsShow(id){
+  let t=wsSt.tabs.find(x=>x.id===id); if(!t) id='home';
+  wsSt.on=id; const home=el('wsHome'), stage=el('wsStage'); if(!home||!stage) return;
+  home.hidden=(id!=='home');
+  wsFrames.forEach((f,k)=>{ f.hidden=(k!==id); });
+  if(t){
+    t.at=Date.now();
+    if(!wsFrames.has(id)){
+      const p=wsPlan(t.url,t.open), f=document.createElement('iframe'); f.className='wsFrame'; f.title=t.label; f.dataset.tab=id;
+      f.setAttribute('allow','clipboard-read; clipboard-write; fullscreen; geolocation'); f.referrerPolicy='origin';
+      /* A page from another site that is not Google's may run and sign in, and may never move this page. */
+      try{ const u=new URL(p?p.src:'about:blank',location.href); if(u.origin!==location.origin && !/(^|\.)google\.com$/.test(u.hostname)) f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals'); }catch(_){ }
+      f.src=p?p.src:'about:blank'; stage.appendChild(f); wsFrames.set(id,f); wsTrim();
+    }
+  }
+  wsKeep(); wsTabsDraw();
+  const n=el('wsN'), c=wsCompanies().find(x=>x.key===wsSt.co); if(n) n.textContent=[c?(c.short||c.name):'', wsSt.tabs.length?wsSt.tabs.length+' open':''].filter(Boolean).join(' · ').toUpperCase();
+}
+function wsClose(id, quiet){
+  const i=wsSt.tabs.findIndex(t=>t.id===id); if(i<0) return;
+  const f=wsFrames.get(id); if(f){ f.remove(); wsFrames.delete(id); }
+  wsSt.tabs.splice(i,1);
+  if(wsSt.on===id){ const n=wsSt.tabs[i]||wsSt.tabs[i-1]; wsSt.on=n?n.id:'home'; }
+  wsKeep(); if(!quiet) wsShow(wsSt.on);
+}
+function wsTabsDraw(){
+  const host=el('wsTabs'), tools=el('wsTools'); if(!host||!tools) return; host.textContent=''; tools.textContent='';
+  const mk=(id,label,home)=>{
+    const d=officeH('div','wsTab'+(home?' home':'')+(wsSt.on===id?' on':'')); d.setAttribute('role','tab'); d.tabIndex=0; d.setAttribute('aria-selected',String(wsSt.on===id)); d.dataset.tab=id; d.title=label;
+    d.appendChild(officeH('span','t',label));
+    if(!home){ const x=officeH('button','x','×'); x.type='button'; x.setAttribute('aria-label','Close '+label); x.addEventListener('click',e=>{ e.stopPropagation(); wsClose(id); }); d.appendChild(x); }
+    d.addEventListener('click',()=>wsShow(id)); d.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); wsShow(id); } });
+    host.appendChild(d); if(wsSt.on===id) try{ d.scrollIntoView({block:'nearest',inline:'nearest'}); }catch(_){ }
+  };
+  mk('home','Desk',true); wsSt.tabs.forEach(t=>mk(t.id,t.label,false));
+  const cur=wsSt.tabs.find(t=>t.id===wsSt.on);
+  const b=(txt,title,fn)=>{ const x=officeH('button',null,txt); x.type='button'; x.title=title; x.disabled=!cur; x.addEventListener('click',fn); tools.appendChild(x); };
+  b('Reload','Load this page again',()=>{ const f=cur&&wsFrames.get(cur.id); if(f){ const s=f.src; f.src='about:blank'; setTimeout(()=>{ f.src=s; },30); } });
+  b('Own window','Open this page in a window of its own, when it will not show here',()=>{ if(cur){ const p=wsPlan(cur.url,cur.open); wsWindow((p&&p.real)||cur.url,cur.label); } });
+}
+function wsPick(key){ wsSt.co=key; wsSaid=''; wsKeep(); wsCosDraw(); wsHomeDraw(); wsShow(wsSt.on); if(tenantOf(key)) tenLoad(key,false).then(()=>{ if(wsSt.co===key) wsHomeDraw(); }); }
+function wsCosDraw(){
+  const h=el('wsCos'); if(!h) return; h.textContent='';
+  const cos=wsCompanies(); if(!cos.find(c=>c.key===wsSt.co)) wsSt.co=cos.length?cos[0].key:null;
+  cos.forEach(c=>{ const b=officeH('button',null,c.name); b.type='button'; b.dataset.co=c.key; b.setAttribute('aria-pressed',String(wsSt.co===c.key));
+    if(c.status==='projected'||c.status==='prospect') b.appendChild(officeH('span','st',c.status));
+    b.addEventListener('click',()=>wsPick(c.key)); h.appendChild(b); });
+  h.hidden=!cos.length;
+}
+function wsPlaceRow(place, removable){
+  const row=officeH('div','wsRow'), a=officeH('a','wsPlace'), view=place.url.charAt(0)==='@'?place.url.slice(1):null, p=view?null:wsPlan(place.url,place.open);
+  a.href=view?('?view='+view):((p&&p.real)||place.url); if(!view&&p&&p.mode==='window'){ a.target='_blank'; a.rel='noopener'; }
+  a.title=place.label; a.appendChild(officeH('span','n',place.label));
+  if(!view) a.appendChild(officeH('span','w',!p?'not an address':p.mode==='window'?'own window':p.mode==='tab'?'own tab':'opens here'));
+  a.addEventListener('click',e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey||e.button) return; e.preventDefault(); if(view) showView(view); else wsOpen(place); });
+  row.appendChild(a);
+  if(removable){ const x=officeH('button','rm','Remove'); x.type='button'; x.addEventListener('click',()=>{ if(!x.classList.contains('ask')){ x.classList.add('ask'); x.textContent='Remove it?'; setTimeout(()=>{ if(x.isConnected){ x.classList.remove('ask'); x.textContent='Remove'; } },4000); return; } removable(); }); row.appendChild(x); }
+  return row;
+}
+async function wsLinkSet(co, link){
+  if(wsData){
+    /* The links file knows a company only once it has been told of it. One that is on the road map or in the
+       tenants file alone is added there first, under its own name, and then given the link. */
+    if(!(wsData.companies||[]).some(c=>c.key===co)){
+      const c=wsCompanies().find(x=>x.key===co)||{key:co,name:co};
+      const r0=await brainAsk('/workspaces',{op:'company.set',company:{key:c.key,name:c.name||c.key,short:c.short||'',status:c.status||''}});
+      if(r0&&r0.ok===false) throw new Error(r0.refused||r0.error||'not kept');
+    }
+    const r=await brainAsk('/workspaces',{op:'link.set',company:co,link:link}); if(r&&r.ok===false) throw new Error(r.refused||r.error||'not kept'); await wsLoad(true); }
+  else{ link.id=link.id||('l'+Date.now().toString(36)); (wsSt.links[co]=wsSt.links[co]||[]).push(link); wsKeep(); }
+}
+async function wsLinkRemove(co, id){
+  if(wsData){ const r=await brainAsk('/workspaces',{op:'link.remove',company:co,id:id}); if(r&&r.ok===false) throw new Error(r.refused||r.error||'not removed'); await wsLoad(true); }
+  else{ wsSt.links[co]=(wsSt.links[co]||[]).filter(l=>l.id!==id); wsKeep(); }
+}
+function wsHomeDraw(){
+  const h=el('wsHome'); if(!h) return; h.textContent='';
+  const cos=wsCompanies(), c=cos.find(x=>x.key===wsSt.co)||null;
+  if(wsSaid) h.appendChild(officeH('p','wsLine warn',wsSaid));
+  if(!cos.length){
+    h.appendChild(officeH('p','wsLine warn', wsErr==='offline' ? 'The Mac that holds the road map and the companies is not answering, and this browser has not read them before. The platform’s own tools below open all the same.'
+      : 'No company is on file on the Mac yet: neither a road map nor a Landman tenant. The platform’s own tools below open all the same.'));
+  }
+  if(c){
+    const facts=officeH('div','wsFacts');
+    facts.appendChild(officeH('span','landChip'+(c.status==='active'?' good':c.status?' warn':''), c.status==='active'?'On the road map':c.status==='projected'?'Projected: not funded':c.status==='prospect'?'Prospect':'Not on the road map'));
+    if(roadmap&&roadmap.goal&&roadmap.goal.partner===c.key&&rmGoalWords()) facts.appendChild(officeH('span','landChip thomas',rmGoalWords()));
+    const t=tenantOf(c.key);
+    if(t){ const d=tenSites[c.key];
+      facts.appendChild(officeH('span','landChip', !d?'reading its sites…':!d.sites?'its sites could not be read':d.sites.length+' site'+(d.sites.length===1?'':'s')+' in its Site Finder CRM'));
+      const f=tenIn[c.key]; if(f&&f.rows) facts.appendChild(officeH('span','landChip',f.rows.length+' on its intake form'));
+      const go=officeH('button','landBtn','Open its tracker in Landman'); go.type='button'; go.addEventListener('click',()=>{ landWhoPick(c.key); showView('land'); }); facts.appendChild(go);
+      if(d&&!d.sites&&d.err) h.appendChild(officeH('p','wsLine warn',c.name+'’s sites could not be read: '+d.err+'.'));
+    }
+    h.appendChild(facts);
+  }
+  const grid=officeH('div','wsGroups'), tools={}; ((platform&&platform.tools)||[]).forEach(t=>{ tools[t.file]=t; });
+  if(c){
+    const links=wsLinks(c);
+    WS_GROUPS.forEach(g=>{ const ls=links.filter(l=>(l.group||'other')===g[0]); if(!ls.length) return;
+      const box=officeH('div','wsGroup'); box.dataset.group=g[0]; box.appendChild(officeH('h4',null,(c.short||c.name)+' · '+g[1]));
+      ls.forEach(l=>box.appendChild(wsPlaceRow({url:l.url,label:l.label||l.url,open:l.open||''},()=>{ wsLinkRemove(c.key,l.id).then(()=>{ wsSaid=''; wsDraw(); },e=>{ wsSaid='Not removed: '+e.message; wsHomeDraw(); }); })));
+      grid.appendChild(box); });
+    if(!links.length){ const box=officeH('div','wsGroup'); box.dataset.group='none'; box.appendChild(officeH('h4',null,(c.short||c.name)+' · its own links'));
+      box.appendChild(officeH('p','none','None on file yet. Add its workspace site, a Drive folder, its intake sheet or its board below, and they open from here.')); grid.appendChild(box); }
+  }
+  const drive=officeH('div','wsGroup'); drive.dataset.group='accounts'; drive.appendChild(officeH('h4',null,'Google Drive accounts'));
+  [0,1,2].forEach(n=>drive.appendChild(wsPlaceRow({url:'https://drive.google.com/drive/u/'+n+'/my-drive',label:'My Drive · account '+(n+1),open:'window'})));
+  grid.appendChild(drive);
+  WS_COMMON.forEach(g=>{ const rows=g[1].filter(r=>r[0].charAt(0)==='@'||tools[r[0].split('#')[0]]); if(!rows.length) return;
+    const box=officeH('div','wsGroup'); box.appendChild(officeH('h4',null,g[0])); rows.forEach(r=>box.appendChild(wsPlaceRow({url:r[0],label:r[1]}))); grid.appendChild(box); });
+  h.appendChild(grid);
+  if(c){
+    const add=officeH('div','wsAdd');
+    add.appendChild(officeH('p','wsLine', wsData ? 'A link added here is kept on the Mac with '+c.name+'’s other details, so every browser and the desks see it.'
+      : (wsErr==='old' ? 'This Mac’s brain does not keep company links yet (it is older than this screen), so a link added here is kept in this browser only.'
+         : 'The Mac is not answering, so a link added here is kept in this browser only.')));
+    const f=officeH('div','landForm');
+    const field=(text,node)=>{ const l=officeH('label',null,text); l.appendChild(node); f.appendChild(l); return node; };
+    const name=field('Name',document.createElement('input')); name.type='text'; name.maxLength=60; name.placeholder='Intake sheet';
+    const url=field('Address',document.createElement('input')); url.type='url'; url.maxLength=600; url.placeholder='https://…';
+    const grp=field('Where it belongs',document.createElement('select')); WS_GROUPS.forEach(g=>{ const o=document.createElement('option'); o.value=g[0]; o.textContent=g[1]; grp.appendChild(o); });
+    const how=field('Opens',document.createElement('select')); [['','The app decides'],['frame','Inside the app'],['window','In its own window']].forEach(x=>{ const o=document.createElement('option'); o.value=x[0]; o.textContent=x[1]; how.appendChild(o); });
+    const go=officeH('button','landBtn go','Add the link'); go.type='button'; const cell=officeH('label',null,'\u00a0'); cell.appendChild(go); f.appendChild(cell);
+    const msg=officeH('div','landMsg'); let touched=false; grp.addEventListener('change',()=>{ touched=true; });
+    url.addEventListener('input',()=>{ if(!touched){ const k=wsClean(url.value); if(k.url) grp.value=wsGroupOf(k.url); } });
+    go.addEventListener('click',()=>{
+      const k=wsClean(url.value); msg.className='landMsg';
+      if(k.err){ msg.textContent=k.err; return; }
+      const label=name.value.trim(); if(!label){ msg.textContent='Give the link a name.'; return; }
+      go.disabled=true;
+      wsLinkSet(c.key,{group:grp.value,label:label,url:k.url,open:how.value}).then(()=>{ wsSaid=''; wsDraw(); },e=>{ go.disabled=false; msg.textContent='Not kept: '+e.message; });
+    });
+    add.appendChild(f); add.appendChild(msg); h.appendChild(add);
+  }
+  wsRoadDraw(h,c);
+}
+/* THE ROAD MAP IS HIS TO CHANGE, AND HERE IS WHERE. The Mac keeps it (POST /roadmap, one change a call, each
+   logged there) and this page holds no copy of a rule: it sends what he chose and shows the Mac's own sentence
+   back, a refusal included. A company's standing is one of the Mac's three words. Whether a projected company's
+   money counts is NOT decided here: that is the tag on its line in the money book. Nothing is offered while the
+   Mac is not answering or is older than this screen. */
+const RM_STANDING=[['active','Active'],['projected','Projected: not funded yet'],['prospect','Prospect']];
+let wsRoadSay=null;
+function wsRoadDo(body){
+  brainAsk('/roadmap',body).then(r=>{ if(r&&r.ok===false) throw new Error(r.refused||r.error||'not kept'); wsRoadSay={ok:true,text:(r&&r.said)||'Saved.'}; return loadRoadmap(true); })
+    .then(()=>wsDraw(), e=>{ wsRoadSay={ok:false,text:'Not changed: '+e.message}; wsDraw(); });
+}
+function wsRoadDraw(h, c){
+  const box=officeH('div','wsAdd wsRoad'); box.id='wsRoad'; box.appendChild(officeH('h4',null,'The road map')); h.appendChild(box);
+  if(wsRoadSay){ box.appendChild(officeH('div','landMsg'+(wsRoadSay.ok?' ok':''),wsRoadSay.text)); }
+  if(!roadmapLive){
+    box.appendChild(officeH('p','wsLine warn', roadmapErr==='old' ? 'This Mac’s brain does not keep the road map yet: it is older than this screen. Once JARVIS is updated and restarted, it is changed here.'
+      : 'The Mac that keeps the road map is not answering, so it cannot be changed from here right now.'+(roadmap&&roadmap.kept?' What is shown is the last copy this browser read.':'')));
+    return;
+  }
+  const list=(roadmap&&roadmap.partners)||[], on=c?list.find(p=>p.key===c.key):null;
+  const pick=(now)=>{ const sel=document.createElement('select'); RM_STANDING.forEach(o=>{ const x=document.createElement('option'); x.value=o[0]; x.textContent=o[1]; sel.appendChild(x); }); sel.value=now||'prospect'; return sel; };
+  if(!roadmap) box.appendChild(officeH('p','wsLine warn',(roadmapErr&&roadmapErr!=='none'?roadmapErr:'No road map is on file on the Mac yet.')+' Add the first company below.'));
+  if(c){
+    const row=officeH('div','landRow'); row.dataset.road='standing';
+    row.appendChild(officeH('span','wsLine', on ? c.name+' is on the road map as' : c.name+' is not on the road map. Put it on as'));
+    const sel=pick(on&&on.status); sel.setAttribute('aria-label','Standing of '+c.name); row.appendChild(sel);
+    const go=mTwice(on?'Change its standing':'Put it on the road map','Yes: change the road map',()=>{
+      if(on&&sel.value===on.status){ wsRoadSay={ok:false,text:c.name+' is already '+(RM_STANDING.find(o=>o[0]===on.status)||['',on.status])[1].toLowerCase()+'.'}; wsDraw(); return; }
+      wsRoadDo({op:'partner.set',partner:on?{key:c.key,status:sel.value}:{key:c.key,name:c.name,short:c.short||'',status:sel.value}}); });
+    row.appendChild(go); box.appendChild(row);
+    if(on&&on.status==='projected') box.appendChild(officeH('p','wsLine','Its money is not counted as income until you tag its line funded on the Money screen. Changing its standing here does not do that.'));
+    if(on){
+      /* who is there and where their mail comes from: what a task, a draft or a message is matched to this company by */
+      const f0=mForm(box,'Its people and its email domain'); f0.box.dataset.road='who';
+      f0.text('people','People, with commas','Who you deal with there').value=(on.people||[]).join(', ');
+      f0.text('domains','Its email domain','company.com').value=(on.domains||[]).join(', ');
+      f0.text('aliases','Other names for it, with commas','How else it is written',true).value=(on.aliases||[]).join(', ');
+      f0.go('Save',N=>{ const many=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
+        wsRoadDo({op:'partner.set',partner:{key:c.key,people:many(N.people.value),domains:many(N.domains.value).map(d=>d.replace(/^@/,'').toLowerCase()),aliases:many(N.aliases.value)}}); });
+    }
+  }
+  const f1=mForm(box,'Add a company to the road map'); f1.box.dataset.road='add';
+  f1.text('name','Name','The company'); f1.text('short','Short name','As you say it'); f1.pick('status','Standing',RM_STANDING).value='prospect';
+  f1.text('people','People, with commas','Who you deal with there'); f1.text('domains','Its email domain','company.com');
+  f1.go('Add it',N=>{ const name=N.name.value.trim(); if(!name) return 'Name the company.';
+    const many=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
+    wsRoadDo({op:'partner.set',partner:{name:name,short:N.short.value.trim(),status:N.status.value,people:many(N.people.value),domains:many(N.domains.value).map(d=>d.replace(/^@/,'').toLowerCase())}}); });
+  if(list.length){
+    const g=(roadmap&&roadmap.goal)||null, f2=mForm(box, g?'Change the goal':'Set a goal'); f2.box.dataset.road='goal';
+    f2.pick('partner','For',list.map(p=>[p.key,p.name])).value=(g&&g.partner)||(c&&on?c.key:list[0].key);
+    const tg=f2.text('target','How many','10'); tg.inputMode='numeric'; tg.maxLength=5; if(g&&g.target!=null) tg.value=g.target;
+    const by=f2.date('by','By'); if(g&&g.by) by.value=g.by;
+    const what=f2.text('counted','What is counted','signed agreements',true); what.value=(g&&g.counted)||'';
+    f2.go(g?'Save the goal':'Set the goal',N=>{ const n=Number(N.target.value); if(!(n>=1)||n!==Math.round(n)) return 'How many is a whole number, 1 or more.';
+      const words=N.counted.value.trim(); if(!words) return 'Say what is counted, in a few words.';
+      wsRoadDo({op:'goal.set',goal:{partner:N.partner.value,target:n,by:N.by.value||'',counted:words,title:(g&&g.title)||(words.charAt(0).toUpperCase()+words.slice(1))}}); });
+  }
+  if(roadmap){
+    const off=roadmap.off||[], sec=officeH('div','landRow'); sec.dataset.road='off'; sec.style.alignItems='center';
+    sec.appendChild(officeH('span','wsLine', off.length?'Off the road map (kept, never deleted, and folded away on Tasks, the Outbox and Sales):':'Nothing is named as off the road map.'));
+    off.forEach(o=>{ const chip=officeH('span','landChip',o.name+(o.why?' · '+o.why:'')); sec.appendChild(chip);
+      const rm=mTwice('Bring it back','Yes: '+o.name+' is back on',()=>wsRoadDo({op:'off.set',off:off.filter(x=>x!==o).map(x=>({name:x.name,aliases:x.aliases||[],why:x.why||''}))})); rm.style.minHeight='28px'; rm.style.padding='3px 9px'; sec.appendChild(rm); });
+    box.appendChild(sec);
+    const f3=mForm(box,'Take something off the road map'); f3.box.dataset.road='offAdd';
+    f3.text('name','Name','A company or a kind of work'); f3.text('aliases','Other names, with commas','How else it is written'); f3.text('why','Why','In a few words',true);
+    f3.go('Take it off',N=>{ const name=N.name.value.trim(); if(!name) return 'Name what is off the road map.';
+      wsRoadDo({op:'off.set',off:off.map(x=>({name:x.name,aliases:x.aliases||[],why:x.why||''})).concat([{name:name,aliases:N.aliases.value.split(',').map(x=>x.trim()).filter(Boolean),why:N.why.value.trim()}])}); });
+  }
+}
+function wsDraw(){ wsCosDraw(); wsHomeDraw(); wsShow(wsSt.on); rmGoalDraw(); }
+function loadWorkspace(){
+  wsDraw();                              /* at once, from what this browser kept */
+  wsLoad(false).then(()=>{ wsDraw(); const k=wsSt.co; if(k&&tenantOf(k)) tenLoad(k,false).then(()=>{ if(wsSt.co===k) wsHomeDraw(); }); });
+}
+
 /* ══ INDEX ═══════════════════════════════════════════════════════════════
-   One screen listing everywhere you can go — the views of this dashboard, the
-   44 tools of the platform, and the pages that are not tools. Typing filters
-   the lot, because at 55 destinations a grid you have to read is slower than
-   a box you can type three letters into. */
+   One screen listing everywhere you can go — the views of this dashboard,
+   every tool of the platform, and the pages that are not tools. Typing filters
+   the lot, because at a hundred destinations a grid you have to read is slower
+   than a box you can type three letters into. A tool opens INSIDE the app, as
+   a tab of the Workspace; a ⌘-click opens it the browser's way. */
 const IX_VIEWS=[
   ['command','Command Center','the day at a glance'],
+  ['workspace','Workspace','a company, its places and the pages open inside the app'],
   ['tasks','Tasks','what is on your plate'],
   ['outbox','Outbox','drafts waiting to go'],
   ['calendar','Calendar','what is booked'],
   ['routines','Routines','what runs on its own'],
   ['clients','Clients','the book, and what it is owed'],
+  ['money','Money','income, the budget, bills and the P&L, kept by Ada'],
   ['platform','Platform','OMEGA, and the stone'],
   ['brain','Brain','how it all connects'],
   ['board','Board','post-its for the loose thinking'],
@@ -11588,12 +12922,13 @@ let ixFilter='all', ixQ='';
 
 function ixItems(){
   const out=[];
-  IX_VIEWS.forEach(([v,n,d])=>out.push({kind:'view',key:v,name:n,note:d,go:()=>showView(v)}));
+  IX_VIEWS.forEach(([v,n,d])=>out.push({kind:'view',key:v,name:n,note:d,href:'?view='+v,go:()=>showView(v)}));
+  /* a tool's second line is where it lives: its size told nobody which one it was */
   ((platform&&platform.tools)||[]).forEach(t=>out.push({
-    kind:'tool',key:t.file,name:t.title,area:t.area,note:t.kb+'KB',
-    go:()=>window.open(t.file,'_blank','noopener')}));
-  IX_PAGES.forEach(([f,n,d])=>out.push({kind:'page',key:f,name:n,note:d,
-    go:()=>window.open(f,'_blank','noopener')}));
+    kind:'tool',key:t.file,name:t.title,area:t.area,note:'/'+t.file.replace(/\.html$/,''),href:t.file,
+    go:()=>wsOpen({url:t.file,label:t.title})}));
+  IX_PAGES.forEach(([f,n,d])=>out.push({kind:'page',key:f,name:n,note:d,href:f,
+    go:()=>wsOpen({url:f,label:n})}));
   return out;
 }
 
@@ -11616,7 +12951,7 @@ function renderIndex(){
             : (i.area||'Other');
     (groups[g]=groups[g]||[]).push(i);
   });
-  const order=['The dashboard','Design','Siting','Sizing','Economics','Sell','Operate','Admin','Other','Pages'];
+  const order=['The dashboard','Siting','Sizing','Design','Economics','Workspace','Sell','Omega Logic','Operate','Admin','Other','Pages'];
   const names=Object.keys(groups).sort((a,b)=>{
     const ia=order.indexOf(a), ib=order.indexOf(b);
     return (ia<0?99:ia)-(ib<0?99:ib) || a.localeCompare(b);
@@ -11627,11 +12962,13 @@ function renderIndex(){
     h.textContent=g+'  ·  '+groups[g].length;
     host.appendChild(h);
     groups[g].forEach(i=>{
-      const c=document.createElement('button'); c.className='ixCard';
+      /* a link, never a button: see .ixCard */
+      const c=document.createElement('a'); c.className='ixCard'; c.href=i.href; c.dataset.kind=i.kind;
+      c.title=i.name+(i.note?'\n'+i.note:'');
       const n=document.createElement('div'); n.className='ixn'; n.textContent=i.name;
       const v=document.createElement('div'); v.className='ixv'; v.textContent=i.note;
       c.append(n,v);
-      c.addEventListener('click',i.go);
+      c.addEventListener('click',e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey||e.button) return; e.preventDefault(); i.go(); });
       host.appendChild(c);
     });
   });
