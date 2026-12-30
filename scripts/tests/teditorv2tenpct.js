@@ -249,12 +249,47 @@ check(parts['ppt/slides/slide1.xml'].toString().indexOf('rot="16200000"') >= 0, 
 check(parts['ppt/slides/slide1.xml'].toString().indexOf('&amp;') >= 0 || parts['ppt/slides/slide1.xml'].toString().indexOf('&') < 0, 'text is escaped');
 eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a file');
 
+/* ── a battery at each of several buildings: a plan a group ─────────────── */
+(function () {
+  function site(k) {
+    var d = D.create({ name: 'Four halls', address: '1 Sample Way', anchor: { lat: 40, lng: -90 } }), i, u;
+    for (i = 0; i < k; i++) {
+      d.entities.push({ id: 'lot' + i, type: 'polygon', layer: 'site', closed: true, pts: [{ x: i * 150, y: 0 }, { x: i * 150 + 150, y: 0 }, { x: i * 150 + 150, y: 160 }, { x: i * 150, y: 160 }], parcel: { apn: 'P-' + i } });
+      for (u = 0; u < 2; u++) d.entities.push({ id: 'u' + i + u, type: 'equip', key: 'bess', layer: 'equipment', label: 'BESS cabinet', kw: 50, kwh: 200, x: i * 150 + 60 + u * 4, y: 20, w: 4, h: 4 });
+    }
+    return d;
+  }
+  var four = site(4), v = Ten.boxes(four, 'arch-d'), built = Ten.build(four, { size: 'arch-d', date: '2026-12-29' }), t = Sheets.pageText(built.pages[3]);
+  check(v.bess1 && v.bess4 && !v.bess5 && !v.bess, 'four groups are four enlarged plans');
+  check([1, 2, 3, 4].every(function (k) { return v['bess' + k].scale === v.bess1.scale && v['bess' + k].scale <= 6; }), 'at one scale, close enough to read');
+  check(t.indexOf('BESS-1') >= 0 && t.indexOf('BESS-8') >= 0, 'every unit is on the sheet');
+  check(t.indexOf('BATTERY UNITS OVERALL 8 ft') >= 0 && !/OVERALL 4\d\d ft/.test(t), 'a group is dimensioned, never the distance between groups');
+  var st = Sheets.pageText(built.pages[2]);
+  check(st.indexOf('BESS-1 TO 2') >= 0 && st.indexOf('BESS-7 TO 8') >= 0, 'the site plan letters each group once');
+  check(st.indexOf('P-0, P-1, P-2, P-3') < 0 ? /P-0/.test(st) && /P-3/.test(st) : true, 'every parcel number read off the drawing');
+  check(st.indexOf('2.2') >= 0, 'and the lot area is all four parcels');
+  check(!!Ten.boxes(site(1), 'arch-d').bess, 'one group keeps the one plan');
+  check(Ten.boxes(site(1), 'arch-d').bess.scale >= 4, 'never closer than the photo can show');
+})();
+
+/* ── the photo is the ground the sheet draws ───────────────────────────── */
+(function () {
+  var A = require('../../omega-editor-v2-aerial.js');
+  var u = A.exportUrl({ west: -87.62, south: 41.78, east: -87.61, north: 41.79 }, 1000);
+  var q = /bbox=([^&]+)&bboxSR=3857&imageSR=3857&size=(\d+),(\d+)/.exec(u), b = q && q[1].split(',').map(Number);
+  check(!!q, 'asked for in metres, not degrees');
+  check(Math.abs((b[2] - b[0]) / (b[3] - b[1]) - q[2] / q[3]) < 0.002, 'the picture is the box\'s own shape, so the service adds no ground to it');
+  var p = A.pieces({ west: -87.62, south: 41.78, east: -87.61, north: 41.79 }, 2400, 2002);
+  check(p.every(function (x) { return x.w <= 1000 && x.h <= 1000; }), 'no piece is larger than the service answers');
+  eq(p.reduce(function (n2, x) { return n2 + x.w * x.h; }, 0), 2400 * 2002, 'the pieces cover the picture once');
+})();
+
 /* ── the layout sheets ask the sharper photo first and fall back ───────── */
 (function () {
   var A = require('../../omega-editor-v2-aerial.js'), asked = [], real = global.fetch, got = [];
   function jpeg() { return Promise.resolve({ ok: true, arrayBuffer: function () { return Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer); } }); }
   var v = Ten.boxes(full, 'arch-d');
-  check(v.site.detail && v.bess.detail && !v.vicinity.detail, 'the two layouts want detail; the vicinity map does not');
+  check(v.site.detail && v.bess.detail && v.vicinity.detail, 'every plan asks the sharper photo first');
   check(v.site.px[0] >= 2400, 'and enough pixels for a sheet this size');
   global.fetch = function (url) { asked.push(url); return url.indexOf('arcgisonline') >= 0 ? Promise.reject(new Error('down')) : jpeg(); };
   A.fetchBox(full, v.site.box, function (err, img) {
@@ -264,13 +299,22 @@ eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a fil
       got.push(img2);
       A.fetchBox(full, v.vicinity.box, function (err3, img3) {
         global.fetch = real;
+        check(asked.every(function (u) { var z = /size=(\d+),(\d+)/.exec(u); return u.indexOf('World_Imagery') < 0 || (+z[1] <= 1000 && +z[2] <= 1000); }), 'the sharper service is never asked for more than it answers');
         check(asked[0].indexOf('World_Imagery') >= 0 && asked[1].indexOf('nationalmap.gov') >= 0, 'detail first, then the national photo when it does not answer');
         check(got[0] && got[0].credit.indexOf('Public domain') >= 0, 'the fallback is credited as what it is');
         check(got[1] && got[1].credit.indexOf('Esri') >= 0 && got[1].credit.indexOf('Public domain') < 0, 'and the detail photo is never called public domain');
-        check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'the vicinity map stays the national photo');
+        check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'a caller that wants no detail gets the national photo');
         var b = Ten.build(full, { size: 'arch-d', date: '2026-12-29', images: { site: got[1] } });
         check(Sheets.pageText(b.pages[2]).indexOf('Esri World Imagery') >= 0 && Sheets.pageText(b.pages[2]).indexOf('Public domain') < 0, 'the sheet prints the credit of the photo it carries');
-        console.log('teditorv2tenpct: ' + n + ' checks passed');
+        /* ── a group turned to follow its lot ────────────────────────────────── */
+var turned = site({ name: 'Turned', address: '1 Test Road' }, null, null, [0, 1, 2, 3].map(function (k) {
+  return { type: 'equip', key: 'bess', label: 'BESS cabinet', kw: 62.5, kwh: 250, w: 4.3, h: 3.6, rot: 40, x: k * 4.3 * Math.cos(40 * Math.PI / 180), y: k * 4.3 * Math.sin(40 * Math.PI / 180) };
+}));
+var tw = Sheets.pageText(Ten.build(turned, { size: 'arch-d', date: '2026-12-29' }).pages[3]);
+check(tw.indexOf('BATTERY UNITS OVERALL') < 0, 'a turned group is given no overall dimension: its box is not its size');
+check(tw.indexOf('BESS-1') >= 0 && tw.indexOf('BESS-4') >= 0, 'and every turned unit still carries its tag');
+
+console.log('teditorv2tenpct: ' + n + ' checks passed');
       }, 100, 80, false);
     }, 100, 80, true);
   }, 100, 80, true);

@@ -2442,7 +2442,19 @@ working; only what a person reads says Omega Maximus.
   keeping the plan's tags; counts that do not add up to the drawing draw
   one system and the sheet says why; a meter number is never supplied); and
   **protection settings** printed only as typed, a line each, with the
-  source typed (`Ten.tripRows`; nothing typed, no table). Not built: the
+  source typed (`Ten.tripRows`; nothing typed, no table). **The photo is
+  the ground the sheet draws** (2026-12-29, found making three real sets):
+  `omega-editor-v2-aerial.js` asks for a box in Web Mercator metres at the
+  box's own proportions. Asked for in degrees, the service answered with more
+  ground than the box and the photo was squeezed under right linework, up to
+  a third out north to south (the plot plan's too). The sharper service
+  answers nothing past 1,024 px, so it is read in `pieces()` of 1,000 and
+  laid on one canvas, never finer than its imagery. Equipment in two to four
+  groups more than 40 ft apart gets an enlarged plan a group on EE 1.1
+  (`boxes()` `bess1`…, one scale); a group is lettered once where its units
+  are too small, and dimensioned on its own, never across groups. Lot lines
+  are red; several county parcels are all numbered and their areas added.
+  Not built: the
   manufacturer's datasheet page (DS 1.0 lists what is on file and asks for
   the selected hardware's), and a per-unit choice of meter (the split is by
   tag order).

@@ -36,7 +36,8 @@
   var NOT = 'Not on the project';
   var RED = [0.75, 0.05, 0.08], WHITE = [1, 1, 1], PURPLE = [0.35, 0.2, 0.55];
   var SITE_SCALES = [10, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300, 400, 500, 800, 1000, 2000];
-  var BESS_SCALES = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 40, 50, 60, 80, 100, 200];
+  /* never closer than 4 ft to the inch: past that the photo has nothing to show */
+  var BESS_SCALES = [4, 5, 6, 8, 10, 15, 20, 30, 40, 50, 60, 80, 100, 200];
   /* the drawing areas, in ARCH D inches; other sizes scale from these */
   var PLAN = { x: 0.61, y: 0.505, w: 27.59, h: 23.02 };
   var VICINITY = { x: 2.66, y: 5.62, w: 16.0, h: 12.75 };
@@ -100,6 +101,16 @@
     for (i = 1; i < pcs.length; i++) if (pcs[i].kw !== pcs[0].kw) samePcs = false;
     var lot = lotOf(doc), ring = lot ? G.ringOf(lot) : null;
     var lotSqFt = ring && ring.length >= 3 ? Math.abs(G.area(ring)) : 0;
+    /* a site on several county parcels is the sum of them, each once, and its
+       parcel number is every one of theirs when none was typed */
+    var parcels = {}, apns = [], total = 0;
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (!e || !e.parcel || !txt(e.parcel.apn) || e.layer !== 'site' || parcels[txt(e.parcel.apn)]) continue;
+      parcels[txt(e.parcel.apn)] = true; apns.push(txt(e.parcel.apn));
+      total += Math.abs(G.area(G.ringOf(e) || []) || 0);
+    }
+    if (apns.length > 1) lotSqFt = Math.max(lotSqFt, total);
     var anchor = doc && doc.anchor && isFinite(+doc.anchor.lat) && isFinite(+doc.anchor.lng) ? { lat: +doc.anchor.lat, lng: +doc.anchor.lng } : null;
     var f = {
       bessCount: bess.length, pcsCount: pcs.length, equipCount: n,
@@ -117,7 +128,7 @@
       lotAcres: lotSqFt > 0 ? trim(lotSqFt / 43560, 2) : '',
       footSqFt: foot > 0 ? trim(foot, 0) : '',
       nec: txt(el.necEdition || el.adoptedNec), ibc: txt(t.ibcEdition), ifc: txt(t.ifcEdition || el.ifcEdition), nfpa855: txt(t.nfpa855Edition),
-      ahj: txt(a.ahj), apn: txt(a.apn), jobNo: txt(a.jobNo), rev: txt(a.revNote) || '0',
+      ahj: txt(a.ahj), apn: txt(a.apn) || apns.join(', '), jobNo: txt(a.jobNo), rev: txt(a.revNote) || '0',
       designedBy: txt(a.designedBy), checkedBy: txt(a.checkedBy), approvedBy: txt(t.approvedBy),
       developer: txt(t.developer), preparedBy: txt(t.preparedBy), epc: txt(t.epc),
       parcelOwner: txt(t.parcelOwner), meterNos: txt(t.meterNos),
@@ -260,6 +271,44 @@
     return { scale: scale, box: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh } };
   }
 
+  /* The equipment in groups: units with less than GAP_FT between them are one
+     group. A site with a battery at each of two to four buildings is drawn as
+     one enlarged plan a group, not one plan too small to read. */
+  var GAP_FT = 40;
+  function groupsOf(doc, gap, only) {
+    var list = ((doc && doc.entities) || []).filter(function (e) { return e && e.type === 'equip' && (!only || e.key === only); });
+    var bb = list.map(function (e) { return G.bbox(G.rectCorners((D.padRect && D.padRect(e)) || e)); }), mark = [], out = [], i, j, k, stack, g;
+    function near(a, b) { return a.minX - gap <= b.maxX && b.minX - gap <= a.maxX && a.minY - gap <= b.maxY && b.minY - gap <= a.maxY; }
+    for (i = 0; i < list.length; i++) {
+      if (mark[i]) continue;
+      stack = [i]; mark[i] = true; g = { ids: {}, units: [], box: { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity } };
+      while (stack.length) {
+        k = stack.pop(); g.ids[list[k].id] = true; g.units.push(list[k]);
+        g.box.minX = Math.min(g.box.minX, bb[k].minX); g.box.minY = Math.min(g.box.minY, bb[k].minY);
+        g.box.maxX = Math.max(g.box.maxX, bb[k].maxX); g.box.maxY = Math.max(g.box.maxY, bb[k].maxY);
+        for (j = 0; j < list.length; j++) if (!mark[j] && near(bb[k], bb[j])) { mark[j] = true; stack.push(j); }
+      }
+      out.push(g);
+    }
+    return out;
+  }
+  function detailViews(doc, s) {
+    var groups = groupsOf(doc, GAP_FT), n = groups.length, i;
+    if (n < 2 || n > 4) return null;
+    for (i = 0; i < n; i++) if (!groups[i].units.some(function (e) { return e.key === 'bess'; })) return null;
+    var rows = n > 2 ? 2 : 1, w = PLAN.w / 2, h = PLAN.h / rows, scale = 0, out;
+    out = groups.map(function (g, k) {
+      var a = { x: PLAN.x + (k % 2) * w, y: PLAN.y + Math.floor(k / 2) * h, w: w, h: h };
+      var v = viewOf(g.box, { w: a.w * s.sx, h: a.h * s.sy }, BESS_SCALES, 8);
+      scale = Math.max(scale, v.scale);
+      return { area: a, group: g };
+    });
+    return out.map(function (d) {
+      var hw = d.area.w * s.sx * scale / 2, hh = d.area.h * s.sy * scale / 2, b = d.group.box, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+      return { area: d.area, scale: scale, detail: true, px: [1600, Math.round(1600 * hh / hw)], box: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh } };
+    });
+  }
+
   function boxes(doc, sizeId) {
     var size = sizeOf(sizeId), s = scales(size);
     var plan = { x: PLAN.x * s.sx, y: PLAN.y * s.sy, w: PLAN.w * s.sx, h: PLAN.h * s.sy };
@@ -271,11 +320,13 @@
     var half = VICINITY_HALF_FT;
     if (isFinite(all.minX)) half = Math.max(half, (all.maxX - all.minX) * 1.5, (all.maxY - all.minY) * 1.5 * vw / vh);
     var vicinity = { scale: half * 2 / vw, box: { minX: cx - half, minY: cy - half * vh / vw, maxX: cx + half, maxY: cy + half * vh / vw } };
-    return {
-      vicinity: { box: vicinity.box, scale: vicinity.scale, px: [1280, Math.round(1280 * vh / vw)] },
+    var details = detailViews(doc, s), out = {
+      vicinity: { box: vicinity.box, scale: vicinity.scale, px: [1600, Math.round(1600 * vh / vw)], detail: true },
       site: site ? { box: site.box, scale: site.scale, px: [2400, Math.round(2400 * plan.h / plan.w)], detail: true } : null,
-      bess: bess ? { box: bess.box, scale: bess.scale, px: [2400, Math.round(2400 * plan.h / plan.w)], detail: true } : null
+      bess: bess && !details ? { box: bess.box, scale: bess.scale, px: [2400, Math.round(2400 * plan.h / plan.w)], detail: true } : null
     };
+    if (details) details.forEach(function (d, i) { out['bess' + (i + 1)] = d; });
+    return out;
   }
 
   function sameBox(a, b) {
@@ -453,6 +504,9 @@
     return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
   }
 
+  /* square to the sheet: its box is its outline, so it can be filled, lettered inside and dimensioned */
+  function squareOn(e) { var r = Math.abs((+(e && e.rot) || 0) % 90); return r < 0.01 || r > 89.99; }
+
   function creditOf(img) { return img.credit || ((img.attribution || 'U.S. Geological Survey, The National Map') + '. Public domain.'); }
   function label(paper, s, x, y, pt, str, anchor, rgb) {
     var size = pt * s.k, w = widthOf(str, size) + 0.08, h = size / 72 * 1.35;
@@ -462,7 +516,7 @@
   }
 
   function plan(pen, paper, doc, model, view, img, opts) {
-    var s = pen.s, A = pen.real(PLAN), box = view.box, scale = view.scale, i, e, c, b;
+    var s = pen.s, area = view.area || PLAN, A = pen.real(area), box = view.box, scale = view.scale, i, e, c, b;
     function X(px) { return A.x + (px - box.minX) / scale; }
     function Y(py) { return A.y + (box.maxY - py) / scale; }
     function inside(x, y) { return x >= A.x && x <= A.x + A.w && y >= A.y && y <= A.y + A.h; }
@@ -479,34 +533,47 @@
       circle: function (x, y, r, sw, rgb) { if (inside(x - r, y - r) && inside(x + r, y + r)) paper.circle(x, y, r, sw, rgb); },
       text: function (x, y, size, str, anchor, rgb) { if (inside(x, y)) paper.text(x, y, size, str, anchor, rgb); }
     };
-    var list = doc.entities || [], seen = {}, nBess = 0, bessBox = null;
+    var list = doc.entities || [], seen = {}, tags = {}, inGroup = {}, groups = groupsOf(doc, 6, 'bess');
     /* a unit standing square to the sheet is filled white, so it reads on a photo */
     for (i = 0; i < list.length; i++) {
       e = list[i];
       if (!e || e.type !== 'equip') continue;
       b = G.bbox(G.rectCorners(e));
-      if (Math.abs(((+e.rot || 0) % 90)) < 0.01 && inside(X(b.minX), Y(b.maxY)) && inside(X(b.maxX), Y(b.minY))) {
+      if (squareOn(e) && inside(X(b.minX), Y(b.maxY)) && inside(X(b.maxX), Y(b.minY))) {
         paper.ops.push({ t: 'r', x: X(b.minX), y: Y(b.maxY), w: (b.maxX - b.minX) / scale, h: (b.maxY - b.minY) / scale, sw: 0, rgb: null, fill: WHITE });
-      }
-      if (e.key === 'bess') {
-        nBess++;
-        if (!bessBox) bessBox = { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY };
-        else { bessBox.minX = Math.min(bessBox.minX, b.minX); bessBox.minY = Math.min(bessBox.minY, b.minY); bessBox.maxX = Math.max(bessBox.maxX, b.maxX); bessBox.maxY = Math.max(bessBox.maxY, b.maxY); }
       }
     }
     K.strokeDoc(clip, doc, X, Y, true);
-    var crowded = !opts.dims && nBess > 8;
+    /* the lot line last and in red, so the parcel is the first thing read */
+    lotsOf(doc).forEach(function (ring) {
+      for (var k = 0; k < ring.length; k++) { var p = ring[k], q = ring[(k + 1) % ring.length]; clip.line(X(p.x), Y(p.y), X(q.x), Y(q.y), 1.1, RED); }
+    });
     for (i = 0; i < list.length; i++) {
       e = list[i];
       if (!e || e.type !== 'equip') continue;
       if (!seen[e.key]) seen[e.key] = 0;
-      var tag = K.tagFor(model, e, seen[e.key]);
+      tags[e.id] = K.tagFor(model, e, seen[e.key]);
       seen[e.key]++;
-      if (e.key === 'bollard' || (crowded && e.key === 'bess')) continue;
+    }
+    /* A group of battery units is lettered once when its units are too small
+       on the sheet to letter one by one. */
+    groups.forEach(function (g) {
+      var fits = !!opts.dims || g.units.length === 1;
+      g.units.sort(function (p, q) { return list.indexOf(p) - list.indexOf(q); });
+      if (opts.dims && g.units.length > 1) fits = g.units.every(function (u) { return (G.bbox(G.rectCorners(u)).maxX - G.bbox(G.rectCorners(u)).minX) / scale > 0.5 * s.k; });
+      if (!fits) g.units.forEach(function (u) { inGroup[u.id] = true; });
+      g.one = !fits;
+    });
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (!e || e.type !== 'equip' || e.key === 'bollard' || inGroup[e.id]) continue;
+      var tag = tags[e.id];
       c = G.bbox(G.rectCorners(e));
       var lx = X(c.cx), ly = Y(c.maxY) - 0.05 * s.k;
       if (!inside(lx, ly)) continue;
       if (!opts.dims) { label(paper, s, lx, ly, 7.5, tag, 'middle', K.NAVY); continue; }
+      /* a unit turned to follow its lot is lettered on its middle, on white, by tag alone */
+      if (!squareOn(e)) { label(paper, s, lx, Y((c.minY + c.maxY) / 2) + 0.03 * s.k, fitPt(tag, 0.8 * (+e.w || 4) / scale / s.k, 7.5, 3), tag, 'middle', K.NAVY); continue; }
       /* the enlarged plan letters each unit inside its own outline when it fits */
       var bw = (c.maxX - c.minX) / scale - 0.06, bh = (c.maxY - c.minY) / scale, dimsText = trim(e.w || 0, 2) + ' x ' + trim(e.h || 0, 2) + ' ft';
       var tagPt = fitPt(tag, bw / s.k, 11, 3.5), dimPt = fitPt(dimsText, bw / s.k, 8.5, 3.5);
@@ -516,21 +583,26 @@
         paper.text(lx, midY + dimPt / 72 * 1.25 * s.k, dimPt * s.k, dimsText, 'middle', K.INK);
       } else label(paper, s, lx, ly, 7.5, tag + '  ' + dimsText, 'middle', K.NAVY);
     }
-    /* the enlarged plan dimensions the battery units overall, as drawn */
-    if (opts.dims && bessBox && nBess > 1) {
-      var dx1 = X(bessBox.minX), dx2 = X(bessBox.maxX), dy1 = Y(bessBox.maxY), dy2 = Y(bessBox.minY), off = 0.42 * s.k, tk = 0.08 * s.k;
+    groups.forEach(function (g) {
+      var g1 = g.box, first = tags[g.units[0].id], last = tags[g.units[g.units.length - 1].id], gx = X((g1.minX + g1.maxX) / 2), gy = Y(g1.maxY) - 0.06 * s.k;
+      if (g.one && inside(gx, gy)) label(paper, s, gx, gy, 7.5, first + ' TO ' + String(last).replace(/^BESS-/, ''), 'middle', K.NAVY);
+      /* the enlarged plan dimensions each group of battery units, as drawn */
+      if (!opts.dims || g.units.length < 2) return;
+      /* turned units have no overall width and depth square to the sheet: none is stated */
+      if (!g.units.every(squareOn)) return;
+      var ub = g.units.map(function (u) { return G.bbox(G.rectCorners(u)); });
+      var minX = Math.min.apply(null, ub.map(function (u) { return u.minX; })), maxX = Math.max.apply(null, ub.map(function (u) { return u.maxX; }));
+      var minY = Math.min.apply(null, ub.map(function (u) { return u.minY; })), maxY = Math.max.apply(null, ub.map(function (u) { return u.maxY; }));
+      var dx1 = X(minX), dx2 = X(maxX), dy1 = Y(maxY), dy2 = Y(minY), off = 0.62 * s.k, tk = 0.08 * s.k;
       if (inside(dx1, dy1 - off - tk) && inside(dx2, dy1 - off - tk)) {
         clip.line(dx1, dy1 - off, dx2, dy1 - off, 0.6, RED); clip.line(dx1, dy1 - off - tk, dx1, dy1 - 0.05 * s.k, 0.6, RED); clip.line(dx2, dy1 - off - tk, dx2, dy1 - 0.05 * s.k, 0.6, RED);
-        label(paper, s, (dx1 + dx2) / 2, dy1 - off - 0.07 * s.k, 8, 'BATTERY UNITS OVERALL ' + trim(bessBox.maxX - bessBox.minX, 2) + ' ft', 'middle', RED);
+        label(paper, s, (dx1 + dx2) / 2, dy1 - off - 0.07 * s.k, 8, 'BATTERY UNITS OVERALL ' + trim(maxX - minX, 2) + ' ft', 'middle', RED);
       }
       if (inside(dx2 + off + tk, dy1) && inside(dx2 + off + tk, dy2)) {
         clip.line(dx2 + off, dy1, dx2 + off, dy2, 0.6, RED); clip.line(dx2 + 0.05 * s.k, dy1, dx2 + off + tk, dy1, 0.6, RED); clip.line(dx2 + 0.05 * s.k, dy2, dx2 + off + tk, dy2, 0.6, RED);
-        label(paper, s, dx2 + off + 0.1 * s.k, (dy1 + dy2) / 2 + 0.04 * s.k, 8, trim(bessBox.maxY - bessBox.minY, 2) + ' ft', 'start', RED);
+        label(paper, s, dx2 + off + 0.1 * s.k, (dy1 + dy2) / 2 + 0.04 * s.k, 8, trim(maxY - minY, 2) + ' ft', 'start', RED);
       }
-    }
-    if (crowded && bessBox && inside(X((bessBox.minX + bessBox.maxX) / 2), Y(bessBox.maxY) - 0.06)) {
-      label(paper, s, X((bessBox.minX + bessBox.maxX) / 2), Y(bessBox.maxY) - 0.06 * s.k, 8.5, 'BESS-1 TO BESS-' + nBess + '. SEE EE 1.1', 'middle', K.NAVY);
-    }
+    });
     for (i = 0; i < model.conduits.length; i++) {
       var run = model.conduits[i];
       if (!run.pts || run.pts.length < 2) continue;
@@ -538,8 +610,8 @@
       if (inside(X(m.x), Y(m.y))) label(paper, s, X(m.x) + 0.06, Y(m.y) - 0.08 * s.k, 7.5, run.tag + '  ' + run.lengthFt + ' ft', 'start', PURPLE);
     }
     paper.rect(A.x, A.y, A.w, A.h, 0.6, K.INK);
-    pen.fill(PLAN.x, PLAN.y, 2.2, 1.95, WHITE); pen.rect(PLAN.x, PLAN.y, 2.2, 1.95, 0.8, K.INK);
-    north(pen, PLAN.x + 1.0, PLAN.y + 1.25, 0.42);
+    pen.fill(area.x, area.y, 2.2, 1.95, WHITE); pen.rect(area.x, area.y, 2.2, 1.95, 0.8, K.INK);
+    north(pen, area.x + 1.0, area.y + 1.25, 0.42);
     var cap = img
       ? ('Imagery: ' + creditOf(img) + ' Registered to the site point. Not a survey.')
       : (opts.aerialOff ? 'Aerial photo is turned off.' : 'No aerial photo is attached to this sheet. The plan is the linework on the drawing.');
@@ -553,6 +625,10 @@
   }
   function scaleWord(scale) { return '1" = ' + scale + "'"; }
 
+  function lotsOf(doc) {
+    return ((doc && doc.entities) || []).filter(function (e) { return e && e.layer === 'site' && (e.type === 'polygon' || e.type === 'rect'); }).map(function (e) { return G.ringOf(e); }).filter(function (r) { return r && r.length > 2; });
+  }
+
   function legend(pen, x, y, w, items) {
     var rows = [headRow('LEGEND', 2), [{ t: 'EQUIPMENT', align: 'center', head: true }, { t: 'DESCRIPTION', align: 'center', head: true }]], i;
     for (i = 0; i < items.length; i++) rows.push(['', { t: items[i][0], align: 'center' }]);
@@ -564,7 +640,15 @@
     var items = [], list = doc.entities || [], lot = lotOf(doc), any = function (fn) { var i; for (i = 0; i < list.length; i++) if (list[i] && fn(list[i])) return true; return false; };
     if (any(function (e) { return e.type === 'equip'; })) items.push(['EQUIPMENT, TO ITS PLAN SIZE', function (cx, cy) { if (withPhoto) pen.fill(cx - 0.3, cy - 0.09, 0.6, 0.18, WHITE); pen.rect(cx - 0.3, cy - 0.09, 0.6, 0.18, 0.9, K.INK); }]);
     if (model.conduits.length) items.push(['CONDUIT RUN, TAG AND LENGTH', function (cx, cy) { pen.line(cx - 0.6, cy, cx + 0.6, cy, 1.1, PURPLE); }]);
-    if (lot) items.push(['LOT LINE ON THE DRAWING', function (cx, cy) { pen.line(cx - 0.6, cy, cx + 0.6, cy, 0.9, K.INK); }]);
+    if (lot) items.push(['LOT LINE ON THE DRAWING', function (cx, cy) { pen.line(cx - 0.6, cy, cx + 0.6, cy, 1.8, RED); }]);
+    /* a shape the drafter named (a concrete pad, a wall) is named here too */
+    var named = {};
+    list.forEach(function (e) {
+      var t = e && e.type === 'rect' && e.layer !== 'site' && has(e.label) ? upper(e.label) : '';
+      if (!t || named[t] || items.length > 7) return;
+      named[t] = true;
+      items.push([t, function (cx, cy) { pen.rect(cx - 0.3, cy - 0.09, 0.6, 0.18, 0.9, K.INK); }]);
+    });
     if (model.setbacks.length) items.push(['SETBACK', function (cx, cy) { pen.line(cx - 0.6, cy, cx + 0.6, cy, 0.9, K.INK, true); }]);
     if (model.fences) items.push(['FENCE', function (cx, cy) { pen.line(cx - 0.6, cy, cx + 0.6, cy, 0.9, K.INK); pen.circle(cx, cy, 0.04, 0.8, K.INK); }]);
     if (any(function (e) { return e.type === 'obstruction'; })) items.push(['BUILDING OR OBSTRUCTION', function (cx, cy) { pen.rect(cx - 0.3, cy - 0.09, 0.6, 0.18, 0.9, K.INK); pen.line(cx - 0.3, cy + 0.09, cx + 0.3, cy - 0.09, 0.5, K.INK); }]);
@@ -805,11 +889,12 @@
       else pen.text(1.2, 1.4, 12, 'No site geometry is on the drawing.', 'start', K.INK);
       sideColumn(pen, doc, model, f, { parcel: true, legend: legendItems(pen, doc, model, !!img), notes: planNotes(f), scale: views.site ? views.site.scale : 0 });
     }));
-    pages.push(sheetOf(size, s, f, date, 'EE 1.1', 'BESS LAYOUT', views.bess ? scaleWord(views.bess.scale) : 'NTS', function (pen, paper) {
-      var img = photoFor(imgs, 'bess', views.bess);
-      if (views.bess) plan(pen, paper, doc, model, views.bess, img, { aerialOff: aerialOff, dims: true });
+    pages.push(sheetOf(size, s, f, date, 'EE 1.1', 'BESS LAYOUT', views.bess ? scaleWord(views.bess.scale) : (views.bess1 ? scaleWord(views.bess1.scale) : 'NTS'), function (pen, paper) {
+      var img = photoFor(imgs, views.bess1 ? 'bess1' : 'bess', views.bess1 || views.bess), d;
+      if (views.bess1) for (d = 1; views['bess' + d]; d++) plan(pen, paper, doc, model, views['bess' + d], photoFor(imgs, 'bess' + d, views['bess' + d]), { aerialOff: aerialOff, dims: true });
+      else if (views.bess) plan(pen, paper, doc, model, views.bess, img, { aerialOff: aerialOff, dims: true });
       else pen.text(1.2, 1.4, 12, 'No equipment is placed on the drawing.', 'start', K.INK);
-      sideColumn(pen, doc, model, f, { legend: legendItems(pen, doc, model, !!img), notes: planNotes(f).concat(['EACH UNIT IS LABELLED WITH ITS TAG AND ITS PLAN SIZE AS DRAWN. A MANUFACTURER FOOTPRINT, DOOR SWING AND SERVICE CLEARANCE ARE CONFIRMED FROM THE SUBMITTAL.']), scale: views.bess ? views.bess.scale : 0 });
+      sideColumn(pen, doc, model, f, { legend: legendItems(pen, doc, model, !!img), notes: planNotes(f).concat(['EACH UNIT IS LABELLED WITH ITS TAG AND ITS PLAN SIZE AS DRAWN. A MANUFACTURER FOOTPRINT, DOOR SWING AND SERVICE CLEARANCE ARE CONFIRMED FROM THE SUBMITTAL.']), scale: (views.bess1 || views.bess || { scale: 0 }).scale });
     }));
     pages.push(sheetOf(size, s, f, date, 'EE 1.2', 'AC SINGLE\nLINE DIAGRAM', 'NTS', function (pen, paper) {
       var A = pen.real({ x: 0.85, y: 0.75, w: 27.1, h: 22.5 }), lay, i, q, colW, x0;
@@ -860,7 +945,7 @@
       : { ready: false, summary: 'Place equipment first. A 10% design describes what is on the drawing.' };
   }
 
-  var api = { build: build, boxes: boxes, facts: facts, systemRows: systemRows, ready: ready, systems: systems, tripRows: tripRows, FIELDS: FIELDS, NOT: NOT, VERSION: 'editor-v2-tenpct/2' };
+  var api = { build: build, boxes: boxes, facts: facts, systemRows: systemRows, ready: ready, systems: systems, tripRows: tripRows, FIELDS: FIELDS, NOT: NOT, VERSION: 'editor-v2-tenpct/3' };
   root.OmegaEditorV2TenPct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : global);
