@@ -77,9 +77,9 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   function second() { var e = engines(); e.caller = Object.assign({}, e.caller, { uid: 'second-caller' }); return e; }
   var asked = null, verdict = { status: 'stop', stops: [{ code: 'bigger-line-near', words: 'A bigger line is close.' }], notes: ['No export.'], lines: [{ line: 'ZZ1' }] };
   var check = function (site) { asked = site; return Promise.resolve(verdict); }, before = fs.readdirSync(out).length, refused = null;
-  try { await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, kw: '280', kwh: '1120', out: out, image: noImage, now: '2026-01-08T00:00:00Z', checkSize: check, decision: { line: 'ZZ1' } }, second()); } catch (err) { refused = err; }
+  try { await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, kw: '280', kwh: '1120', out: out, image: noImage, now: '2026-01-08T00:00:00Z', checkSize: check, meter: 'FTM', decision: { line: 'ZZ1', basis: 'net-load' } }, second()); } catch (err) { refused = err; }
   ok(refused && refused.sizeStopped && /not cleared, so no study was made\. A bigger line is close/.test(refused.message) && fs.readdirSync(out).length === before, 'a stated size that does not stand: refused, and nothing written');
-  ok(asked.kw === 280 && asked.kwh === 1120 && asked.decision.line === 'ZZ1', 'the check is asked about the size and the decision given');
+  ok(asked.kw === 280 && asked.kwh === 1120 && asked.decision.line === 'ZZ1' && asked.meter === 'FTM' && asked.decision.basis === 'net-load', 'the check is asked about the size, the side of the meter and the decision given');
   var r6 = await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, level: 0, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());
   ok(/^# ComEd lines at this lot: STOP/.test(r6.memo) && r6.sizeCheck.status === 'stop' && fs.existsSync(path.join(r6.dir, 'size-check.json')), 'no size stated: the study runs and its memo opens with the lines');
   asked = null; await FR.run({ address: '1 Main St, Columbus, OH 43215', lat: 40, lng: -83, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());

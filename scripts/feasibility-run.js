@@ -28,7 +28,10 @@
    (scripts/site-size-check.js) before anything is built. With --kw given, a
    size that does not stand is refused and nothing is written; a size chosen
    off another line is given with who decided it (--line, --by, --date,
-   --note). With no --kw the memo carries every line on and near the lot.
+   --note). A battery that sells to the grid is checked with --meter FTM: it
+   has to go in AND out, and --basis net-load (with --line) records that a
+   person sized it on power in alone, pending ComEd's export approval.
+   With no --kw the memo carries every line on and near the lot.
 
    It reads public services over the network, stores nothing in Firestore and
    writes three files in a folder of its own:
@@ -38,7 +41,7 @@
      Feasibility 1 - <address>.pptx   (level 1; editable slides)
 
      node scripts/feasibility-run.js --address "1000 Channahon Rd, Joliet, IL 60436" --brand "<whose study it is>"
-          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>"] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
+          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
 'use strict';
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -71,7 +74,7 @@ async function run(opts, eng) {
   /* the size against the utility's map, before a file is written: opts.checkSize is scripts/site-size-check.js's own reader */
   var check = null;
   if (opts.checkSize && (!card.state || card.state === 'IL')) {
-    check = await opts.checkSize({ address: address, lat: located.lat, lon: located.lng, pins: opts.pins || [], kw: card.size ? card.size.kw : '', kwh: card.size && card.size.kwh || '', decision: opts.decision || null,
+    check = await opts.checkSize({ address: address, lat: located.lat, lon: located.lng, pins: opts.pins || [], meter: opts.meter || '', kw: card.size ? card.size.kw : '', kwh: card.size && card.size.kwh || '', decision: opts.decision || null,
       notSized: card.size ? '' : 'the study sizes it' });
     /* no ComEd line anywhere near is another utility's ground, not a size that failed */
     if (check && check.stops.length && check.stops.every(function (s) { return s.code === 'no-line'; }) && !check.lines.length) check = null;
@@ -154,7 +157,7 @@ if (require.main === module) {
   run({ address: arg(argv, '--address', ''), lat: arg(argv, '--lat', ''), lng: arg(argv, '--lng', ''), level: arg(argv, '--level', arg(argv, '--scope', '') === 'bess' ? '0' : '1'), scope: arg(argv, '--scope', ''),
     kw: arg(argv, '--kw', ''), kwh: arg(argv, '--kwh', ''), brand: arg(argv, '--brand', ''),
     checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
-    pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', '') } : null,
+    meter: arg(argv, '--meter', ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
     preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');

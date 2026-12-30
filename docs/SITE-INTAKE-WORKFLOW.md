@@ -37,7 +37,7 @@ The desks' own notes live in the jarvis repo (`agents/office/protocol.md`, THE S
 ```
 node scripts/site-size-check.js --tracker tracker.csv --decisions size-decisions.json --out <folder>
 node scripts/site-size-check.js --pins <a,b,c> --meter FTM --kw 1000 --kwh 4000 --cabinets 16 --fit-note "how it was measured" --files "study.docx,design.pptx,model.xlsx"
-node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --kw 1000 --kwh 4000
+node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --meter FTM --kw 1000 --kwh 4000
 ```
 
 The first ends with code 2 when any site is stopped. `feasibility-run.js` runs the same check itself for Illinois sites and writes nothing when the stated size is stopped. The decisions file is the company's and never goes in this repository.
@@ -47,7 +47,7 @@ Site Finder says the same thing on the card: when the circuit it names does not 
 ## What it does not do
 
 - It does not say ComEd will extend a line, or what that costs. Only a pre-application report does.
-- It does not know the building's load. A line with no export pays only on that load, so the bills decide the return.
+- It does not know the building's load. Behind the meter, a line with no export pays only on that load, so the bills decide the return.
 - ComEd publishes each circuit as a strip about 150 ft either side of the wire. The distance is worked out from that strip and is approximate.
 - It does not measure the room on the lot, setbacks or a flood zone. A person or the drawing does, and the count is recorded.
 - It reads Cook County parcel numbers. Elsewhere it finds the lot from the address or coordinates.
