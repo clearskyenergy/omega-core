@@ -252,6 +252,13 @@ ok('a Feasibility 1 never calls itself a Feasibility 0', !/in a Feasibility 0/.t
   ok('deck ' + k + ': no bullet falls back to the writer\'s own size, and no table reaches the footer', !bad.length && !tall.length, { bad: bad, tall: tall });
 });
 
+(function () {   /* 1000 E State Pkwy, 2026-12-30: a full site review one line too long stood on the footer */
+  var full = F.compose({ level: 1, card: { state: 'IL', address: 'x' } }), n = 0, h = 0, y = 0;
+  full.review = []; while (n++ < 13) full.review.push({ label: n === 13 ? 'AHJ(s)' : 'Row ' + n, value: 'What was read on the lot', note: new Array(n % 3 ? 30 : 50).join('words ') });
+  DK.slides(full, {}).slides.forEach(function (sl) { sl.els.forEach(function (x) { if (x.t === 'table' && x.rows.length === 13 && x.rows[0][0].text === 'Row 1') { y = x.y; h = x.rows.reduce(function (a, r) { return a + r.h; }, 0); } }); });
+  ok('a full site review still stands above the footer', h > 5.5 && y + h <= 6.97, [y, h]);
+})();
+
 /* 5. the door: gathers at the point, a part that fails is said and never fails the study */
 (async function () {
   /* the door loads the shared auth module, which loads the Firebase SDK: this test reads no database, so a blank stands in where the SDK is not installed */

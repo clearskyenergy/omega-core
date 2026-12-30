@@ -111,6 +111,9 @@ function labelTable(slide, x, y, w, labelW, rows, opt) {
     if (total <= maxH) break;
   }
   var height = built.reduce(function (a, r) { return a + r.h; }, 0);
+  /* a little over at the smallest type: the rows give up some of their air (textHeight reads generously) before the
+     table is let stand on the footer */
+  if (height > maxH) { var k = Math.max(0.88, maxH / height - 0.001); built.forEach(function (r) { r.h *= k; }); height *= k; }
   slide.els.push({ t: 'table', x: x, y: y, colW: [labelW, w - labelW], rows: built, border: C.bg });
   return y + height;
 }
