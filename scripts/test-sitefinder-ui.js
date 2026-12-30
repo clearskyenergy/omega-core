@@ -245,7 +245,7 @@ const standins = [
       if (url.pathname === '/comed-proxy' || url.pathname.startsWith('/comed-proxy/')) {
         comedAsks.push(url.pathname + url.search);
         if (!comedCase) { await route.fulfill({ status: 404, body: '' }); return; }
-        const lay=/^\/comed-proxy\/(\d+)\/query$/.exec(url.pathname), probe=url.searchParams.get('returnGeometry')==='false'&&url.searchParams.get('geometryType')==='esriGeometryEnvelope';
+        const lay=/^\/comed-proxy\/(\d+)\/query$/.exec(url.pathname), probe=url.searchParams.get('resultRecordCount')==='25'&&url.searchParams.get('geometryType')==='esriGeometryEnvelope';
         await route.fulfill({json:lay?require('../api/_lib/comed-service').legacy({features:lay[1]==='75'&&probe?comedCase.map(a=>({attributes:Object.assign({},a)})):[]})
           :{layers:[{id:75,minScale:36112,maxScale:0},{id:74,minScale:72224,maxScale:36112},{id:73},{id:72},{id:71}]}}); return;
       }
@@ -903,7 +903,7 @@ const standins = [
     await page.waitForFunction(()=>/H321/.test((document.querySelector('#dPill')||{}).innerText||''));
     const direct=await sideCase(rockford,'ComEd read by the page itself');
     if(process.env.SITEFINDER_SHOTS) await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'comed-direct-h321.png')});
-    assert.ok(comedAsks.slice(probesBefore).some(u=>/^\/comed-proxy\/75\/query\?/.test(u)&&/returnGeometry=false/.test(u)),'the page asked ComEd\'s address-resolved layer for the point');
+    assert.ok(comedAsks.slice(probesBefore).some(u=>/^\/comed-proxy\/75\/query\?/.test(u)&&/returnGeometry=true/.test(u)&&/geometryType=esriGeometryEnvelope/.test(u)),'the page asked ComEd\'s address-resolved layer for the point');
     assert.equal(utilityAsks.length,doorBefore,'and the utility lookup was not asked: ComEd\'s own map answered');
     assert.match(direct.drawer,/Queue refreshed 11\/24\/2026 Buffer distance 150 ft/,'ComEd\'s own queue report date (Queue_RD) and its buffer');
     assert.match(direct.drawer,/Every field ComEd returned for the circuit covering this point, unmodified and in ComEd\u2019s own wording\. Its map prints the net generation and net load figures and colours the circuit by the smaller of the two; a battery here is sized on the net load figure\./);

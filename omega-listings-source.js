@@ -145,7 +145,7 @@
           "inSR=4326",
           "spatialRel=esriSpatialRelIntersects",
           "outFields=" + encodeURIComponent(flds || "*"),
-          "returnGeometry=false",
+          "returnGeometry=true", "outSR=4326", "geometryPrecision=6",
           "f=json"
         ].join("&");
         getJSONx(q, function (e2, j) {
@@ -163,6 +163,8 @@
             fields: { pin: cfg.idField || null, addr: cfg.addr || null,
                       owner: cfg.owner || null },
             note: cfg.note || "",
+            /* the lot's outline, for one question on this card: does the circuit reach it (omega-lot-gap.js) */
+            rings: (j.features[0].geometry && j.features[0].geometry.rings) || null,
             raw: f, src: "assessor"
           });
         });

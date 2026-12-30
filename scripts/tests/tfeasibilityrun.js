@@ -73,9 +73,41 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var lvl = null; try { await FR.run({ lat: 40, lng: -83, scope: 'bess', level: '1', out: out }, engines()); } catch (err) { lvl = err; }
   ok(lvl && lvl.usage, 'the battery\'s own study is refused at level 1');
 
-  /* 5 this file judges nothing and names nobody */
+  /* 5 the size is cleared against ComEd's map before anything is written (2026-12-30) */
+  function second() { var e = engines(); e.caller = Object.assign({}, e.caller, { uid: 'second-caller' }); return e; }
+  var asked = null, verdict = { status: 'stop', stops: [{ code: 'bigger-line-near', words: 'A bigger line is close.' }], notes: ['No export.'], lines: [{ line: 'ZZ1' }] };
+  var check = function (site) { asked = site; return Promise.resolve(verdict); }, before = fs.readdirSync(out).length, refused = null;
+  try { await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, kw: '280', kwh: '1120', out: out, image: noImage, now: '2026-01-08T00:00:00Z', checkSize: check, meter: 'FTM', decision: { line: 'ZZ1', basis: 'net-load' } }, second()); } catch (err) { refused = err; }
+  ok(refused && refused.sizeStopped && /not cleared, so no study was made\. A bigger line is close/.test(refused.message) && fs.readdirSync(out).length === before, 'a stated size that does not stand: refused, and nothing written');
+  ok(asked.kw === 280 && asked.kwh === 1120 && asked.decision.line === 'ZZ1' && asked.meter === 'FTM' && asked.decision.basis === 'net-load', 'the check is asked about the size, the side of the meter and the decision given');
+  var r6 = await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, level: 0, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());
+  ok(/^# ComEd lines at this lot: STOP/.test(r6.memo) && r6.sizeCheck.status === 'stop' && fs.existsSync(path.join(r6.dir, 'size-check.json')), 'no size stated: the study runs and its memo opens with the lines');
+  asked = null; await FR.run({ address: '1 Main St, Columbus, OH 43215', lat: 40, lng: -83, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());
+  ok(asked === null, 'another state is never asked of ComEd');
+  verdict = { status: 'stop', stops: [{ code: 'no-line', words: 'x' }], notes: [], lines: [] };
+  ok((await FR.run({ address: '1 Test St, Peoria, IL 61602', lat: 40.7, lng: -89.6, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second())).sizeCheck === null, 'Illinois ground with no ComEd line near is another utility\'s, never a failed size');
+
+  /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');
   ok(!/Wolf|WIP|Solela/.test(src) && /--brand/.test(src), 'whose study it is comes from the argument, never the code');
+  /* 6 the study is judged on the line the size check chose, not the one the study point happens to rank first (2026-12-30) */
+  var cc = function (id, load, gen) { return { id: id, name: id, alias: '', substation: 'S1', substationName: 'T1', genKw: gen, loadKw: load, storageKw: Math.min(load, gen), publishedKw: load, queuedKw: null, notes: [], sides: {} }; };
+  var who6 = 0, askedAt = [], door = function (b) {
+    askedAt.push([b.lat, b.circuit]); var list = b.lat === 41.9 ? [cc('ZZ9', 1610, 655)] : [cc('ZZ1', 1240, 285), cc('ZZ2', 900, 0)], hit = list.map(function (x) { return x.id; }).indexOf(b.circuit);
+    return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, circuits: list, best: Math.max(0, hit), battery: null, asked: b.circuit ? { circuit: b.circuit, used: hit >= 0 } : null } });
+  };
+  var sized = function (l) { return function () { return Promise.resolve({ status: 'clear', stops: [], options: [], notes: [], lines: [l], sizedOn: l }); }; };
+  var run6 = function (l) { return FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, level: 0, scope: 'bess', kw: 500, out: out, now: '2026-01-09T00:00:00Z', checkSize: sized(l) }, engines({ hosting: door, caller: { uid: 'local-script-' + (++who6), orgId: 'clearsky-usa.com', staff: true } })); };
+  var r9 = await run6({ line: 'ZZ9', load: 1610, generation: 655, onLot: true, ft: 0, at: { lat: 41.9, lng: -87.6 } }), s9 = fs.readFileSync(path.join(r9.dir, 'study.json'), 'utf8');
+  ok(JSON.parse(s9).facts.circuit === 'ZZ9' && s9.indexOf('ZZ1') < 0 && /1,610 kW/.test(s9), 'the size line is judged even where the study point does not publish it, and no other line is named');
+  ok(askedAt.length === 2 && askedAt[0][1] === 'ZZ9' && askedAt[1][0] === 41.9 && /crosses another part of the lot/.test(s9), 'the door is asked for it by name, then where the line is; the study says so');
+  var s10 = fs.readFileSync(path.join((await run6({ line: 'ZZ9', load: 1610, generation: 0, onLot: false, ft: 340, at: { lat: 41.9, lng: -87.6 } })).dir, 'study.json'), 'utf8');
+  ok(/not on the lot: it is about 340 ft away, and ComEd must agree to extend it/.test(s10), 'a line off the lot says so');
+  var s11 = fs.readFileSync(path.join((await run6({ line: 'ZZ2', load: 900, generation: 0, onLot: true, ft: 0, at: { lat: 41.86, lng: -87.67 } })).dir, 'study.json'), 'utf8');
+  ok(JSON.parse(s11).facts.circuit === 'ZZ2' && s11.indexOf('ZZ1') < 0, 'a line at the point that ranks second is still the one judged');
+  var s12 = fs.readFileSync(path.join((await run6({ line: 'ZZ7', load: 900, generation: 0, onLot: true, ft: 0, at: { lat: 41.86, lng: -87.67 } })).dir, 'study.json'), 'utf8');
+  ok(s12.indexOf('ZZ1') < 0 && /hosting-capacity|not read/i.test(s12), 'a size line the door cannot find is not read, never another line in its place');
+
   console.log('tfeasibilityrun: ' + n + ' checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

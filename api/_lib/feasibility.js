@@ -94,11 +94,14 @@ function named(name, alias, n) { var a = str(name, n), b = str(alias, 40); retur
 function circuitsOf(body) {
   var cc = body && body.coverage === 'read' && Array.isArray(body.circuits) ? body.circuits : [], most = null;
   cc.forEach(function (x) { var k = x ? num(x.loadKw) : null; if (k != null && (!most || k > most.kw)) most = { circuit: str(x.id || x.name, 80), kw: k }; });
-  return { count: cc.length, most: most, asked: body && body.asked && body.asked.circuit ? { circuit: str(body.asked.circuit, 80), used: body.asked.used === true } : null };
+  return { count: cc.length, most: most, asked: body && body.asked && body.asked.circuit ? { circuit: str(body.asked.circuit, 80), used: body.asked.used === true, sized: body.asked.sized || null } : null };
 }
 function circuitsWords(cc, circuit, utility) {
   if (!cc) return '';
-  var out = [], who = utility || 'the utility';
+  var out = [], who = utility || 'the utility', z = cc.asked && cc.asked.used && cc.asked.sized || null;
+  /* the line a size check chose off the whole lot (scripts/feasibility-run.js), which this one point may not show */
+  if (z) return 'This study is judged on ' + (circuit || cc.asked.circuit) + ', the line the battery is sized on' +
+    (z.onLot === false ? '. It is not on the lot: it is about ' + z.ft + ' ft away, and ' + who + ' must agree to extend it.' : z.atPoint === false ? ', which crosses another part of the lot than the study point.' : '.') + ' Which circuit serves the site is ' + who + '\'s answer.';
   if (cc.asked && !cc.asked.used && cc.count) out.push('The site card\'s circuit, ' + cc.asked.circuit + ', is not among the circuits published at this point now, so this study reads ' + (circuit || 'the one published') + ' instead.');
   if (cc.count > 1) out.push(cc.count + ' circuits are published at this point; this study is judged on ' + (circuit || 'one of them') + (cc.asked && cc.asked.used ? ', the site card\'s' : '') + '.' +
     (cc.most && circuit && cc.most.circuit !== circuit ? ' The most load is on ' + cc.most.circuit + ', ' + kw(cc.most.kw) + '.' : '') + ' Which circuit serves the site is ' + who + '\'s answer.');

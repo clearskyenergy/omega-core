@@ -1168,6 +1168,7 @@
 <script src="omega-site-pipeline.js"></script>
 <script src="omega-site-saves.js"></script>
 <script src="omega-site-score.js"></script>
+<script src="omega-lot-gap.js"></script>
 <script src="omega-comed-layers.js"></script>
 <script src="omega-hosting-layers.js"></script>
 <script src="/omega-grid-verdict.js"></script>
@@ -3051,8 +3052,14 @@
          claims have taken the whole load side, the reason nothing is left is the claims (the ledger's note). */
       var gen = stop || !(st.sellable > 0) ? null : genSide(asRow);
 
+      /* DOES IT REACH THE SITE (2026-12-30, Tommy, of a lot headlined at the figure of a line that stops short of it: "make sure these
+         mistakes never happen again")? The probe asks for every circuit within about 200 ft and the biggest is
+         first, so the headline can be a line that stops short. Said first, before anything about its sides. */
+      var reach = res.addressResolved && window.OmegaLotGap ? OmegaLotGap.reach(res.rows, null, lat, lon) : null;
+      var reached = reach ? OmegaLotGap.words(reach) : null;
+
       cb({
-        ok: st.known && st.sellable > 0 && res.addressResolved,
+        ok: st.known && st.sellable > 0 && res.addressResolved && !reached,
         key: cs.key, label: label,
         feederId: fid, sub: f.sub || "",
         layerId: res.layerId, grain: res.grain,
@@ -3065,7 +3072,8 @@
             ? Math.round(st.sellable).toLocaleString() + (onLoad ? " kW of net load capacity on this circuit" : " kW available on this circuit")
             : stop ? stop.long
             : "Nothing published as left on this circuit \u00b7 verify with the utility",
-        why: stop ? stop.why : gen ? gen.why : cs.note,
+        why: (reached ? reached.why + " " : "") + (stop ? stop.why : gen ? gen.why : cs.note),
+        reach: reach,
         /* the card's own side note says the same sentence: it is not printed twice */
         sided: !!(stop || gen)
       });
@@ -4510,6 +4518,7 @@
       comed: (v.rows && v.rows[0]) ? v.rows[0].a : null,
       comedCovering: v.covering || 1,
       comedOthers: othersOf(v.rows),
+      reach: v.reach || null,
       buffFt: (v.rows && v.rows[0]) ? v.rows[0].buff : null,
       queueRefreshed: (v.rows && v.rows[0]) ? v.rows[0].refreshed : null,
       geoSrc: v.geoSrc, geoInterp: v.geoInterp, geoStreet: v.geoStreet,
@@ -5652,7 +5661,10 @@
     var stop = softZero(r) ? null : capStop(r);
     /* sized on the load side (2026-12-29): the line says so, and a second line says what the generation side has */
     var gen = stop || softZero(r) ? null : genSide(r);
-    var sub = stop ? stop.sub
+    /* a circuit that stops short of the lot is said before anything it publishes (2026-12-30) */
+    var far = r.reach && window.OmegaLotGap ? OmegaLotGap.words(r.reach) : null;
+    var sub = far ? far.line
+            : stop ? stop.sub
             : r.sz.kw == null ? "No load or circuit data"
             : r.sz.circuitLimited
               ? (r.sz.loadCeiling == null ? (gen ? "Sized on " + sideNames(r).load : "Sized on the circuit") + " \u00b7 building load not known"
@@ -6646,6 +6658,7 @@
     var rows = [], warn = [], who = live.who || "ComEd", nat = !!live.national;
     /* "Verified against source" is said only when the utility's own feed confirmed the circuit. Anything less
        (no answer, no circuit at the point, a different circuit) is headed Verify, and says it is not a direct feed. */
+    var far0 = !!(live.reach && live.reach.ft > 0);
     var confirmed = !live.circuitErr && !!live.feederId && String(live.feederId) === String(circuitName(r));
 
     /* --- circuit ---------------------------------------------------- */
@@ -6670,7 +6683,7 @@
       rows.push("Circuit <b>" + esc(live.feederId) + "</b> confirmed by " + esc(who) +
         (live.addressResolved ? (nat ? ", address-resolved" : " on layer 75, address-resolved") : "") +
         (live.covering > 1 ? " \u2014 " + live.covering +
-          " circuits cover this point and this is the one with most headroom" : "") +
+          (far0 ? " circuits are at or near this point and this is the one with most headroom" : " circuits cover this point and this is the one with most headroom") : "") +
         ".");
       if (live.nameplate != null && r.nameplate != null &&
           Math.abs(live.nameplate - r.nameplate) > 1) {
@@ -6680,6 +6693,9 @@
           "quarterly, so a card held open across a refresh goes stale.");
       }
     }
+
+    var far = live.reach && window.OmegaLotGap ? OmegaLotGap.words(live.reach) : null;
+    if (far) warn.push("THE CIRCUIT DOES NOT REACH THE SITE. " + esc(far.why));
 
     /* --- parcel ----------------------------------------------------- */
     var p = live.parcel;
@@ -6730,6 +6746,14 @@
     r.checking = posKey(r);
     function done() {
       if (--pending) return;
+      /* the lot's own outline where the county published one, else the pin: does the card's circuit reach it? */
+      if (live.rows && window.OmegaLotGap) {
+        var was = JSON.stringify(r.reach || null);
+        live.reach = OmegaLotGap.reach(live.rows, (live.parcel && live.parcel.rings) || null, r.lat, r.lon);
+        if (String(live.feederId) === String(circuitName(r))) r.reach = live.reach;
+        live.reachMoved = JSON.stringify(r.reach || null) !== was;
+      }
+      delete live.rows;
       /* kept for a redraw (verifyBlock): what ComEd and the county said at this position */
       r.liveCheck = { at: posKey(r), live: live }; delete r.checking;
       /* THE CARD KEEPS THE RECORD IT WAS JUST CHECKED AGAINST (2026-12-23). A listing read by the server's pass
@@ -6752,14 +6776,14 @@
         enrich(r);
       }
       var shown = (ST.sel && ST.sel.id ? ST.sel.id : ST.sel) === r.id;
-      if (laid && shown && document.getElementById("dBody")) {
+      if ((laid || live.reachMoved) && shown && document.getElementById("dBody")) {
         document.getElementById("dPill").innerHTML = kwPillHtml(r, false, true) + tagChipsHtml(r);
         document.getElementById("dBody").innerHTML = drawerHtml(r) + verifyBlock("done", r, live) + parcelBlockHtml(live.parcel);
         wireDrawer(r);
         render();
         return;
       }
-      if (laid) render();
+      if (laid || live.reachMoved) render();
       var el = document.getElementById("dVerify");
       if (el && shown) {
         el.outerHTML = verifyBlock("done", r, live) +
@@ -6783,7 +6807,7 @@
         live.addressResolved = res.addressResolved;
         live.covering = res.rows.length;
         live.others = othersOf(res.rows);
-        live.record = f;
+        live.record = f; live.rows = res.addressResolved ? res.rows : null;
       }
       done();
     });
@@ -6921,7 +6945,8 @@
 
      Labels follow ComEd's own popup wording where we know it, so the card
      and the utility's map say the same words about the same number. */
-  function comedRecordHtml(attrs, covering, who, laid, others) {
+  function comedRecordHtml(attrs, covering, who, laid, others, reach) {
+    var far = reach && window.OmegaLotGap ? OmegaLotGap.words(reach) : null;
     if (!attrs) return "";
     who = who || "ComEd";
     var L = LAY.COMED_LABELS || {};
@@ -6964,7 +6989,8 @@
         /* ComEd answering through the utility lookup (an address west of the area this page reads from its map directly) */
         (who === "ComEd" ? ' ComEd\u2019s own map prints the net generation and net load figures and colours the ' +
           'circuit by the smaller of the two; a battery here is sized on the net load figure.' : '')) +
-        (covering > 1 ? " " + covering + " circuits cover this point; this is the " +
+        (far ? ' <b id="reachNote">' + esc(far.why) + '</b>' : "") +
+        (covering > 1 ? " " + covering + " circuits " + (far ? "are at or near" : "cover") + " this point; this is the " +
           "one with the most headroom." + (others && others.length ? " The other" + (others.length > 1 ? "s" : "") + ", as " + esc(who) + " publishes " + (others.length > 1 ? "them" : "it") + ":" : "") : "") + '</p>' +
         (covering > 1 ? othersHtml(others) : "") + '</div>'
       : "";
@@ -10233,7 +10259,7 @@
        paperwork trail. */
     /* The utility's own record, on every card. */
     /* ComEd under whatever name the lookup gave it: the block's ComEd words go by the row, not by a spelling */
-    h.push(comedRecordHtml(r.comed, r.comedCovering, isComed(r) ? "ComEd" : utilityName(r), !!natOf(r), r.comedOthers));
+    h.push(comedRecordHtml(r.comed, r.comedCovering, isComed(r) ? "ComEd" : utilityName(r), !!natOf(r), r.comedOthers, r.reach));
     h.push(peersHtml(r));
     h.push('<div class="sec"><h4>Interconnection activity on this circuit</h4>');
     if (!live.length && !st.queue) {

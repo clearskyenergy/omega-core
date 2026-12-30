@@ -181,7 +181,8 @@ function screen(rows, termsIn) {
 }
 
 /* A small CSV reader and writer: quoted cells, doubled quotes, CRLF. */
-function parseCsv(text) {
+/* the cells as they stand, a row an array; parseCsv reads the first row as the headings */
+function csvRows(text) {
   var rows = [], row = [], cell = '', q = false, i, c;
   text = String(text || '').replace(/^\uFEFF/, '');
   for (i = 0; i < text.length; i++) {
@@ -193,6 +194,10 @@ function parseCsv(text) {
     else cell += c;
   }
   row.push(cell); if (row.some(function (x) { return x !== ''; })) rows.push(row);
+  return rows;
+}
+function parseCsv(text) {
+  var rows = csvRows(text);
   if (!rows.length) return [];
   var head = rows[0].map(function (h) { return h.trim(); });
   return rows.slice(1).map(function (r) { var o = {}; head.forEach(function (h, j) { o[h] = r[j] == null ? '' : r[j]; }); return o; });
@@ -360,5 +365,5 @@ function merge(existing, incoming) {
   return { rows: rows, added: added, filled: filled, conflicts: conflicts };
 }
 
-module.exports = { screen: screen, screenRow: screenRow, cleanTerms: cleanTerms, zoneOf: zoneOf, miles: miles, parseCsv: parseCsv, toCsv: toCsv, summary: summary, IN_COLUMNS: IN_COLUMNS, OUT_COLUMNS: OUT_COLUMNS, SCREEN_DEFAULTS: SCREEN_DEFAULTS,
+module.exports = { screen: screen, screenRow: screenRow, cleanTerms: cleanTerms, zoneOf: zoneOf, miles: miles, parseCsv: parseCsv, csvRows: csvRows, toCsv: toCsv, summary: summary, IN_COLUMNS: IN_COLUMNS, OUT_COLUMNS: OUT_COLUMNS, SCREEN_DEFAULTS: SCREEN_DEFAULTS,
   sheetColumns: sheetColumns, toSheet: toSheet, fromExport: fromExport, merge: merge, parcelId: parcelId, fieldFor: fieldFor, num: num, str: str };

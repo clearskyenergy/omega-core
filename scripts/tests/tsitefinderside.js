@@ -445,7 +445,7 @@ Object.keys(ROWS).forEach(function (k) {
 /* the card, the verdict, the meter and the search line all ask the ONE pair of rules: a stop, else the generation side */
 assert.ok(/var stop = softZero\(r\) \? null : capStop\(r\);/.test(page), 'the card');
 assert.ok(/var gen = stop \|\| softZero\(r\) \? null : genSide\(r\);/.test(page), 'and its generation line');
-assert.ok(/var sub = stop \? stop\.sub/.test(page) && /stop \? stop\.label/.test(page), 'its sub-line and its badge');
+assert.ok(/var sub = far \? far\.line\s+: stop \? stop\.sub/.test(page) && /stop \? stop\.label/.test(page), 'its sub-line and its badge');
 /* and the two sides are said under the tiles whether or not a battery was sized: they are why none is */
 assert.ok(/\(r\.sz\.kw == null && !stop \? '' : '<div class="kwsub">' \+ sub \+ '<\/div>'\)/.test(page), 'the sub-line shows on a one-sided circuit with no battery sized');
 assert.ok(/\(gen \? '<div class="kwsub' \+ \(gen\.zero \? ' gz' : ''\) \+ '">' \+ esc\(gen\.line\) \+ '<\/div>' : ''\)/.test(page), 'the generation side has its own line under the tiles, amber where it has nothing');
@@ -453,7 +453,7 @@ assert.ok(/\.kwsub\.gz\{[^}]*color:/.test(page), 'and the amber has a style');
 assert.ok(/if \(d\.stop\) return d\.stop\.next;/.test(page) && /d\.stop \? esc\(d\.stop\.head\)/.test(page), 'the verdict and its next step');
 assert.ok(/meterHtml\(r\.circ, false, stop\)/.test(page) && /meterHtml\(st, true, softZero\(r\) \? null : capStop\(r\)\)/.test(page), 'the meter on the card and in the panel');
 assert.ok(/var stop = capStop\(asRow\), onLoad = loadSized\(asRow\);/.test(page) && /var gen = stop \|\| !\(st\.sellable > 0\) \? null : genSide\(asRow\);/.test(page) &&
-  /why: stop \? stop\.why : gen \? gen\.why : cs\.note/.test(page), 'the searched address: the stop, else the generation side of an open circuit, else the ledger\'s reason');
+  /why: \(reached \? reached\.why \+ \" \" : \"\"\) \+ \(stop \? stop\.why : gen \? gen\.why : cs\.note\)/.test(page), 'the searched address: a circuit that stops short of it, then the stop, else the generation side of an open circuit, else the ledger\'s reason');
 /* the storage verdict is drawn on the verdict, straight under its head, and the review states have the amber of a thing to check */
 assert.ok(/storageVerdictHtml\(r\)/.test(cut('decisionHtml')), 'the verdict draws the storage verdict');
 assert.ok(/\.dcnFit-amber\{[^}]*\}/.test(page) && /\.dcnFit\{[^}]*\}/.test(page), 'and it has a style');
