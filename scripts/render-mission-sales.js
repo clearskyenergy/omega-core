@@ -736,6 +736,8 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       await page.fill('#deskTask', 'Draft replies to every demo request from this week');
       await page.click('#deskTaskGo');
       await page.waitForFunction(function () { return /Queued\./.test(document.getElementById('deskTaskMsg').textContent); }, null, { timeout: 8000 }).catch(function () {});
+      /* the page says Queued, then reads the queue back: wait for the list it draws, not only for the word */
+      await page.waitForFunction(function () { return /Draft replies to every demo request/.test((document.getElementById('deskTaskList') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
       ok(brainTasks.length === 1 && brainTasks[0].job === 'sales' && /Draft replies to every demo request/.test(await page.textContent('#deskTaskList')) && /waiting/.test(await page.textContent('#deskTaskList')), 'a task is handed to the desk by its key and shows as waiting', brainTasks);
       /* the floor redraws itself once a minute (and whenever the tab is opened again): that never takes away words still being typed */
       await page.fill('#deskTask', 'Half a task I am still typing');
