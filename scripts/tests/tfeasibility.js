@@ -292,6 +292,10 @@ ok('a no-go and an unread site still make a deck', nogo.slides.length >= 20 && D
   var pageSrc = require('fs').readFileSync(path.join(ROOT, 'clearsky-sitefinder.html'), 'utf8');
   ok('the card\'s aerial is laid from the map\'s own tiles too, never the export', !/World_Imagery\/MapServer\/export/.test(pageSrc) && /class="airMap"/.test(pageSrc));
   ok('a photograph that was not read says why on the study itself', /maps\.photo = \{ asked: tiles\.length/.test(pageSrc) && /pieces read/.test(pageSrc));
+  /* whose study it is: the portal that serves the page names itself, then the workspace, then its domain */
+  var bnSrc = /function brandName\(\) \{[\s\S]*?\n  \}/.exec(pageSrc)[0], bn = function (w) { return new Function('window', 'ORG', bnSrc + '; return brandName();')(w, 'example.com'); };
+  ok('a customer\'s portal names the study, never the signed-in address\'s domain', bn({ OMEGA_PORTAL: { name: 'Portal Co' } }) === 'Portal Co' && bn({ CLEARSKY_CONFIG: { tenant: { name: 'Tenant Co' } } }) === 'Tenant Co' && bn({}) === 'example.com');
+  ok('a county already called County is not called it twice', !/st\.site\.county \+ ' County'/.test(pageSrc));
   ok('the page writes the tiles into the study before it is drawn, and the map box needs no aspect-ratio', /feasPhotos\(d\.study, org\)\.then\(function \(\) \{ end\(feasHtml\(/.test(pageSrc) && /\.map\{[^}]*padding-top:75%/.test(pageSrc) && !/\.map\{[^}]*aspect-ratio/.test(pageSrc));
   var empty = null; try { await PX.build({ slides: [] }); } catch (err) { empty = err; }
   ok('an empty deck is refused', !!empty);

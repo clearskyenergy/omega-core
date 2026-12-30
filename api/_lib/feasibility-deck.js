@@ -180,7 +180,7 @@ function slides(st, opts) {
   var imgs = opts.images || {}, brand = String(opts.brand || '').slice(0, 80) || 'Feasibility study', forWho = String(opts.preparedFor || '').slice(0, 80) || brand;
   var ctx = { slides: [], n: 0, brand: brand, day: day(st.at) };
   var b = dec(st, 'bess'), c = dec(st, 'compute'), t = dec(st, 'together'), F = st.facts, D = designOf(st), ramp = rampOf(st, D), maps = st.maps || {};
-  var place = [st.site.city, st.site.county ? st.site.county + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || 'The site';
+  var place = [st.site.city, st.site.county ? String(st.site.county).replace(/\s+County$/i, '') + ' County' : '', st.site.state].filter(Boolean).join(', '), addr = st.site.address || 'The site';
   var s, y;
 
   /* 1. cover */
