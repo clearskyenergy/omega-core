@@ -170,6 +170,8 @@ function liveVicinity(lat,lng,opts,deadline){
   var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
   return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
 }
+/* the gas pipelines when the Grid Atlas's map of them did not answer: the federal record, named as itself (osm-backup.js) */
+function liveGas(lat,lng,ms){return require('./_lib/osm-backup').gas(lat,lng,25,ms,{fetchJson:require('./hosting-capacity')._helpers.liveFetchJson});}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
   var F=require('./_lib/feasibility'),G=require('./_lib/portfolio/grid-screen'),headers=(req&&req.headers)||{},card=b.card&&typeof b.card==='object'?b.card:{};
@@ -197,14 +199,20 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
     return quiet(function(){return Promise.race([(deps.structures||function(x){return require('./_lib/portfolio/structures').around(x,V.NEIGHBOUR_FT);})(ring),new Promise(function(ok){setTimeout(function(){ok({ok:false,reason:'the building footprints did not answer in time'});},10000);})]);})
       .then(function(x){return x.err?{ok:false,reason:x.err}:x.v;});
   });
+  var atlasP=quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});});
+  var gasP=atlasP.then(function(x){
+    var body=!x.err&&x.v&&x.v.body,ms=Math.min(8000,started+VICINITY_MS-Date.now());
+    if((body&&Array.isArray(body.pipelines))||ms<400)return null;
+    return quiet(function(){return (deps.gas||liveGas)(lat,lng,ms);}).then(function(g){return g.err?null:g.v||null;});
+  });
   var rr=await Promise.all([
-    quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});}),
+    atlasP,
     quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'},circuit:card.circuit&&card.circuit.id!=null?String(card.circuit.id).slice(0,80):''});}),
     parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
     quiet(function(){return (deps.vicinity||liveVicinity)(lat,lng,{ring:ringP,built:builtP},started+VICINITY_MS);}),
-    builtP]);
+    builtP,gasP]);
   var ring=ringOf(rr[2]),built=rr[6],vicinity=rr[5].err?null:rr[5].v||null,space=null,spaceStatute=null;
   if(ring){
     var SP=require('./_lib/portfolio/assess-space');
@@ -236,7 +244,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
   var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,circuits:h.ok?F.circuitsOf(rr[1].v&&rr[1].v.body):null,
-    atlas:rr[0].err?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{}),
+    atlas:rr[0].err&&!rr[7]?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{},rr[7]?{gasBackup:rr[7]}:{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
   if(level!==1)return {study:study};
   /* THE FEASIBILITY 1 DECK (2026-12-14, Tommy: "pull this data and produce a ppt file"): the same readings under the

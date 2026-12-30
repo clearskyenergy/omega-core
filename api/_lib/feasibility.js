@@ -338,9 +338,11 @@ function atlasOf(a) {
   if (!a || typeof a !== 'object') return null;
   var lines = (Array.isArray(a.lines) ? a.lines : []).filter(function (l) { return l && num(l.voltageKv) != null && num(l.voltageKv) > 0 && num(l.distanceKm) != null; })
     .sort(function (x, y) { return x.distanceKm - y.distanceKm; }).slice(0, 3).map(function (l) { return { kv: num(l.voltageKv), mi: mi(l.distanceKm), owner: str(l.name, 80) }; });
-  var gas = (Array.isArray(a.pipelines) ? a.pipelines : []).filter(function (p) { return p && p.gas === true && num(p.distanceKm) != null; })
+  /* the federal pipeline map stands in only where OpenStreetMap's did not answer (osm-backup.js), and is named */
+  var bk = !Array.isArray(a.pipelines) && a.gasBackup && a.gasBackup.status === 'read' ? a.gasBackup : null;
+  var gas = (Array.isArray(a.pipelines) ? a.pipelines : bk ? bk.pipelines : []).filter(function (p) { return p && p.gas === true && num(p.distanceKm) != null; })
     .sort(function (x, y) { return x.distanceKm - y.distanceKm; }).slice(0, 3).map(function (p) { return { mi: mi(p.distanceKm), diameterIn: num(p.diameterIn), operator: str(p.operator, 80), gathering: p.gathering === true }; });
-  return { lines: lines, gas: gas, gasRead: Array.isArray(a.pipelines), linesRead: Array.isArray(a.lines), radiusMi: mi(num(a.radiusKm) != null ? a.radiusKm : 25) };
+  return { lines: lines, gas: gas, gasRead: Array.isArray(a.pipelines) || !!bk, gasFrom: bk ? str(bk.source, 120) : '', linesRead: Array.isArray(a.lines), radiusMi: mi(num(a.radiusKm) != null ? a.radiusKm : 25) };
 }
 /* ── THE AERIALS (pure): one Web-Mercator frame around a point, so a pin, the lot's outline and a to-scale
    block land on the picture by one linear rule. The picture is Esri World Imagery's export, credited where
@@ -452,7 +454,7 @@ function compose(inp) {
   } catch (e) { qual = null; }
   var gate = qual ? qual.verdict : null, g1 = {}, jq = qual && qual.jurisdiction.read ? qual.jurisdiction : null, vw = vicinityWords(vic);
   if (qual) qual.gates[0].checks.forEach(function (k) { g1[k.key] = k; });
-  if (vw) vw.access = g1.access && g1.access.status !== 'unknown' ? { read: true, value: g1.access.value, said: g1.access.value, note: 'The roads are mapped by OpenStreetMap contributors. Delivery, the crane and the fire lane are judged on the site plan and a site walk.' }
+  if (vw) vw.access = g1.access && g1.access.status !== 'unknown' ? { read: true, value: g1.access.value, said: g1.access.value, note: (vic.around && vic.around.status === 'read' ? 'The roads are mapped by OpenStreetMap contributors.' : 'The roads are from US Census Bureau records.') + ' Delivery, the crane and the fire lane are judged on the site plan and a site walk.' }
     : { read: false, value: '', said: '', note: 'Not read: ' + (vic.around && vic.around.note ? str(vic.around.note, 200) : 'the roads at the lot were not read.') };
   var ev = evidenceOf(inp, power, flood), ckB = checklist('bess', ev, zoning && zoning.bess), ckC = checklist('compute', ev, zoning && zoning.compute);
   /* where the lot's own jurisdiction is known, the battery's own study takes the permitting gate's word (whose measure it is), not the county-wide one */
@@ -555,7 +557,8 @@ function compose(inp) {
   var lat = num(card.lat), lon = num(card.lon), acres = pr && pr.acres != null ? pr.acres : num(card.lotAcres);
   var utilName = u && u.name ? u.name : str(card.utility, 120);
   var fiberLine = fiber ? (OUTLOOK[fiber.verdict] || 'Uncertain') + (fiber.carriersRead && (fiber.carriers || []).length ? '; ' + fiber.carriers.slice(0, 4).join(', ') + ' report' + (fiber.carriers.length === 1 ? 's' : '') + ' fiber here' : '') + (fiber.lateralMi != null ? '; about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral' : '') + '. Reported and mapped, not confirmed.' : 'Not read: the fiber check did not answer.';
-  var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. Mapped by OpenStreetMap contributors, not an operator\'s record.' : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (OpenStreetMap). That is not evidence none exists: the local gas utility answers for distribution mains.';
+  var gasBy = atlas && atlas.gasFrom ? 'From ' + atlas.gasFrom + ': transmission lines drawn at national scale, so the distance is approximate.' : 'Mapped by OpenStreetMap contributors, not an operator\'s record.';
+  var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. ' + gasBy : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (' + (atlas.gasFrom || 'OpenStreetMap') + '). That is not evidence none exists: the local gas utility answers for distribution mains.';
   var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.');
   var marketLine = m ? (m.words && str(m.words, 240).indexOf(m.label || m.iso) === 0 ? str(m.words, 240) : (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '')) : 'The wholesale market was not resolved.';
   var zoneRisk = [];
@@ -623,7 +626,7 @@ function compose(inp) {
     vw ? row('Wetlands', vw.wetlands.value, vw.wetlands.note) : row('Wetlands', '', 'Not read in a Feasibility 0. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
     vw ? row('Topography', vw.terrain.value, vw.terrain.note) : row('Topography', '', 'Not read in a Feasibility 0: a site walk and a survey.'),
     vw ? row('Site access', vw.access.value, vw.access.note) : row('Site access', '', 'Not read in a Feasibility 0: a site walk.')])
-    .concat(B && g1.hydrant ? [row('Fire hydrant', g1.hydrant.status === 'unknown' ? '' : g1.hydrant.value, g1.hydrant.status === 'unknown' ? 'Not read: ' + g1.hydrant.note : 'Mapped by OpenStreetMap contributors; the fire marshal and the water utility confirm.')] : [])
+    .concat(B && g1.hydrant ? [row('Fire hydrant', g1.hydrant.status === 'unknown' ? '' : g1.hydrant.value, g1.hydrant.status === 'unknown' ? 'Not read: ' + g1.hydrant.note : (vic && vic.around && vic.around.status === 'read' ? 'Mapped by OpenStreetMap contributors' : 'Published by ' + ((vic && vic.aroundBackup || {}).hydrantsBy || 'the water utility')) + '; the fire marshal and the water utility confirm.')] : [])
     .concat([row('National Risk Index', '', 'Not read in a Feasibility 0.')]);
 
   var infra = [
@@ -637,15 +640,16 @@ function compose(inp) {
       sy.status === 'read' ? 'Public water: ' + sy.name + (sy.pwsid ? ' (' + sy.pwsid + ')' : '') + ' is the supplier of record. The supplier confirms supply and a connection.' : 'The water supplier was not read.',
       waterway ? 'Nearest mapped waterway: ' + waterway + '.' : 'The nearest waterway was not read.',
       'Sewer is not read in this study.'] },
-    { key: 'gas', title: 'Natural gas', points: !atlas || !atlas.gasRead ? ['Not read: the pipeline map did not answer.'] : atlas.gas.length ? atlas.gas.map(function (g) { return (g.diameterIn ? g.diameterIn + ' in ' : '') + (g.gathering ? 'gathering ' : '') + 'gas pipeline' + (g.operator ? ', ' + g.operator : '') + ', ' + g.mi + ' mi.'; }).concat(['Mapped by OpenStreetMap contributors, not an operator\'s record. A tap is the operator\'s answer.']) : [gasLine] },
+    { key: 'gas', title: 'Natural gas', points: !atlas || !atlas.gasRead ? ['Not read: the pipeline map did not answer.'] : atlas.gas.length ? atlas.gas.map(function (g) { return (g.diameterIn ? g.diameterIn + ' in ' : '') + (g.gathering ? (g.diameterIn ? 'gathering ' : 'Gathering ') : '') + (g.diameterIn || g.gathering ? 'gas' : 'Gas') + ' pipeline' + (g.operator ? ', ' + g.operator : '') + ', ' + g.mi + ' mi.'; }).concat([gasBy + ' A tap is the operator\'s answer.']) : [gasLine] },
     { key: 'fiber', title: 'Fiber', points: fiber ? [fiberLine].concat(fiber.route ? ['Nearest mapped route: ' + (fiber.route.operator || 'unnamed') + (fiber.route.mi != null ? ', ' + fiber.route.mi + ' mi' : '') + '.'] : []).concat(fiber.carrierHotel ? ['Nearest carrier hotel: ' + fiber.carrierHotel + (fiber.carrierHotelMi != null ? ', ' + fiber.carrierHotelMi + ' mi' : '') + '.'] : []) : ['Not read: the fiber check did not answer.'] }];
   if (B) {
-    var fa = vic && vic.around && vic.around.status === 'read' ? vic.around : null;
+    var fa = vic && vic.around && vic.around.status === 'read' ? vic.around : null, fb = !fa && vic && vic.aroundBackup && vic.aroundBackup.status === 'read' ? vic.aroundBackup : null;
+    if (fb) fa = fb;
     infra = infra.filter(function (g) { return g.key !== 'fiber'; }).concat([{ key: 'fire', title: 'Fire and access', points: !fa ? ['Not read: ' + (vic && vic.around && vic.around.note ? str(vic.around.note, 200) : 'the hydrants and the roads at the lot were not read.')] : [
-      g1.hydrant && g1.hydrant.value ? 'Hydrant: ' + g1.hydrant.value + '.' : 'Hydrant: not read.',
+      g1.hydrant && g1.hydrant.value ? 'Hydrant: ' + g1.hydrant.value + '.' : 'Hydrant: not read. ' + (fb && fb.hydrantNote ? fb.hydrantNote + ' ' : '') + 'The water utility\'s map, or a look along the street, answers it.',
       g1.access && g1.access.value ? 'Road: ' + g1.access.value + '.' : 'Road: not read.',
-      fa.fireStation ? 'Nearest mapped fire station: ' + (fa.fireStation.name || 'unnamed') + ', ' + fa.fireStation.mi + ' mi.' : 'No fire station is mapped within five miles, which is not evidence none serves the lot.',
-      'Mapped by OpenStreetMap contributors. The fire marshal decides hydrant spacing and the fire lane on the site plan.'] }]);
+      fa.fireStation ? (fb ? 'Nearest fire or ambulance station on record: ' : 'Nearest mapped fire station: ') + (fa.fireStation.name || 'unnamed') + ', ' + fa.fireStation.mi + ' mi.' : fb ? 'Fire station: not read.' : 'No fire station is mapped within five miles, which is not evidence none serves the lot.',
+      (fb ? 'OpenStreetMap did not answer: read from ' + fb.sources.join('; ') + '.' : 'Mapped by OpenStreetMap contributors.') + ' The fire marshal decides hydrant spacing and the fire lane on the site plan.'] }]);
   }
 
   var battKw = bess.size ? bess.size.kw : null;
@@ -681,7 +685,7 @@ function compose(inp) {
     /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own
        list; the Grid Atlas's pipelines are OpenStreetMap's as well. A map that did not answer left no fact here and is
        not credited. The page and the deck print these words; neither writes its own. */
-    credits: [OSM.credit((vic && vic.around && vic.around.status === 'read' && vic.around.credit && vic.around.credit.what || []).concat(atlas && atlas.gasRead ? ['gas pipelines'] : []))].filter(Boolean),
+    credits: [OSM.credit((vic && vic.around && vic.around.status === 'read' && vic.around.credit && vic.around.credit.what || []).concat(atlas && atlas.gasRead && !atlas.gasFrom ? ['gas pipelines'] : []))].filter(Boolean),
     notice: NOTICE.join(' '), noticeParas: NOTICE,
     disclaimer: 'A first screen from public data and the utility\'s published maps. It decides whether a site earns the next study; it confirms nothing. Capacity is confirmed by the utility, fiber by a carrier, zoning by the planning department, and every legal item by its owner.' };
 }

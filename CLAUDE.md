@@ -2713,7 +2713,7 @@ read date (`CODE`, `STATUTES`: Illinois's 55 ILCS 5/5-12024 today,
 restates a rent, a lease option, the programme's price or a per-site maximum,
 and the board's columns that carry one are a person's. What the gates needed
 and the study did not have is `api/_lib/site-vicinity.js`, one read of seven
-public sources at the lot (Census: who zones it; OpenStreetMap: hydrants,
+public sources at the lot (Census: who zones it; OpenStreetMap, else `osm-backup.js`'s named public records: hydrants,
 roads, corridors, streams, community places; FEMA's buildings; the wetlands
 inventory; the soil survey; USGS elevation; EPA's register), all national,
 each "not read" on its own, an empty map never believed.

@@ -144,6 +144,25 @@ differs by state is what the utility publishes (the hosting registry) and what
 the zoning tracker holds: Illinois in full, and ten PJM states for battery
 storage (`docs/ZONING-LEGISLATION.md`).
 
+## When OpenStreetMap does not answer (2026-12-30)
+
+Its public servers refuse a busy caller, and a study then read no road, no
+hydrant and no gas. `api/_lib/osm-backup.js` is asked only after the map
+failed, and every line names the record it came from:
+
+| What | Record | What it cannot say |
+|---|---|---|
+| The lot's road, how deep the lot runs | US Census Bureau (TIGERweb) | Width, lanes, posted limits |
+| Nearest fire or ambulance station | USGS structures, hosted by Esri (CC BY 4.0) | Which of the two it is |
+| Hydrants | The department that owns them, where it publishes: Lake County IL Public Works, O'Fallon IL | Any other system's; none near is never "no hydrant" |
+| Gas transmission pipelines | US EIA, hosted by Esri | Diameter, distribution mains; the distance is approximate |
+
+Chicago publishes no hydrant layer, so a Chicago study without the map still
+says "Not read" for hydrants. What crosses the lot, streams beside it,
+community places and other fire water have no backup. EIA's own copy of the
+pipeline layer no longer answers; Esri's hosted item says "Esri Master License
+Agreement": legal sign-off before relying on it commercially.
+
 ## OpenStreetMap
 
 Tommy, 2026-12-27, of https://www.openstreetmap.org/copyright: "Add this data
