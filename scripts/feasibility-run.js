@@ -47,6 +47,25 @@ var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
 function arg(argv, k, d) { var i = argv.indexOf(k); return i >= 0 && argv[i + 1] != null && String(argv[i + 1]).indexOf('--') !== 0 ? argv[i + 1] : d; }
 function str(v) { return v == null ? '' : String(v).trim(); }
+/* THE STUDY IS JUDGED ON THE LINE THE SIZE STANDS ON (2026-12-30). The hosting
+   door ranks the lines at ONE point; the size check reads the whole lot, so a
+   study could size a battery on one line and tell its reader to ask the utility
+   about another. The door is asked for the check's line by name, and where that
+   line is published on another part of the lot (or off it, by a person's
+   decision) it is asked again where the line is. Nothing is re-derived: the
+   figures are the door's own for that line. */
+function onLine(hosting, line) {
+  return async function (body) {
+    var first = await hosting(body), b = first && first.body, sized = { onLot: line.onLot === true, ft: line.ft, atPoint: true };
+    if (!b || b.coverage !== 'read') return first;
+    if (b.asked && b.asked.used) { b.asked.sized = sized; return first; }
+    var there = line.at ? await hosting(Object.assign({}, body, { lat: line.at.lat, lng: line.at.lng })) : null, t = there && there.body;
+    if (!t || t.coverage !== 'read' || !t.asked || !t.asked.used) throw new Error('the map answered here, but not for ' + line.line + ', the line this size stands on');
+    sized.atPoint = false;
+    var here = (b.circuits || []).slice();
+    return { status: there.status, body: Object.assign({}, t, { circuits: here.concat([t.circuits[t.best]]), best: here.length, asked: Object.assign({}, t.asked, { sized: sized }) }) };
+  };
+}
 function slug(s) { return str(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'site'; }
 
 /* opts: { address, lat, lng, level, scope, kw, kwh, brand, preparedFor, acres, out, now } ; eng: site-engines.make() or a stand-in */
@@ -81,7 +100,9 @@ async function run(opts, eng) {
     if (check && check.status === 'stop' && card.size)
       throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).join(' ')), { sizeStopped: true });
   }
-  var deps = { atlas: eng.atlas, hosting: eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
+  var line = check && check.sizedOn || null;
+  if (line) card.circuit = { id: line.line };
+  var deps = { atlas: eng.atlas, hosting: line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
   if (eng.vicinity) deps.vicinity = eng.vicinity;
   if (opts.image) deps.image = opts.image; if (opts.structures) deps.structures = opts.structures;
   var res = await H.readFeasibility(null, eng.caller.orgId, 0, { lat: located.lat, lng: located.lng, level: level, scope: scope, brand: str(opts.brand), preparedFor: str(opts.preparedFor), card: card }, eng.caller, { headers: {} }, deps);

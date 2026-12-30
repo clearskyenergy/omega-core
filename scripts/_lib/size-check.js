@@ -53,6 +53,12 @@ function num(v) { if (v == null || v === '') return null; var x = Number(String(
 function kw(v) { return (Math.round(v * 100) / 100).toLocaleString('en-US') + ' kW'; }
 function str(v) { return v == null ? '' : String(v).trim(); }
 
+/* where a line can be asked about by name: the corner of its published ground nearest the lot */
+function askAt(lot, rings) {
+  var c = lot[0].reduce(function (s, p) { return [s[0] + p[0] / lot[0].length, s[1] + p[1] / lot[0].length]; }, [0, 0]), k = Math.cos(c[1] * Math.PI / 180), best = null;
+  rings.forEach(function (r) { r.forEach(function (p) { var d = Math.pow((p[0] - c[0]) * k, 2) + Math.pow(p[1] - c[1], 2); if (!best || d < best.d) best = { d: d, p: p }; }); });
+  return best ? { lat: best.p[1], lng: best.p[0] } : null;
+}
 /* ComEd's features → one row a line, the lines on the lot first, biggest first */
 function lines(lot, features) {
   var by = {};
@@ -60,7 +66,7 @@ function lines(lot, features) {
     var a = f && f.attributes || {}, rings = f && f.geometry && f.geometry.rings, id = str(a.Feeder || a.FDR), load = num(a.EV_HC_kW), ft;
     if (!id || !rings || !rings.length) return;
     ft = GAP.wireFt(lot, rings);
-    var row = { line: id, alias: str(a.Feeder_N || a.FDR_N), substation: str(a.SS), load: load, generation: num(a.PV_HC_kW), queue: num(a.Feeder_Q != null ? a.Feeder_Q : a.FDR_Q), onLot: ft === 0, ft: ft };
+    var row = { line: id, alias: str(a.Feeder_N || a.FDR_N), substation: str(a.SS), load: load, generation: num(a.PV_HC_kW), queue: num(a.Feeder_Q != null ? a.Feeder_Q : a.FDR_Q), onLot: ft === 0, ft: ft, at: askAt(lot, rings) };
     if (!by[id] || row.ft < by[id].ft) by[id] = row;
   });
   return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return (b.onLot - a.onLot) || ((b.load || 0) - (a.load || 0)); });

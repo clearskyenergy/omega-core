@@ -91,5 +91,23 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');
   ok(!/Wolf|WIP|Solela/.test(src) && /--brand/.test(src), 'whose study it is comes from the argument, never the code');
+  /* 6 the study is judged on the line the size check chose, not the one the study point happens to rank first (2026-12-30) */
+  var cc = function (id, load, gen) { return { id: id, name: id, alias: '', substation: 'S1', substationName: 'T1', genKw: gen, loadKw: load, storageKw: Math.min(load, gen), publishedKw: load, queuedKw: null, notes: [], sides: {} }; };
+  var who6 = 0, askedAt = [], door = function (b) {
+    askedAt.push([b.lat, b.circuit]); var list = b.lat === 41.9 ? [cc('ZZ9', 1610, 655)] : [cc('ZZ1', 1240, 285), cc('ZZ2', 900, 0)], hit = list.map(function (x) { return x.id; }).indexOf(b.circuit);
+    return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'ComEd', key: 'comed' }, circuits: list, best: Math.max(0, hit), battery: null, asked: b.circuit ? { circuit: b.circuit, used: hit >= 0 } : null } });
+  };
+  var sized = function (l) { return function () { return Promise.resolve({ status: 'clear', stops: [], options: [], notes: [], lines: [l], sizedOn: l }); }; };
+  var run6 = function (l) { return FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, level: 0, scope: 'bess', kw: 500, out: out, now: '2026-01-09T00:00:00Z', checkSize: sized(l) }, engines({ hosting: door, caller: { uid: 'local-script-' + (++who6), orgId: 'clearsky-usa.com', staff: true } })); };
+  var r9 = await run6({ line: 'ZZ9', load: 1610, generation: 655, onLot: true, ft: 0, at: { lat: 41.9, lng: -87.6 } }), s9 = fs.readFileSync(path.join(r9.dir, 'study.json'), 'utf8');
+  ok(JSON.parse(s9).facts.circuit === 'ZZ9' && s9.indexOf('ZZ1') < 0 && /1,610 kW/.test(s9), 'the size line is judged even where the study point does not publish it, and no other line is named');
+  ok(askedAt.length === 2 && askedAt[0][1] === 'ZZ9' && askedAt[1][0] === 41.9 && /crosses another part of the lot/.test(s9), 'the door is asked for it by name, then where the line is; the study says so');
+  var s10 = fs.readFileSync(path.join((await run6({ line: 'ZZ9', load: 1610, generation: 0, onLot: false, ft: 340, at: { lat: 41.9, lng: -87.6 } })).dir, 'study.json'), 'utf8');
+  ok(/not on the lot: it is about 340 ft away, and ComEd must agree to extend it/.test(s10), 'a line off the lot says so');
+  var s11 = fs.readFileSync(path.join((await run6({ line: 'ZZ2', load: 900, generation: 0, onLot: true, ft: 0, at: { lat: 41.86, lng: -87.67 } })).dir, 'study.json'), 'utf8');
+  ok(JSON.parse(s11).facts.circuit === 'ZZ2' && s11.indexOf('ZZ1') < 0, 'a line at the point that ranks second is still the one judged');
+  var s12 = fs.readFileSync(path.join((await run6({ line: 'ZZ7', load: 900, generation: 0, onLot: true, ft: 0, at: { lat: 41.86, lng: -87.67 } })).dir, 'study.json'), 'utf8');
+  ok(s12.indexOf('ZZ1') < 0 && /hosting-capacity|not read/i.test(s12), 'a size line the door cannot find is not read, never another line in its place');
+
   console.log('tfeasibilityrun: ' + n + ' checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });
