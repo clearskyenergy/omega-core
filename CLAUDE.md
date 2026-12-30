@@ -2758,6 +2758,22 @@ here is what Solela's people see once it is deployed.
 the Firebase double; `scripts/render-comed-gate.js` (in
 `test:sitefinder-ui`) measures the gate in Chromium on four screens.
 
+**The size comes first** (2026-12-30, Tommy, of a site sized on its own
+small line with one five times bigger a short way off its lot: "make sure these mistakes never happen
+again"). `scripts/site-size-check.js` on `scripts/_lib/size-check.js` (pure)
+reads ComEd live at the county's LOT LINES, never at a pin, and says CLEAR or
+STOP (exit 2) before any study, drawing, underwriting or deck. The size is the
+LARGEST net load of any line on the lot, cut only by the cabinets that fit
+(`fit`, measured, or the package does not pass), x 4 h (Tommy, 2026-12-30:
+"raise them to max what bess we can put"); export is said and never picks a
+smaller line; an address's nearest lot is refused; a line near the lot that takes a cabinet more is a BIGGER OPTION,
+said first, never the size until a person's recorded decision `{line, by, date,
+note}`; sites on one line share it once; `--files` holds every document to the
+checked size; `--tracker` reads the intake sheet's CSV. `feasibility-run.js`
+runs it for Illinois and writes nothing on a stopped size. Site Finder says
+when the circuit it names does not reach the lot (`omega-lot-gap.js`, the ONE
+distance measure). `docs/SITE-INTAKE-WORKFLOW.md`; `tsizecheck.js`.
+
 ## VPP Earnings Simulator (2026-09-29)
 
 `vpp-earnings.html` (`vppsim`, Finance cell) is INCLUDED WITH EVERY ACCOUNT

@@ -927,7 +927,7 @@
         "&geometry=" + encodeURIComponent(env) +
         "&geometryType=esriGeometryEnvelope" +
         "&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects" +
-        "&returnGeometry=false&resultRecordCount=25";
+        "&returnGeometry=true&geometryPrecision=6&resultRecordCount=25";
       lastUrl = url;
 
       getJSON(url, function (err, j) {
@@ -960,6 +960,9 @@
         var rows = [], n2, row;
         for (n2 = 0; n2 < j.features.length; n2++) {
           row = interpret(j.features[n2].attributes || {});
+          /* the circuit's own ground (2026-12-30): the box above reaches about 200 ft past the pin, so a circuit
+             that answers may not reach the lot. omega-lot-gap.js says whether it does. */
+          if (row && j.features[n2].geometry && j.features[n2].geometry.rings) row.rings = j.features[n2].geometry.rings;
           if (row) rows.push(row);
         }
         rows.sort(function (x, y) { return netOf(y) - netOf(x); });

@@ -1,0 +1,52 @@
+# Site intake: from a new row to a complete package
+
+How a battery site that the team adds to the intake tracker becomes a complete, checked package, and who does each step. Written 2026-12-30, after a site was sized on its own small line while one five times bigger ran a short way off its lot and nobody was told.
+
+## The rule
+
+**The size comes first.** No study, drawing, underwriting or deck states a battery size for a ComEd site until `scripts/site-size-check.js` says CLEAR.
+
+- The size is the largest net load capacity of any line that covers any part of the LOT (the county's outline, never a pin), cut only by how many cabinets physically fit. Energy is that size x 4 hours. Export is said beside it and never picks a smaller line. (Tommy, 2026-12-30, "raise them to max what bess we can put"; it replaces the rule of the day before, which took the line that exports most.)
+- How many cabinets fit is measured on the lot and recorded, `"fit": { cabinets, note }`. Until it is, the check says NOT CHECKED, and the finished package does not pass.
+- A lot is found by its parcel numbers. An address lands in the street, and the nearest lot can be the neighbour's: the check refuses to use it.
+- Sites that share one line share its capacity once.
+- A line near the lot (within about 640 ft of it) that takes at least one more cabinet (62.5 kW) is a BIGGER OPTION. It is said first, with its distance. It never sizes the site by itself.
+- Any other size is a person's decision, recorded as `{ line, by, date, note }`. No script and no desk makes one, and none cuts a size to a guess of the building's load.
+- A line that was not read is never a pass. Another utility's site is named and left out: its map is read by hand.
+
+## The steps
+
+| # | Step | Owner | Done when |
+|---|---|---|---|
+| 1 | Add the row, status Run Report | The site team | Address, city, state, ZIP and any parcel numbers known |
+| 2 | Find every parcel, run the size check | Cole (Land) | CLEAR, or STOP with the reason |
+| 3 | Decide on a stop or a bigger line | Thomas | The decision is recorded |
+| 4 | Feasibility study, go or no-go | Rhea (Dev Co) | Study at the cleared size |
+| 5 | Feasibility report, underwriting, owner deck; 10% drawing | Morning run; Cole | Filed as drafts in the site's folder |
+| 6 | Read the underwriting | Priya (CFO), then the committee | Return, load needed, break-even load, bill or assumption |
+| 7 | Package check: every document at one size | Cole | The check passes with `--files` |
+| 8 | Update the row, status Under Review | Values prepared for Thomas | Row, documents and check agree |
+| 9 | Go, No-Go or On Hold | Thomas and the team only | A reason is written |
+| 10 | After a Go: pre-application, permits, title, agreement, bills | Owen, Legal, Dana | See the desk notes |
+
+The desks' own notes live in the jarvis repo (`agents/office/protocol.md`, THE SITE WORKFLOW).
+
+## The commands
+
+```
+node scripts/site-size-check.js --tracker tracker.csv --decisions size-decisions.json --out <folder>
+node scripts/site-size-check.js --pins <a,b,c> --kw 1000 --kwh 4000 --cabinets 16 --fit-note "how it was measured" --files "study.docx,design.pptx,model.xlsx"
+node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --kw 1000 --kwh 4000
+```
+
+The first ends with code 2 when any site is stopped. `feasibility-run.js` runs the same check itself for Illinois sites and writes nothing when the stated size is stopped. The decisions file is the company's and never goes in this repository.
+
+Site Finder says the same thing on the card: when the circuit it names does not reach the lot, it says how far away it is and what the lot's own line takes (`omega-lot-gap.js`, the one distance measure).
+
+## What it does not do
+
+- It does not say ComEd will extend a line, or what that costs. Only a pre-application report does.
+- It does not know the building's load. A line with no export pays only on that load, so the bills decide the return.
+- ComEd publishes each circuit as a strip about 150 ft either side of the wire. The distance is worked out from that strip and is approximate.
+- It does not measure the room on the lot, setbacks or a flood zone. A person or the drawing does, and the count is recorded.
+- It reads Cook County parcel numbers. Elsewhere it finds the lot from the address or coordinates.

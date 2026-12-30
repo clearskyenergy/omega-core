@@ -23,6 +23,13 @@
    middle of a town or a ZIP is refused, because a study there would be of
    another property; give --lat and --lng from the county's viewer instead.
 
+   THE SIZE IS CHECKED FIRST (2026-12-30, Thomas: "make sure these mistakes
+   never happen again"). In Illinois the lot is read against ComEd's own map
+   (scripts/site-size-check.js) before anything is built. With --kw given, a
+   size that does not stand is refused and nothing is written; a size chosen
+   off another line is given with who decided it (--line, --by, --date,
+   --note). With no --kw the memo carries every line on and near the lot.
+
    It reads public services over the network, stores nothing in Firestore and
    writes three files in a folder of its own:
      study.json      every reading, as the page would hold it
@@ -31,7 +38,7 @@
      Feasibility 1 - <address>.pptx   (level 1; editable slides)
 
      node scripts/feasibility-run.js --address "1000 Channahon Rd, Joliet, IL 60436" --brand "<whose study it is>"
-          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
+          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>"] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
 'use strict';
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -61,6 +68,16 @@ async function run(opts, eng) {
   if (opts.kw != null && opts.kw !== '' && kw > 0) card.size = { kw: kw, kwh: opts.kwh != null && opts.kwh !== '' && kwh > 0 ? kwh : null };
   var H = require(path.join(ROOT, 'api', 'site-catalog'))._helpers, scope = str(opts.scope) === 'bess' ? 'bess' : '', level = Number(opts.level) === 0 || (scope && (opts.level == null || opts.level === '')) ? 0 : 1;
   if (scope && level !== 0) throw Object.assign(new Error('The battery\'s own study is a Feasibility 0: use --scope bess with --level 0.'), { usage: true });
+  /* the size against the utility's map, before a file is written: opts.checkSize is scripts/site-size-check.js's own reader */
+  var check = null;
+  if (opts.checkSize && (!card.state || card.state === 'IL')) {
+    check = await opts.checkSize({ address: address, lat: located.lat, lon: located.lng, pins: opts.pins || [], kw: card.size ? card.size.kw : '', kwh: card.size && card.size.kwh || '', decision: opts.decision || null,
+      notSized: card.size ? '' : 'the study sizes it' });
+    /* no ComEd line anywhere near is another utility's ground, not a size that failed */
+    if (check && check.stops.length && check.stops.every(function (s) { return s.code === 'no-line'; }) && !check.lines.length) check = null;
+    if (check && check.status === 'stop' && card.size)
+      throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).join(' ')), { sizeStopped: true });
+  }
   var deps = { atlas: eng.atlas, hosting: eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
   if (eng.vicinity) deps.vicinity = eng.vicinity;
   if (opts.image) deps.image = opts.image; if (opts.structures) deps.structures = opts.structures;
@@ -71,7 +88,8 @@ async function run(opts, eng) {
   fs.writeFileSync(path.join(dir, 'study.json'), JSON.stringify(study, null, 1));
   var deckPath = '';
   if (res.deck && res.deck.base64) { deckPath = path.join(dir, res.deck.name); fs.writeFileSync(deckPath, Buffer.from(res.deck.base64, 'base64')); }
-  var md = memo(study, { located: located, brand: str(opts.brand), deck: deckPath ? path.basename(deckPath) : '', slides: res.deck ? res.deck.slides : 0 });
+  if (check) fs.writeFileSync(path.join(dir, 'size-check.json'), JSON.stringify(check, null, 1));
+  var md = (check ? sizeWords(check) : '') + memo(study, { located: located, brand: str(opts.brand), deck: deckPath ? path.basename(deckPath) : '', slides: res.deck ? res.deck.slides : 0 });
   fs.writeFileSync(path.join(dir, 'go-no-go.md'), md);
   var q = study.qualification, rowPath = '';
   if (q && q.crm && Array.isArray(q.crm.header)) { rowPath = path.join(dir, 'board-row.csv'); fs.writeFileSync(rowPath, csv([q.crm.header, q.crm.row])); }
@@ -79,10 +97,16 @@ async function run(opts, eng) {
   return { dir: dir, memo: md, deck: deckPath, slides: res.deck ? res.deck.slides : 0, level: level, located: located,
     decision: rec.decision || '', words: rec.words || '', text: rec.text || '',
     cases: (study.decisions || []).map(function (d) { return { key: d.key, title: d.title, decision: d.decision, words: d.words, primary: !!d.primary }; }),
+    sizeCheck: check ? { status: check.status, stops: check.stops.map(function (s) { return s.words; }), options: require('./_lib/size-check').optionWords(check) } : null,
     notRead: (study.notRead || []).length, gaps: (study.gaps || []).length, scope: study.scope || '', row: rowPath,
     gate: q && q.verdict ? { key: q.verdict.key, label: q.verdict.label, group: q.verdict.groupTitle } : null };
 }
 function csv(rows) { return rows.map(function (r) { return r.map(function (v) { var s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }).join('\r\n') + '\r\n'; }
+
+function sizeWords(c) {
+  return '# ComEd lines at this lot: ' + (c.status === 'clear' ? 'clear' : 'STOP, a person decides before a size is used') + '\n\n' +
+    c.stops.map(function (s) { return '- **' + s.words + '**'; }).concat(require('./_lib/size-check').optionWords(c).map(function (s) { return '- **' + s + '**'; }),c.notes.map(function (s) { return '- ' + s; })).join('\n') + '\n\n';
+}
 
 /* the memo is the study's own words, in order; nothing is judged here */
 function memo(st, x) {
@@ -129,12 +153,14 @@ if (require.main === module) {
   var eng = require('./_lib/site-engines').make({ licensed: argv.indexOf('--licensed') >= 0 });
   run({ address: arg(argv, '--address', ''), lat: arg(argv, '--lat', ''), lng: arg(argv, '--lng', ''), level: arg(argv, '--level', arg(argv, '--scope', '') === 'bess' ? '0' : '1'), scope: arg(argv, '--scope', ''),
     kw: arg(argv, '--kw', ''), kwh: arg(argv, '--kwh', ''), brand: arg(argv, '--brand', ''),
+    checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
+    pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', '') } : null,
     preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');
-      console.log(JSON.stringify({ ok: true, dir: r.dir, deck: r.deck, slides: r.slides, decision: r.decision, words: r.words, cases: r.cases, scope: r.scope, gate: r.gate, row: r.row })); process.exit(0);
+      console.log(JSON.stringify({ ok: true, dir: r.dir, deck: r.deck, slides: r.slides, decision: r.decision, words: r.words, cases: r.cases, scope: r.scope, gate: r.gate, row: r.row, sizeCheck: r.sizeCheck })); process.exit(0);
     }, function (e) {
-      eng.close(); console.error((e && (e.notLocated || e.usage) ? '' : 'The study did not run: ') + (e && e.message || e));
-      console.log(JSON.stringify({ ok: false, error: String(e && e.message || e).slice(0, 300), notLocated: !!(e && e.notLocated) })); process.exit(e && e.usage ? 2 : 1);
+      eng.close(); console.error((e && (e.notLocated || e.usage || e.sizeStopped) ? '' : 'The study did not run: ') + (e && e.message || e));
+      console.log(JSON.stringify({ ok: false, error: String(e && e.message || e).slice(0, 300), notLocated: !!(e && e.notLocated), sizeStopped: !!(e && e.sizeStopped) })); process.exit(e && e.usage ? 2 : 1);
     });
 }

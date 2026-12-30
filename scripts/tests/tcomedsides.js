@@ -270,7 +270,7 @@ var other = P.comedRecordHtml({ FEEDER: '14859', SS_N: 'Rockville', BESS_HC: 313
 assert.ok(lines(other).indexOf('Substation: Rockville') >= 0); assert.ok(!/ComEd/.test(text(other))); assert.ok(!/sized on the net load/.test(text(other)));
 assert.ok(lines(other).indexOf('Estimated Hosting Capacity, battery: 3130') >= 0, 'and its battery figure keeps that name: "map colour" is a fact about ComEd\'s map');
 assert.ok(!/map colour/.test(text(other)));
-assert.ok(/comedRecordHtml\(r\.comed, r\.comedCovering, isComed\(r\) \? "ComEd" : utilityName\(r\), !!natOf\(r\), r\.comedOthers\)/.test(page), 'the block is told a ComEd row by the row itself, not by how the lookup spelled the name');
+assert.ok(/comedRecordHtml\(r\.comed, r\.comedCovering, isComed\(r\) \? "ComEd" : utilityName\(r\), !!natOf\(r\), r\.comedOthers, r\.reach\)/.test(page), 'the block is told a ComEd row by the row itself, not by how the lookup spelled the name');
 assert.equal(P.distLabel({ circuit: { national: true } }), 'Distance to the circuit'); assert.equal(P.distLabel({ circuit: { status: 'attributed' } }), 'Buffer distance'); assert.equal(P.distLabel({}), 'Buffer distance');
 
 /* the three product rows. Sized on the load side, that row is the one in bold and says it sizes the battery, and

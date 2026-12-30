@@ -1,0 +1,125 @@
+/* scripts/tests/tsizecheck.js — no study, drawing, underwriting or deck on a size ComEd was not read for.
+   © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
+   The rule (scripts/_lib/size-check.js), the script on a stand-in ComEd and county, and the same distance on
+   the Site Finder card (omega-lot-gap.js). Stand-in lines; the network is never reached. */
+'use strict';
+var assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
+var ROOT = path.join(__dirname, '..', '..'), C = require('../_lib/size-check'), R = require('../site-size-check'), G = require('../../omega-lot-gap');
+var n = 0; function ok(c, m) { assert.ok(c, m); n++; } function eq(a, b, m) { assert.deepStrictEqual(a, b, m); n++; }
+var LON = -87.67, LAT = 41.86, KX = 111320 * Math.cos(LAT * Math.PI / 180) * 3.28084, KY = 111132 * 3.28084;
+/* a rectangle in feet from the lot's south-west corner */
+function box(x0, y0, x1, y1) { return [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(function (p) { return [LON + p[0] / KX, LAT + p[1] / KY]; })]; }
+function line(id, alias, load, gen, rings, q) { return { attributes: { FDR: id, FDR_N: alias, EV_HC_kW: load, PV_HC_kW: gen, FDR_Q: q || 0, SS: 'SUB1' }, geometry: { rings: rings } }; }
+var LOT = box(0, 0, 600, 200), ON = line('ZZ1', 'FF1', 280, 0, box(500, -100, 900, 100)), NEAR = line('ZZ2', 'FF2', 1500, 0, box(-600, -400, -187, 400));
+function read(f) { return { ok: true, lot: LOT, features: f }; }
+function codes(r) { return r.stops.map(function (s) { return s.code; }); }
+var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to the site' };
+
+(async function () {
+  /* 1 the distance: ground shared is 0, else the gap plus ComEd's own 150 ft */
+  eq(G.wireFt(LOT, ON.geometry.rings), 0, 'the line on the lot');
+  eq(G.wireFt(LOT, NEAR.geometry.rings), 340, '187 ft from the lot to its ground, and 150 ft on to the wire');
+  eq(G.wireFt(LOT, box(200, -500, 300, 500)), 0, 'a line that crosses the lot with no corner in it');
+  eq(G.wireFt(LOT, box(-1000, -1000, 2000, 1000)), 0, 'a line whose ground holds the whole lot');
+
+  /* 2 the mistake this was written for: the right size for the lot's line, and nobody told of the bigger one */
+  var r = C.judge({ id: 'S1', kw: 280, kwh: 1120 }, read([ON, NEAR]));
+  eq([r.status, r.options.length], ['clear', 1], 'the lot\'s own line sizes the site, and the bigger one near is an option');
+  eq(C.optionWords(r), ['BIGGER OPTION: ZZ2 (FF2) takes 1,500 kW, about 340 ft from the lot. Using it needs ComEd to approve it and extend it.'], 'said in words, with the distance');
+  ok(C.markdown([r], 'now').indexOf('BIGGER OPTION') < C.markdown([r], 'now').indexOf('allows no export'), 'and first');
+  eq(C.judge({ kw: 280 }, read([ON, line('ZZ3', '', 330, 0, NEAR.geometry.rings)])).options, [], 'less than one cabinet more is not worth a decision');
+  eq(codes(C.judge({ id: 'S1', kw: 1500, kwh: 6000 }, read([ON, NEAR]))), ['over'], 'a near line\'s size does not stand until somebody decides');
+  /* the largest line on the lot sizes it, whatever another exports, cut only by what fits (Thomas, 2026-12-30) */
+  var EXP = line('ZZ4', 'FF4', 200, 90, box(100, -50, 300, 50));
+  r = C.judge({ kw: 280, kwh: 1120 }, read([ON, EXP]));
+  eq([r.status, r.sizedOn.line], ['clear', 'ZZ1'], 'the line that takes the most');
+  eq(codes(C.judge({ kw: 200, kwh: 800 }, read([ON, EXP]))), ['under'], 'the exporting line no longer makes a site smaller');
+  ok(r.fitOpen === 5 && r.notes.some(function (w) { return /^NOT CHECKED: whether 5 cabinets fit/.test(w); }), 'an unmeasured lot is said to be');
+  var F3 = { cabinets: 3, note: 'measured on the outline' };
+  eq(codes(C.judge({ kw: 187.5, kwh: 750, fit: F3 }, read([ON]))), [], 'three fit, so three is the size');
+  eq(codes(C.judge({ kw: 280, fit: F3 }, read([ON]))), ['no-room'], 'more than fits is refused');
+  eq(codes(C.judge({ kw: 100, fit: F3 }, read([ON]))), ['under'], 'and less than fits');
+  eq(codes(C.judge({ kw: 187.5, fit: { cabinets: 3 } }, read([ON]))), ['fit-incomplete'], 'a count with no measurement behind it');
+
+  /* 3 a person's decision clears it, whole, and the documents\' warnings come with it */
+  r = C.judge({ id: 'S1', kw: 1500, kwh: 6000, decision: DEC }, read([ON, NEAR]));
+  eq([r.status, r.sizedOn.line], ['clear', 'ZZ2'], 'decided, by the alias in any case');
+  ok(r.notes.some(function (x) { return /not on the lot/.test(x) && /approve it and extend it/.test(x); }) && r.notes.some(function (x) { return /allows no export/.test(x); }), 'off the lot, and no export, are both said');
+  eq(codes(C.judge({ kw: 1500, decision: { line: 'FF2' } }, read([ON, NEAR]))), ['decision-incomplete'], 'who, when and why');
+  eq(codes(C.judge({ kw: 1500, decision: { line: 'FF9', by: 'a', date: 'b', note: 'c' } }, read([ON, NEAR]))), ['decided-line-missing'], 'a line ComEd does not publish there');
+  eq(codes(C.judge({ kw: 1600, decision: DEC }, read([ON, NEAR]))), ['over'], 'a decision is no licence past the line');
+
+  /* 4 sizes, energy, blanks */
+  eq(codes(C.judge({ kw: 200 }, read([ON]))), ['under'], 'under the lot\'s line needs a reason');
+  eq(codes(C.judge({ kw: 280, kwh: 900 }, read([ON]))), ['energy'], 'kWh is kW × 4 h');
+  eq(codes(C.judge({}, read([ON]))), ['no-size'], 'a blank size is never a pass');
+  eq(codes(C.judge({ kw: 280 }, read([]))), ['no-line'], 'no line on the lot');
+  eq(codes(C.judge({ kw: 280 }, { ok: false, error: 'x' })), ['not-read'], 'not read is never a pass');
+  eq(C.judge({ kw: 280 }, { ok: true, lot: LOT, features: [ON], truncated: true }).status, 'stop', 'part of an answer is never a pass');
+
+  /* 5 one line, several sites */
+  function four(k) { return C.shared([1, 2, 3, 4].map(function (i) { return C.judge({ id: 'Q' + i, kw: k }, read([ON])); })); }
+  eq(four(70).map(function (x) { return x.status; }), ['clear', 'clear', 'clear', 'clear'], 'split between four and used in full');
+  ok(four(100).every(function (x) { return codes(x).indexOf('shared-over') >= 0; }), 'four that together state more than it takes');
+  ok(four(50).every(function (x) { return codes(x).join() === 'under'; }), 'and four that leave some unused still need a reason');
+
+  /* 6 the documents state the size that was checked */
+  var row = { kw: 1500, kwh: 6000 };
+  eq(C.judgeText(row, 'a', 'a 1,500 kW / 6,000 kWh battery'), '', 'in kW');
+  eq(C.judgeText(row, 'a', 'a 1.5 MW / 6.0 MWh battery'), '', 'in MW');
+  ok(/does not state 1,500 kW or 6,000 kWh/.test(C.judgeText(row, 'a', 'a 280 kW / 1,120 kWh battery')), 'the old size is caught');
+  ok(/6,000 kWh/.test(C.judgeText(row, 'a', '1,500 kW and 1,120 kWh')), 'half changed is caught');
+  ok(C.judgeText(row, 'a', '') !== '', 'an unread document is never a pass');
+
+  /* 7 the script end to end */
+  var eng = { pins: async function (p) { return { rings: LOT, found: p.filter(function (x) { return x !== '11-11-111-999-0000'; }) }; }, comed: async function () { return { features: [ON, NEAR] }; }, point: async function () { throw new Error('the address did not resolve to the property itself'); } };
+  var out = fs.mkdtempSync(path.join(os.tmpdir(), 'size-')), Z = require('../../vendor/screening-jszip.min.js'), z = new Z();
+  try {
+    z.file('word/document.xml', '<w:p><w:r><w:t>1,5</w:t></w:r><w:r><w:t>00 kW / 6,000 kWh</w:t></w:r></w:p>');
+    fs.writeFileSync(path.join(out, 'good.docx'), await z.generateAsync({ type: 'nodebuffer' }));
+    z.file('word/document.xml', '<w:p><w:r><w:t>280 kW / 1,120 kWh</w:t></w:r></w:p>');
+    fs.writeFileSync(path.join(out, 'old.docx'), await z.generateAsync({ type: 'nodebuffer' }));
+    var P = ['11-11-111-001-0000'], res = await R.run([
+      { id: 'A', pins: P, fit: { cabinets: 24, note: 'measured' }, kw: 1500, kwh: 6000, decision: DEC, files: [path.join(out, 'good.docx')] },
+      { id: 'B', pins: P, fit: { cabinets: 24, note: 'measured' }, kw: 1500, kwh: 6000, decision: DEC, files: [path.join(out, 'old.docx'), path.join(out, 'none.docx')] }], { out: out }, eng);
+    ok(res.sites[0].files[0].ok, 'a figure split across runs of text is still read');
+    ok(res.sites[1].stops.filter(function (s) { return s.code === 'document'; }).length === 2, 'the old size and a missing file are both stopped');
+    ok(/STOP · B/.test(fs.readFileSync(path.join(out, 'size-check.md'), 'utf8')) && JSON.parse(fs.readFileSync(path.join(out, 'size-check.json'), 'utf8')).stopped === 2, 'both files are written (the two share one line and state twice what it takes)');
+    res = await R.run([{ id: 'C', pins: P.concat('11-11-111-999-0000'), kw: 280 }, { id: 'D', address: '1 Test Rd', kw: 280 }, { id: 'E', pins: P, kw: 280, utility: 'Ameren Illinois' }, { id: 'F', pins: ["1' OR 1=1"], kw: 280 }], {}, eng);
+    eq(res.sites.map(function (s) { return codes(s).join(); }), ['not-read', 'not-read', 'not-read', 'not-read'], 'half a lot, a pin that is no property, another utility, a parcel number that is none');
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+
+  /* 8 the Site Finder card says the same thing about the same line */
+  var rows = [{ feeder: 'ZZ2', a: { EV_HC_kW: 1500 }, rings: NEAR.geometry.rings }, { feeder: 'ZZ1', a: { EV_HC_kW: 280 }, rings: ON.geometry.rings }], w = G.reach(rows, LOT, LAT, LON);
+  eq([w.ft, w.basis, w.at.line, w.at.kw], [340, 'lot', 'ZZ1', 280], 'the headline line is off the lot, and what is on it');
+  ok(/^ZZ2 does not reach this lot\. It runs about 340 ft away/.test(G.words(w).why) && /ZZ1, which takes 280 kW/.test(G.words(w).why) && /approve it and extend/.test(G.words(w).why), G.words(w).why);
+  ok(G.reach(rows, null, LAT, LON).basis === 'pin' && /this pin/.test(G.words(G.reach(rows, null, LAT, LON)).why), 'with no outline the pin is named, not the lot');
+  eq(G.words(G.reach([rows[1]], LOT, LAT, LON)), null, 'a line on the lot carries no warning');
+  eq(G.reach([{ feeder: 'X', a: {} }], LOT, LAT, LON), null, 'no shape, nothing claimed');
+  var page = fs.readFileSync(path.join(ROOT, 'clearsky-sitefinder.html'), 'utf8');
+  ok(page.indexOf('src="omega-lot-gap.js"') > 0 && page.indexOf('src="omega-lot-gap.js"') < page.indexOf('src="omega-comed-layers.js"'), 'the page loads the measure');
+  ok(/res\.addressResolved && !reached/.test(page), 'a lookup is never "ok" on a line that does not reach');
+  ok(/row\.rings = j\.features\[n2\]\.geometry\.rings/.test(fs.readFileSync(path.join(ROOT, 'omega-comed-layers.js'), 'utf8')), 'the probe keeps each circuit\'s ground');
+
+  /* the intake tracker, read as the team types it */
+  var P = C.pinsIn;
+  eq(P('1.7 ac; PINs 11-11-111-001-0000 through -004-0000; 5 SF').map(function (p) { return p.slice(10, 13); }), ['001', '002', '003', '004'], 'a run of parcels is every lot in it');
+  eq(P('PINs 11-11-111-013-0000, -014-0000, -040-0000; x').length, 3, 'short forms carry the first number');
+  eq(P('PIN 11-11-111-073-0000 (Key PIN 11-11-111-070-0000, part of 4)'), ['11-11-111-073-0000'], 'a neighbour\'s key number is not the lot');
+  eq(P('Key PIN 11-11-111-070-0000 (lead)'), ['11-11-111-070-0000'], 'unless it is the lot');
+  eq(P('Exclude Ave K (PINs 11-11-111-012-0000, -013-0000; 12 ac) and others. South side 11-11-222-006-0000 at 4021'), ['11-11-222-006-0000'], 'a number the cell says to exclude is left out');
+  var T = [['title'], [], ['Site ID', 'Street Address', 'City', 'State', 'ZIP', 'Parcel / Map Link', 'Qualification Status', 'Utility', 'Planned Battery Power (MW)', 'Duration (Hours)', 'Planned Battery Energy (MWh)'],
+    ['T-1', '1 A St', 'X', 'IL', '1', 'PIN 11-11-111-001-0000', 'Under Review', 'ComEd', '0.1975', '4.0', '0.79'], ['T-2', '2 A St', 'X', 'IN', '1', '', 'Under Review', 'AEP', '', '', ''], ['T-3', '3 A St', 'X', 'IL', '1', '', 'No-Go', 'ComEd', '1', '4', '4'], ['T-4', '', '', '', '', '', '', '', '', '', '']];
+  var tr = C.fromTracker(T, { 'T-1': { line: 'ZZ1' } });
+  eq([tr.sites.length, tr.sites[0].kw, tr.sites[0].kwh, tr.sites[0].decision.line, tr.skipped.map(function (s) { return s.id; })], [1, 197.5, 790, 'ZZ1', ['T-2', 'T-3']], 'sizes in kW, the decision carried, the rest named');
+  T[3][8] = '0.94'; T[3][10] = '3.75'; eq(C.fromTracker(T).sites[0].kw, 937.5, 'a rounded power is read off its energy');
+  T[3][8] = '0.94'; T[3][10] = '3.00'; eq(C.fromTracker(T).sites[0].kw, 940, 'a wrong energy is left to be caught');
+  T[3][5] = '5 ac'; eq(C.fromTracker(T, { 'T-1': { pins: ['11-11-111-009-0000'] } }).sites[0].pins, ['11-11-111-009-0000'], 'a row with no parcel number takes the one on record');
+  var live = Object.assign({}, R.live), near = { ok: true, ring: [[0, 0], [0, 1], [1, 1]], apn: 'N-1', acres: 58, nearest: true };
+  R.live.eng = { geocode: async function () { return { precision: 'exact', lat: 1, lng: 1 }; }, parcel: async function () { return { status: 200, body: near }; } };
+  await assert.rejects(R.live.point({ address: 'x' }), /may be a neighbour's/); n++;
+  near.nearest = false; eq((await R.live.point({ address: 'x' })).found, ['N-1'], 'a lot the address is on is taken'); R.live.eng = live.eng;
+  eq(C.fromTracker(T, { 'T-1': { fit: F3 } }).sites[0].decision, null, 'a count alone is no decision on a line');
+  assert.throws(function () { C.fromTracker([['a']]); }, /not the intake tracker/); n++;
+  console.log('tsizecheck: ' + n + ' assertions passed');
+}()).catch(function (e) { console.error(e); process.exit(1); });

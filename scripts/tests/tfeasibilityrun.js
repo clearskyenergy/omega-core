@@ -73,7 +73,21 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var lvl = null; try { await FR.run({ lat: 40, lng: -83, scope: 'bess', level: '1', out: out }, engines()); } catch (err) { lvl = err; }
   ok(lvl && lvl.usage, 'the battery\'s own study is refused at level 1');
 
-  /* 5 this file judges nothing and names nobody */
+  /* 5 the size is cleared against ComEd's map before anything is written (2026-12-30) */
+  function second() { var e = engines(); e.caller = Object.assign({}, e.caller, { uid: 'second-caller' }); return e; }
+  var asked = null, verdict = { status: 'stop', stops: [{ code: 'bigger-line-near', words: 'A bigger line is close.' }], notes: ['No export.'], lines: [{ line: 'ZZ1' }] };
+  var check = function (site) { asked = site; return Promise.resolve(verdict); }, before = fs.readdirSync(out).length, refused = null;
+  try { await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, kw: '280', kwh: '1120', out: out, image: noImage, now: '2026-01-08T00:00:00Z', checkSize: check, decision: { line: 'ZZ1' } }, second()); } catch (err) { refused = err; }
+  ok(refused && refused.sizeStopped && /not cleared, so no study was made\. A bigger line is close/.test(refused.message) && fs.readdirSync(out).length === before, 'a stated size that does not stand: refused, and nothing written');
+  ok(asked.kw === 280 && asked.kwh === 1120 && asked.decision.line === 'ZZ1', 'the check is asked about the size and the decision given');
+  var r6 = await FR.run({ address: '1 Test St, Chicago, IL 60608', lat: 41.86, lng: -87.67, level: 0, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());
+  ok(/^# ComEd lines at this lot: STOP/.test(r6.memo) && r6.sizeCheck.status === 'stop' && fs.existsSync(path.join(r6.dir, 'size-check.json')), 'no size stated: the study runs and its memo opens with the lines');
+  asked = null; await FR.run({ address: '1 Main St, Columbus, OH 43215', lat: 40, lng: -83, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second());
+  ok(asked === null, 'another state is never asked of ComEd');
+  verdict = { status: 'stop', stops: [{ code: 'no-line', words: 'x' }], notes: [], lines: [] };
+  ok((await FR.run({ address: '1 Test St, Peoria, IL 61602', lat: 40.7, lng: -89.6, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second())).sizeCheck === null, 'Illinois ground with no ComEd line near is another utility\'s, never a failed size');
+
+  /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');
   ok(!/Wolf|WIP|Solela/.test(src) && /--brand/.test(src), 'whose study it is comes from the argument, never the code');
