@@ -1376,6 +1376,41 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await rPage.waitForFunction(function () { return /is now actual/.test((document.getElementById('moneySay') || {}).textContent || ''); }, null, { timeout: 8000 }).catch(function () {});
     var tagged = rPosted(/^\/money\/update$/);
     ok(tagged.length === 1 && tagged[0].body.op === 'income.tag' && tagged[0].body.id === 'i3' && tagged[0].body.status === 'actual' && /\$114,000/.test(await rText('.moneyTile')), rTag + ': the second press tags it, and the year counts it from then', [tagged, await rText('.moneyTile')]);
+    /* EDIT, on every line he entered (Thomas, 2026-12-31: "i need to be able to edit the numbers on here"): the form
+       opens under the line filled with what is on file, a refusal stays beside what was typed, a raise from a later
+       month keeps the months before, and the figures put in are put back */
+    var said = function (re) { return rPage.waitForFunction(function (q) { return new RegExp(q).test((document.getElementById('moneySay') || {}).textContent || ''); }, re, { timeout: 8000 }).catch(function () {}); };
+    var last = function () { var a = rPosted(/^\/money\/update$/); return a.length ? a[a.length - 1].body : {}; };
+    var mTab = async function (t) { await rPage.click('#moneyWrap .landTabs button[data-tab="' + t + '"]'); await rPage.waitForTimeout(250); };
+    var opened = async function (row) { await rPage.click(row + ' button[data-act="edit"]'); await rPage.waitForSelector('tr.moneyEdit'); };
+    await opened('tr[data-line="i2"]');
+    ok(await rPage.inputValue('.moneyEdit [data-m="monthly"]') === '3000' && await rPage.inputValue('.moneyEdit [data-m="start"]') === '2027-01', rTag + ': Edit opens the income line filled with what is on file');
+    await rClean('Money \u203a an income line being edited');
+    if (shotsAt) await rPage.screenshot({ path: path.join(shotsAt, 'mission-money-edit-' + rv.name + '.png') });
+    await rPage.fill('.moneyEdit [data-m="monthly"]', '4,500'); await rPage.fill('.moneyEdit [data-m="end"]', '2026-11'); await rPage.click('.moneyEdit .landBtn.go'); await rPage.waitForTimeout(400);
+    ok(/Not saved: The end month comes before/.test(await rText('.moneyEdit .landMsg')) && await rPage.inputValue('.moneyEdit [data-m="monthly"]') === '4,500', rTag + ': an edit the book refuses says why beside it and keeps what was typed');
+    await rPage.fill('.moneyEdit [data-m="end"]', ''); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Birch');
+    ok(last().op === 'income.set' && last().line.id === 'i2' && last().line.monthly === 4500 && !('status' in last().line) && /\$132,000/.test(await rText('.moneyTile')) && /\$4,500/.test(await rText('tr[data-line="i2"]')), rTag + ': a higher amount saves on the same line, its standing untouched, and the year counts it', [last(), await rText('.moneyTile')]);
+    await opened('tr[data-line="i2"]'); await rPage.click('.moneyEdit .moneyAdd:nth-of-type(2) summary');
+    await rPage.fill('.moneyEdit .moneyAdd:nth-of-type(2) [data-m="monthly"]', '6000'); await rPage.fill('.moneyEdit [data-m="from"]', '2027-07'); await rPage.click('.moneyEdit .moneyAdd:nth-of-type(2) .landBtn.go'); await said('changes from 2027-07');
+    ok(last().op === 'income.change' && last().from === '2027-07' && /\$141,000/.test(await rText('.moneyTile')) && /to Jun 2027/.test(await rText('tr[data-line="i2"]')) && /\$6,000/.test(await rText('tr[data-line="i2-2"]')), rTag + ': a raise from July leaves January to June as they were', [last(), await rText('.moneyTile')]);
+    var birch = await rPage.evaluate(function () { return document.getElementById('bookTotals').textContent.replace(/\s+/g, ' '); });
+    ok(/\$11,000/.test(birch) && !/\$17,000|\$6,000/.test(birch), rTag + ': a raise still to come is not added on top of today\u2019s amount in the monthly sum', birch);
+    await opened('tr[data-line="i2-2"]'); await rPage.click('.moneyEdit .landRow .landBtn'); await rPage.click('.moneyEdit .landRow .landBtn'); await said('^Removed');
+    await opened('tr[data-line="i2"]'); await rPage.fill('.moneyEdit [data-m="monthly"]', '3000'); await rPage.fill('.moneyEdit [data-m="end"]', ''); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Birch');
+    ok(/\$114,000/.test(await rText('.moneyTile')), rTag + ': and it is put back', await rText('.moneyTile'));
+    await mTab('budget'); await rPage.fill('tr[data-expense="e1"] input', '77'); await opened('tr[data-expense="e3"]'); await rClean('Money \u203a a spending line being edited');
+    ok(await rPage.inputValue('tr[data-expense="e1"] input') === '77', rTag + ': opening an edit leaves a figure half typed on another line');
+    await rPage.fill('.moneyEdit [data-m="monthly"]', '650'); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Groceries');
+    ok(last().op === 'expense.set' && last().expense.id === 'e3' && last().expense.monthly === 650 && /\$650/.test(await rText('tr[data-expense="e3"]')), rTag + ': a budget is changed on its own line', last());
+    await mTab('bills'); await opened('tr[data-bill="b2"]'); await rClean('Money \u203a a bill being edited');
+    ok(await rPage.isChecked('.moneyEdit input[type="checkbox"]') && await rPage.inputValue('.moneyEdit [data-m="dueDay"]') === '12', rTag + ': a bill opens with its day and its autopay as they are');
+    await rPage.fill('.moneyEdit [data-m="amount"]', '475'); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Card');
+    ok(last().bill.id === 'b2' && last().bill.amount === 475 && last().bill.autopay === true && /\$475/.test(await rText('tr[data-bill="b2"]')), rTag + ': a bill\u2019s amount is changed and nothing else about it', last());
+    await mTab('savings'); await opened('tr[data-account="a2"]'); await rClean('Money \u203a an account being edited');
+    await rPage.fill('.moneyEdit [data-m="balance"]', '5250'); await rPage.click('.moneyEdit .landBtn.go'); await said('^Recorded');
+    ok(last().op === 'account.point' && last().at === '2026-12-20' && /\$5,250/.test(await rText('tr[data-account="a2"]')), rTag + ': a balance is corrected on the day it was entered for', last());
+    await opened('tr[data-account="a2"]'); await rPage.fill('.moneyEdit [data-m="balance"]', '5200'); await rPage.click('.moneyEdit .landBtn.go'); await said('^Recorded'); await rPage.waitForTimeout(300);
     await rPage.click('#moneyWrap .landTabs button[data-tab="bills"]'); await rPage.waitForTimeout(250);
     ok(/Nothing here pays a bill or moves money/.test(await rText('#moneyWrap')), rTag + ': the bills screen says it records a payment he made and makes none');
     /* Savings and credit, read from the book's own trends: the total of the balances entered, the book's sentence
