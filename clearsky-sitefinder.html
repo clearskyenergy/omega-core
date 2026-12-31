@@ -967,6 +967,21 @@
   </div>
   <!-- The other utilities' published maps (omega-hosting-layers.js): who is drawn in this view. -->
   <div class="lgNote" id="lgNat"></div>
+  <!-- ComEd's battery map (2026-12-31): the four views of the Google map Tommy keeps, drawn live
+       (omega-comed-layers.js, M.battery). Hover names a shape; a click opens ComEd's whole record. -->
+  <div class="lgH" style="margin-top:9px">ComEd battery map</div>
+  <label><input type="checkbox" id="lyBat_twp"><span>Townships <b id="cBat_twp">–</b></span></label>
+  <label><input type="checkbox" id="lyBat_sec"><span>Sections, 1 sq mi <b id="cBat_sec">–</b></span></label>
+  <label><input type="checkbox" id="lyBat_big"><span>Feeders over 1,000 kW <b id="cBat_big">–</b></span></label>
+  <label><input type="checkbox" id="lyBat_feeders"><span>Every feeder in view <b id="cBat_feeders">–</b></span></label>
+  <div class="lgKey" id="batKey" hidden>
+    <span><i style="background:#327D2E"></i>2,000 kW +</span>
+    <span><i style="background:#FFD700"></i>1,000–1,999 kW</span>
+    <span><i style="background:#EF6C00"></i>500–999 kW</span>
+    <span><i style="background:#C62828"></i>under 500 kW</span>
+    <span>Coloured by what a battery can do both ways. Cards size on net load capacity. Click a shape for both.</span>
+  </div>
+  <div class="lgNote" id="batNote"></div>
   <label><input type="checkbox" id="lyCI"><span>C&amp;I / industrial parcels <b id="cCI">–</b></span></label>
   <label><input type="checkbox" id="lyListings" checked><span><span id="lyListingsName">Imported listings</span> <b id="cListings">–</b></span></label>
   <!-- The map draws every listing set at once; this narrows the dots to one. The listings
@@ -3771,6 +3786,7 @@
   function refreshLayers() {
     if (document.getElementById("lyHost").checked) natRefresh();
     if (!LAY) return;
+    LAY.refreshBattery(batPaint);
     var notes = [];
     if (document.getElementById("lyHost").checked)
       LAY.refreshHosting(function (n, err) {
@@ -3827,6 +3843,65 @@
     return out.join(" ");
   }
 
+  /* ComEd's battery map: four switches, remembered in this browser. */
+  var BAT_VIEWS = ["twp", "sec", "big", "feeders"], BAT_SAID = {};
+  function batPaint(view, n, err, cut) {
+    layCount("cBat_" + view, n, err);
+    BAT_SAID[view] = err ? "ComEd\u2019s map did not answer: " + err.message + "."
+      : n === -1 ? (view === "sec" ? "Zoom in for sections." : "Zoom in for every feeder.")
+      : cut ? "More is published in this view than was drawn. Zoom in." : "";
+    batSay();
+  }
+  function batSay() {
+    var any = false, said = [];
+    BAT_VIEWS.forEach(function (v) {
+      if (!document.getElementById("lyBat_" + v).checked) return;
+      any = true; if (BAT_SAID[v] && said.indexOf(BAT_SAID[v]) < 0) said.push(BAT_SAID[v]);
+    });
+    document.getElementById("batKey").hidden = !any;
+    if (batHid) said.push("Hosting capacity is off so the two colour keys do not mix. Tick it to lay it back.");
+    document.getElementById("batNote").textContent = said.join(" ");
+  }
+  /* Orange is the most capacity on the shading above and little of it here, so the shading steps aside
+     while this map is up and comes back with the last switch. A person who ticks it back keeps it. */
+  var batHid = false;
+  function batShade() {
+    var h = document.getElementById("lyHost"), any = LAY.batteryOn();
+    if (any && !batShade.was && h.checked) { h.checked = false; h.onchange(); layNote(""); batHid = true; }
+    else if (!any && batHid) { batHid = false; if (!h.checked) { h.checked = true; h.onchange(); } }
+    batShade.was = any;
+  }
+  function wireBattery() {
+    var on = [];
+    try { on = JSON.parse(window.localStorage.getItem("cs.batteryMap") || "[]") || []; } catch (e) {}
+    if (!Array.isArray(on)) on = [];
+    LAY.onBatteryPin = dropPin;
+    /* the popup opens clear of the results on the left and this panel on the right, where there is room for both */
+    LAY.batteryPad = function () {
+      var m = document.getElementById("map").getBoundingClientRect(), l = 0, r = 0;
+      ["listPane", "legend"].forEach(function (id) {
+        var e = document.getElementById(id), b = e && getComputedStyle(e).display !== "none" ? e.getBoundingClientRect() : null;
+        if (!b || !b.width || b.bottom <= m.top || b.top >= m.bottom) return;
+        if (b.left <= m.left + 40) l = Math.max(l, b.right - m.left); else if (b.right >= m.right - 60) r = Math.max(r, m.right - b.left);
+      });
+      return m.width - l - r >= 380 ? [l, r] : m.width - l >= 380 ? [l, 0] : [0, 0];
+    };
+    BAT_VIEWS.forEach(function (v) {
+      var box = document.getElementById("lyBat_" + v);
+      function show() {
+        batPaint(v, null);
+        LAY.battery(v, box.checked, function (n, err, cut) { batPaint(v, n, err, cut); });
+        batShade(); batSay();
+      }
+      box.onchange = function () {
+        try { window.localStorage.setItem("cs.batteryMap", JSON.stringify(BAT_VIEWS.filter(function (k) { return document.getElementById("lyBat_" + k).checked; }))); } catch (e) {}
+        show();
+      };
+      if (on.indexOf(v) >= 0) { box.checked = true; show(); }
+    });
+    document.getElementById("lyHost").addEventListener("change", function () { batHid = false; batSay(); });
+  }
+
   function wireLayers() {
     if (!LAY) { document.getElementById("legend").style.display = "none"; return; }
 
@@ -3869,6 +3944,7 @@
       if (n === -1) layNote("Zoom to 12+ to draw circuits.");
     });
     natShow(true);
+    wireBattery();
   }
 
   /* ── settings wiring ─────────────────────────────────────────────────── */
@@ -6133,9 +6209,17 @@
   map.on("click", function (e) {
     /* Leaflet gives marker clicks their own event, so this only fires on the
        basemap. A pin is a deliberate act; it should not fight with opening a
-       card. */
+       card. A shape of ComEd's battery map opens ComEd's record instead; its
+       popup drops the pin when asked. */
+    if (LAY && LAY.openBattery && LAY.openBattery(e.latlng.lat, e.latlng.lng)) return;
     dropPin(e.latlng.lat, e.latlng.lng);
   });
+  var batHover = null;
+  map.on("mousemove", function (e) {
+    if (!LAY || !LAY.batteryOn || !LAY.batteryOn() || batHover) return;
+    batHover = setTimeout(function () { batHover = null; LAY.hoverBattery(e.latlng.lat, e.latlng.lng); }, 60);
+  });
+  map.on("mouseout", function () { if (batHover) { clearTimeout(batHover); batHover = null; } if (LAY && LAY.hoverBattery) LAY.hoverBattery(null, null); });
 
   /* ══════════════════════════════════════════════════════════════════════
      PIN PRECISION

@@ -1,5 +1,24 @@
 # MERGE.md — how omega-core was assembled from 16 legacy repos
 
+## Site Finder: ComEd's battery map, four views, every shape opening its record (2026-12-31)
+
+Tommy, of the Google map he keeps for Solela: the Site Finder should have the
+same data and details, without that map's 12 Solela sites.
+
+- The map's 1,361 ComEd records were compared with the live service and are the
+  same records, so nothing was imported. `omega-comed-layers.js` `M.battery`
+  draws the same views live: townships, sections, feeders over 1,000 kW, every
+  feeder in view (the South Side's 159 among them).
+- Coloured by BESS_HC in that map's four bands. Sizing is unchanged: a battery
+  is still sized on net load capacity (`M.sizeOf`), and no card, pin or ledger
+  reads this layer. The popup prints both sides under ComEd's names.
+- A shape is found from the map's own click (`batteryHit`), because the listing
+  dots' canvas lies over every shape. The popup's *Check this spot* drops the pin.
+- The Hosting capacity shading steps aside while a view is on (orange means the
+  opposite there) and comes back after. Off by default, remembered per browser.
+- Not done: the phone app (`portals/sitefinder-app`) does not have it.
+- Test: `scripts/tests/tbatterymap.js`.
+
 ## Omega Maximus: the photo under a plan is the ground the plan draws (2026-12-29)
 
 Found making three real 10% sets in the editor.

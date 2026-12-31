@@ -1283,6 +1283,209 @@
     if (done) done(n);
   }
 
+  /* ============================================== COMED'S BATTERY MAP
+     2026-12-31, Tommy, of the Google map he keeps for Solela (townships, the
+     Chicago sections, the feeders over 1,000 kW, the South Side feeders, every
+     shape opening on ComEd's own record): "make sure that the sitefinder has
+     all these details as well". Its 1,361 records were checked against this
+     service that day and are the same records, so nothing is copied here: the
+     same four views are drawn live and follow ComEd's next publication.
+
+       twp      layer 71, every township block                 whole territory
+       big      layer 75 where BESS_HC > 1000                  whole territory
+       sec      layer 72, square-mile sections                 the view
+       feeders  layer 75, every feeder (the South Side's too)  the view
+
+     THE COLOUR IS BESS_HC, what a battery can do BOTH ways, in that map's four
+     bands. It is not the figure a battery is SIZED on here (M.sizeOf: the net
+     load capacity), so the popup prints each figure under ComEd's own name and
+     no card, pin or ledger reads anything from this block. */
+  M.BATTERY_BANDS = [
+    { min: 2000, color: "#327D2E", label: "2,000 kW or more" },
+    { min: 1000, color: "#FFD700", label: "1,000 to 1,999 kW" },
+    { min: 500, color: "#EF6C00", label: "500 to 999 kW" },
+    { min: -Infinity, color: "#C62828", label: "under 500 kW, 0 included" }
+  ];
+  M.batteryColor = function (kw) {
+    var n = parseFloat(kw), i;
+    if (isNaN(n)) return "#9aa7b4";                       /* not published is not a zero */
+    for (i = 0; i < M.BATTERY_BANDS.length; i++) if (n >= M.BATTERY_BANDS[i].min) return M.BATTERY_BANDS[i].color;
+  };
+  M.BATTERY_VIEWS = {
+    twp:     { layer: 71, where: "1=1", all: true, offset: 0.0002, order: 1, what: "Township block: the best circuit in it, not the feeder at an address" },
+    sec:     { layer: 72, where: "1=1", minZoom: 11, offset: 0.0001, order: 2, what: "Section (1 x 1 mi): the best circuit in it, not the feeder at an address" },
+    big:     { layer: 75, where: "BESS_HC>1000", all: true, offset: 0.0001, order: 3, what: "Feeder, with ComEd's 150 ft buffer" },
+    feeders: { layer: 75, where: "1=1", minZoom: 12, offset: 0.00005, order: 4, what: "Feeder, with ComEd's 150 ft buffer" }
+  };
+  var BAT = {};
+  function batOf(k) { return BAT[k] || (BAT[k] = { on: false, seq: 0, key: "", rows: null, group: null, n: null, cut: false }); }
+
+  function batEsc(v) {
+    return String(v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+  function batKw(v) {
+    var n = v == null || v === "" ? NaN : Number(v);
+    return isNaN(n) ? "Not reported" : n.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " kW";
+  }
+  /* The record as ComEd publishes it, in the words its own map uses. A blank is
+     "Not reported", never a zero. */
+  M.batteryDetails = function (view, a) {
+    var k = {}, p, v = M.BATTERY_VIEWS[view], rows = [];
+    for (p in a) if (a.hasOwnProperty(p)) k[p.toUpperCase()] = a[p];
+    function t(x) { return x == null || String(x).trim() === "" ? "Not reported" : String(x).trim(); }
+    function either(x, y) { return x == null || x === "" ? y : x; }
+    rows.push(["Level", v.what]);
+    if (v.layer === 71) rows.push(["Township ID", t(k.ASSET_NAME)]);
+    if (v.layer === 72) rows.push(["Section / Township / Range", t(k.SECTION) + " / " + t(k.TWPNUM) + " / " + t(k.RNGNUM)]);
+    rows.push(["Feeder", t(either(k.FDR, k.FEEDER))], ["Feeder Alias", t(either(k.FDR_N, k.FEEDER_N))],
+      ["Substation", t(k.SS)], ["Substation Alias", t(k.SS_N)],
+      [M.COMED_LABELS.BESS_HC, batKw(k.BESS_HC)],
+      [M.COMED_LABELS.PV_HC_KW, batKw(k.PV_HC_KW)],
+      [M.COMED_LABELS.EV_HC_KW, batKw(k.EV_HC_KW)],
+      [M.COMED_LABELS.FDR_Q, batKw(either(k.FDR_Q, k.FEEDER_Q))],
+      [M.COMED_LABELS.FDR_BP, t(k.FDR_BP)], [M.COMED_LABELS.QUEUE_RD, t(k.QUEUE_RD)]);
+    return rows;
+  };
+  M.batteryTitle = function (a) {
+    var f = a.FDR || a.Feeder;
+    return (f ? String(f) : "No feeder assigned") + " | " + batKw(a.BESS_HC);
+  };
+  /* WHAT IS UNDER A POINT, finest view first, the largest figure first among
+     feeders that overlap. The shapes themselves take no mouse events: the map
+     draws on one canvas a pane and the topmost canvas is the only one a click
+     reaches, so under the listing dots a shape could be seen and not clicked.
+     The page asks here from the map's own click and move instead. */
+  M.batteryHit = function (lat, lon) {
+    var views = [], k, out = [], i, j, s, f, r, hit;
+    for (k in M.BATTERY_VIEWS) if (batOf(k).on && batOf(k).rows) views.push(k);
+    views.sort(function (x, y) { return M.BATTERY_VIEWS[y].order - M.BATTERY_VIEWS[x].order; });
+    for (i = 0; i < views.length; i++) {
+      s = batOf(views[i]); out = [];
+      for (j = 0; j < s.rows.length; j++) {
+        f = s.rows[j]; r = f.geometry && f.geometry.rings; if (!r) continue;
+        if (!f._box) f._box = boxOf(r);
+        if (lon < f._box[0] || lat < f._box[1] || lon > f._box[2] || lat > f._box[3]) continue;
+        hit = covers({ rings: r }, lat, lon);
+        if (hit) out.push({ view: views[i], a: f.attributes || {} });
+      }
+      if (out.length) {
+        out.sort(function (x, y) { return (parseFloat(y.a.BESS_HC) || 0) - (parseFloat(x.a.BESS_HC) || 0); });
+        return out;
+      }
+    }
+    return out;
+  };
+  function boxOf(rings) {
+    var b = [180, 90, -180, -90], i, j, p;
+    for (i = 0; i < rings.length; i++) for (j = 0; j < rings[i].length; j++) {
+      p = rings[i][j];
+      if (p[0] < b[0]) b[0] = p[0]; if (p[1] < b[1]) b[1] = p[1];
+      if (p[0] > b[2]) b[2] = p[0]; if (p[1] > b[3]) b[3] = p[1];
+    }
+    return b;
+  }
+  /* Opens ComEd's record for the shape at the point; false when there is none. */
+  M.openBattery = function (lat, lon) {
+    var hits = M.batteryHit(lat, lon), box;
+    if (!hits.length || !map) return false;
+    box = document.createElement("div"); box.className = "batPop";
+    (function paint(at) {
+      var h = "", i, d = M.batteryDetails(hits[at].view, hits[at].a), b, row;
+      for (i = 0; i < d.length; i++)
+        h += '<tr><td style="padding:2px 10px 2px 0;color:#5b6673;vertical-align:top">' + batEsc(d[i][0]) +
+             '</td><td style="padding:2px 0;font-weight:600;vertical-align:top">' + batEsc(d[i][1]) + "</td></tr>";
+      box.innerHTML = '<div style="font-weight:700;font-size:13px;margin-bottom:5px">' + batEsc(M.batteryTitle(hits[at].a)) +
+        '</div><table style="border-collapse:collapse;font-size:11.5px;line-height:1.35">' + h + "</table>";
+      function button(text, cls, fn) {
+        b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = text;
+        b.style.cssText = "display:block;margin-top:6px;padding:6px 10px;border:1px solid #cfd6dd;border-radius:7px;background:#fff;font-weight:600;font-size:12px;cursor:pointer";
+        b.onclick = function (e) { if (e && e.stopPropagation) e.stopPropagation(); fn(); };
+        return b;
+      }
+      /* The click would have dropped a pin: the popup gives it back. */
+      if (M.onBatteryPin) box.appendChild(button("Check this spot", "batPin", function () { map.closePopup(); M.onBatteryPin(lat, lon); }));
+      if (hits.length > 1) {
+        row = document.createElement("div"); row.style.cssText = "margin-top:8px;font-size:11.5px;color:#5b6673";
+        row.textContent = hits.length + " feeders overlap here:"; box.appendChild(row);
+        hits.forEach(function (x, i) { if (i !== at) box.appendChild(button(M.batteryTitle(x.a), "batOther", function () { paint(i); })); });
+      }
+    })(0);
+    var pad = M.batteryPad ? M.batteryPad() : [0, 0];     /* what the page's own panels cover, left and right */
+    L.popup({ maxWidth: 340, maxHeight: 420, autoPanPaddingTopLeft: [pad[0] + 12, 12], autoPanPaddingBottomRight: [pad[1] + 12, 12] }).setLatLng([lat, lon]).setContent(box).openOn(map);
+    return true;
+  };
+  var batTip = null;
+  M.hoverBattery = function (lat, lon) {
+    var hits = map ? M.batteryHit(lat, lon) : [];
+    if (!hits.length) { if (batTip) { map.removeLayer(batTip); batTip = null; } return; }
+    if (!batTip) batTip = L.tooltip({ direction: "right", offset: [12, 0] });
+    batTip.setLatLng([lat, lon]).setContent(batEsc(M.batteryTitle(hits[0].a)) + (hits.length > 1 ? " +" + (hits.length - 1) : ""));
+    if (!map.hasLayer(batTip)) batTip.addTo(map);
+  };
+  M.batteryOn = function () { for (var k in M.BATTERY_VIEWS) if (batOf(k).on) return true; return false; };
+
+  function batClear(s) { if (s.group && map) map.removeLayer(s.group); s.group = null; }
+  function batDraw(view, s) {
+    var g = L.layerGroup(), v = M.BATTERY_VIEWS[view], i;
+    batClear(s);
+    for (i = 0; i < s.rows.length; i++) (function (f) {
+      var a = f.attributes || {}, c = M.batteryColor(a.BESS_HC), poly;
+      if (!f.geometry || !f.geometry.rings) return;
+      poly = L.polygon(ringsToLatLngs(f.geometry.rings), { pane: "batPane" + v.order, color: c, weight: v.layer === 75 ? 1.5 : 1,
+        opacity: 0.9, fillColor: c, fillOpacity: v.layer === 75 ? 0.45 : 0.28, interactive: false });
+      poly._a = a;
+      g.addLayer(poly);
+    })(s.rows[i]);
+    s.group = g; g.addTo(map); s.n = s.rows.length;
+  }
+
+  /* n: how many are drawn, or -1 for "zoom in". `cut` is true when the service
+     said it holds more than it sent: the caller must say so. */
+  function batRefresh(view, done) {
+    var s = batOf(view), v = M.BATTERY_VIEWS[view], b, box, key, url, seq;
+    function answer(err) { if (done) done(s.n, err || null, s.cut); }
+    if (!s.on || !map) { answer(); return; }
+    if (v.minZoom && map.getZoom() < v.minZoom) { s.seq++; batClear(s); s.key = ""; s.rows = null; s.n = -1; s.cut = false; answer(); return; }
+    if (v.all) key = "all";
+    else {
+      /* widened to a hundredth of a degree, so a small pan asks nothing new */
+      b = map.getBounds();
+      box = { s: Math.floor(b.getSouth() * 100) / 100, n: Math.ceil(b.getNorth() * 100) / 100,
+              w: Math.floor(b.getWest() * 100) / 100, e: Math.ceil(b.getEast() * 100) / 100 };
+      key = bboxKey(box);
+    }
+    if (key === s.key && s.rows) { if (!s.group) batDraw(view, s); answer(); return; }
+    url = base() + "/" + v.layer + "/query?f=json&where=" + encodeURIComponent(v.where) + "&outFields=*" +
+      (box ? "&geometry=" + encodeURIComponent(JSON.stringify({ xmin: box.w, ymin: box.s, xmax: box.e, ymax: box.n, spatialReference: { wkid: 4326 } })) +
+        "&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects" : "") +
+      "&outSR=4326&returnGeometry=true&geometryPrecision=5&maxAllowableOffset=" + v.offset + "&resultRecordCount=2000";
+    seq = ++s.seq;
+    getJSON(url, function (err, j) {
+      if (seq !== s.seq || !s.on) return;                 /* a later view, or switched off, answers instead */
+      var e = err || (j && j.error ? new Error("ComEd's service answered " + j.error.code) : !j || !j.features ? new Error("ComEd's service sent no records") : null);
+      if (e) { batClear(s); s.key = ""; s.rows = null; s.n = 0; s.cut = false; diag("battery " + view + ": " + e.message); answer(e); return; }
+      s.key = key; s.rows = j.features; s.cut = !!j.exceededTransferLimit;
+      diag("battery " + view + ": " + s.rows.length + " shapes from layer " + v.layer + (s.cut ? " (TRUNCATED)" : ""));
+      batDraw(view, s); answer();
+    });
+  }
+  M.battery = function (view, on, done) {
+    var s = batOf(view), v = M.BATTERY_VIEWS[view], pane;
+    if (!v) return;
+    s.on = !!on;
+    if (!map) { if (done) done(null, null, false); return; }
+    pane = "batPane" + v.order;                           /* the finer view is drawn over the coarser */
+    if (!map.getPane(pane)) { map.createPane(pane); map.getPane(pane).style.zIndex = 380 + v.order; }
+    if (!s.on) { s.seq++; batClear(s); if (!v.all) { s.key = ""; s.rows = null; } s.n = null; s.cut = false; if (done) done(null, null, false); return; }
+    batRefresh(view, done);
+  };
+  M.refreshBattery = function (each) {
+    var k;
+    for (k in M.BATTERY_VIEWS) if (batOf(k).on) (function (view) {
+      batRefresh(view, function (n, err, cut) { if (each) each(view, n, err, cut); });
+    })(k);
+  };
+
   /* ====================================================== ILLINOIS SHINES */
   var ILS = { state: "idle", rows: [], queue: [], layer: null, on: false };
 
