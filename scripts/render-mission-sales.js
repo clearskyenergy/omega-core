@@ -1340,6 +1340,19 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await opened('tr[data-line="i2-2"]'); await rPage.click('.moneyEdit .landRow .landBtn'); await rPage.click('.moneyEdit .landRow .landBtn'); await said('^Removed');
     await opened('tr[data-line="i2"]'); await rPage.fill('.moneyEdit [data-m="monthly"]', '3000'); await rPage.fill('.moneyEdit [data-m="end"]', ''); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Birch');
     ok(/\$114,000/.test(await rText('.moneyTile')), rTag + ': and it is put back', await rText('.moneyTile'));
+    /* INCOME RECEIVED (Thomas, 2026-12-31: "add a place to record income received") */
+    ok(/No funded line runs in Dec 2026\. The next starts in Jan 2027\./.test(await rText('#moneyGot')) && !(await rPage.$('#moneyGot tr[data-got]')), rTag + ': before any line has begun, Income received says when the first one does', await rText('#moneyGot'));
+    await opened('tr[data-line="i2"]'); await rPage.fill('.moneyEdit [data-m="start"]', '2026-12'); await rPage.click('.moneyEdit .landBtn.go'); await rPage.waitForSelector('#moneyGot tr[data-got="i2"]', { timeout: 8000 }).catch(function () {});
+    ok(await rPage.locator('#moneyGot tr[data-got]').count() === 1 && await rPage.getAttribute('#moneyGot input[type="month"]', 'max') === '2026-12', rTag + ': only a funded line running that month takes a receipt, and no month still to come');
+    await rClean('Money \u203a income received');
+    if (shotsAt) { await rPage.evaluate(function () { document.getElementById('moneyGot').scrollIntoView({ block: 'center' }); }); await rPage.screenshot({ path: path.join(shotsAt, 'mission-money-received-' + rv.name + '.png') }); }
+    var sent = rPosted(/^\/money\/update$/).length;
+    await rPage.click('#moneyGot .landBtn.go'); ok(/Nothing here has changed/.test(await rText('#moneyGot .landMsg')) && rPosted(/^\/money\/update$/).length === sent, rTag + ': with nothing typed, nothing is recorded');
+    await rPage.fill('tr[data-got="i2"] input', '$2,750'); await rPage.click('#moneyGot .landBtn.go'); await said('^Recorded for 2026-12');
+    ok(last().op === 'actual.set' && last().month === '2026-12' && JSON.stringify(last().income) === '{"i2":2750}' && !last().expenses && await rPage.inputValue('tr[data-got="i2"] input') === '2750', rTag + ': what came in is recorded for its month, on its own line', last());
+    await rPage.fill('tr[data-got="i2"] input', ''); await rPage.click('#moneyGot .landBtn.go'); await rPage.waitForTimeout(400);
+    ok(last().income.i2 === null && await rPage.inputValue('tr[data-got="i2"] input') === '', rTag + ': clearing it puts it back to not recorded', last());
+    await opened('tr[data-line="i2"]'); await rPage.fill('.moneyEdit [data-m="start"]', '2027-01'); await rPage.click('.moneyEdit .landBtn.go'); await rPage.waitForSelector('#moneyGot tr[data-got="i2"]', { state: 'detached', timeout: 8000 }).catch(function () {});
     await mTab('budget'); await rPage.fill('tr[data-expense="e1"] input', '77'); await opened('tr[data-expense="e3"]'); await rClean('Money \u203a a spending line being edited');
     ok(await rPage.inputValue('tr[data-expense="e1"] input') === '77', rTag + ': opening an edit leaves a figure half typed on another line');
     await rPage.fill('.moneyEdit [data-m="monthly"]', '650'); await rPage.click('.moneyEdit .landBtn.go'); await said('^Updated Groceries');

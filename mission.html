@@ -12368,7 +12368,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&el('cardBack').hid
    (shown beside the totals, counted nowhere) or a PROSPECT (no total at all),
    and only he changes which, here. Marking a bill paid RECORDS that he paid
    it. Nothing on this screen pays a bill, moves money or opens an account. */
-let moneyBook=null, moneyErr='', moneyAt=0, moneyBusy=false, moneyTab='overview', moneyYear=null, moneyMonth=null, moneyWhich='combined', moneySay=null, moneyRep=null;
+let moneyBook=null, moneyErr='', moneyAt=0, moneyBusy=false, moneyTab='overview', moneyYear=null, moneyMonth=null, moneyWhich='combined', moneySay=null, moneyRep=null, moneyGot=null;
 try{ const t=localStorage.getItem('mc.moneyTab'); if(t) moneyTab=t; }catch(_){ }
 const MONEY_TABS=[['overview','Overview'],['pnl','Profit and loss'],['budget','Budget'],['bills','Bills'],['savings','Savings and credit'],['report','Report']];
 const MONEY_BOOKS=[['business','Business'],['personal','Personal'],['combined','Both together']];
@@ -12582,6 +12582,7 @@ function moneyOverview(host,b){
     landMount(s2,t);
     s2.appendChild(officeH('p','landNote','Actual is counted. Projected is shown beside the totals and counted nowhere. A prospect is in no total. Only you change a line, its amount or its standing: Edit opens it.'));
   }
+  moneyReceived(host,b);
   const f=mForm(s2,'Add an income line');
   f.text('name','Name','Who it is from');
   f.text('payer','Who pays (the entity, if different)');
@@ -12591,6 +12592,38 @@ function moneyOverview(host,b){
   f.pick('status','Standing',[['actual','Actual: counted'],['projected','Projected: not counted'],['prospect','Prospect: no total']]);
   f.go('Add the line',N=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(isNaN(m)) return 'The amount is not a number.'; if(m==null&&N.status.value!=='prospect') return 'Give the monthly amount, or mark it a prospect.'; if(!N.start.value&&N.status.value!=='prospect') return 'Say which month it starts.';
     moneyDo({op:'income.set',line:{name:name,payer:N.payer.value.trim()||name,monthly:m,start:N.start.value||'',book:N.book.value,status:N.status.value}}); });
+}
+/* What came in, a month at a time: beside each funded line running that month, the sum he actually received. The month
+   is this screen's own (never the budget's), up to the Mac's today; only the boxes he changed are sent. */
+function moneyReceived(host,b){
+  const now=String(b.asOf||mToday()).slice(0,7), sec=officeH('div','landSec'); sec.id='moneyGot'; host.appendChild(sec);
+  const draw=()=>{
+    if(!moneyGot||moneyGot>now) moneyGot=now;
+    sec.textContent=''; sec.appendChild(officeH('h4',null,'Income received'));
+    const month=moneyGot, had=((b.actuals||{})[month]||{}).income||{}, boxes={}, op=b.ownerPay||{};
+    const bar=officeH('div','landRow'), mp=document.createElement('input'); mp.type='month'; mp.value=month; mp.max=now; mp.setAttribute('aria-label','The month it came in');
+    mp.addEventListener('change',()=>{ if(!mp.value) return; moneyGot=mp.value; draw(); });
+    bar.appendChild(officeH('span','landNote','What came in during')); bar.appendChild(mp); sec.appendChild(bar);
+    const rows=(b.income||[]).filter(l=>l.status==='actual'&&((l.start&&l.start<=month&&(!l.end||l.end>=month))||had[l.id]!=null)).map(l=>({id:l.id,name:l.name||l.payer,book:l.book,due:l.monthly}));
+    if(op.mode==='fixed') rows.push({id:'ownerPay',name:'What the business paid you',book:'personal',due:op.monthly});
+    if(!rows.length){
+      const next=(b.income||[]).filter(l=>l.status==='actual'&&l.start&&l.start>month).map(l=>l.start).sort()[0];
+      sec.appendChild(officeH('p','landEmpty','No funded line runs in '+mMonth(month)+'.'+(next?' The next starts in '+mMonth(next)+'.':'')+' A projected line is recorded here once you tag it funded.')); return;
+    }
+    const t=landTable([['Who paid','34%'],['Book','16%'],['Expected','18%','landNum'],['Received in the month','32%']]);
+    rows.forEach(x=>{ const tr=officeH('tr'); tr.dataset.got=x.id; landTd(tr,x.name); landTd(tr,x.book==='personal'?'Personal':'Business'); landTd(tr,mUsd(x.due),null,'landNum');
+      const inp=document.createElement('input'); inp.type='text'; inp.inputMode='decimal'; inp.maxLength=14; inp.placeholder='not recorded'; inp.value=had[x.id]==null?'':had[x.id]; inp.setAttribute('aria-label','Received from '+x.name); boxes[x.id]=inp;
+      const cell=officeH('div','landRow'); cell.style.margin='0'; cell.appendChild(inp); landTd(tr,cell); t.body.appendChild(tr); });
+    landMount(sec,t);
+    const save=officeH('button','landBtn go','Record what came in during '+mMonth(month)); save.type='button'; const msg=officeH('span','landMsg');
+    save.addEventListener('click',()=>{ const out={}; let bad=''; msg.textContent='';
+      Object.keys(boxes).forEach(id=>{ const v=mNum(boxes[id].value), was=had[id]==null?null:Number(had[id]); if(isNaN(v)) bad='One of the amounts is not a number.'; else if(v!==was) out[id]=v; });
+      if(!bad&&!Object.keys(out).length) bad='Nothing here has changed.';
+      if(bad){ msg.textContent=bad; return; } save.disabled=true; moneyDo({op:'actual.set',month:month,income:out},w=>{ msg.textContent=w; save.disabled=false; }); });
+    const r2=officeH('div','landRow'); r2.appendChild(save); r2.appendChild(msg); sec.appendChild(r2);
+    sec.appendChild(officeH('p','landNote','Give the month’s total when a line paid more than once. Clearing a box and recording puts it back to “not recorded”.'));
+  };
+  draw();
 }
 function moneyPnl(host,b){
   const pick=officeH('div','landTabs'); pick.setAttribute('role','group'); pick.setAttribute('aria-label','Which book');
