@@ -87,7 +87,8 @@ html{scroll-padding-top:calc(var(--top-h) + env(safe-area-inset-top) + 12px);scr
 .note{font-size:12.5px;color:var(--muted);line-height:1.45}
 .note.bad{color:var(--red)}
 .status{font-size:12.5px;color:var(--dim);margin:6px 2px 10px}
-#mapWrap{position:relative;margin-bottom:10px}
+/* isolated: Leaflet's own layers go up to 1000 and drew over the bars and the sheet */
+#mapWrap{position:relative;margin-bottom:10px;isolation:isolate}
 #map{height:170px;border-radius:var(--r);border:1px solid var(--line);background:#e9eef2;transition:height .2s}
 #mapWrap.tall #map{height:62vh}
 #mapWrap.hidden #map{display:none}
@@ -98,7 +99,20 @@ html{scroll-padding-top:calc(var(--top-h) + env(safe-area-inset-top) + 12px);scr
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:11px;color:var(--dim);margin-top:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;opacity:.85}
 .legend small{flex-basis:100%;font-size:11px}
-#mapWrap.hidden .legend{display:none}
+#mapWrap.hidden .legend,#mapWrap.hidden .bat{display:none}
+.bat{margin-top:8px}
+.bat .row{gap:6px}
+.bat b{font-size:12px;color:var(--muted);flex-basis:100%}
+.bat button{background:#fff;border:1px solid var(--line);border-radius:99px;padding:8px 11px;font-size:12.5px;font-weight:600;color:var(--ink)}
+.bat button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+/* ComEd's record for a tapped shape: a sheet over the tab bar, because the map is 170 px tall and a popup is not. */
+.sheet{position:fixed;left:0;right:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));z-index:19;max-width:720px;margin:0 auto;max-height:48vh;overflow:auto;-webkit-overflow-scrolling:touch;
+  background:#fff;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(16,42,58,.18);padding:0 14px 14px}
+.sheet .hd{position:sticky;top:0;background:#fff;display:flex;align-items:center;gap:10px;padding:10px 0 8px}
+.sheet .hd h3{flex:1;font-size:16px;min-width:0;overflow-wrap:anywhere}
+.sheet .hd h3 i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px}
+.sheet .kv{font-size:13px;gap:6px 12px;margin-bottom:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.sheet .kv span{overflow-wrap:anywhere}
 .site{display:block;text-decoration:none;color:inherit}
 .site .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .site .addr{font-size:15px;font-weight:700;line-height:1.25}
@@ -191,12 +205,16 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     </div>
     <div id="mapWrap"><div id="map"></div>
       <div class="mapBtns"><button type="button" id="capToggle" class="on">Capacity</button><button type="button" id="baseSat">Satellite</button><button type="button" id="baseStreet">Street</button><button type="button" id="mapSize">Bigger map</button><button type="button" id="mapHide">Hide map</button></div>
-      <div class="legend" id="legend"><span><i style="background:#c8322b"></i>1,001 kW +</span><span><i style="background:#e0a020"></i>501–1,000 kW</span><span><i style="background:#9aa7b4"></i>0–500 kW</span><small id="legendNote">Hosting capacity on the serving circuits. Zoom in to draw it.</small></div></div>
+      <div class="legend" id="legend"><span><i style="background:#c8322b"></i>1,001 kW +</span><span><i style="background:#e0a020"></i>501–1,000 kW</span><span><i style="background:#9aa7b4"></i>0–500 kW</span><small id="legendNote">Hosting capacity on the serving circuits. Zoom in to draw it.</small></div>
+      <!-- ComEd's battery map (2026-12-31): the desktop's four views (omega-comed-layers.js, M.battery). -->
+      <div class="bat hide" id="bat"><div class="row"><b>ComEd battery map</b><button type="button" data-bat="twp" aria-pressed="false">Townships</button><button type="button" data-bat="sec" aria-pressed="false">Sections</button><button type="button" data-bat="big" aria-pressed="false">Over 1,000 kW</button><button type="button" data-bat="feeders" aria-pressed="false">Every feeder</button></div>
+        <div class="legend hide" id="batKey"><small id="batNote" role="status"></small></div></div></div>
     <div class="status" id="findStatus" role="status">Search the shared listing catalogue, or press Near me.</div>
     <div id="findList"></div>
   </section>
 
   <section id="viewSite" class="view hide"></section>
+  <div class="sheet hide" id="batSheet" role="dialog" aria-label="ComEd's record"></div>
 
   <section id="viewSaved" class="view hide">
     <div class="status" id="savedStatus" role="status"></div>
@@ -274,7 +292,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (map) setTimeout(function () { map.invalidateSize(); }, 50);
   }
   function show(v) {
-    ST.view = v;
+    ST.view = v; closeBat();
     ["signin", "find", "site", "saved", "account"].forEach(function (k) {
       $("view" + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle("hide", k !== v);
     });
@@ -334,6 +352,11 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     setPref("sfapp.map", mode);
     if (map) setTimeout(function () { map.invalidateSize(); }, 220);
   }
+  function setCap(on) {
+    CAP.on = on; $("capToggle").classList.toggle("on", on);
+    if (LAY && LAY.hosting) LAY.hosting(on, capNote);
+    if (NAT) NAT.show(on, natNote);
+  }
   function ensureMap() {
     if (map || !window.L) return;
     map = window.L.map("map", { zoomControl: false, attributionControl: true }).setView([41.85, -87.71], 11);
@@ -356,15 +379,97 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (LAY && LAY.hosting) LAY.hosting(CAP.on, capNote);
     if (NAT) NAT.show(CAP.on, natNote);
     map.on("moveend", function () { if (!CAP.on) return; if (LAY && LAY.refreshHosting) LAY.refreshHosting(capNote); if (NAT) NAT.refresh(natNote); });
-    $("capToggle").onclick = function () {
-      CAP.on = !CAP.on; setPref("sfapp.cap", CAP.on ? "on" : "off"); this.classList.toggle("on", CAP.on);
-      if (LAY && LAY.hosting) LAY.hosting(CAP.on, capNote);
-      if (NAT) NAT.show(CAP.on, natNote);
-    };
+    $("capToggle").onclick = function () { BAT.hid = false; setCap(!CAP.on); setPref("sfapp.cap", CAP.on ? "on" : "off"); batSay(); };
+    wireBat();
     $("baseSat").onclick = function () { BASE = "satellite"; setPref("sfapp.base", BASE); drawTiles(); };
     $("baseStreet").onclick = function () { BASE = "street"; setPref("sfapp.base", BASE); drawTiles(); };
     $("mapSize").onclick = function () { mapMode($("mapWrap").classList.contains("tall") ? "small" : "tall"); };
     $("mapHide").onclick = function () { mapMode($("mapWrap").classList.contains("hidden") ? "small" : "hidden"); };
+  }
+  /* COMED'S BATTERY MAP (2026-12-31, Tommy: "add the battery map to the phone site finder too"). The desktop's four
+     views from the same shared file, so the two cannot disagree: the colour is what a battery can do both ways, and
+     no card, pin or score reads it. A tapped shape opens ComEd's record in a sheet. Remembered on this phone. */
+  var BATV = { twp: "Townships", sec: "Sections", big: "Feeders over 1,000 kW", feeders: "Every feeder" }, BAT = { on: {}, said: {}, hid: false, mark: null };
+  function batAny() { for (var k in BATV) if (BAT.on[k]) return true; return false; }
+  function batPaint(view, n, err, cut) {
+    BAT.said[view] = !BAT.on[view] ? "" : err ? BATV[view] + ": ComEd's map did not answer (" + (err.message || err) + ")." :
+      n === -1 ? BATV[view] + ": zoom in to draw them." : n == null ? BATV[view] + ": reading ComEd's map…" :
+      BATV[view] + ": " + fmt(n) + (cut ? " drawn, and ComEd has more here. Zoom in." : ".");
+    batSay();
+  }
+  function batSay() {
+    var any = batAny(), words = [], k;
+    for (k in BATV) if (BAT.said[k]) words.push(BAT.said[k]);
+    $("batKey").classList.toggle("hide", !any);
+    /* the capacity key would name other colours for shapes that are not drawn */
+    $("legend").classList.toggle("hide", any && !CAP.on);
+    $("batNote").textContent = any ? "What a battery can do both ways, in ComEd's figures; cards size on net load capacity. " + words.join(" ") + " Tap a shape for ComEd's record." : "";
+  }
+  /* Orange is the most capacity on the Capacity shading and little of it here, so the shading steps aside while a
+     view is up and comes back with the last one. The saved choice is not touched; a person who taps it back keeps it. */
+  function batShade() {
+    if (batAny() && CAP.on && !BAT.was) { setCap(false); BAT.hid = true; }
+    else if (!batAny() && BAT.hid) { BAT.hid = false; if (!CAP.on) setCap(true); }
+    BAT.was = batAny();
+  }
+  function batSwitch(view, on) {
+    BAT.on[view] = on;
+    var b = document.querySelector('[data-bat="' + view + '"]');
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    closeBat(); batPaint(view, null); batShade();
+    LAY.battery(view, on, function (n, err, cut) { batPaint(view, n, err, cut); });
+    batSay();
+  }
+  function wireBat() {
+    if (!LAY || !LAY.battery) return;
+    $("bat").classList.remove("hide");
+    var k = "", v, sw = "";
+    LAY.BATTERY_BANDS.forEach(function (b) { sw += '<span><i style="background:' + b.color + '"></i>' + esc(b.label.replace(", 0 included", "")) + "</span>"; });
+    $("batKey").insertAdjacentHTML("afterbegin", sw);
+    for (k in BATV) (function (view) {
+      document.querySelector('[data-bat="' + view + '"]').onclick = function () {
+        batSwitch(view, !BAT.on[view]);
+        var on = []; for (v in BATV) if (BAT.on[v]) on.push(v);
+        setPref("sfapp.battery", on.join(","));
+      };
+    })(k);
+    map.on("moveend", function () { LAY.refreshBattery(batPaint); });
+    /* The shapes take no taps themselves (the listing dots' canvas lies over them): the map's own tap is looked up. */
+    map.on("click", function (e) { openBat(e.latlng.lat, e.latlng.lng); });
+  }
+  /* The views this phone had on, laid back once someone is signed in: nobody else is shown a map to wait for. */
+  function restoreBat() {
+    if (!map || !LAY || !LAY.battery || BAT.restored) return;
+    BAT.restored = true;
+    pref("sfapp.battery", "").split(",").forEach(function (v) { if (BATV.hasOwnProperty(v)) batSwitch(v, true); });
+  }
+  function closeBat() {
+    if (BAT.mark && map) { map.removeLayer(BAT.mark); BAT.mark = null; }
+    $("batSheet").classList.add("hide");
+  }
+  function openBat(lat, lon) {
+    var hits = batAny() ? LAY.batteryHit(lat, lon) : [], el = $("batSheet");
+    closeBat();
+    if (!hits.length) return;
+    function paint(at) {
+      var h = '<div class="hd"><h3><i style="background:' + LAY.batteryColor(hits[at].a.BESS_HC) + '"></i>' + esc(LAY.batteryTitle(hits[at].a)) + '</h3><button class="btn sm" type="button" data-x>Close</button></div><div class="kv">', i;
+      LAY.batteryDetails(hits[at].view, hits[at].a).forEach(function (d) { h += "<b>" + esc(d[0]) + "</b><span>" + esc(d[1]) + "</span>"; });
+      h += '</div><div class="row"><button class="btn primary" type="button" data-spot>Check this spot</button></div>';
+      if (hits.length > 1) {
+        h += '<p class="note" style="margin:12px 0 6px">' + hits.length + ' feeders overlap here:</p><div class="row">';
+        for (i = 0; i < hits.length; i++) if (i !== at) h += '<button class="btn sm" type="button" data-hit="' + i + '">' + esc(LAY.batteryTitle(hits[i].a)) + "</button>";
+        h += "</div>";
+      }
+      el.innerHTML = h; el.scrollTop = 0;
+      el.querySelector("[data-x]").onclick = closeBat;
+      el.querySelector("[data-spot]").onclick = function () { closeBat(); lookupSpot(lat, lon); };
+      Array.prototype.forEach.call(el.querySelectorAll("[data-hit]"), function (b) { b.onclick = function () { paint(+b.getAttribute("data-hit")); }; });
+    }
+    paint(0); el.classList.remove("hide");
+    BAT.mark = window.L.circleMarker([lat, lon], { radius: 7, weight: 3, color: "#fff", fillColor: "#102A3A", fillOpacity: 1, interactive: false }).addTo(map);
+    /* the tapped point is kept clear of the sheet on a tall map */
+    var over = $("map").getBoundingClientRect().top + map.latLngToContainerPoint([lat, lon]).y - (el.getBoundingClientRect().top - 24);
+    if (over > 0) map.panBy([0, over]);
   }
   function pinHtml(r, sel) {
     /* one side of the circuit at zero: amber, the kW the other side still has under its side's name (the desktop's
@@ -454,7 +559,8 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       p = pins[i]; if (seen[p[0]]) continue; seen[p[0]] = 1; DOTS.total++;
       (function (id, kw) {
         var c = window.L.circleMarker([p[1], p[2]], { renderer: DOTS.renderer, pane: "sfDots", radius: 6, weight: 1.5, color: "#0b2a3f", fillColor: dotColor(kw), fillOpacity: 0.95 });
-        c.on("click", function () { openDot(id, set); });
+        /* the tap is the listing's: it does not go on to the map and open the shape underneath */
+        c.on("click", function (e) { window.L.DomEvent.stopPropagation(e); openDot(id, set); });
         c.addTo(DOTS.layer);
       })(p[0], p[4]);
       if (!box.n) { box.n = box.s = p[1]; box.e = box.w = p[2]; }
@@ -849,29 +955,37 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     geocode(q + (/,\s*[A-Za-z]{2}\b|\b\d{5}\b|\bIllinois\b/i.test(q.replace(/^\d+\s+/, "")) ? "" : ", IL"), function (err, hit) {
       if (epoch !== ST.epoch) return;
       if (err) { status.textContent = err.message; return; }
-      var id = "site:" + hit.lat.toFixed(5) + "," + hit.lon.toFixed(5);
-      var rec = prepare({ id: id, addr: q, city: "", state: hit.state || "", zip: "", lat: hit.lat, lon: hit.lon, type: "Site lookup", subtype: "Checked address",
-        geocode: { status: "matched", source: hit.src, accuracy: hit.src === "census" ? "street-interpolated, not rooftop" : "OpenStreetMap match", matchedAddress: hit.matched },
-        owner: { name: "" }, photos: [], src: "lookup", lookedUpAt: new Date().toISOString() });
-      ST.byId[id] = rec;
-      if (map) map.setView([hit.lat, hit.lon], 15);
-      status.textContent = "Reading the circuit at " + q + "…";
-      /* ComEd's layer first, where it reaches; anywhere it gave nothing, the utility that serves the point */
-      function read(next) { resolveCircuits([rec], function () { if (epoch !== ST.epoch) return; readUtility(rec, function (got) { if (epoch !== ST.epoch) return; if (got) scoreRows([rec], next); else next(); }); }); }
-      read(function () {
+      lookupPoint(q, hit, epoch);
+    });
+  }
+  /* A point tapped on the battery map, read as a looked-up address is; every shape there is ComEd's, in Illinois. */
+  function lookupSpot(lat, lon) {
+    var at = lat.toFixed(5) + ", " + lon.toFixed(5);
+    lookupPoint("Point " + at, { lat: lat, lon: lon, state: "IL", src: "map", accuracy: "the point tapped on the map", matched: at }, ++ST.epoch);
+  }
+  function lookupPoint(q, hit, epoch) {
+    var status = $("findStatus"), id = "site:" + hit.lat.toFixed(5) + "," + hit.lon.toFixed(5);
+    var rec = prepare({ id: id, addr: q, city: "", state: hit.state || "", zip: "", lat: hit.lat, lon: hit.lon, type: "Site lookup", subtype: "Checked address",
+      geocode: { status: "matched", source: hit.src, accuracy: hit.accuracy ? hit.accuracy : hit.src === "census" ? "street-interpolated, not rooftop" : "OpenStreetMap match", matchedAddress: hit.matched },
+      owner: { name: "" }, photos: [], src: "lookup", lookedUpAt: new Date().toISOString() });
+    ST.byId[id] = rec;
+    if (map) map.setView([hit.lat, hit.lon], 15);
+    status.textContent = "Reading the circuit at " + q + "…";
+    /* ComEd's layer first, where it reaches; anywhere it gave nothing, the utility that serves the point */
+    function read(next) { resolveCircuits([rec], function () { if (epoch !== ST.epoch) return; readUtility(rec, function (got) { if (epoch !== ST.epoch) return; if (got) scoreRows([rec], next); else next(); }); }); }
+    read(function () {
+      if (epoch !== ST.epoch) return;
+      /* The looked-up site leads the list; the catalogue around it follows. */
+      var body = { orgId: ST.org, bbox: { n: hit.lat + 0.02, s: hit.lat - 0.02, e: hit.lon + 0.027, w: hit.lon - 0.027 }, page: 0 };
+      askSets(body, function (e2, d) {
         if (epoch !== ST.epoch) return;
-        /* The looked-up site leads the list; the catalogue around it follows. */
-        var body = { orgId: ST.org, bbox: { n: hit.lat + 0.02, s: hit.lat - 0.02, e: hit.lon + 0.027, w: hit.lon - 0.027 }, page: 0 };
-        askSets(body, function (e2, d) {
-          if (epoch !== ST.epoch) return;
-          var rows = (!e2 && d && d.rows ? d.rows : []).map(prepare);
-          rows.forEach(function (r) { ST.byId[r.id] = r; });
-          ST.rows = [rec].concat(rows); ST.fitPins = false;
-          renderFind();
-          status.textContent = (rec.circ.known ? fmt(rec.circ.sellable) + (loadSized(rec) ? " kW of " + netWord(rec) + "load capacity on " : " kW available on ") + rec.feederId + " at " + q : "No published circuit at " + q + (rec.utilitySays ? ". " + rec.utilitySays.replace(/\.\s*$/, "") : "")) + (rows.length ? " · " + rows.length + " listings nearby, reading their circuits…" : ".");
-          location.hash = "#/site/" + encodeURIComponent(id);
-          if (rows.length) resolveCircuits(rows, function () { if (epoch === ST.epoch) { renderFind(); status.textContent = status.textContent.replace(", reading their circuits…", "."); } });
-        });
+        var rows = (!e2 && d && d.rows ? d.rows : []).map(prepare);
+        rows.forEach(function (r) { ST.byId[r.id] = r; });
+        ST.rows = [rec].concat(rows); ST.fitPins = false;
+        renderFind();
+        status.textContent = (rec.circ.known ? fmt(rec.circ.sellable) + (loadSized(rec) ? " kW of " + netWord(rec) + "load capacity on " : " kW available on ") + rec.feederId + " at " + q : "No published circuit at " + q + (rec.utilitySays ? ". " + rec.utilitySays.replace(/\.\s*$/, "") : "")) + (rows.length ? " · " + rows.length + " listings nearby, reading their circuits…" : ".");
+        location.hash = "#/site/" + encodeURIComponent(id);
+        if (rows.length) resolveCircuits(rows, function () { if (epoch === ST.epoch) { renderFind(); status.textContent = status.textContent.replace(", reading their circuits…", "."); } });
       });
     });
   }
@@ -1258,6 +1372,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       L.attach(ST.db, ST.org, function () {});
       route();
       loadDots();
+      restoreBat();
     });
     if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sitefinder-app/sw.js", { scope: "/sitefinder-app" })["catch"](function () {}); } catch (e) {} }
   }

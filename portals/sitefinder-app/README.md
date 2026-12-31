@@ -29,6 +29,13 @@ ask every set and read as one list, and a listing outside ComEd is read from
 its own utility when it opens (`circuit`). It once asked only for the first
 set, so it showed Cook County and nothing else.
 
+**ComEd's battery map** (2026-12-31): the desktop's four views (townships,
+sections, feeders over 1,000 kW, every feeder in view) as switches under the map,
+off until asked for and remembered on the phone (`sfapp.battery`). A tapped shape
+opens ComEd's record in a sheet; *Check this spot* reads the point as a looked-up
+address is read. Capacity steps aside while a view is on (the two colour keys
+disagree) and comes back after. A tap on a listing's dot is the listing's.
+
 Nothing is copied from the desktop tool: every shared file loads from the
 root by absolute path. Holds and the cost estimator stay on the desktop.
 
