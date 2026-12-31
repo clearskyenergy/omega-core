@@ -21,6 +21,7 @@ const ROWS = [
 const IN_ROWS = [
   { id: 'crexi:900', addr: '100 Mishawaka Ave', city: 'South Bend', state: 'IN', zip: '46615', type: 'Industrial', sqft: 30000, lat: 41.68, lon: -86.25, src: 'crexi-import', listed: { forSale: true, url: 'https://www.crexi.com/properties/900/test', askPrice: 900000 }, geocode: { status: 'matched', accuracy: 'parcel' }, photos: [] }
 ];
+const POINTS = [];   /* the points asked of a utility: address lookups outside ComEd */
 const SETS = [{ key: 'in', label: 'Indiana', network: 'PJM', count: 1 }];
 /* A listing on ComEd's H321 as the scheduled worker lays it (circuit-attribution.js, ladder 4): what ComEd publishes
    on each side (2026-12-23) and, since 2026-12-29 ("Use net load"), the battery sized on the load side: its 2,810 kW
@@ -86,7 +87,10 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
         if (local && fs.existsSync(local)) { await route.fulfill({ body: fs.readFileSync(local), contentType: local.endsWith('.css') ? 'text/css' : 'application/javascript' }); return; }
         await route.continue(); return;
       }
-      if (url.hostname === 'geocoding.geo.census.gov') { await route.fulfill({ json: { result: { addressMatches: [{ coordinates: { x: -87.62, y: 41.81 }, matchedAddress: '4643 S MICHIGAN AVE, CHICAGO, IL, 60653' }] } } }); return; }
+      if (url.hostname === 'geocoding.geo.census.gov') { const typed = url.searchParams.get('address') || '';
+        if (/Wilmington/.test(typed)) { assert.doesNotMatch(typed, /, IL$/, 'Illinois is never added to an address that names its state'); await route.fulfill({ json: { result: { addressMatches: [{ coordinates: { x: -75.5466, y: 39.7459 }, matchedAddress: '800 N FRENCH ST, WILMINGTON, DE, 19801' }] } } }); return; }
+        if (/Pittsburgh/.test(typed)) { await route.fulfill({ json: { result: { addressMatches: [{ coordinates: { x: -79.99, y: 40.44 }, matchedAddress: '414 GRANT ST, PITTSBURGH, PA, 15219' }] } } }); return; }
+        await route.fulfill({ json: { result: { addressMatches: [{ coordinates: { x: -87.62, y: 41.81 }, matchedAddress: '4643 S MICHIGAN AVE, CHICAGO, IL, 60653' }] } } }); return; }
       if (url.hostname !== 'app.test') { await route.fulfill({ status: 200, body: '', contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript' }); return; }
       if (url.pathname === '/api/site-catalog') {
         const b = route.request().postDataJSON(); assert.equal(b.orgId, 'chileasing.com', 'the workspace is the email domain');
@@ -94,6 +98,14 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
         assert.ok(b.set === undefined || b.set === 'in', 'a set is named by its key, the first catalogue by none');
         const held = b.set === 'in' ? IN_ROWS : ROWS;
         if (b.action === 'pins') { await route.fulfill({ json: { version: 'v', total: held.length, set: b.set || '', sets: SETS, pins: held.map(r => [r.id, r.lat, r.lon, 0, r.nameplate != null ? r.nameplate - (r.queue || 0) : null, 0, 0, 0, 1, 0]) } }); return; }
+        /* a looked-up address outside ComEd: asked by its point, never as a listing */
+        if (b.action === 'circuit' && b.id === undefined) {
+          POINTS.push([b.lat, b.lng]); assert.equal(b.set, undefined);
+          if (b.lat === 39.7459) { await route.fulfill({ json: { stored: false, answer: { coverage: 'read', note: '' }, fields: { feederId: 'delmarva:DE0722', sub: 'Christiana', nameplate: 5205, queue: 0,
+            published: { FEEDER: 'DE0722', SS_N: 'Christiana', PV_HC_kW: 6355, EV_HC_kW: 5205 }, utility: { attempted: true, name: 'Delmarva Power' },
+            circuit: { attempted: true, national: true, coverage: 'read', utility: 'Delmarva Power', utilityKey: 'delmarva', sized: 'load', status: 'attributed', id: 'DE0722', addressResolved: true, verify: [], gen: { kw: 6355, leftKw: 6355, queuedKw: 0, queue: 'subtract' } } } } }); return; }
+          await route.fulfill({ json: { stored: false, answer: { coverage: 'no-public-map', note: 'Duquesne Light publishes no hosting capacity map.' }, fields: null } }); return;
+        }
         if (b.action === 'circuit') {
           assert.equal(b.set, 'in'); assert.equal(b.id, 'crexi:900', 'the listing outside ComEd is asked of its own utility by its id, in its set');
           /* the fields as the server lays them for Indiana Michigan Power (listing-circuit.js applyTo, on a reading of 900 kW
@@ -266,6 +278,20 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     await page.locator('#viewSite .back').click();
     assert.match(await page.locator('#findList .site').first().innerText(), /4643 s Michigan Ave Chicago il[\s\S]*Looking at now/, 'the looked-up site leads the list');
     assert.equal(await page.locator('#findList .site').count(), 4, 'the listings around it follow');
+    assert.equal(POINTS.length, 0, 'a circuit ComEd\'s layer gave is not asked for twice');
+    /* THE REST OF PJM (2026-12-31): the same box, an address in another utility's territory */
+    await page.evaluate(() => { window.OmegaComEdLayers.feederNear = () => null; });
+    await page.locator('#q').fill('800 N French St, Wilmington, DE'); await page.locator('#go').click();
+    await until(page, () => /^#\/site\/site%3A39\./.test(location.hash) && /5,205/.test(document.getElementById('viewSite').innerText), 'the Delaware lookup');
+    assert.match(await page.locator('#viewSite').innerText(), /DE[\s\S]*5,205 kW of load capacity on delmarva:DE0722/);
+    assert.deepEqual(POINTS, [[39.7459, -75.5466]], 'its own utility was asked once, by the point');
+    await page.locator('#viewSite .back').click();
+    /* and one whose utility publishes no map says whose wire it is, never just "nothing" */
+    await page.locator('#q').fill('414 Grant St, Pittsburgh, PA'); await page.locator('#go').click();
+    await until(page, () => /^#\/site\/site%3A40\./.test(location.hash) && !!document.getElementById('utilitySays'), 'the Pittsburgh lookup');
+    assert.match(await page.locator('#utilitySays').innerText(), /Duquesne Light publishes no hosting capacity map/);
+    assert.equal(POINTS.length, 2);
+    await page.locator('#viewSite .back').click();
     /* COMED'S BATTERY IS SIZED ON ITS NET LOAD CAPACITY (2026-12-29, "Use net load"; of ComEd's H321, no net generation
        capacity beside 2,810 kW of net load capacity). The pill read "No capacity" in red, then (2026-12-23)
        "No generation · 2,810 kW load" in amber with no battery sized. It is the battery's figure now, and the site
