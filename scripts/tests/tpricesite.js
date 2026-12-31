@@ -669,8 +669,10 @@ ok('a programmatic pan does not re-run the viewport search', function () {
   /* "Search as I move" is on by default. Following a card to its pin would
      otherwise rebuild the list under the rep and quite possibly drop the
      card they just clicked — the list is viewport-filtered. */
-  var me = html.slice(html.indexOf('map.on("moveend"'));
-  me = me.slice(0, 700);
+  /* The handler that searches, not the first on the page: the map has other moveend listeners. */
+  var me = html.split('map.on("moveend"').slice(1).map(function (x) { return x.slice(0, 900); })
+    .filter(function (x) { return x.indexOf('run(false)') >= 0; })[0];
+  assert(me, 'no moveend handler runs the viewport search');
   assert(/if \(_panningToSite\) \{ _panningToSite = false; return; \}/.test(me),
     'a tool-driven pan is treated as the rep moving the map');
   var pt = html.slice(html.indexOf('function panToSite'));

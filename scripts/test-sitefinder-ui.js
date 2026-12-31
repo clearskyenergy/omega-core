@@ -258,7 +258,7 @@ const standins = [
       if (url.pathname === '/clearsky-sitefinder.html') {
         body = body.toString().replace('  connect();', '').replace('  setTimeout(function () { run(true); }, 200);', '')
           .replace(/\}\)\(\);\s*<\/script>\s*<script src="\/omega-grid-atlas-client.js">/,
-            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView,map:map};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
+            'window.__siteTest={ST:ST,ingest:ingest,render:render,showViability:showViability,syncSavedView:syncSavedView,map:map,select:select};})();\n</script>\n<script src="/omega-grid-atlas-client.js">');
       }
       await route.fulfill({ body, contentType: file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'application/javascript' : file.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
     };
@@ -1204,6 +1204,36 @@ const standins = [
       assert.ok(TRK.calls.every(c=>c.status===200),'every call to the door was answered: '+JSON.stringify(TRK.calls.filter(c=>c.status!==200).map(c=>[c.action,c.status])));
       assert.deepEqual(dialogs2,[],'no browser dialog is ever used'); assert.deepEqual(errors2,[]);
       await study.close(); TRK.page=null; await page2.close();
+    }
+    /* THE MAP DOES NOT JUMP (2026-12-31): a trackpad flick is a level or a few, never five states; a site far
+       away is a trip that can be followed; a drag or a wheel during the trip is the person's, and wins. */
+    {
+      const page3=await browser.newPage({viewport:{width:1440,height:900}}), errors3=[];
+      page3.on('pageerror',e=>errors3.push(e.message));
+      await page3.addInitScript(()=>{ window._currentUser={uid:'test-only',email:'test@example.com',getIdToken:()=>Promise.resolve('fixture-token')};
+        window.firebase={auth:()=>({currentUser:window._currentUser})}; localStorage.setItem('cs.repName','Test Rep'); });
+      await page3.route('**/*',serve);
+      await page3.goto('http://sitefinder.test/clearsky-sitefinder.html',{waitUntil:'domcontentloaded'});
+      await page3.waitForFunction(()=>window.__siteTest);
+      const mb=await page3.locator('#map').boundingBox(), mx=mb.x+mb.width*0.6, my=mb.y+mb.height*0.4;
+      const zoom=()=>page3.evaluate(()=>window.__siteTest.map.getZoom());
+      const home=async()=>{ await page3.evaluate(()=>{document.getElementById('fFollow').checked=false;window.__siteTest.map.setView([41.85,-87.71],14,{animate:false});}); await page3.waitForTimeout(400); await page3.mouse.move(mx,my); };
+      const flick=async(sign,peak)=>{ for(let i=0;i<50;i++){ await page3.mouse.wheel(0,sign*Math.max(1,peak*Math.exp(-i/14))); await page3.waitForTimeout(14); } await page3.waitForTimeout(450); };
+      await home(); await flick(-1,14); assert.equal(await zoom(),15,'a gentle flick is one level');
+      await home(); await flick(1,40); const far=await zoom(); assert.ok(far<=13&&far>=10,'a hard flick is a few levels, not nine: '+far);
+      await home(); await page3.mouse.wheel(0,-120); await page3.waitForTimeout(450); assert.equal(await zoom(),15,'a click of a mouse wheel is one level');
+      /* a card forty miles away */
+      const away=Object.assign({},rows[0],{id:'fixture-far',addr:'900 Far Rd',lat:42.44,lon:-87.75});
+      const start=async()=>{ await home(); await page3.evaluate(r=>{ const T=window.__siteTest; T.ingest([r]); T.render(); const m=T.map; window.__trip=[];
+          m.off('move',window.__seen); window.__seen=()=>window.__trip.push(m.getCenter().lat); m.on('move',window.__seen); T.select(r.id); },away); };
+      await start(); await page3.waitForTimeout(2200);
+      const trip=await page3.evaluate(()=>({steps:window.__trip.length,lat:window.__siteTest.map.getCenter().lat,z:window.__siteTest.map.getZoom()}));
+      assert.ok(trip.steps>=10,'the map travels there, it does not cut: '+trip.steps+' steps'); assert.ok(Math.abs(trip.lat-42.44)<0.001,'and arrives: '+trip.lat); assert.equal(trip.z,16);
+      await start(); await page3.waitForTimeout(400); await page3.mouse.move(mx,my); await page3.mouse.down(); await page3.mouse.move(mx-80,my,{steps:4}); await page3.mouse.up(); await page3.waitForTimeout(2000);
+      const taken=await page3.evaluate(()=>({lat:window.__siteTest.map.getCenter().lat,z:window.__siteTest.map.getZoom()}));
+      assert.ok(Math.abs(taken.lat-42.44)>0.01,'a drag stops the trip'); assert.equal(taken.z,Math.round(taken.z),'on a whole zoom level');
+      await page3.mouse.wheel(0,-120); await page3.waitForTimeout(500); assert.equal(await zoom(),taken.z+1,'and the wheel still works after it');
+      assert.deepEqual(errors3,[]); await page3.close();
     }
     assert.deepEqual(errors, []);
     console.log('Site Finder browser workflow passed: score/hosting filters, saved visibility, sizing/hold consistency, unknown feeder, mobile layout, catalogue coverage and area-centre pins, listing pins as rated bubbles that open their card in place, listings in an area search with the map key off, territory tags and filter, export reach columns, property facts, host lease proposal, and the battery study through its three gates to an approved site on the board.');

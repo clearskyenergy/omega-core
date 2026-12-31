@@ -2553,7 +2553,63 @@
   /* Top-right: the rail floats over the top-left corner now that the map is
      the background, and the default control sat underneath it. */
   function L2() {
-    return window.L.map("map", { zoomControl: false, preferCanvas: true });
+    return window.L.map("map", { zoomControl: false, preferCanvas: true, scrollWheelZoom: false });
+  }
+  /* THE WHEEL, ONE LEVEL AT A TIME (Thomas, 2026-12-31: "from time to time it jumps so
+     fast"). Leaflet's own wheel zoom rounds every 40 ms of scrolling UP to a whole level,
+     so one two-finger flick on a trackpad, momentum included, went from a neighbourhood
+     to five states (14 to 5, measured) and a gentle one went five levels. Here the
+     distance scrolled is added up and a level is WHEEL_STEP of it; a level that comes due
+     while the last is still drawing is held, never stacked, so nothing keeps zooming
+     after the fingers stop. A pinch arrives as a wheel with ctrlKey and doubles the scale
+     every 69; a click of a mouse wheel is one level, as before. */
+  var WHEEL_STEP = 150, PINCH_STEP = 69, WHEEL_IDLE = 200;
+  var wheel = { sum: 0, at: 0, busy: false };
+  map.on("zoomstart", function () { wheel.busy = true; });
+  map.on("zoomend", function () { wheel.busy = false; });
+  map.getContainer().addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var now = Date.now(), fresh = now - wheel.at > WHEEL_IDLE, d = e.deltaY;
+    wheel.at = now;
+    if (!d) return;
+    if (fresh || (d > 0) !== (wheel.sum > 0)) wheel.sum = 0;
+    if (e.deltaMode || (!e.ctrlKey && ((fresh && Math.abs(d) >= 100) || d % 4.000244140625 === 0)))
+      d = d > 0 ? WHEEL_STEP : -WHEEL_STEP;   /* a mouse wheel's click (the odd number is a Mac's) */
+    else if (e.ctrlKey) d = d * WHEEL_STEP / PINCH_STEP;
+    wheel.sum = Math.max(-WHEEL_STEP, Math.min(WHEEL_STEP, wheel.sum + d));
+    if (wheel.busy || Math.abs(wheel.sum) < WHEEL_STEP) return;
+    var z = Math.round(map.getZoom()) + (wheel.sum > 0 ? -1 : 1);
+    wheel.sum = 0;
+    z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z));
+    if (z !== map.getZoom()) { mapTaken(); map.setZoomAround(map.mouseEventToContainerPoint(e), z); }
+  }, { passive: false });
+  /* The person moved the map: a move the tool still had coming is dropped, and the next
+     moveend is theirs. */
+  function mapTaken() {
+    _panningToSite = false;
+    if (listingPins) listingPins.fit = null;
+  }
+  map.on("dragstart", mapTaken);
+  /* A press on the map stops a trip where it is, between two zoom levels and without
+     Leaflet's own zoomend: settle on the nearest level, so the tiles are sharp. */
+  var gliding = false;
+  map.on("moveend", function () { gliding = false; });
+  map.getContainer().addEventListener("mouseup", function () {
+    if (!gliding) return;
+    gliding = false;
+    setTimeout(function () { mapTaken(); map.setZoom(Math.round(map.getZoom())); }, 0);
+  });
+  /* A move the tool makes is a trip that can be followed: longer for a longer way, never
+     over a second and a half. A map with no size (another view is open) and a person who
+     asked for less motion get the place at once. Returns how long it takes, in ms. */
+  function glideTo(ll, z) {
+    var size = map.getSize(), still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || !size.x || !size.y) { map.setView(ll, z, { animate: false }); return 0; }
+    var screens = map.project(ll, map.getZoom()).distanceTo(map.project(map.getCenter(), map.getZoom())) / Math.max(size.x, size.y);
+    var secs = Math.min(1.5, 0.7 + 0.2 * Math.log(1 + screens) / Math.LN2);
+    map.flyTo(ll, z, { duration: secs });
+    gliding = true; wheel.busy = false;   /* the wheel takes over from a trip, it does not wait for it */
+    return secs * 1000;
   }
   window.L.control.zoom({ position: "topright" }).addTo(map);
   /* CARTO's raster basemaps now require an API key. Without one every tile
@@ -2811,7 +2867,9 @@
     var la = pins.map(function (p) { return p[1]; }).sort(function (a, b) { return a - b; });
     var lo = pins.map(function (p) { return p[2]; }).sort(function (a, b) { return a - b; });
     var cut = Math.floor(pins.length * 0.02), top = pins.length - 1 - cut;
-    map.fitBounds([[la[cut], lo[cut]], [la[top], lo[top]]], { padding: [30, 30], maxZoom: 13 });
+    var box = window.L.latLngBounds([[la[cut], lo[cut]], [la[top], lo[top]]]);
+    var z = Math.min(13, map.getBoundsZoom(box, false, window.L.point(60, 60)));
+    glideTo(map.unproject(map.project(box.getSouthWest(), z).add(map.project(box.getNorthEast(), z)).divideBy(2), z), z);
   }
   /* The move a picker asked for, made once every set it names has answered (or failed). */
   function tryFitListingPins() {
@@ -6645,7 +6703,7 @@
 
   /* Set while the tool is moving the map itself, so moveend can tell a
      programmatic pan from a human one. */
-  var _panningToSite = false;
+  var _panningToSite = false, _panTimer = null;
 
   /* ── CLICK A CARD, GO THERE ───────────────────────────────────────────
      Selecting a card highlighted its pin and left the map wherever it was,
@@ -6664,10 +6722,11 @@
       var z = map.getZoom();
       if (map.getBounds().pad(-0.18).contains(ll) && z >= 14) return;
       _panningToSite = true;
-      map.setView(ll, Math.max(z, 16), { animate: true });
+      clearTimeout(_panTimer);
+      var ms = glideTo(ll, Math.max(Math.round(z), 16));
       /* If the move never fires — already there, or animation suppressed —
          the flag must not survive to swallow the rep's next real pan. */
-      setTimeout(function () { _panningToSite = false; }, 1200);
+      _panTimer = setTimeout(function () { _panningToSite = false; }, ms + 1000);
     } catch (e) { _panningToSite = false; }
   }
 
