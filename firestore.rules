@@ -572,6 +572,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Client portals (Mission Control, 2026-12-31): one client's agreement,
+    // invoice, answers and files, the link keys as sha256. Admin SDK only,
+    // through /api/client-portal: the client reads it through the key-checked
+    // door, ClearSky staff through their projection.
+    match /client_portals/{portalId} {
+      allow read, write: if false;
+    }
+
     // Hosting-capacity cache (api/hosting-capacity.js): a utility's published
     // figures per ~11 m cell, the territory answer and resolved service
     // names. Admin SDK only; a browser that could write it could put a

@@ -99,6 +99,7 @@ omega_orgs/{orgId}.whiteLabel         # what the PLATFORM is called here
 omega_orgs/{orgId}/storefront/config  # published products + copy + cost basis
 omega_orgs/{orgId}/storefront/counters# the durable daily order limit
 intake_links/{il_…}                   # a shareable OSA site-intake link (Admin SDK only; docs/AGENT-CONNECTOR.md §4)
+client_portals/{cp-…}                 # one ClearSky client's onboarding (Admin SDK only; docs/CLIENT-PORTAL.md)
 embed_keys/{omega_pk_…}               # a publishable key = ONE installation
 embed_configs/{id}                    # a designer's published quote, snapshot
 orders/{id}                           # tenant sells, ClearSky fulfils
@@ -3511,6 +3512,25 @@ and address is read from the Mac, and the tests' are invented
   form's meter column is the BTM / FOM mark until one is saved here, its
   status words join the ladder, and terms, studies and agreements work on a
   form's site as on a starred one (id `intake-<site ID>`).
+
+## Client portal (2026-12-31)
+
+**One private page a ClearSky client**: Welcome → Agreement → Payment →
+Details → Files → progress (`client.html`, `/client?id=&key=`; staff side is
+*Client onboarding* on Mission Control's Clients screen, never a 26th rail
+item). `api/_lib/client-portal.js` is the ONE rule (pure), `api/client-portal.js`
+the one door, `client_portals/{cp-…}` Admin SDK only. ClearSky staff only
+(`caller.staff`): the money goes to ClearSky's own Stripe, so no tenant has a
+door. The link key is the credential (sha256 stored, never given to Stripe);
+the agreement's words, client and invoice are sealed under one fingerprint and
+never change once the client signs; paid is only what Stripe says read back
+(`judgeSession`), or a payment recorded by hand with a note; the webhook knows
+a portal by metadata `omegaClient`, never `orgId`. No card, bank or social
+security number is taken; files are judged by their bytes and never deleted;
+progress is counted stages, never a percentage. Whose move it is is
+`standing()`, which Home's needs list reads. The agreement outline is headings
+and blanks: core supplies no legal wording. `scripts/test-client-portal.js`,
+`scripts/render-client-portal.js`; `docs/CLIENT-PORTAL.md`.
 
 ## Silmarillion 2.0 — joint development
 
