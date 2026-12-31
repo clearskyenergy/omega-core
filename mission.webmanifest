@@ -3,7 +3,7 @@
   "name": "JARVIS // Mission Control",
   "short_name": "JARVIS",
   "description": "ClearSky OMEGA mission control: the command center, tasks, outbox, calendar, clients and the twin, on your phone.",
-  "start_url": "/mission?view=command",
+  "start_url": "/mission?view=home",
   "scope": "/mission",
   "display": "standalone",
   "orientation": "any",

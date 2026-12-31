@@ -52,6 +52,10 @@
    expanded out of a scrolling column still filling the window
    (Thomas, 2026-12-23, of that screen: the timeline, Connections and
    Messages ran on under the Ask bar and their words through each other).
+   And HOME, the front screen: the greeting and what the desks logged, the
+   cards only Thomas can act on (one button each, each landing where it says),
+   an operations card per screen, the desks' map, a new log entry said once,
+   and with the Mac off a reason on each card and no zero.
    Not on the npm test chain: needs Chromium.
    ═══════════════════════════════════════════════════════════════════════════ */
 'use strict';
@@ -60,10 +64,10 @@ var ROOT = path.join(__dirname, '..');
 var PW = process.env.PLAYWRIGHT || (function () { try { return require.resolve('playwright'); } catch (e) { return '/opt/node22/lib/node_modules/playwright'; } })();
 var chromium; try { chromium = require(PW).chromium; } catch (e) { console.log('render-mission-sales: Playwright not found (' + PW + '); skipped'); process.exit(0); }
 var shotsAt = (function () { var i = process.argv.indexOf('--shots'); return i >= 0 ? (process.argv[i + 1] || os.tmpdir()) : null; })();
-/* --only screens|road|older|command runs ONE pass while a screen is being worked on. The last line then says so:
+/* --only screens|road|older|command|home runs ONE pass while a screen is being worked on. The last line then says so:
    a partial run is never the check. */
 var ONLY = (function () { var i = process.argv.indexOf('--only'); return i >= 0 ? String(process.argv[i + 1] || '') : ''; })();
-if (ONLY && ['screens', 'road', 'older', 'command'].indexOf(ONLY) < 0) { console.error('--only takes screens, road, older or command'); process.exit(2); }
+if (ONLY && ['screens', 'road', 'older', 'command', 'home'].indexOf(ONLY) < 0) { console.error('--only takes screens, road, older, command or home'); process.exit(2); }
 function runs(k) { return !ONLY || ONLY === k; }
 /* To a screen from the rail, as a person goes: open its group if it is folded, then click it. The rail folds a
    group by itself when its open groups would run past its foot, so a screen's row is not always drawn. */
@@ -1513,7 +1517,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       var rs = await rPage.evaluate(SPILLS, '.view.on'), rc2 = await rPage.evaluate(TEXT_COLLISIONS, '.view.on'), rw = await rPage.evaluate(function () { return document.documentElement.scrollWidth - window.innerWidth; });
       if (rs.length || rc2.length || rw > 1) rBad[rViews[ri]] = { spills: rs, collisions: rc2, wide: rw };
     }
-    ok(rViews.length === 24 && !Object.keys(rBad).length, rTag + ': all 24 screens: no text out of its box, none on other text, nothing sideways', rBad);
+    ok(rViews.length === 25 && !Object.keys(rBad).length, rTag + ': all 25 screens: no text out of its box, none on other text, nothing sideways', rBad);
     if (shotsAt) { await rView('workspace', 900); await rPage.screenshot({ path: path.join(shotsAt, 'mission-workspace-' + rv.name + '.png') }); await rView('money', 900); await rPage.screenshot({ path: path.join(shotsAt, 'mission-money-' + rv.name + '.png') }); }
     /* The road map is changed from the Workspace, one change a call, and the Mac's own sentence comes back (a
        refusal too). Last in the pass, because every screen above was measured on the road map as it stood. */
@@ -1673,7 +1677,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
         screens: nav.querySelectorAll('.navItem').length, holds: nav.scrollHeight, shows: nav.clientHeight,
         outside: [].filter.call(nav.querySelectorAll('.navItem, .navHead'), function (e) { if (!shown(e)) return false; var q = e.getBoundingClientRect(); return q.bottom > nb.bottom + 1 || q.right > nb.right + 1; }).length };
     });
-    ok(rail.screens === 24 && rail.groups.map(function (g) { return g.key; }).join() === 'today,business,agents,products,system', tag + ': the rail holds its 24 screens in five groups', rail.groups);
+    ok(rail.screens === 25 && rail.groups.map(function (g) { return g.key; }).join() === 'today,business,agents,products,system', tag + ': the rail holds its 25 screens in five groups', rail.groups);
     ok(rail.groups.every(function (g) { return g.sum === g.want && (g.shut ? g.items === 0 : g.items === g.all); }), tag + ': an open group shows its screens, a folded one none, and each heading counts what its screens count', rail.groups);
     if (cc.h >= 830) ok(rail.outside === 0 && rail.holds <= rail.shows + 1 && rail.groups.filter(function (g) { return !g.shut; }).map(function (g) { return g.key; }).join() === 'today,business', tag + ': with the day and the business open, as a first visit has them, the whole rail is on screen with nothing cut off', rail);
     /* a window too short for the day and the business together: a group folds when the page opens, by the rule a
@@ -1731,6 +1735,99 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(!(await cPage.evaluate(function () { return document.querySelector('.panel[data-widget="sales"]').classList.contains('zoom'); })), tag + ': Escape puts it back');
     ok(!cErrors.length, tag + ': no uncaught page error', cErrors);
     await cPage.close();
+  }
+  /* ── HOME: the front screen ───────────────────────────────────────────────────────────────────────────────
+     Thomas, 2026-12-31, of a consulting firm's own system on video: "can you make Jarvis functions like this?".
+     What the desks did, what only he can do with one button each, a card for each part of the business, and the
+     desks as a map. Judged: every figure is the one its own screen's source holds, a click lands where the button
+     says, a new entry in the log is said once, and with the Mac off each card says so and draws no zero. */
+  for (var hv of runs('home') ? [{ name: 'laptop', w: 1440, h: 830 }, { name: 'phone', w: 390, h: 844 }, { name: 'laptop, silver', w: 1366, h: 700, mode: 'silver' }, { name: 'laptop, Mac off', w: 1440, h: 830, off: true }] : []) {
+    reset(); landReset();
+    var hB = { exec: execFresh(), studies: [], running: [], asked: [], tenSites: {}, tenAsked: [] }, hTag = 'home, ' + hv.name, hErrors = [];
+    var hR = ROAD.state({ tenant: { key: 'one', name: 'Ten Co', short: 'Ten', domain: 'ten.example' } }); hR.signed = function () { return 2; };
+    var hTwin = roadTwin(); hTwin.ingest = { at: new Date().toISOString(), fetched: 14, written: 3, meetings: 1 }; hTwin.todos[1].status = 'blocked';
+    hTwin.schedule = [{ when: '11:00 PM', title: 'Stand-in review call', startsAt: new Date(Date.now() + 3600000).toISOString(), others: 2 }];
+    var hPage = await browser.newPage({ viewport: { width: hv.w, height: hv.h }, deviceScaleFactor: shotsAt ? 2 : 1 });
+    await hPage.clock.install();
+    await hPage.addInitScript(function (m) { try { localStorage.setItem('jarvisNavShut', '[]'); if (m) localStorage.setItem('jarvisMode', m); window.__opened = []; window.open = function (u) { window.__opened.push(u); return null; }; } catch (e) { /* no storage */ } }, hv.mode || '');
+    hPage.on('pageerror', function (e) { hErrors.push(String(e.stack || e.message).split('\n').slice(0, 4).join(' | ')); });
+    hPage.on('console', function (m) { if (m.type() === 'error' && /^home/.test(m.text())) hErrors.push(m.text()); });
+    await hPage.route('**/*', (function (hv, hB, hR, hTwin) { return function (route) {
+      var u = route.request().url(), cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type,authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+      function json(code, obj) { return route.fulfill({ status: code, contentType: 'application/json', headers: cors, body: JSON.stringify(obj) }); }
+      if (u.indexOf(base) === 0) return route.continue();
+      if (/127\.0\.0\.1:8795\//.test(u)) {
+        if (hv.off) return route.abort();
+        if (/\/health/.test(u)) return json(200, { ok: true });
+        if (/\/office\/queue/.test(u)) return json(200, { ok: true, waiting: [{ job: 'land', task: 'Work one more county', at: new Date().toISOString() }], recent: [{ job: 'devco', task: 'Study 9 Filed St', status: 'running', startedAt: new Date().toISOString() }] });
+        if (/\/messages(\?|$)/.test(u)) return json(200, { ok: true, threads: [{ handle: '+15555550100', title: 'Pat Standin', last: 'Can we move the review to Thursday afternoon?', at: Math.floor(Date.now() / 1000) - 600, unread: 1 }, { handle: 'me', title: 'Jarvis', jarvis: true, last: 'hello', at: Math.floor(Date.now() / 1000), unread: 0 }] });
+        return ROAD.stub(route, u, hR) || (/\/(office\/exec|land\/|devco\/)/.test(u) ? brainStub(route, u, hB) : json(404, { ok: false, error: 'not found' }));
+      }
+      if (/gstatic\.com\/firebasejs\/.*firebase-app\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_APP });
+      if (/gstatic\.com\/firebasejs\/.*firebase-auth\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_AUTH });
+      if (/gstatic\.com\/firebasejs\/.*firebase-firestore\.js/.test(u)) return route.fulfill({ status: 200, contentType: 'text/javascript', body: STUB_FS });
+      if (/cloudfunctions\.net\/twinChat/.test(u)) return route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: cors }) : json(200, /\/business/.test(u) ? CLIENT_BOOK : hTwin);
+      return route.abort();
+    }; })(hv, hB, hR, hTwin));
+    console.log('\n' + hTag);
+    var hText = function (sel) { return hPage.evaluate(function (q) { var n = document.querySelector(q); return n ? n.innerText.replace(/\s+/g, ' ').trim() : ''; }, sel); };
+    var hBack = async function () { await hPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="home"]').click(); }); await hPage.waitForTimeout(250); };
+    var hOn = function () { return hPage.evaluate(function () { return document.querySelector('.view.on').dataset.view; }); };
+    /* no ?view= and nothing remembered: the page opens here */
+    await hPage.goto(base + '/mission.html', { waitUntil: 'load' });
+    await hPage.waitForFunction(function (off) { var h = document.getElementById('home'); return h && h.classList.contains('on') && /need/.test(document.getElementById('hmSum').textContent) && document.querySelector('#hmOps .hmCard[data-card="sales"] .hmBars') && (off || (/4,000|7,000/.test(document.getElementById('hmKpis').textContent) && /Ten/.test(document.getElementById('hmKpis').textContent) && /parcels in the book/.test(document.getElementById('hmOps').textContent))); }, !!hv.off, { timeout: 20000 }).catch(function () {});
+    await hPage.waitForTimeout(400);
+    ok(await hOn() === 'home', hTag + ': the page opens on Home');
+    var hi = await hText('#hmHi'), sum = await hText('#hmSum'), kp = await hText('#hmKpis'), nd = await hText('#hmNeeds'), op = await hText('#hmOps'), chip = await hText('#hmChip');
+    ok(/^Good (morning|afternoon|evening), Tom\.$/.test(hi), hTag + ': it greets by the time of day and the signed-in name', hi);
+    ok(/reported 1 run/.test(sum) && / need(s)? you/.test(sum), hTag + ': the sentence counts what the desks logged today and what needs him', sum);
+    if (shotsAt) {
+      await hPage.screenshot({ path: path.join(shotsAt, 'mission-home-' + hv.name.replace(/[^a-z]+/gi, '-') + '.png') });
+      if (hv.w > 1100) for (var yy of [640, 1400, 2100]) { await hPage.evaluate(function (y) { document.getElementById('hmBody').scrollTop = y; }, yy); await hPage.waitForTimeout(150); await hPage.screenshot({ path: path.join(shotsAt, 'mission-home-' + hv.name.replace(/[^a-z]+/gi, '-') + '-' + yy + '.png') }); }
+      else await hPage.screenshot({ path: path.join(shotsAt, 'mission-home-phone-full.png'), fullPage: true });
+      await hPage.evaluate(function () { document.getElementById('hmBody').scrollTop = 0; });
+    }
+    if (hv.off) {
+      ok(/Mac that runs the desks is not answering/.test(chip) && /JARVIS on the Mac is offline/.test(await hText('#hmOrbName')), hTag + ': the chip and the orb say the Mac is not answering', chip);
+      ok(/Committed income — The Mac is not answering/.test(kp) && !/\$0/.test(kp), hTag + ': money is a dash with the reason, never a zero', kp);
+      ok(/Not read just now: .*the money book.*the runner on the Mac/.test(nd) && /in what could be read/.test(sum), hTag + ': what was not read is named under the list', nd.slice(-240));
+      ok((await hText('.hmCard[data-card="land"]')).indexOf('The Mac is not answering') >= 0 && (await hText('.hmCard[data-card="messages"]')).indexOf('Texts are read on the Mac') >= 0 && /— unread texts/.test(op), hTag + ': the Landman and Messages cards say so too', op.slice(0, 300));
+    } else {
+      ok(/8 of 13 desks on autopilot · Dev Co working now/.test(chip), hTag + ': the chip is the runner\u2019s own word: what is switched on and who is working', chip);
+      ok(/\$7,000/.test(kp) && /\$2,500 more projected, not counted/.test(kp) && /2 of 6/.test(kp) && /62 days left/.test(kp), hTag + ': committed income leaves out what is only projected; the goal is the Mac\u2019s count', kp);
+      ok(await hPage.locator('#hmKpis .hmKpi').count() === 4 && /Agent work/.test(kp) && /Time to answer a demo/.test(kp), hTag + ': four figures, each with what it is', kp);
+      ok(/things only you can do/.test(nd) && await hPage.locator('#hmNeeds .hmAsk').count() === 3, hTag + ': three cards, the rest one press away', nd.slice(0, 300));
+      await hPage.click('#hmNeeds .hmLink'); nd = await hText('#hmNeeds'); var asks = await hPage.locator('#hmNeeds .hmAsk').count();
+      ok(/Approve Pendingco Solar/.test(nd) && /Answer Jane Doe/.test(nd) && /credit of one month for Acme Solar/.test(nd) && /Cedar Compute funding/.test(nd) && /Card was due 12 Dec/.test(nd) && /Birch Industrial Partners: confirm the portal/.test(nd) && /Sales has a plan for this week/.test(nd), hTag + ': the signup, the request, the approval, the draft with no address, the bill, the blocked task and the plan are all there', nd);
+      ok(!/Quarterly newsletter/.test(nd) && !/waiting to be analysed/.test(nd), hTag + ': what is off the road map, and what is not his to do, is not', nd);
+      ok(new RegExp('Review ' + asks + ' items').test(await hText('#hmReview')), hTag + ': the button counts the same cards', { asks: asks });
+      ok(await hPage.evaluate(function () { return [].every.call(document.querySelectorAll('#hmNeeds .hmAsk'), function (c) { return c.querySelectorAll('button').length === 1; }); }), hTag + ': one button a card');
+      await hPage.locator('#hmNeeds .hmAsk', { hasText: 'credit of one month' }).locator('button').click();
+      await hPage.locator('#hmNeeds .hmAsk', { hasText: 'Approve Pendingco' }).locator('button').click();
+      var op2 = await hPage.evaluate(function () { return window.__opened; });
+      ok(op2.length === 2 && /mail\.google\.com.*BILLING-20261006-1/.test(op2[0]) && /pendingco\.example/.test(op2[1]), hTag + ': an approval opens the desk\u2019s own email, a signup its own page', op2);
+      await hPage.locator('#hmNeeds .hmAsk', { hasText: 'Card was due' }).locator('button').click(); ok(await hOn() === 'money', hTag + ': the bill opens Money'); await hBack();
+      ok(/Next bill|Not recorded as paid: Card, \$450/.test(op) && /5 parcels in the book|parcels in the book/.test(op) && /Stand-in review call/.test(op) && /Can we move the review to Thursday/.test(op) && !/hello/.test(op), hTag + ': the cards carry the bill, the land book, the next meeting and the latest text (not his own thread)', op.slice(0, 900));
+      ok(await hPage.locator('#hmOps .hmTeam button').count() === 13, hTag + ': every desk is on the agents card');
+      for (var dv of ['sales', 'money', 'tasks', 'clients', 'messages', 'office', 'land']) { await hPage.click('#hmOps .hmCard[data-card="' + dv + '"] .op'); var at = await hOn(); if (at !== dv) fail(hTag + ': the ' + dv + ' card opens its screen', at); await hBack(); }
+      console.log('  ok  ' + hTag + ': each card opens its own screen');
+      if (hv.w > 900) { ok(await hPage.locator('#hmFlow .desk').count() === 13 && /7 of 13|\d+ of 13/.test(await hText('#hmFlow')), hTag + ': the map draws every desk and how many ran on time'); await hPage.locator('#hmFlow .desk[data-desk="billing"]').focus(); await hPage.keyboard.press('Enter'); await hPage.waitForTimeout(200); ok(await hOn() === 'office', hTag + ': a desk on the map opens from the keyboard'); await hBack(); }
+      else ok(/Coming in/.test(await hText('#hmFlow')) && !(await hPage.locator('#hmFlow svg.net').isVisible()), hTag + ': on a phone the map is two plain lists');
+      if (hv.name === 'laptop') {
+        /* news, once: an entry logged after the first read */
+        db.seed('sales_activity/new1', { kind: 'note', at: new Date(Date.now() + 1000).toISOString(), by: 'agent:legal', summary: 'LEGAL: APPROVAL #LEGAL-20261231-1 requested — send the stand-in agreement to outside counsel' });
+        await hPage.clock.fastForward(6 * 60000); await hPage.waitForTimeout(900);
+        ok(/Legal needs your approval/.test(await hText('#hmToasts')) && await hPage.locator('.hmToast').count() === 1, hTag + ': a new approval is said once, in the corner', await hText('#hmToasts'));
+        ok(/send the stand-in agreement to outside counsel/.test(await hText('#hmNeeds')), hTag + ': and is on the list');
+        await hPage.clock.fastForward(20000); await hPage.waitForTimeout(200); ok(await hPage.locator('.hmToast').count() === 0, hTag + ': the notice goes by itself');
+      }
+    }
+    var hc = await hPage.evaluate(TEXT_COLLISIONS, '#home'), hs = await hPage.evaluate(SPILLS, '#home'), hw = await hPage.evaluate(function () { var b = document.getElementById('hmBody'); return Math.max(document.documentElement.scrollWidth - innerWidth, b.scrollWidth - b.clientWidth); });
+    ok(!hc.length && !hs.length && hw <= 1, hTag + ': no text on text, none out of its box, nothing sideways', { on: hc, out: hs, wide: hw });
+    var small = await hPage.evaluate(function () { return [].filter.call(document.querySelectorAll('#home *'), function (e) { return !e.children.length && e.textContent.trim() && !e.closest('svg') && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 12; }).map(function (e) { return e.textContent.slice(0, 30); }); });
+    ok(!small.length, hTag + ': nothing is set smaller than 12 px', small);
+    ok(!hErrors.length, hTag + ': no uncaught page error', hErrors);
+    await hPage.close();
   }
   await browser.close();
   server.close();

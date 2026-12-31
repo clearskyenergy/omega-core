@@ -3200,6 +3200,23 @@ route, is said; no empty pipeline is drawn in its place.
   and a desk the runner files under another seat than the floor draws is
   said on the board. The side panel has a title row, as every panel does,
   so nothing it scrolls passes under the panel's two corner controls.
+- **Home is the front screen** (`data-view="home"`, 2026-12-31, Tommy, of a
+  consulting firm's own system on video: "can you make Jarvis functions like
+  this?"): first on the rail and the phone's first tab, where the page opens
+  when nothing is remembered; the Command Center stays as it was. A greeting
+  and what the desks logged since midnight, "N things only you can do", a
+  card for each part of the business that opens its own screen, and the
+  desks as a map of what comes in and what went out. **It holds no rule and
+  no figure of its own**: `needsList()` is the ONE needs list (the Command
+  Center's panel draws the same rows; a row's sixth slot is how Home says
+  it, with ONE button), beside the office's approvals and plans, the
+  runner's `health` and the money book's `watch`. The video's "hours saved"
+  and "autonomy %" are measured by nothing here and are not shown; a source
+  that did not answer is named on its card, never a zero. The log is read
+  again every five minutes while Home is on screen (400 records a read), and
+  a new approval, request, reply, meeting or run is said once in the corner;
+  the money book is read once there, because a second read would redraw the
+  Money screen under typed words. `--only home` is its pass.
 - **"Not switched on" is the runner's word, never a guess**: the board's
   answer carries `jobsOn` (the config's own list), `officeJobOn(key)` reads
   it (null when the runner has not said), and only then does the dock, a
@@ -3261,7 +3278,7 @@ route, is said; no empty pipeline is drawn in its place.
 - **The rail is five groups and the Command Center's left column is a deck**
   (2026-12-29, Tommy: "a nicer cleaner format easier to read ... a format on
   how we access the tools ... and doesnt overlap on another"). From 1281 px
-  wide the 24 screens sit under Today, Business, Agents, Products and System
+  wide the screens sit under Today, Business, Agents, Products and System
   (`.navGroup`, a wrapper only: every reader still asks for `.navItem`). A
   group folds to its heading, which carries the sum of its screens' counts;
   the screen you are on shows even in a folded group; opening a group that
@@ -3346,7 +3363,7 @@ off, and never on the click that opened one), and a ROAD pass runs the road
 map, the Workspace, the money book, Cole's work and the signed mark on
 `scripts/_lib/mission-road-double.js` (invented companies and sums; it
 answers as the brain's modules do, refusals in their words) with a second
-real land book behind the ComEd desk. `--only screens|road|older|command`
+real land book behind the ComEd desk. `--only screens|road|older|command|home`
 runs one pass while a screen is being worked on and says so on its last
 line (it is not the check); `--mode <display mode>` narrows the Command
 Center pass.
