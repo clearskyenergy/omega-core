@@ -130,8 +130,21 @@ function moneyUpdate(M, b) {
   var n = 0; function id(p) { n += 1; return p + (Date.now() % 100000) + n; }
   function find(a, i) { return a.filter(function (x) { return x.id === i; })[0]; }
   var said = 'Saved.', l, x, a;
+  /* an entry sent with the id of one on file is an edit of it, as the book takes it */
+  var kind = { 'income.set': ['income', 'line'], 'expense.set': ['expenses', 'expense'], 'bill.set': ['bills', 'bill'], 'account.set': ['accounts', 'account'] }[b.op];
+  var old = kind && b[kind[1]] && b[kind[1]].id ? find(M[kind[0]], b[kind[1]].id) : null;
+  if (old) {
+    if (b.op === 'income.set' && b.line.end && b.line.start && b.line.end < b.line.start) return { ok: false, refused: 'The end month comes before the start month.' };
+    Object.assign(old, b[kind[1]]); M.log.push({ at: new Date().toISOString(), op: b.op }); return { ok: true, said: 'Updated ' + old.name + '.' };
+  }
   if (b.op === 'income.tag') { l = find(M.income, b.id); if (!l) return { ok: false, refused: 'No such income line.' }; if (b.status === 'actual' && l.monthly == null) return { ok: false, refused: 'Give the line an amount before it is counted.' }; l.status = b.status; said = l.name + ' is now ' + b.status + '.'; }
   else if (b.op === 'income.set') { M.income.push(Object.assign({ id: id('i'), end: '', note: '' }, b.line)); said = 'Added ' + b.line.name + '.'; }
+  else if (b.op === 'income.change') {
+    l = find(M.income, b.id); if (!l) return { ok: false, refused: 'No such income line.' };
+    if (b.from <= l.start) return { ok: false, refused: l.name + ' starts in ' + l.start + ', so a change from ' + b.from + ' is the whole line. Edit its amount instead.' };
+    var y = Number(b.from.slice(0, 4)), mo = Number(b.from.slice(5, 7)) - 1; if (!mo) { y -= 1; mo = 12; }
+    M.income.splice(M.income.indexOf(l) + 1, 0, Object.assign({}, l, { id: l.id + '-2', monthly: b.monthly, start: b.from })); l.end = y + '-' + (mo < 10 ? '0' : '') + mo; said = l.name + ' changes from ' + b.from + '.'; }
+  else if (b.op === 'income.remove') { M.income = M.income.filter(function (e) { return e.id !== b.id; }); said = 'Removed.'; }
   else if (b.op === 'expense.set') { M.expenses.push(Object.assign({ id: id('e') }, b.expense)); said = 'Added ' + b.expense.name + '.'; }
   else if (b.op === 'expense.remove') { M.expenses = M.expenses.filter(function (e) { return e.id !== b.id; }); said = 'Removed.'; }
   else if (b.op === 'bill.set') { M.bills.push(Object.assign({ id: id('b'), next: { due: '2027-01-15', state: 'ok', days: 17 } }, b.bill)); said = 'Added ' + b.bill.name + '.'; }
@@ -140,7 +153,7 @@ function moneyUpdate(M, b) {
   else if (b.op === 'account.set') {
     if (['checking', 'savings', 'investment', 'credit', 'loan'].indexOf(b.account.kind) < 0) return { ok: false, refused: 'An account is checking, savings, investment, credit or loan.' };   /* the book's own kinds */
     M.accounts.push(Object.assign({ id: id('a'), points: [] }, b.account)); said = 'Added ' + b.account.name + '.'; }
-  else if (b.op === 'account.point') { a = find(M.accounts, b.id); if (!a) return { ok: false, refused: 'No such account.' }; a.points.push({ at: b.at, balance: b.balance }); a.points.sort(function (x, y) { return x.at < y.at ? -1 : 1; }); said = 'Recorded.'; }
+  else if (b.op === 'account.point') { a = find(M.accounts, b.id); if (!a) return { ok: false, refused: 'No such account.' }; a.points = a.points.filter(function (z) { return z.at !== b.at; }); a.points.push({ at: b.at, balance: b.balance }); a.points.sort(function (x, y) { return x.at < y.at ? -1 : 1; }); said = 'Recorded.'; }
   else if (b.op === 'credit.point') { M.credit.push({ at: b.at, score: b.score, bureau: b.bureau }); said = 'Recorded.'; }
   else if (b.op === 'goal.set') { M.goals = b.goals; said = 'Goals saved.'; }
   else if (b.op === 'ownerPay.set') { M.ownerPay = b.ownerPay; said = 'Saved how the business pays you.'; }

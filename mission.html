@@ -2250,6 +2250,8 @@ body.officeReading::before{display:none!important}
 .moneyBody .landTable input{box-sizing:border-box;width:100%;min-width:0;font:13px/1.4 system-ui;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:6px;padding:6px 8px;min-height:32px}
 .moneyBody .landRow select,.moneyBody .landRow input[type="month"]{min-height:34px}
 .moneyBody tr.moneyTotal td{border-top:2px solid #3a556a;font-weight:600;background:#0f2030}
+.moneyBody tr.moneyEdit td{background:#0c1a29;padding:4px 12px 12px;overflow:visible}
+.moneyBody tr.moneyEdit .landNote{margin:8px 0 0}
 .moneyRep{margin-top:10px}
 .moneyFrame{display:block;width:100%;height:min(70vh,860px);border:1px solid #2a4155;border-radius:9px;background:#fff}
 @container (max-width:760px){
@@ -9352,7 +9354,7 @@ function renderBook(){
     }), 'no organisations');
     return;
   }
-  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?moneyBook.income:null;
+  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?mLive(moneyBook.income):null;
   const of=st=>(inc||[]).filter(l=>l.status===st), sum=a=>a.reduce((n,l)=>n+(Number(l.monthly)||0),0);
   const act=of('actual'), proj=of('projected'), pros=of('prospect');
   const list=[['COUNTED FROM PLATFORM CLIENTS', '$0', 'good']];
@@ -9537,7 +9539,7 @@ function renderSalesRoad(){
   host.hidden=!roadmap; if(!roadmap) return;
   const pan=officeH('div','panel'); pan.style.flex='none'; pan.dataset.widget='salesRoad';
   const title=officeH('div','ptitle','The road map'), g=officeH('span','live'); g.setAttribute('data-goal',''); g.hidden=true; title.appendChild(g); pan.appendChild(title);
-  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?moneyBook.income:null;
+  const inc=moneyBook&&moneyBook.ready!==false&&Array.isArray(moneyBook.income)?mLive(moneyBook.income):null;
   const t=landTable([['Partner','26%'],['Standing','14%'],['A month','18%','landNum'],['Tasks','10%','landNum'],['Drafts','10%','landNum'],['','22%']]);
   (roadmap.partners||[]).forEach(p=>{
     const tr=officeH('tr'); tr.dataset.partner=p.key;
@@ -12375,6 +12377,10 @@ function mUsd(n){ return n==null||n===''||isNaN(n)?dash:(Number(n)<0?'−':'')+'
 function mMonth(m){ const d=new Date(String(m).slice(0,7)+'-15T12:00:00'); return isNaN(d)?String(m||''):d.toLocaleDateString('en-US',{month:'short',year:'numeric'}); }
 function mNum(v){ const s=String(v==null?'':v).replace(/[$,\s]/g,''); if(!s) return null; const n=Number(s); return isNaN(n)?NaN:n; }
 function mToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+/* The lines a monthly sum may add: not one that has ended, and not the later half of a line whose amount changes
+   in a month still to come, or a raise would be counted on top of what it replaces. */
+function mLive(lines){ const now=mToday().slice(0,7), on=(lines||[]).filter(l=>!(l.end&&l.end<now));
+  return on.filter(l=>!(l.start&&l.start>now&&on.some(o=>o!==l&&o.name===l.name&&o.book===l.book&&o.end&&o.end<l.start))); }
 function moneyQuery(){ const q=[]; if(moneyYear) q.push('year='+moneyYear); if(moneyMonth) q.push('month='+moneyMonth); return q.length?'?'+q.join('&'):''; }
 async function loadMoney(force){
   if(moneyBusy) return;
@@ -12404,14 +12410,18 @@ function moneyChanged(){
   if(n){ n.textContent=hot||''; n.classList.toggle('warn',w.some(x=>x.level==='red')); }
   try{ renderBook(); }catch(_){ }
 }
-/* ONE way a change is made: the Mac's own route, then the book read again as the Mac now holds it. */
-async function moneyDo(body){
+/* ONE way a change is made: the Mac's own route, then the book read again as the Mac now holds it.
+   An edit passes `refused`: it says the reason beside what he typed and leaves the form as it is. */
+async function moneyDo(body, refused){
   try{
     const r=await brainAsk('/money/update',body);
     if(r&&r.ok===false) throw new Error(r.refused||r.error||'the book refused it');
     moneySay={text:(r&&r.said)||'Saved.',ok:true};
     moneyBook=await brainAsk('/money/book'+moneyQuery()); moneyAt=Date.now();
-  }catch(e){ moneySay={text:'Not saved: '+e.message,ok:false}; }
+  }catch(e){
+    if(refused){ refused('Not saved: '+(/does not know "income\.change"/.test(e.message)?'this Mac’s brain is older than this screen. Restart JARVIS, then try again.':e.message)); return; }
+    moneySay={text:'Not saved: '+e.message,ok:false};
+  }
   renderMoney(); moneyChanged();
 }
 /* a button that asks once more before it acts: never a browser dialog */
@@ -12429,9 +12439,72 @@ function mForm(host, title){
     date(key,label,type){ const n=document.createElement('input'); n.type=type||'date'; return api.field(key,label,n); },
     pick(key,label,opts){ const n=document.createElement('select'); opts.forEach(o=>{ const x=document.createElement('option'); x.value=o[0]; x.textContent=o[1]; n.appendChild(x); }); return api.field(key,label,n); },
     go(label,fn){ const b=officeH('button','landBtn go',label); b.type='button'; const cell=officeH('label',null,'\u00a0'); cell.appendChild(b); f.appendChild(cell); const msg=officeH('div','landMsg'); box.appendChild(msg);
-      b.addEventListener('click',()=>{ msg.textContent=''; const bad=fn(api.nodes); if(bad){ msg.textContent=bad; return; } b.disabled=true; }); return b; }
+      b.addEventListener('click',()=>{ msg.textContent=''; const bad=fn(api.nodes,t=>{ msg.textContent=t; b.disabled=false; }); if(bad){ msg.textContent=bad; return; } b.disabled=true; }); return b; }
   };
   return api;
+}
+/* Edit, on any line he entered: it opens the line's own form right under it, filled with what is on file. The row is
+   put in the page as it stands, never by drawing the screen again, so a figure half typed elsewhere is not lost. */
+function mEdit(name, cols, build){
+  const b=officeH('button','landBtn','Edit'); b.type='button'; b.dataset.act='edit'; b.setAttribute('aria-label','Edit '+name); b.setAttribute('aria-expanded','false'); let row=null;
+  const shut=()=>{ if(row) row.remove(); row=null; b.textContent='Edit'; b.setAttribute('aria-label','Edit '+name); b.setAttribute('aria-expanded','false'); };
+  b.addEventListener('click',()=>{
+    if(row){ shut(); return; }
+    const tr=b.closest('tr'); row=officeH('tr','moneyEdit'); const td=officeH('td'); td.colSpan=cols; row.appendChild(td); build(td); tr.after(row);
+    b.textContent='Close'; b.setAttribute('aria-label','Close the edit of '+name); b.setAttribute('aria-expanded','true');
+    const first=td.querySelector('input,select'); if(first) first.focus({preventScroll:true}); row.scrollIntoView({block:'nearest'});
+  });
+  return b;
+}
+const M_BOOK2=[['business','Business'],['personal','Personal']], M_KINDS=[['fixed','Fixed: the same every month'],['variable','Variable: it moves']];
+const M_EVERY=[['month','Every month'],['quarter','Every quarter'],['year','Every year'],['once','Once']];
+const M_ACCOUNTS=[['checking','Checking'],['savings','Savings'],['investment','Investment'],['credit','Credit card'],['loan','Loan']];
+function mSet(n,v){ n.value=v==null?'':v; return n; }
+function mEditIncome(td,l){
+  const f=mForm(td,'Change this line'); f.box.open=true;
+  mSet(f.money('monthly','A month, in dollars','blank if not known'),l.monthly);
+  mSet(f.text('name','Name'),l.name); mSet(f.text('payer','Who pays'),l.payer);
+  mSet(f.date('start','From (first month)','month'),l.start); mSet(f.date('end','Through (last month, blank if it runs on)','month'),l.end);
+  f.pick('book','Which book',M_BOOK2).value=l.book==='personal'?'personal':'business';
+  mSet(f.text('note','Note','',true),l.note).maxLength=300;
+  f.go('Save',(N,no)=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(isNaN(m)) return 'The amount is not a number.';
+    if(l.status!=='prospect'&&m==null) return 'Give the monthly amount.'; if(l.status!=='prospect'&&!N.start.value) return 'Say which month it starts.';
+    moneyDo({op:'income.set',line:{id:l.id,name:name,payer:N.payer.value.trim(),monthly:m,start:N.start.value||'',end:N.end.value||'',book:N.book.value,note:N.note.value.trim()}},no); });
+  if(l.status!=='prospect'&&l.monthly!=null&&l.start){
+    td.appendChild(officeH('p','landNote','Save changes every month the line runs. When the amount goes up or down partway, use the box below: the months before keep what they were.'));
+    const g=mForm(td,'The amount changes from a later month');
+    g.money('monthly','The new amount a month'); g.date('from','Starting','month');
+    g.go('Change it from then',(N,no)=>{ const m=mNum(N.monthly.value); if(m==null||isNaN(m)) return 'Give the new amount as a number.'; if(!N.from.value) return 'Say which month the new amount starts.';
+      moneyDo({op:'income.change',id:l.id,monthly:m,from:N.from.value},no); }); }
+  if(!l.hasReceipts){ const r=officeH('div','landRow'); r.appendChild(mTwice('Remove this line','Yes: take it out of the book',()=>moneyDo({op:'income.remove',id:l.id}))); td.appendChild(r); }
+}
+function mEditExpense(td,e){
+  const f=mForm(td,'Change this line'); f.box.open=true;
+  mSet(f.money('monthly','Budget a month, in dollars','blank if not set'),e.monthly);
+  mSet(f.text('name','Name'),e.name); mSet(f.text('category','Category'),e.category);
+  f.pick('book','Which book',M_BOOK2).value=e.book==='personal'?'personal':'business'; f.pick('kind','Kind',M_KINDS).value=e.kind==='variable'?'variable':'fixed';
+  f.go('Save',(N,no)=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(isNaN(m)) return 'The budget is not a number.';
+    moneyDo({op:'expense.set',expense:{id:e.id,name:name,book:N.book.value,category:N.category.value.trim(),monthly:m,kind:N.kind.value}},no); });
+}
+function mEditBill(td,x,expenses){
+  const f=mForm(td,'Change this bill'); f.box.open=true;
+  mSet(f.money('amount','Amount, in dollars','blank if it varies'),x.amount);
+  mSet(f.text('name','Name'),x.name); f.pick('book','Which book',M_BOOK2).value=x.book==='personal'?'personal':'business';
+  f.pick('every','How often',M_EVERY).value=x.every||'month';
+  const dd=mSet(f.text('dueDay','Day of the month it is due','1 to 31'),x.dueDay); dd.inputMode='numeric'; dd.maxLength=2;
+  mSet(f.date('dueDate','Its due date (yearly, quarterly, once)'),x.dueDate); mSet(f.text('payFrom','Paid from (the account’s name)'),x.payFrom);
+  f.pick('expenseId','Budget line it belongs to',[['','None']].concat((expenses||[]).map(e=>[e.id,e.name]))).value=x.expenseId||'';
+  const ap=document.createElement('input'); ap.type='checkbox'; ap.checked=!!x.autopay; const al=officeH('label','tick'); al.appendChild(ap); al.appendChild(document.createTextNode('Autopay is set up for it')); f.form.appendChild(al);
+  f.go('Save',(N,no)=>{ const name=N.name.value.trim(), a=mNum(N.amount.value), d=N.dueDay.value.trim()?Number(N.dueDay.value):null; if(!name) return 'Name the bill.'; if(isNaN(a)) return 'The amount is not a number.';
+    if(d!=null&&(!(d>=1&&d<=31)||d!==Math.round(d))) return 'The day of the month is 1 to 31.'; if(d==null&&!N.dueDate.value) return 'Say when it is due: a day of the month or a date.';
+    moneyDo({op:'bill.set',bill:{id:x.id,name:name,book:N.book.value,amount:a,every:N.every.value,dueDay:d,dueDate:N.dueDate.value||'',autopay:ap.checked,payFrom:N.payFrom.value.trim(),expenseId:N.expenseId.value||''}},no); });
+}
+function mEditAccount(td,a){
+  const p=a.latest||(a.points||[]).slice(-1)[0];
+  if(p){ const g=mForm(td,'Correct the balance of '+landDay(p.at)); g.box.open=true; mSet(g.money('balance','Balance, in dollars'),p.balance);
+    g.go('Save the balance',(N,no)=>{ const v=mNum(N.balance.value); if(v==null||isNaN(v)) return 'Give the balance as a number.'; moneyDo({op:'account.point',id:a.id,at:p.at,balance:v},no); }); }
+  const f=mForm(td,'Change its name or kind'); if(!p) f.box.open=true; mSet(f.text('name','Name'),a.name); f.pick('kind','Kind',M_ACCOUNTS).value=a.kind;
+  f.go('Save',(N,no)=>{ const name=N.name.value.trim(); if(!name) return 'Name the account.'; moneyDo({op:'account.set',account:{id:a.id,name:name,kind:N.kind.value}},no); });
 }
 function renderMoney(){
   const host=el('moneyWrap'); if(!host) return;
@@ -12503,10 +12576,11 @@ function moneyOverview(host,b){
       const act=officeH('div','landRow'); act.style.margin='0';
       if(l.status!=='actual') act.appendChild(mTwice('Tag as funded','Yes: count it from '+(l.start?mMonth(l.start):'its start'),()=>moneyDo({op:'income.tag',id:l.id,status:'actual'})));
       else act.appendChild(mTwice('Back to projected','Yes: stop counting it',()=>moneyDo({op:'income.tag',id:l.id,status:'projected'})));
+      act.appendChild(mEdit(l.name||l.payer||'this line',6,td=>mEditIncome(td,l)));
       landTd(tr,act); t.body.appendChild(tr);
     });
     landMount(s2,t);
-    s2.appendChild(officeH('p','landNote','Actual is counted. Projected is shown beside the totals and counted nowhere. A prospect is in no total. Only you change a line’s standing.'));
+    s2.appendChild(officeH('p','landNote','Actual is counted. Projected is shown beside the totals and counted nowhere. A prospect is in no total. Only you change a line, its amount or its standing: Edit opens it.'));
   }
   const f=mForm(s2,'Add an income line');
   f.text('name','Name','Who it is from');
@@ -12549,12 +12623,14 @@ function moneyBudget(host,b){
   const rowsB=B.rows||[];
   if(!rowsB.length) host.appendChild(officeH('p','landEmpty','No spending line is on file yet. Add the first below: rent, payroll, software, a car, groceries.'));
   else{
-    const t=landTable([['Line','30%'],['Book','13%'],['Budget','14%','landNum'],['Spent this month','21%'],['Left','12%','landNum'],['','10%']]), spent={};
+    const t=landTable([['Line','27%'],['Book','12%'],['Budget','13%','landNum'],['Spent this month','19%'],['Left','11%','landNum'],['','18%']]), spent={};
     rowsB.forEach(r=>{ const tr=officeH('tr'); tr.dataset.expense=r.expenseId; landTd(tr,r.name,r.category); landTd(tr,r.book==='personal'?'Personal':'Business'); landTd(tr,mUsd(r.budget),null,'landNum');
       const inp=document.createElement('input'); inp.type='text'; inp.inputMode='decimal'; inp.maxLength=14; inp.placeholder='not recorded'; inp.value=r.spent==null?'':r.spent; inp.setAttribute('aria-label','Spent on '+r.name); spent[r.expenseId]=inp;
       const cell=officeH('div','landRow'); cell.style.margin='0'; cell.appendChild(inp); landTd(tr,cell);
       const left=landTd(tr,mUsd(r.left),null,'landNum'); if(r.left!=null&&r.left<0) left.style.color='#f3b0b6';
-      const rm=mTwice('Remove','Remove it?',()=>moneyDo({op:'expense.remove',id:r.expenseId})); rm.style.minHeight='28px'; rm.style.padding='3px 9px'; landTd(tr,rm); t.body.appendChild(tr); });
+      const rm=mTwice('Remove','Remove it?',()=>moneyDo({op:'expense.remove',id:r.expenseId})); rm.style.minHeight='28px'; rm.style.padding='3px 9px';
+      const e=(b.expenses||[]).find(z=>z.id===r.expenseId), act=officeH('div','landRow'); act.style.margin='0';
+      if(e){ const ed=mEdit(e.name,6,td=>mEditExpense(td,e)); ed.style.minHeight='28px'; ed.style.padding='3px 9px'; act.appendChild(ed); } act.appendChild(rm); landTd(tr,act); t.body.appendChild(tr); });
     landMount(host,t);
     const save=officeH('button','landBtn go','Record what was spent in '+mMonth(month)); save.type='button'; const msg=officeH('span','landMsg');
     save.addEventListener('click',()=>{ const out={}; let bad='';
@@ -12568,7 +12644,7 @@ function moneyBudget(host,b){
   f.pick('book','Which book',[['business','Business'],['personal','Personal']]);
   f.text('category','Category','Housing, people, tools…');
   f.money('monthly','Budget a month, in dollars');
-  f.pick('kind','Kind',[['fixed','Fixed: the same every month'],['variable','Variable: it moves']]);
+  f.pick('kind','Kind',M_KINDS);
   f.go('Add the line',N=>{ const name=N.name.value.trim(), m=mNum(N.monthly.value); if(!name) return 'Name the line.'; if(m==null||isNaN(m)) return 'Give the monthly budget as a number.';
     moneyDo({op:'expense.set',expense:{name:name,book:N.book.value,category:N.category.value.trim(),monthly:m,kind:N.kind.value}}); });
 }
@@ -12578,7 +12654,7 @@ function moneyBills(host,b){
   const bills=b.bills||[];
   if(!bills.length) host.appendChild(officeH('p','landEmpty','No bill is on file yet. Add each one with the day it falls due, and Ada tells you before it does.'));
   else{
-    const t=landTable([['Bill','24%'],['Amount','12%','landNum'],['Next due','15%'],['Standing','14%'],['Paid from','15%'],['Record it paid','20%']]);
+    const t=landTable([['Bill','21%'],['Amount','11%','landNum'],['Next due','13%'],['Standing','13%'],['Paid from','13%'],['Record it paid','19%'],['','10%']]);
     bills.forEach(x=>{ const tr=officeH('tr'); tr.dataset.bill=x.id; const nx=x.next||{};
       landTd(tr,x.name,[x.book==='personal'?'Personal':'Business',x.every?'every '+x.every:''].filter(Boolean).join(' · '));
       landTd(tr,mUsd(x.amount),null,'landNum');
@@ -12592,14 +12668,14 @@ function moneyBills(host,b){
       const amt=x.amount==null?document.createElement('input'):null;
       if(amt){ amt.type='text'; amt.inputMode='decimal'; amt.maxLength=14; amt.placeholder='what you paid'; amt.setAttribute('aria-label','What you paid for '+x.name); amt.style.flex='1 1 96px'; }
       const go=mTwice('Paid','Record it paid?',()=>{ const v=amt?mNum(amt.value):x.amount; if(amt&&isNaN(v)){ amt.value=''; amt.placeholder='a number, or empty'; go.disabled=false; return; } moneyDo({op:'bill.paid',id:x.id,on:on.value||mToday(),amount:v}); }); go.style.minHeight='34px';
-      cell.appendChild(on); if(amt) cell.appendChild(amt); cell.appendChild(go); landTd(tr,cell); t.body.appendChild(tr); });
+      cell.appendChild(on); if(amt) cell.appendChild(amt); cell.appendChild(go); landTd(tr,cell); landTd(tr,mEdit(x.name,7,td=>mEditBill(td,x,b.expenses))); t.body.appendChild(tr); });
     landMount(host,t);
   }
   const f=mForm(host,'Add a bill');
   f.text('name','Name','Mortgage, the card, the lease…');
   f.pick('book','Which book',[['personal','Personal'],['business','Business']]);
   f.money('amount','Amount, in dollars');
-  f.pick('every','How often',[['month','Every month'],['quarter','Every quarter'],['year','Every year'],['once','Once']]);
+  f.pick('every','How often',M_EVERY);
   const dd=f.text('dueDay','Day of the month it is due','1 to 31'); dd.inputMode='numeric'; dd.maxLength=2;
   f.date('dueDate','Or its due date (yearly, quarterly, once)');
   f.text('payFrom','Paid from (the account’s name)');
@@ -12628,12 +12704,12 @@ function moneySavings(host,b){
   const s1=officeH('div','landSec'); s1.appendChild(officeH('h4',null,'Accounts')); host.appendChild(s1);
   const acc=b.accounts||[];
   if(!acc.length) s1.appendChild(officeH('p','landEmpty','No account is on file. Add each one by name; a balance is only ever what you record, with its date.'));
-  else{ const t=landTable([['Account','34%'],['Kind','18%'],['Balance','18%','landNum'],['As of','30%']]);
-    acc.forEach(a=>{ const tr=officeH('tr'), p=a.latest||last(a.points||[])||{}; tr.dataset.account=a.id; landTd(tr,a.name); landTd(tr,a.kind||''); landTd(tr,mUsd(p.balance),null,'landNum'); landTd(tr,p.at?landDay(p.at):'not recorded'); t.body.appendChild(tr); });
+  else{ const t=landTable([['Account','32%'],['Kind','17%'],['Balance','18%','landNum'],['As of','20%'],['','13%']]);
+    acc.forEach(a=>{ const tr=officeH('tr'), p=a.latest||last(a.points||[])||{}; tr.dataset.account=a.id; landTd(tr,a.name); landTd(tr,a.kind||''); landTd(tr,mUsd(p.balance),null,'landNum'); landTd(tr,p.at?landDay(p.at):'not recorded'); landTd(tr,mEdit(a.name,5,td=>mEditAccount(td,a))); t.body.appendChild(tr); });
     landMount(s1,t); }
-  if(acc.length){ const f=mForm(s1,'Record a balance'); f.pick('id','Account',acc.map(a=>[a.id,a.name])); const d=f.date('at','As of'); d.value=mToday(); f.money('balance','Balance, in dollars (a debt as a minus)');
+  if(acc.length){ const f=mForm(s1,'Record a balance'); f.pick('id','Account',acc.map(a=>[a.id,a.name])); const d=f.date('at','As of'); d.value=mToday(); f.money('balance','Balance, in dollars (on a card or loan, what you owe)');
     f.go('Record it',N=>{ const v=mNum(N.balance.value); if(v==null||isNaN(v)) return 'Give the balance as a number.'; moneyDo({op:'account.point',id:N.id.value,at:N.at.value||mToday(),balance:v}); }); }
-  const f2=mForm(s1,'Add an account'); f2.text('name','Name','Checking, the savings account, the card…'); f2.pick('kind','Kind',[['checking','Checking'],['savings','Savings'],['investment','Investment'],['credit','Credit card'],['loan','Loan']]);
+  const f2=mForm(s1,'Add an account'); f2.text('name','Name','Checking, the savings account, the card…'); f2.pick('kind','Kind',M_ACCOUNTS);
   f2.go('Add the account',N=>{ const name=N.name.value.trim(); if(!name) return 'Name the account.'; moneyDo({op:'account.set',account:{name:name,kind:N.kind.value}}); });
   const s2=officeH('div','landSec'); s2.appendChild(officeH('h4',null,'Credit and goals')); host.appendChild(s2);
   const pts=(b.credit||[]).slice(-6).reverse();
