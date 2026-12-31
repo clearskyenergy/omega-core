@@ -1,0 +1,339 @@
+<!doctype html>
+<!-- © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Client portal</title>
+<!-- ═══════════════════════════════════════════════════════════════════════
+     client.html — one client's way in: Welcome, Agreement, Payment, Details,
+     Files, then how the project is going.
+
+     Opened from the private link we send: /client?id=<portalId>&key=<key>.
+     The key is the credential. The page reads GET /api/client-portal, draws
+     what it says and posts back what the client does; it works out no figure
+     and holds no rule. Which step comes next is the server's answer.
+
+     No tenant runtime, no Firebase, no sign-in and no third-party request.
+     Payment happens on Stripe's own page, in this tab: a card number is never
+     typed here. Stripe is given an address without the key, so the key is kept
+     for this tab only (sessionStorage) to come back with.
+
+     Everything a person wrote is set as text, never as HTML.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<style>
+  :root{--ink:#15191E;--soft:#5B6570;--line:#DFE4E2;--paper:#F5F7F5;--card:#fff;--go:#12805A;--go2:#E4F4EC;--bad:#A3352B;--warn:#8A5A0B}
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font:16px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;min-height:100vh}
+  button,input,textarea,select{font:inherit;color:inherit}
+  [hidden]{display:none!important}
+  .top{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+  .in{max-width:860px;margin:0 auto;padding:0 20px}
+  .bar{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:12px}
+  .mark{flex:none;width:34px;height:34px;border-radius:10px;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;letter-spacing:.02em}
+  .logo{flex:none;max-height:34px;max-width:150px;object-fit:contain}
+  .who{flex:1 1 auto;min-width:0;line-height:1.25}
+  .who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .who span{display:block;font-size:13px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .steps{display:flex;gap:8px;margin:0;padding:0 0 12px;list-style:none}
+  .steps li{flex:1 1 0;min-width:0}
+  .steps button{display:block;width:100%;border:0;background:none;padding:6px 0 0;text-align:left;font-size:13px;color:var(--soft);cursor:pointer;border-top:4px solid #D5DBD8;border-radius:2px;min-height:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .steps button.done{border-top-color:var(--go);color:var(--ink)}
+  .steps button.on{font-weight:700;color:var(--ink)}
+  .steps button.on:not(.done){border-top-color:var(--ink)}
+  .steps button[disabled]{cursor:default}
+  main.in{padding-top:44px;padding-bottom:90px}
+  .kick{font-size:14px;color:var(--soft);margin:0 0 6px}
+  h1{font-size:40px;line-height:1.12;letter-spacing:-.025em;margin:0 0 12px;text-wrap:balance;overflow-wrap:anywhere}
+  h1 em{font-style:normal;color:var(--go)}
+  .lead{font-size:18px;color:var(--soft);max-width:60ch;margin:0 0 24px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 28px;margin:0 0 22px;box-shadow:0 1px 2px rgba(21,25,30,.04),0 12px 32px -18px rgba(21,25,30,.18)}
+  .card>:last-child{margin-bottom:0}
+  h1:focus{outline:0}
+  .card h2{font-size:19px;margin:0 0 4px;letter-spacing:-.01em}
+  .card h3{font-size:16px;margin:22px 0 6px}
+  .sub{color:var(--soft);font-size:14px;margin:0 0 16px;overflow-wrap:anywhere}
+  .list{list-style:none;margin:0 0 28px;padding:0;max-width:430px}
+  .list li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
+  .list i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #C4CCC8;display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff}
+  .list li.done i{background:var(--go);border-color:var(--go)}
+  .go{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:650;padding:13px 22px;min-height:48px;cursor:pointer}
+  .go:hover{background:#2B323A}
+  .go[disabled]{opacity:.55;cursor:default}
+  .plain{border:1px solid #C4CCC8;border-radius:12px;background:#fff;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
+  .plain:hover{border-color:var(--ink)}
+  .link{border:0;background:none;color:var(--soft);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 4px;min-height:44px}
+  .acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  :focus-visible{outline:3px solid #7DB8A0;outline-offset:2px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+  .chips span{background:#EEF2F0;border-radius:8px;padding:4px 11px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  .words p{margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch}
+  .words h3{margin:22px 0 6px}
+  .sigs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:26px}
+  .sig{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+  .sig.ok{background:var(--go2);border-color:#BFE3D1}
+  .sig small{display:block;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+  .hand{font-family:"Segoe Script","Brush Script MT","Snell Roundhand","Apple Chancery","Lucida Handwriting",cursive;font-size:28px;line-height:1.35;min-height:42px;color:#10224A;overflow-wrap:anywhere}
+  label.f,.f>.l{display:block;font-weight:650;font-size:15px;margin:0 0 6px}
+  .f{margin:0 0 18px;min-width:0}
+  .f .opt{font-weight:400;color:var(--soft)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+  input[type=text],input[type=email],input[type=tel],input[type=date],textarea{width:100%;border:1px solid #B9C2BE;border-radius:11px;background:#fff;padding:12px 13px;min-height:48px}
+  textarea{min-height:96px;resize:vertical}
+  .pick{display:flex;flex-wrap:wrap;gap:8px}
+  .pick button{border:1px solid #B9C2BE;background:#fff;border-radius:11px;padding:9px 15px;min-height:44px;cursor:pointer;font-weight:600}
+  .pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tick{display:flex;gap:12px;align-items:flex-start;margin:4px 0 20px;font-weight:600}
+  .tick input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--go)}
+  .sum{font-size:42px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:0 0 14px}
+  .lines{width:100%;border-collapse:collapse;margin:0 0 6px}
+  .lines td{padding:11px 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+  .lines td:last-child{text-align:right;white-space:nowrap;padding-left:18px;font-variant-numeric:tabular-nums}
+  .lines tr:last-child td{font-weight:700}
+  .good{display:flex;gap:16px;align-items:center;margin:4px 0}
+  .good i{flex:none;width:46px;height:46px;border-radius:50%;background:var(--go);color:#fff;display:grid;place-items:center;font-style:normal;font-size:22px}
+  .good b{display:block;font-size:19px}
+  .good span{color:var(--soft);font-size:15px}
+  .asks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 24px}
+  .askf{background:#fff;border:1px dashed #B4BEB9;border-radius:16px;padding:16px 18px;min-width:0;display:flex;flex-direction:column;gap:8px}
+  .askf.has{border-style:solid;border-color:#BFE3D1;background:#FBFEFC}
+  .askf.over{border-color:var(--go);background:var(--go2)}
+  .askf b{overflow-wrap:anywhere}
+  .askf .h{font-size:14px;color:var(--soft)}
+  .askf ul{list-style:none;margin:0;padding:0}
+  .askf li{display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0}
+  .askf li span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .askf li button{flex:none;border:0;background:none;color:var(--soft);text-decoration:underline;cursor:pointer;padding:6px 2px;font-size:13px}
+  .askf .plain{margin-top:auto;align-self:flex-start}
+  .track{display:flex;margin:22px 0 4px;padding:0;list-style:none}
+  .track li{flex:1 1 0;min-width:0;text-align:center;position:relative;padding:0 6px;font-size:14px}
+  .track li::before{content:"";position:absolute;top:15px;left:-50%;width:100%;height:3px;background:#D5DBD8}
+  .track li:first-child::before{display:none}
+  .track li.done::before,.track li.doing::before{background:var(--go)}
+  .track i{position:relative;z-index:1;display:grid;place-items:center;width:32px;height:32px;margin:0 auto 8px;border-radius:50%;border:3px solid #D5DBD8;background:#fff;font-style:normal;font-size:14px}
+  .track .done i{background:var(--go);border-color:var(--go);color:#fff}
+  .track .doing i{border-color:var(--go)}
+  .track .doing i::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--go)}
+  .track b{display:block;line-height:1.3;overflow-wrap:break-word;hyphens:auto}
+  .track small{color:var(--soft)}
+  .feed{list-style:none;margin:0;padding:0}
+  .feed li{padding:13px 0;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+  .feed li:first-child{border-top:0;padding-top:4px}
+  .feed small{display:block;color:var(--soft);white-space:normal}
+  .say{border-radius:14px;padding:11px 15px;margin:0 0 10px;max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;background:#EEF2F0;width:fit-content}
+  .say.me{margin-left:auto;background:var(--go2)}
+  .say small{display:block;color:var(--soft);white-space:normal}
+  .team{display:flex;flex-wrap:wrap;gap:14px 26px}
+  .team div{line-height:1.35}
+  .team small{display:block;color:var(--soft)}
+  .msg{border-radius:12px;padding:12px 16px;margin:0 0 18px;font-weight:600;background:#FBEDEB;color:var(--bad);overflow-wrap:anywhere}
+  .msg.ok{background:var(--go2);color:#0B5C40}.msg.note{background:#FBF3E2;color:var(--warn)}
+  .fine{font-size:14px;color:var(--soft);max-width:66ch}
+  .fine p{margin:0 0 8px}
+  .fp{font-family:Consolas,Menlo,monospace;font-size:12px;word-break:break-all}
+  dialog{border:0;border-radius:18px;padding:26px 28px;width:min(560px,calc(100vw - 32px));color:var(--ink);box-shadow:0 30px 80px rgba(21,25,30,.35)}
+  dialog::backdrop{background:rgba(21,25,30,.45)}
+  dialog h2{margin:0 0 6px;font-size:21px}
+  .stop{text-align:center;padding:12vh 0}
+  .stop p{color:var(--soft);max-width:46ch;margin:0 auto}
+  @media(max-width:680px){
+    .in{padding-left:16px;padding-right:16px} main.in{padding-top:28px} h1{font-size:32px} .lead{font-size:17px}
+    .steps{gap:5px}.steps button{font-size:0;min-height:20px;padding:0}.steps li:has(.on){flex-grow:1.6}.steps button.on{font-size:13px;padding-top:6px}
+    .card{padding:20px 18px;border-radius:16px}.sigs,.two,.asks{grid-template-columns:1fr}.go{width:100%}
+    .track{flex-direction:column;gap:14px}.track li{flex:none;text-align:left;padding:0 0 0 46px;min-height:34px}.track i{position:absolute;z-index:1;left:0;top:0;margin:0}
+    .track li::before{left:15px;top:-14px;width:3px;height:16px}
+  }
+  @media print{.top,.acts,.kick,.noprint,dialog{display:none!important}body{background:#fff}main.in{padding:0}.card{border:0;box-shadow:none;padding:0}}
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <div class="in bar"><span id="brand"></span><div class="who"><b id="seller"></b><span id="proj"></span></div><button class="plain" id="askOpen" type="button">Ask a question</button></div>
+  <nav class="in" aria-label="Your steps"><ol class="steps" id="steps"></ol></nav>
+</header>
+<main class="in" id="main"><div class="stop"><p role="status">Opening your portal…</p></div></main>
+<dialog id="ask" aria-labelledby="askT">
+  <h2 id="askT">Ask a question</h2><p class="sub">We are told straight away, and the answer comes back here and by email.</p>
+  <div class="f"><label class="f" for="askX">Your question</label><textarea id="askX" maxlength="2000"></textarea></div>
+  <div class="msg" id="askE" role="alert" hidden></div>
+  <div class="acts"><button class="go" id="askGo" type="button">Send</button><button class="link" id="askNo" type="button">Cancel</button></div>
+</dialog>
+<script>
+(function () {
+  'use strict';
+  var DOOR = '/api/client-portal', MAX = 3 * 1024 * 1024, V = null, at = null, busy = false, timer = null;
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function add(p) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) p.appendChild(arguments[i]); return p; }
+  function qp(n) { var m = new RegExp('[?&]' + n + '=([^&#]*)').exec(location.search || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; } }
+  var id = qp('id'), key = qp('key'), back = qp('pay'), slot = 'omega-client:' + id;
+  try { if (key) sessionStorage.setItem(slot, key); else key = sessionStorage.getItem(slot) || ''; } catch (e) { /* no storage: the emailed link still opens it */ }
+
+  function call(body) {
+    var o = { method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }, u = DOOR;
+    if (body) { body.id = id; body.key = key; o.headers = { 'Content-Type': 'application/json' }; o.body = JSON.stringify(body); } else u += '?id=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key);
+    return fetch(u, o).then(function (r) { return r.json().then(null, function () { return {}; }).then(function (j) { if (r.ok) return j; var e = new Error(j.error || 'Something went wrong on our side. Please try again.'); e.status = r.status; throw e; }); }, function () { throw new Error('We could not reach the server. Check your connection and try again.'); });
+  }
+  function day(ms) { return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+  function stamp(ms) { return day(ms) + ', ' + new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+  function due(d) { return new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+  function size(n) { return n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+  function step(k) { return V.steps.filter(function (s) { return s.key === k; })[0]; }
+  function idx(k) { for (var i = 0; i < V.steps.length; i++) if (V.steps[i].key === k) return i; return -1; }
+  function next() { return V.steps.filter(function (s) { return !s.done; })[0].key; }
+  /* any step may be opened once the agreement is signed; before that, only up to the agreement */
+  function may(k) { return idx(k) <= 1 || step('agreement').done; }
+  function after(k) { return V.steps[Math.min(idx(k) + 1, V.steps.length - 1)].key; }
+
+  function button(text, cls, fn) { var b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', function () { fn(b); }); return b; }
+  function say(host, text, cls) { var m = host.querySelector('.msg'); if (m) m.remove(); if (!text) return; m = el('div', 'msg' + (cls ? ' ' + cls : ''), text); m.setAttribute('role', 'alert'); host.insertBefore(m, host.querySelector('.acts')); if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' }); }
+  /* one action at a time; the button says what is happening and comes back if it fails */
+  function run(b, word, body, then) {
+    if (busy) return; busy = true; var was = b.textContent; b.disabled = true; b.textContent = word; say($('main'), '');
+    call(body).then(function (j) { busy = false; if (j.portal) V = j.portal; then(j); }, function (e) { busy = false; b.disabled = false; b.textContent = was; say($('main'), e.message); });
+  }
+  function head(k, title, lead) {
+    var m = $('main'), i = idx(k); m.textContent = '';
+    if (k !== 'project' && k !== 'welcome') m.appendChild(el('p', 'kick', 'Step ' + i + ' of ' + (V.steps.length - 2)));
+    var h = el('h1'); if (typeof title === 'string') h.textContent = title; else add.apply(null, [h].concat(title)); h.tabIndex = -1; m.appendChild(h);
+    if (lead) m.appendChild(el('p', 'lead', lead)); return m;
+  }
+  function go(k, quiet) { at = k; frame(); PAGE[k](); if (!quiet) { window.scrollTo(0, 0); var h = $('main').querySelector('h1'); if (h) h.focus({ preventScroll: true }); } }
+  function frame() {
+    $('top').hidden = false; $('seller').textContent = V.seller.name; $('proj').textContent = V.title; document.title = V.seller.name + ' · ' + V.title;
+    var b = $('brand'); b.textContent = '';
+    if (V.seller.logoUrl) { var im = el('img', 'logo'); im.alt = ''; im.onerror = function () { b.textContent = ''; b.appendChild(mono()); }; im.src = V.seller.logoUrl; b.appendChild(im); } else b.appendChild(mono());
+    var s = $('steps'); s.textContent = '';
+    V.steps.forEach(function (x) { var li = el('li'), t = button(x.label, (x.done ? 'done' : '') + (x.key === at ? ' on' : ''), function () { if (!busy) go(x.key); }); t.disabled = !may(x.key); t.setAttribute('aria-label', x.label + (x.done ? ', done' : '')); if (x.key === at) t.setAttribute('aria-current', 'step'); li.appendChild(t); s.appendChild(li); });
+  }
+  function mono() { var w = (V.seller.name || '').split(/\s+/); return el('span', 'mark', ((w[0] || '').charAt(0) + (w[1] || '').charAt(0)).toUpperCase() || '·'); }
+
+  var PAGE = {
+    welcome: function () {
+      var m = head('welcome', [document.createTextNode('Welcome, '), el('em', null, V.you.first + '.')], V.welcome || 'We’re glad to be working with you. Let’s get you set up. It takes about five minutes.'), ul = el('ul', 'list');
+      var W = { agreement: 'Sign your agreement', payment: 'Pay your first invoice', details: 'Tell us a few details', files: 'Share a few files' };
+      V.steps.forEach(function (s) { if (!W[s.key]) return; var li = el('li', s.done ? 'done' : ''); add(li, el('i', null, s.done ? '✓' : ''), el('span', null, W[s.key])); ul.appendChild(li); });
+      m.appendChild(ul);
+      m.appendChild(add(el('div', 'acts'), step('welcome').done ? button('Continue →', 'go', function () { go(next()); }) : button('Get started →', 'go', function (b) { run(b, 'One moment…', { action: 'start' }, function () { go(next()); }); })));
+    },
+    agreement: function () {
+      var a = V.agreement, m = head('agreement', a.client ? 'Your signed agreement' : 'Your agreement', a.client ? 'Signed by both of us. Print or save a copy for your records.' : 'Please read it. When you’re ready, sign at the bottom.'), c = el('section', 'card'), w = el('div', 'words'), ch = el('div', 'chips');
+      add(c, el('h2', null, a.title), el('p', 'sub', V.seller.name + ' and ' + (V.you.company || V.you.name)));
+      a.chips.forEach(function (x) { ch.appendChild(el('span', null, x)); }); if (a.chips.length) c.appendChild(ch);
+      a.body.split(/\n\s*\n/).forEach(function (p) { var l = p.split('\n'); if (/^\d+\.\s+\S/.test(l[0]) && l[0].length < 80) { w.appendChild(el('h3', null, l[0])); p = l.slice(1).join('\n'); } if (p.trim()) w.appendChild(el('p', null, p)); });
+      if (V.invoice.lines.length) add(w, el('h3', null, 'First invoice'), el('p', null, V.invoice.lines.map(function (x) { return x.label + ': ' + x.amount; }).join('\n') + '\nTotal: ' + V.invoice.total));
+      c.appendChild(w);
+      function box(s, who) { var d = el('div', 'sig' + (s ? ' ok' : '')); add(d, el('small', null, 'For ' + who), el('div', 'hand', s ? s.signature : ''), el('small', null, s ? s.name + ', ' + s.title : 'Not signed yet')); if (s) d.appendChild(el('small', null, 'Signed ' + stamp(s.at))); return d; }
+      var mine = box(a.client, V.you.company || V.you.name); c.appendChild(add(el('div', 'sigs'), box(a.firm, V.seller.name), mine)); m.appendChild(c);
+      if (a.client) m.appendChild(add(el('div', 'acts'), button('Continue →', 'go', function () { go(next() === 'agreement' ? after('agreement') : next()); }), button('Print or save', 'plain', function () { window.print(); })));
+      else {
+        var s = el('section', 'card noprint'); s.appendChild(el('h2', null, 'Sign here'));
+        var two = el('div', 'two'), n = field('sName', 'Your full name', 'text', V.you.name, 'name'), t = field('sTitle', 'Your title', 'text', '', 'organization-title'), g = field('sSig', 'Type your signature', 'text', '', 'off'), k = el('label', 'tick'), kb = el('input');
+        t.querySelector('input').placeholder = 'For yourself, write Owner'; kb.type = 'checkbox'; kb.id = 'sOk'; add(k, kb, el('span', null, 'I have read this agreement and I agree to sign it electronically.'));
+        g.querySelector('input').addEventListener('input', function () { mine.querySelector('.hand').textContent = this.value; });
+        add(s, add(two, n, t), g, k); m.appendChild(s);
+        m.appendChild(add(el('div', 'acts'), button('Sign agreement', 'go', function (b) {
+          function v(x) { return $(x).value.trim(); }
+          var miss = [['sName', 'Type your full name.'], ['sTitle', 'Type your title. For yourself, write Owner.'], ['sSig', 'Type your signature.']].filter(function (x) { return !v(x[0]); })[0];
+          if (miss) { say(m, miss[1]); $(miss[0]).focus(); return; } if (!kb.checked) { say(m, 'Tick the box to agree to sign electronically.'); kb.focus(); return; }
+          run(b, 'Signing…', { action: 'sign', name: v('sName'), title: v('sTitle'), signature: v('sSig'), consent: true, contentHash: a.fingerprint }, function () { go(after('agreement')); });
+        }), button('Print it first', 'plain', function () { window.print(); }), button('I have a question', 'link', ask)));
+      }
+      var f = el('div', 'fine noprint'); f.style.marginTop = '26px';
+      add(f, el('p', null, 'Signing here is an electronic signature: we record what you type, the time, the link you used and the fingerprint of the exact agreement above. It is not a notarisation, and nobody checks an identity document.'), add(el('p'), document.createTextNode('Fingerprint (SHA-256): '), el('span', 'fp', a.fingerprint))); m.appendChild(f);
+    },
+    payment: function () {
+      var v = V.invoice, m = head('payment', v.state === 'paid' ? 'Thank you' : 'Your first invoice', v.state === 'paid' ? '' : 'You pay on Stripe’s secure page. We never see your card or bank number.'), c = el('section', 'card'), t = el('table', 'lines');
+      if (v.state === 'paid' || v.state === 'processing') c.appendChild(add(el('div', 'good'), el('i', null, '✓'), add(el('div'), el('b', null, v.state === 'paid' ? 'Payment received' : 'Your bank transfer is on its way'), el('span', null, v.state === 'paid' ? v.total + (v.paidAt ? ' · ' + day(v.paidAt) : '') : 'It can take a few business days to arrive. There is nothing more to do.'))));
+      else { c.appendChild(el('div', 'sum', v.total)); }
+      v.lines.forEach(function (l) { t.appendChild(add(el('tr'), el('td', null, l.label), el('td', null, l.amount))); }); t.appendChild(add(el('tr'), el('td', null, 'Total'), el('td', null, v.total))); c.appendChild(t); m.appendChild(c);
+      if (v.test) m.appendChild(el('div', 'msg note', 'Test mode: no real money moves on this page.'));
+      var acts = el('div', 'acts');
+      if (v.state !== 'open') acts.appendChild(button('Continue →', 'go', function () { go(next()); }));
+      else if (v.canPay) { acts.appendChild(button('Pay ' + v.total, 'go', function (b) { run(b, 'Opening the payment page…', { action: 'pay' }, function (j) { location.href = j.url; }); })); acts.appendChild(button('Pay later', 'link', function () { go(after('payment')); })); }
+      else { m.appendChild(el('div', 'msg note', 'Card payment is not available here right now. Carry on, and we’ll send payment details by email.')); acts.appendChild(button('Continue →', 'go', function () { go(after('payment')); })); }
+      m.appendChild(acts);
+    },
+    details: function () {
+      var m = head('details', 'Tell us a few details', 'So we can set everything up without coming back to ask. Please leave out card, bank and social security numbers.'), c = el('section', 'card'), got = {};
+      V.questions.forEach(function (q, i) {
+        var was = V.answers[q.key] || (V.detailsAt ? '' : /^legal business name$/i.test(q.label) ? V.you.company : '');
+        if (q.type === 'choice') { var f = el('div', 'f'), l = el('span', 'l', q.label), p = el('div', 'pick'); p.setAttribute('role', 'group'); p.setAttribute('aria-label', q.label); if (!q.required) l.appendChild(el('span', 'opt', ' (optional)')); got[q.key] = was; q.options.forEach(function (o) { var b = button(o, '', function () { got[q.key] = got[q.key] === o ? '' : o; [].forEach.call(p.children, function (x) { x.setAttribute('aria-pressed', String(x.textContent === got[q.key])); }); }); b.setAttribute('aria-pressed', String(o === was)); p.appendChild(b); }); c.appendChild(add(f, l, p)); return; }
+        c.appendChild(field('q' + i, q.label, { long: 'long', email: 'email', phone: 'tel', date: 'date' }[q.type] || 'text', was, 'off', !q.required));
+      });
+      m.appendChild(c);
+      m.appendChild(add(el('div', 'acts'), button(V.detailsAt ? 'Save changes' : 'Continue →', 'go', function (b) { var out = {}; V.questions.forEach(function (q, i) { out[q.key] = q.type === 'choice' ? got[q.key] : $('q' + i).value; }); run(b, 'Saving…', { action: 'details', answers: out }, function () { go(next() === 'payment' ? after('details') : next()); }); })));
+    },
+    files: function () {
+      var m = head('files', 'We need a few files from you', 'PDF or photo up to 3 MB each, Excel or Word up to 2 MB. Drop them in, or tap to choose.'), g = el('div', 'asks');
+      V.requests.forEach(function (q) {
+        var mine = V.files.filter(function (f) { return f.key === q.key; }), c = el('div', 'askf' + (mine.length ? ' has' : '')), t = el('b', null, q.label), inp = el('input'), ul = el('ul'); c.dataset.key = q.key;
+        if (!q.required) t.appendChild(el('span', 'opt h', ' (optional)')); c.appendChild(t); if (q.hint) c.appendChild(el('div', 'h', q.hint));
+        mine.forEach(function (f) { var li = el('li'); add(li, el('span', null, '✓ ' + f.name + ' · ' + size(f.size))); li.firstChild.title = f.name; var r = button('Remove', '', function () { if (busy) return; busy = true; r.disabled = true; call({ action: 'remove-file', file: f.id }).then(function (j) { busy = false; V = j.portal; go('files', true); }, function (e) { busy = false; r.disabled = false; say(m, e.message); }); }); r.setAttribute('aria-label', 'Remove ' + f.name); li.appendChild(r); ul.appendChild(li); });
+        if (mine.length) c.appendChild(ul);
+        inp.type = 'file'; inp.multiple = true; inp.hidden = true; inp.accept = '.pdf,.png,.jpg,.jpeg,.xlsx,.docx,.csv,.txt'; inp.addEventListener('change', function () { send(q, [].slice.call(inp.files), pick); });
+        var pick = button(mine.length ? 'Add another' : 'Choose a file', 'plain', function () { inp.click(); }); pick.setAttribute('aria-label', pick.textContent + ' for ' + q.label); add(c, inp, pick);
+        c.addEventListener('dragover', function (e) { e.preventDefault(); c.classList.add('over'); }); c.addEventListener('dragleave', function () { c.classList.remove('over'); }); c.addEventListener('drop', function (e) { e.preventDefault(); c.classList.remove('over'); send(q, [].slice.call(e.dataTransfer.files), pick); });
+        g.appendChild(c);
+      });
+      m.appendChild(g);
+      m.appendChild(add(el('div', 'acts'), button(V.filesAt ? 'Back to your project →' : 'That’s everything →', 'go', function (b) { if (V.filesAt) { go('project'); return; } run(b, 'One moment…', { action: 'files-done' }, function () { go(next()); }); }), V.filesAt ? null : button('I’ll finish later', 'link', function () { go('project'); })));
+    },
+    project: function () {
+      var done = V.stages.filter(function (s) { return s.state === 'done'; }).length, left = V.steps.filter(function (s) { return !s.done && s.key !== 'project'; });
+      var m = head('project', left.length ? 'Almost there' : done === V.stages.length ? 'All done' : 'We’re working on your project', left.length ? 'A few things are left on your side before we can start.' : 'You’re all set, ' + V.you.first + '. Here is where things stand. This page stays up to date, so come back any time.');
+      if (left.length) { var lc = el('section', 'card'), a = el('div', 'acts'); lc.appendChild(el('h2', null, 'Left to do')); lc.appendChild(el('p', 'sub', left.map(function (s) { return s.label; }).join(' · '))); left.forEach(function (s, i) { a.appendChild(button({ welcome: 'Get started', agreement: 'Sign the agreement', payment: 'Pay ' + V.invoice.total, details: 'Fill in details', files: 'Send files' }[s.key], i ? 'plain' : 'go', function () { go(s.key); })); }); lc.appendChild(a); m.appendChild(lc); }
+      var c = el('section', 'card'), ol = el('ol', 'track'); add(c, el('h2', null, done + ' of ' + V.stages.length + ' stages done'));
+      V.stages.forEach(function (s) { var li = el('li', s.state); add(li, el('i', null, s.state === 'done' ? '✓' : ''), el('b', null, s.label), el('small', null, s.state === 'done' ? 'Done' : s.due ? 'Planned for ' + due(s.due) : s.state === 'doing' ? 'Under way' : 'To come')); ol.appendChild(li); }); c.appendChild(ol); m.appendChild(c);
+      if (V.updates.length) { var u = el('section', 'card'), ul = el('ul', 'feed'); u.appendChild(el('h2', null, 'Latest')); V.updates.forEach(function (x) { ul.appendChild(add(el('li'), document.createTextNode(x.text), el('small', null, x.name + ' · ' + stamp(x.at)))); }); u.appendChild(ul); m.appendChild(u); }
+      if (V.messages.length) { var q = el('section', 'card'); q.appendChild(el('h2', null, 'Your questions')); q.appendChild(el('p', 'sub', '')); V.messages.forEach(function (x) { q.appendChild(add(el('div', 'say' + (x.from === 'client' ? ' me' : '')), document.createTextNode(x.text), el('small', null, (x.from === 'client' ? 'You' : x.name) + ' · ' + stamp(x.at)))); }); m.appendChild(q); }
+      if (V.team.length) { var t = el('section', 'card'), d = el('div', 'team'); t.appendChild(el('h2', null, 'Your team')); t.appendChild(el('p', 'sub', '')); V.team.forEach(function (p) { d.appendChild(add(el('div'), el('b', null, p.name), el('small', null, p.role))); }); t.appendChild(d); m.appendChild(t); }
+    }
+  };
+  function field(fid, label, type, value, auto, opt) {
+    var f = el('div', 'f'), l = el('label', 'f', label), i = el(type === 'long' ? 'textarea' : 'input'); l.htmlFor = fid; l.style.margin = '0 0 6px'; if (opt) l.appendChild(el('span', 'opt', ' (optional)'));
+    if (type !== 'long') i.type = type; i.id = fid; i.value = value || ''; i.autocomplete = auto || 'off'; i.maxLength = type === 'long' ? 2000 : 300; return add(f, l, i);
+  }
+  /* ── files ── */
+  function read(blob) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result)); }; r.onerror = function () { no(new Error('That file could not be read.')); }; r.readAsDataURL(blob); }); }
+  /* a phone photo is often larger than one request carries: it is made smaller here, never cropped */
+  function fit(file) {
+    if (file.size <= MAX) return Promise.resolve({ blob: file, name: file.name });
+    if (!/^image\/(jpeg|png)$/.test(file.type) || !window.createImageBitmap) return Promise.reject(new Error('“' + file.name + '” is ' + size(file.size) + '. The limit is 3 MB; please send us a message and we’ll arrange another way.'));
+    return createImageBitmap(file).then(function (b) { var k = Math.min(1, 2400 / Math.max(b.width, b.height)), c = el('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return new Promise(function (ok, no) { c.toBlob(function (x) { if (x && x.size <= MAX) ok({ blob: x, name: file.name.replace(/\.[^.]*$/, '') + '.jpg' }); else no(new Error('“' + file.name + '” is too large to send here.')); }, 'image/jpeg', .85); }); });
+  }
+  function send(q, files, b) {
+    if (busy || !files.length) return; busy = true; var i = 0, wrong = []; b.disabled = true;
+    (function one() {
+      if (i >= files.length) { busy = false; go('files', true); if (wrong.length) say($('main'), wrong.join(' ')); return; }
+      var f = files[i++]; b.textContent = 'Uploading ' + i + ' of ' + files.length + '…';
+      fit(f).then(function (x) { return read(x.blob).then(function (d) { return call({ action: 'upload', request: q.key, file: { name: x.name, base64: d.slice(d.indexOf(',') + 1) } }); }); }).then(function (j) { V = j.portal; one(); }, function (e) { wrong.push(e.message); one(); });
+    })();
+  }
+  /* a refusal goes once it is being put right */
+  $('main').addEventListener('input', function () { var m = $('main').querySelector('.msg[role=alert]'); if (m) m.remove(); });
+  /* ── questions ── */
+  function ask() { $('askE').hidden = true; $('ask').showModal(); $('askX').focus(); }
+  $('askOpen').addEventListener('click', ask); $('askNo').addEventListener('click', function () { $('ask').close(); });
+  $('askGo').addEventListener('click', function () {
+    var b = this, t = $('askX').value.trim(); if (busy) return; if (t.length < 2) { $('askE').textContent = 'Write your question first.'; $('askE').hidden = false; return; }
+    busy = true; b.disabled = true; b.textContent = 'Sending…';
+    call({ action: 'message', text: t }).then(function (j) { busy = false; b.disabled = false; b.textContent = 'Send'; V = j.portal; $('askX').value = ''; $('ask').close(); if (at === 'project') go('project', true); say($('main'), 'Sent. We’ll answer here and by email.', 'ok'); }, function (e) { busy = false; b.disabled = false; b.textContent = 'Send'; $('askE').textContent = e.message; $('askE').hidden = false; });
+  });
+  function stop(title, text) { var d = el('div', 'stop'), m = $('main'); $('top').hidden = true; m.textContent = ''; add(d, el('h1', null, title), el('p', null, text)); m.appendChild(d); }
+
+  /* the project page keeps itself up to date while somebody is looking at it */
+  function keep() { clearInterval(timer); timer = setInterval(function () { if (document.hidden || busy || at !== 'project' || $('ask').open) return; var was = JSON.stringify(V); call().then(function (j) { if (busy || at !== 'project' || JSON.stringify(j.portal) === was) return; V = j.portal; go('project', true); }, function () { /* the last answer stays */ }); }, 60000); }
+  function returned(n) {
+    call({ action: 'paid' }).then(function (j) { V = j.portal; if (V.invoice.state !== 'open' || n >= 4) { go('payment'); if (V.invoice.state === 'open') say($('main'), 'Stripe has not confirmed the payment yet. If you paid, it will show here in a minute; please do not pay twice.', 'note'); keep(); return; } setTimeout(function () { returned(n + 1); }, 1500); }, function (e) { stop('One moment', e.message); });
+  }
+  if (!/^cp-[a-f0-9]{16}$/.test(id) || !/^[a-f0-9]{48}$/.test(key)) stop(back ? 'Thank you' : 'This link is not complete', 'Please open the link from your email again, or ask us for a new one.');
+  else if (back === 'done') { history.replaceState(null, '', '/client?id=' + id); $('main').textContent = ''; $('main').appendChild(add(el('div', 'stop'), el('p', null, 'Checking your payment…'))); returned(0); }
+  else call().then(function (j) { V = j.portal; if (back) history.replaceState(null, '', '/client?id=' + id); go(back ? 'payment' : next(), true); keep(); }, function (e) { stop(e.status === 404 ? 'This link has closed' : 'We could not open your portal', e.message); });
+})();
+</script>
+</body>
+</html>

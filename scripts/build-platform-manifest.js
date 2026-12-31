@@ -60,7 +60,8 @@ var AREAS = [
   ['Sizing',    ['battery-sizer', 'compute-power', 'edge-fund', 'conductor', 'power-flow', 'interconnection', 'bess-iso', 'bess-grid-sizing', 'datacenter-compute']],
   ['Economics', ['cost-estimator', 'proforma', 'valuestack', 'ev-cost', 'apartment-bess', 'degradation', 'vpp-', 'investment', 'financing', 'branded-report']],
   /* agreement.html: the signing page of a site host agreement sent out from a drawing, a document that goes to a counterparty */
-  ['Sell',      ['sales-proposal', 'proposal', 'marketplace', 'quote', 'rfq', 'offerings', 'spatco', 'orders', 'agreement']],
+  /* client.html: a ClearSky client's own onboarding page (made on Mission Control's Clients screen) */
+  ['Sell',      ['sales-proposal', 'proposal', 'marketplace', 'quote', 'rfq', 'offerings', 'spatco', 'orders', 'agreement', 'client']],
   ['Operate',   ['om-console', 'field-service', 'fleet', 'sla-', 'owner-reporting', 'site-lifecycle', 'ev-closeout']],
   /* before Admin: logic-admin.html is Omega Logic's, and "admin" would take it */
   ['Omega Logic', ['omega-logic', 'logic-', 'po-inbox', 'customer-po', 'customer-start']],

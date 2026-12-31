@@ -2051,6 +2051,25 @@ body.officeReading::before{display:none!important}
 .landHist li{padding:4px 0;border-bottom:1px solid #1c2f41;overflow-wrap:anywhere}.landHist time{color:#8ea4b7;margin-right:6px}
 .landMsg{font:13px/1.45 system-ui;color:#f0c487;overflow-wrap:anywhere}
 .landMsg.ok{color:#a8e9c2}
+/* client onboarding (the Clients screen) */
+.cpBar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:2px 0 10px}.cpBar .landNote{flex:1 1 auto;min-width:0}.cpBar .landBtn{flex:none}
+.cpRow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.5fr) auto;gap:4px 16px;align-items:center;width:100%;box-sizing:border-box;text-align:left;font:14px/1.45 system-ui;letter-spacing:0;text-transform:none;color:#e6eef6;background:transparent;border:0;border-bottom:1px solid #1f3346;border-radius:0;padding:11px 6px;cursor:pointer;min-height:44px}
+.cpRow:hover{background:#152b3e}.cpRow:focus-visible{outline:2px solid #c3ebff;outline-offset:-2px}
+.cpRow b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpRow small{display:block;color:#8ea4b7;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpSteps{display:flex;gap:4px;min-width:0}.cpSteps i{flex:1 1 0;height:5px;border-radius:3px;background:#2a4257}.cpSteps i.done{background:#54c08a}
+.cpRow .cpSay{min-width:0}.cpRow .cpSay span{display:block;margin-top:5px;font-size:13px;color:#c3d3e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cpRow .cpSay span.warn{color:#f3cf93}.cpRow .cpSay span.good{color:#a8e9c2}
+.officeDialog.cpWide{width:min(860px,calc(100vw - 32px));max-height:90vh;margin:auto}.cpWide .officeHint{margin:0 0 12px}
+.officeDialog.cpWide textarea{min-height:88px}.officeDialog.cpWide .cpBody textarea{min-height:300px;font:14px/1.6 system-ui}
+.cpGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.cpWide details{border-top:1px solid #30495d;padding:2px 0}.cpWide details:last-of-type{border-bottom:1px solid #30495d;margin-bottom:18px}.cpWide summary{cursor:pointer;padding:12px 2px;font:600 15px system-ui}.cpWide summary small{font-weight:400;color:#8ea4b7;font-size:13px}
+.cpLine{display:flex;gap:8px;align-items:center;margin:0 0 8px;flex-wrap:wrap}.cpLine input:not([type=checkbox]),.cpLine select{box-sizing:border-box;font:14px/1.4 system-ui;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:7px;padding:9px 10px;min-width:0;min-height:40px;flex:1 1 0}
+.cpLine .cpSmall{flex:0 1 150px!important}.cpLine label{display:flex;gap:6px;align-items:center;font:13px system-ui;color:#a9bccd;white-space:nowrap}
+.cpActs{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.cpFacts{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);gap:7px 16px;margin:6px 0 14px;font:14px/1.5 system-ui}.cpFacts dt{color:#8ea4b7}.cpFacts dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cpTalk{border-radius:10px;background:#15293b;padding:9px 13px;margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:88%;width:fit-content;box-sizing:border-box}.cpTalk.firm{background:#1c4035;margin-left:auto}.cpTalk small{display:block;color:#a9bccd;white-space:normal}
+.cpWords{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#091322;border-radius:8px;padding:14px;font:14px/1.6 system-ui}
+.cpLink{width:100%;box-sizing:border-box;font:13px/1.4 Consolas,Menlo,monospace;background:#091322;color:#f4f7fc;border:1px solid #3d566c;border-radius:7px;padding:10px}
+@media(max-width:700px){.cpRow{grid-template-columns:minmax(0,1fr) auto}.cpRow .cpSay{grid-column:1/-1}.cpGrid,.cpFacts{grid-template-columns:minmax(0,1fr)}.cpFacts dt{margin-top:6px}.cpLine>input:first-child{flex:1 1 100%!important}.cpLine .cpSmall{flex:1 1 120px!important}.cpBar{align-items:flex-start}}
 .landForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 6px}
 .landForm label{display:flex;flex-direction:column;gap:4px;font:12px/1.3 system-ui;color:#a9bccd;min-width:0}
 .landForm .wide{grid-column:1/-1}
@@ -2704,6 +2723,14 @@ body.officeReading::before{display:none!important}
 
     <!-- ========== CLIENTS ========== -->
     <section class="view" data-view="clients">
+      <!-- Client onboarding: one private page a client (agreement, first
+           invoice, details, files, progress). Every rule and every figure is
+           /api/client-portal's; this draws it. -->
+      <div class="panel" data-widget="onboarding" style="flex:none">
+        <div class="ptitle">Client onboarding<span class="live" id="cpN"></span></div>
+        <div class="cpBar"><p class="landNote" id="cpNote" role="status"></p><button class="landBtn go" id="cpNew" type="button" disabled>New client</button></div>
+        <div id="cpList" class="scroll"></div>
+      </div>
       <div class="panel" data-widget="bookTotals" style="flex:none">
         <div class="ptitle">The book<span class="live" id="bookAt"></span></div>
         <div id="bookTotals"></div>
@@ -7401,7 +7428,7 @@ function showView(name){
   if(name==='command' && arc && arc.resize) arc.resize();
   if(name==='command') try{ quantumCore.resize(); }catch(_){}
   if(name==='home') loadHome();
-  if(name==='clients') loadBook(false);
+  if(name==='clients'){ loadBook(false); loadPortals(false); }
   /* The Outbox ranks by WHO a draft is addressed to, which needs the client
      book. Without it every row scored the same and no reason was printed —
      the ranking silently degraded to the order it arrived in. */
@@ -7776,6 +7803,9 @@ function needsList(s){
     ((salesData.inbound||{}).unanswered||[]).filter(u=>u.businessDays>=1&&!offMap(u.name,u.email)).forEach(u=>out.push(['warn','Answer '+(u.name||u.email), 'demo request', null, ()=>showView('sales'),
       {tag:'Demo request', why:[u.company,u.interest].filter(Boolean).join(' · ')||'They asked for a demo on the website.', fig:'waiting '+sDays(u.businessDays), act:'Answer in Gmail', run:u.email?()=>window.open('https://mail.google.com/mail/u/0/#search/'+encodeURIComponent('to:'+u.email+' OR from:'+u.email+' OR in:drafts '+u.email),'_blank','noopener'):null}]));
   }
+  /* a client who asked something, stopped part way, or is ready to start: the server's own judgement of whose move it is */
+  ((cpData&&cpData.portals)||[]).filter(p=>p.standing.yours).forEach(p=>out.push(['warn', p.standing.act+(p.client.company?' ('+p.client.company+')':''), 'client portal', null, ()=>cpShow(p.id),
+    {tag:'Client', why:p.standing.why, fig:p.standing.label, act:'Open '+(p.client.company||p.client.name), run:()=>cpShow(p.id)}]));
   return out;
 }
 function renderNeeds(s){
@@ -9397,6 +9427,8 @@ const SALES_KIND={'demo-request':'demo request','email-drafted':'draft','email-s
   'linkedin-stats':'LinkedIn numbers','approval-nudge':'approval nudge','research':'research','stage':'stage',
   'suppressed':'do not contact','note':'note','agent-run':'agent run','signup':'signup'};
 
+/* client onboarding: the last answer of /api/client-portal (declared here: needsList reads it) */
+let cpData=null, cpErr='', cpAt=0, cpBusy=false; const cpSeen=new Set(); let cpOpening=false, cpLinked=false;
 async function salesFetch(opts){
   const u=auth.currentUser; if(!u) throw Object.assign(new Error('not signed in'),{status:401});
   const t=await u.getIdToken();
@@ -15084,6 +15116,7 @@ authMod.onAuthStateChanged(auth,u=>{
      home-screen tile opens the Command Center whatever was open last);
      otherwise the last view on this browser. */
   if(u){ try{ const want=logicParams.get('view'); showView(want&&document.querySelector('.view[data-view="'+want.replace(/[^a-z]/g,'')+'"]')?want:(localStorage.getItem('jarvisView')||'home')); }catch(_){ showView('home'); }
+    const cp=logicParams.get('portal'); if(cp&&/^cp-[a-f0-9]{16}$/.test(cp)&&!cpLinked){ cpLinked=true; cpOpen(cp); }   /* the link in a client's notice */
          try{ renderPhone(); }catch(_){}
          load(); loadThread(); setInterval(load,30000);
          loadSales(false); setInterval(()=>{ if(document.visibilityState==='visible') loadSales(false); }, 60000);
@@ -15164,7 +15197,7 @@ async function loadHome(){
   if(homeBusy) return; homeBusy=true;
   try{
     if(!brainOn) await probeBrain();
-    await Promise.allSettled([homeLog(), loadSales(false), homeMac()]);
+    await Promise.allSettled([homeLog(), loadSales(false), homeMac(), loadPortals(false)]);
   }finally{ homeBusy=false; homeTried=true; renderHome(); }
 }
 /* the office's log: the Office screen's own first read, then a fresh copy of the log alone. A new entry that
@@ -15238,9 +15271,10 @@ function homeDays(n){
   return out;
 }
 function homeEvents(n){
-  return (officeActs||[]).filter(a=>a.memo==null&&!a.plan&&a.text).slice(0,n).map(a=>{ const d=a.desk&&OFFICE_DESKS.find(x=>x.key===a.desk);
+  const log=(officeActs||[]).filter(a=>a.memo==null&&!a.plan&&a.text).slice(0,n).map(a=>{ const d=a.desk&&OFFICE_DESKS.find(x=>x.key===a.desk);
     const t=a.approval?(a.approval.status==='requested'?'asked for your approval: '+a.approval.text:'approval '+a.approval.status):a.handoff?'handed to '+hmWho(a.handoff.to)+': '+a.handoff.text:a.text;
     return {ms:a.ms, when:hmWhen(a.ms), who:d?d.name:/^agent:/i.test(String(a.by||''))?String(a.by).slice(6):a.kind==='demo-request'?'Website':String(a.by||'').split('@')[0]||'Log', text:t}; });
+  return log.concat(((cpData&&cpData.events)||[]).map(e=>({ms:e.at, when:hmWhen(e.at), who:e.who, text:e.text}))).sort((a,b)=>b.ms-a.ms).slice(0,n);
 }
 function homeWorking(){ return ((homeQueue&&homeQueue.recent)||[]).filter(r=>r.status==='running'&&Date.now()-Date.parse(r.startedAt)<45*60000).map(r=>r.job); }
 function homeMonth(){
@@ -15343,7 +15377,8 @@ function homeOps(){
     dot:busy.includes(x.key)?'busy':on===false?'':y&&y.cls==='ran'?'on':y&&y.cls==='late'?'warn':'', say:busy.includes(x.key)?'working now':on===false?'off':!y?'not read':y.cls==='ran'?'on time':y.cls==='late'?'overdue':'no run yet',
     line:r?(r.approval?'Approval '+r.approval.status+': '+r.approval.text:r.handoff?'Handed to '+hmWho(r.handoff.to)+': '+r.handoff.text:r.text):'Nothing logged'}; });
   const land=L&&L.ready!==false&&L.stages?L.stages.map(x=>[x.label,(L.counts||{})[x.key]||0]):null;
-  const data={fu,moves,m,bills:bills.slice(0,1),mw:homeMoneyWhy(),tasks:tasks.slice(0,4).map(r=>[r.t.title,(r.why||[]).join(' · ')]),tn:tasks.length,next:next&&[next.title,next.startsAt],cal:!!s.counts,last:last&&[last.title,last.last,last.at],unreadT,drafts,un:d?((d.inbound||{}).unanswered||[]).length:null,team,land,lp:L&&(L.parcels||[]).length,lw:L&&L.why,le:homeLandErr,sd:!!d,goal:rmGoalWords()};
+  const cps=((cpData&&cpData.portals)||[]).filter(p=>p.status==='open').map(p=>[p.client.company||p.client.name,p.standing.label]);
+  const data={cps,fu,moves,m,bills:bills.slice(0,1),mw:homeMoneyWhy(),tasks:tasks.slice(0,4).map(r=>[r.t.title,(r.why||[]).join(' · ')]),tn:tasks.length,next:next&&[next.title,next.startsAt],cal:!!s.counts,last:last&&[last.title,last.last,last.at],unreadT,drafts,un:d?((d.inbound||{}).unanswered||[]).length:null,team,land,lp:L&&(L.parcels||[]).length,lw:L&&L.why,le:homeLandErr,sd:!!d,goal:rmGoalWords()};
   hmDraw('hmOps',data,h=>{
     const hd=officeH('div','hmHead'); hd.appendChild(officeH('h2',null,'Your operations')); hd.appendChild(officeH('p',null,'Open any card to go in.')); h.appendChild(hd);
     const g=officeH('div','g'); h.appendChild(g); let c;
@@ -15361,7 +15396,8 @@ function homeOps(){
     c=hmCard(g,{view:'tasks',name:'Tasks',what:'Ranked by what matters',acc:'var(--blue)'});
     if(!s.counts) c.appendChild(officeH('p','off','Not read yet.'));
     else{ hmBig(c,String(tasks.length),rmOn()?'open on the road map':'open'); if(tasks.length) hmRows(c,tasks.slice(0,4).map(r=>[r.t.title||'(untitled)',r.t.status==='blocked'?'blocked':''])); hmFoot(c,next?'Next on the calendar: '+next.title+', '+hmWhen(new Date(next.startsAt).getTime()):'Nothing more on the calendar.'); }
-    c=hmCard(g,{view:'clients',name:'Clients',what:'Workspaces on the platform',acc:'var(--violet)'});
+    c=hmCard(g,{view:'clients',name:'Clients',what:'Onboarding, and workspaces on the platform',acc:'var(--violet)'});
+    if(cps.length) hmRows(c,cps.slice(0,3));
     if(!d) c.appendChild(officeH('p','off','The sales board could not be read.'));
     else{ const parts=[['Paying',fu.paying||0,'var(--green)'],['On trial',fu.trial||0,'var(--violet)'],['Waiting for approval',fu.pending||0,'var(--gold)'],['Past due',fu.pastDue||0,'var(--coral)']]; hmRing(c,parts); }
     c=hmCard(g,{view:'messages',name:'Messages and mail',what:'Texts, drafts and website requests',acc:'var(--teal)'});
@@ -15432,6 +15468,151 @@ function hmToast(title,text,run){
 }
 el('hmReview').addEventListener('click',()=>{ const n=el('hmNeeds'); n.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'}); });
 el('hmAsk').addEventListener('click',()=>el('ask').focus());
+
+/* ── CLIENT ONBOARDING ───────────────────────────────────────────────────
+   One private page a client: Welcome, Agreement, Payment, Details, Files,
+   then the project's progress. The rules, the figures, the signatures and
+   whose move it is are /api/client-portal's (staff only); nothing is worked
+   out here. A record opens in its own window, so a redraw of the list never
+   touches words being typed. */
+async function cpFetch(q,body){
+  const u=auth.currentUser; if(!u) throw new Error('not signed in');
+  const r=await fetch('/api/client-portal'+(q||''),{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+await u.getIdToken(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  let j=null; try{ j=await r.json(); }catch(_){}
+  if(!r.ok) throw Object.assign(new Error((j&&j.error)||('HTTP '+r.status)),{status:r.status});
+  return j;
+}
+async function loadPortals(force){
+  if(cpBusy||(cpData&&!force&&Date.now()-cpAt<5*60000)){ renderPortals(); return; }
+  cpBusy=true;
+  try{
+    const got=await cpFetch(''), first=!cpData; cpData=got; cpErr=''; cpAt=Date.now();
+    got.events.slice().reverse().forEach(e=>{ if(cpSeen.has(e.id)) return; cpSeen.add(e.id); if(!first) hmToast(e.who,e.text,()=>cpShow(e.portalId)); });
+  }catch(e){ cpErr=e.message; }
+  finally{ cpBusy=false; }
+  renderPortals(); try{ renderNeeds(lastStatus||{}); }catch(_){}
+}
+function renderPortals(){
+  const host=el('cpList'), note=el('cpNote'); if(!host) return;
+  const all=(cpData&&cpData.portals)||[], open=all.filter(p=>p.status!=='closed'), closed=all.length-open.length;
+  el('cpNew').disabled=!cpData; el('cpN').textContent=open.length?open.length+' OPEN':'';
+  note.className='landNote'+(cpErr?' warn':'');
+  note.textContent=cpErr?'Client onboarding could not be read: '+cpErr:!cpData?'Reading…':'Each client gets one private page: sign, pay, answer, send files, then follow the work.'+(cpData.pay==='live'?'':cpData.pay==='test'?' Card payment is in Stripe TEST mode.':' Card payment is not connected, so payments are recorded by hand.')+(cpData.mail?'':' Mail is not set up: links are copied, not sent.')+(cpData.truncated?' Only the newest 300 are shown.':'');
+  host.textContent='';
+  if(cpData&&!open.length) host.appendChild(officeH('p','landEmpty','No client here yet. New client writes the first one.'));
+  open.forEach(p=>host.appendChild(cpRow(p)));
+  if(closed){ const d=officeH('details'); d.appendChild(officeH('summary','landNote',closed+' closed')); all.filter(p=>p.status==='closed').forEach(p=>d.appendChild(cpRow(p))); host.appendChild(d); }
+}
+function cpRow(p){
+  const b=officeH('button','cpRow'); b.type='button'; b.dataset.portal=p.id;
+  const w=officeH('div'); w.appendChild(officeH('b',null,p.client.company||p.client.name)); w.appendChild(officeH('small',null,(p.client.company?p.client.name+' · ':'')+p.title)); b.appendChild(w);
+  const s=officeH('div','cpSay'), bar=officeH('div','cpSteps'); bar.setAttribute('role','img'); bar.setAttribute('aria-label',p.steps.filter(x=>x.done).length+' of '+p.steps.length+' steps done');
+  p.steps.forEach(x=>{ const i=officeH('i',x.done?'done':''); i.title=x.label+(x.done?': done':''); bar.appendChild(i); }); s.appendChild(bar); s.appendChild(officeH('span',p.standing.tone,p.standing.label)); b.appendChild(s);
+  const m=officeH('div'); m.appendChild(officeH('span','landChip '+(p.invoice==='paid'?'good':''),p.invoice==='none'?'No invoice':p.invoice==='paid'?'Paid '+p.total:p.invoice==='processing'?'Transfer on its way':p.total+' unpaid')); b.appendChild(m);
+  b.addEventListener('click',()=>cpOpen(p.id)); return b;
+}
+function cpShow(id){ showView('clients'); cpOpen(id); }
+/* a wide window; one with unsent words asks for a second press before it closes, on the page and not in a browser box */
+function cpDialog(title,build){
+  let dirty=false, warned=false;
+  const d=officeDialog(title,(form,msg,dialog)=>{ dialog.classList.add('cpWide'); form.addEventListener('submit',e=>e.preventDefault()); form.addEventListener('input',()=>{ dirty=true; warned=false; });
+    const shut=e=>{ if(!dirty||warned) return true; e.preventDefault(); warned=true; msg.textContent='You have words here that are not saved. Press Close once more to drop them.'; msg.scrollIntoView({block:'nearest'}); return false; };
+    dialog.addEventListener('cancel',shut); const x=form.querySelector('.officeClose'); x.onclick=e=>{ if(shut(e)) dialog.close(); };
+    build(form,msg,dialog,()=>{ dirty=false; }); });
+  return d;
+}
+async function cpRun(b,msg,word,work){ if(b.disabled) return null; const was=b.textContent; b.disabled=true; b.textContent=word; msg.textContent=''; try{ return await work(); }catch(e){ msg.textContent=e.message; msg.scrollIntoView({block:'nearest'}); return null; }finally{ b.disabled=false; b.textContent=was; } }
+/* a list the writer can add to and take from; read() gives what is on it */
+function cpLines(host,items,make,addWord){
+  const box=officeH('div'), rows=[]; host.appendChild(box);
+  const add=v=>{ const line=officeH('div','cpLine'), read=make(line,v||{}), row={read}; const x=officeButton(line,'Remove',()=>{ rows.splice(rows.indexOf(row),1); line.remove(); host.dispatchEvent(new Event('input',{bubbles:true})); }); x.className='landBtn'; rows.push(row); box.appendChild(line); return line; };
+  items.forEach(add); const more=officeButton(host,addWord,()=>{ const l=add(); const i=l.querySelector('input'); if(i) i.focus(); }); more.className='landBtn'; more.style.marginBottom='14px';
+  return ()=>rows.map(r=>r.read()).filter(Boolean);
+}
+function cpInput(line,label,value,cls,type){ const i=document.createElement('input'); i.type=type||'text'; i.value=value==null?'':value; i.placeholder=label; i.setAttribute('aria-label',label); if(cls) i.className=cls; line.appendChild(i); return i; }
+function cpTick(line,label,on){ const l=officeH('label'), c=document.createElement('input'); c.type='checkbox'; c.checked=!!on; l.appendChild(c); l.appendChild(document.createTextNode(label)); line.appendChild(l); return c; }
+function cpFold(form,name,hint){ const d=officeH('details'), s=officeH('summary',null,name+' '); s.appendChild(officeH('small',null,hint)); d.appendChild(s); form.appendChild(d); return d; }
+function cpStageLines(host,stages,states){
+  return cpLines(host,stages,(l,v)=>{ const a=cpInput(l,'Stage',v.label), dd=cpInput(l,'Planned date',v.due,'cpSmall','date'); let st=null; if(states){ st=document.createElement('select'); st.className='cpSmall'; st.setAttribute('aria-label','How far along'); [['todo','To do'],['doing','Under way'],['done','Done']].forEach(o=>{ const q=document.createElement('option'); q.value=o[0]; q.textContent=o[1]; st.appendChild(q); }); st.value=v.state||'todo'; l.appendChild(st); } return ()=>a.value.trim()?{label:a.value,due:dd.value,state:st?st.value:v.state||'todo'}:null; },'Add a stage');
+}
+function cpEditor(p,from){
+  if(!cpData) return; const st=cpData.starter, u=auth.currentUser||{};
+  const v=p||Object.assign({client:{},title:'',welcome:'',agreement:{title:'Engagement letter',chips:[],body:st.outline},invoice:{lines:[]},questions:st.questions,requests:st.requests,stages:st.stages,team:u.displayName?[{name:u.displayName,role:'Your contact'}]:[]},from||{});
+  cpDialog(p?'Edit '+(p.client.company||p.client.name):'New client',(form,msg,dialog,clean)=>{
+    if(p&&p.status==='open') form.appendChild(officeH('p','landNote warn','This is already with the client. Saving a change makes it a draft again: their link stops working until you send it once more.'));
+    const g=officeH('div','cpGrid'); form.appendChild(g);
+    const name=officeField(g,'Client’s name',v.client.name), company=officeField(g,'Company (optional)',v.client.company), email=officeField(g,'Email',v.client.email,'email'), title=officeField(g,'Project or service',v.title);
+    if(!p&&cpData.portals.length){ const s=officeField(form,'Start from',from?from.id:'','text',[['','The blank outline']].concat(cpData.portals.map(x=>[x.id,(x.client.company||x.client.name)+': '+x.title]))); s.addEventListener('change',async()=>{ const keep={name:name.value,company:company.value,email:email.value}; try{ const got=s.value?(await cpFetch('?id='+s.value)).portal:null; clean(); dialog.close(); cpEditor(null,Object.assign({},got?{id:got.id,title:got.title,welcome:got.welcome,agreement:got.agreement,invoice:got.invoice,questions:got.questions,requests:got.requests,team:got.team,stages:got.stages.map(x=>({label:x.label,due:''}))}:{},{client:keep})); }catch(e){ msg.textContent=e.message; } }); }
+    form.appendChild(officeH('h3','','Agreement'));
+    const at=officeField(form,'What it is called',v.agreement.title), chips=officeField(form,'Key terms shown at the top, separated by commas (optional)',v.agreement.chips.join(', ')); chips.placeholder='6-month term, 30-day notice';
+    const body=officeField(form,'The words the client signs',v.agreement.body,'textarea'); body.maxLength=60000; body.parentNode.classList.add('cpBody');
+    form.appendChild(officeH('p','officeHint','Paste your own agreement, or fill in the outline. It cannot be sent while a '+st.blank+' is left. Have a lawyer read your standard wording once before you rely on it.'));
+    form.appendChild(officeH('h3','','First invoice')); const inv=officeH('div'); form.appendChild(inv);
+    const lines=cpLines(inv,v.invoice.lines,(l,x)=>{ const a=cpInput(l,'What it is for',x.label), c=cpInput(l,'Amount in dollars',x.cents?(x.cents/100).toFixed(2):'','cpSmall'); c.inputMode='decimal'; return ()=>{ const w=a.value.trim(), n=c.value.replace(/[$,\s]/g,''); if(!w&&!n) return null; if(!/^\d+(\.\d{1,2})?$/.test(n)) throw new Error('“'+(w||'An invoice line')+'” needs an amount in dollars, like 1450 or 1450.00.'); return {label:a.value,cents:Math.round(Number(n)*100)}; }; },'Add a line');
+    form.appendChild(officeH('p','officeHint','No lines means no payment step. The client’s signature covers these amounts.'));
+    let f=cpFold(form,'Questions we ask',v.questions.length+' ready'); const kinds=[['text','Short answer'],['long','Long answer'],['email','Email'],['phone','Phone'],['date','Date'],['choice','Choices']];
+    const questions=cpLines(f,v.questions,(l,x)=>{ const a=cpInput(l,'Question',x.label), k=document.createElement('select'); k.className='cpSmall'; k.setAttribute('aria-label','Kind of answer'); kinds.forEach(o=>{ const q=document.createElement('option'); q.value=o[0]; q.textContent=o[1]; k.appendChild(q); }); k.value=x.type||'text'; l.appendChild(k); const o=cpInput(l,'Choices, separated by commas',(x.options||[]).join(', ')); o.hidden=k.value!=='choice'; k.addEventListener('change',()=>{ o.hidden=k.value!=='choice'; }); const q=cpTick(l,'must answer',x.required); return ()=>a.value.trim()?Object.assign({label:a.value,type:k.value,required:q.checked},k.value==='choice'?{options:o.value.split(',')}:{}):null; },'Add a question');
+    f=cpFold(form,'Files we ask for',v.requests.length+' ready'); const requests=cpLines(f,v.requests,(l,x)=>{ const a=cpInput(l,'File',x.label), h=cpInput(l,'Hint (optional)',x.hint), q=cpTick(l,'must have',x.required); return ()=>a.value.trim()?{label:a.value,hint:h.value,required:q.checked}:null; },'Add a file');
+    f=cpFold(form,'Project stages the client follows',v.stages.length+' ready'); const stages=cpStageLines(f,v.stages,false);
+    f=cpFold(form,'Your team and welcome note','optional'); const welcome=officeField(f,'Welcome note (a standard one is used if this is empty)',v.welcome,'textarea'); const team=cpLines(f,v.team,(l,x)=>{ const a=cpInput(l,'Name',x.name), h=cpInput(l,'Role',x.role); return ()=>a.value.trim()?{name:a.value,role:h.value}:null; },'Add a person');
+    const save=()=>cpFetch('',Object.assign({action:'save',client:{name:name.value,company:company.value,email:email.value},title:title.value,welcome:welcome.value,agreement:{title:at.value,chips:chips.value.split(',').map(x=>x.trim()).filter(Boolean),body:body.value},lines:lines(),questions:questions(),requests:requests(),stages:stages(),team:team()},p?{id:p.id,updatedAt:p.updatedAt}:{}));
+    const done=(j,send)=>{ clean(); dialog.close(); loadPortals(true); send?cpSend(j.portal):cpRecord(j.portal); }, acts=officeH('div','cpActs'); form.appendChild(acts);
+    const go=officeButton(acts,'Save and review to send',async()=>{ const j=await cpRun(go,msg,'Saving…',save); if(j) done(j,true); }); go.className='landBtn go'; go.id='cpSaveSend';
+    const keep=officeButton(acts,'Save draft',async()=>{ const j=await cpRun(keep,msg,'Saving…',save); if(j) done(j,false); }); keep.className='landBtn'; keep.id='cpSave';
+  });
+}
+function cpSend(p){
+  const u=auth.currentUser||{};
+  cpDialog('Send to '+p.client.name,(form,msg,dialog,clean)=>{
+    form.appendChild(officeH('p','officeHint','This is exactly what '+p.client.name+' ('+p.client.email+') will be asked to sign. You sign first, for ClearSky; their signature completes it.'));
+    form.appendChild(officeH('div','cpWords',p.agreement.title+'\n'+(p.agreement.chips.length?p.agreement.chips.join(' · ')+'\n':'')+'\n'+p.agreement.body+(p.invoice.lines.length?'\n\nFirst invoice: '+p.invoice.total:'')));
+    const g=officeH('div','cpGrid'); g.style.marginTop='16px'; form.appendChild(g);
+    const name=officeField(g,'Your full name',u.displayName||''), title=officeField(g,'Your title',''), sig=officeField(g,'Type your signature',''), how=officeField(g,'How it goes out',cpData.mail?'email':'link','text',(cpData.mail?[['email','Email it to them']]:[]).concat([['link','Give me the link to send myself']]));
+    const note=officeField(form,'A line from you in the email (optional)','','textarea'), ok=officeH('div','cpLine'); form.appendChild(ok); const agree=cpTick(ok,'I have read this and sign it for ClearSky.',false); agree.id='cpAgree';
+    const id=officeUid().slice(0,40), acts=officeH('div','cpActs'); form.appendChild(acts);
+    const go=officeButton(acts,'Sign and send',async()=>{ const j=await cpRun(go,msg,'Sending…',()=>cpFetch('',{action:'send',id:p.id,sendId:id,updatedAt:p.updatedAt,deliver:how.value,message:note.value,sign:{name:name.value,title:title.value,signature:sig.value,consent:agree.checked}})); if(!j) return; clean(); dialog.close(); loadPortals(true); cpRecord(j.portal,j.link,j.deliver==='email'?'Sent to '+p.client.email+'.':''); }); go.className='landBtn go'; go.id='cpSendGo';
+    const back=officeButton(acts,'Go back and edit',()=>{ clean(); dialog.close(); cpEditor(p); }); back.className='landBtn';
+  });
+}
+async function cpOpen(id){ if(cpOpening) return; cpOpening=true; try{ const j=await cpFetch('?id='+encodeURIComponent(id)); if(!cpData) await loadPortals(true); cpRecord(j.portal); }catch(e){ el('cpNote').className='landNote warn'; el('cpNote').textContent='That client could not be opened: '+e.message; }finally{ cpOpening=false; } }
+
+function cpRecord(p,link,said){
+  cpDialog(p.client.company||p.client.name,(form,msg,dialog,clean)=>{
+    const again=(j,text)=>{ clean(); dialog.close(); loadPortals(true); cpRecord(j.portal,j.link,j.warning||text); };
+    const act=async(b,word,body,text)=>{ const j=await cpRun(b,msg,word,()=>cpFetch('',Object.assign({id:p.id},body))); if(j) again(j,text); };
+    if(said) form.appendChild(officeH('p','landMsg ok',said));
+    if(link){ form.appendChild(officeH('p','landNote warn','Copy this link now and send it to '+p.client.name+' yourself. It opens their portal, and it is not shown again.')); const i=document.createElement('input'); i.className='cpLink'; i.readOnly=true; i.value=link; i.setAttribute('aria-label','The client’s link'); form.appendChild(i); const a=officeH('div','cpActs'); form.appendChild(a); const c=officeButton(a,'Copy link',async()=>{ try{ await navigator.clipboard.writeText(link); c.textContent='Copied'; }catch(_){ i.select(); msg.textContent='Press Ctrl+C or ⌘C to copy it.'; } }); c.className='landBtn go'; }
+    form.appendChild(officeH('p','officeHint',p.client.name+' · '+p.client.email+' · '+p.title));
+    const chips=officeH('div','cpActs'); chips.appendChild(officeH('span','landChip '+(p.standing.tone==='warn'?'warn':p.standing.tone==='good'?'good':''),p.standing.label)); p.steps.filter(s=>s.key!=='project').forEach(s=>chips.appendChild(officeH('span','landChip '+(s.done?'good':''),(s.done?'✓ ':'')+s.label))); form.appendChild(chips);
+    const acts=officeH('div','cpActs'); form.appendChild(acts); const btn=(host,text,fn,go)=>{ const b=officeButton(host,text,()=>fn(b)); b.className='landBtn'+(go?' go':''); return b; };
+    if(p.status==='draft') btn(acts,'Review and send',()=>{ clean(); dialog.close(); cpSend(p); },true);
+    if(p.status!=='closed'&&!p.signed) btn(acts,'Edit',()=>{ clean(); dialog.close(); cpEditor(p); });
+    if(p.status==='open'){ if(cpData.mail) btn(acts,'Email their link again',b=>act(b,'Sending…',{action:'link',deliver:'email'},'A fresh link went to '+p.client.email+'.')); btn(acts,'Copy a link',b=>act(b,'One moment…',{action:'link',deliver:'link'},'')); }
+    if(p.status!=='closed'){ let sure=false; btn(acts,'Close portal',b=>{ if(!sure){ sure=true; b.textContent='Press again to close it'; msg.textContent='Closing stops the client’s link. Nothing is deleted, and it cannot be reopened.'; return; } act(b,'Closing…',{action:'close'},'Closed. The client’s link no longer works.'); }); }
+
+    if(p.messages.length){ form.appendChild(officeH('h3','','Questions')); p.messages.forEach(m=>{ const q=officeH('div','cpTalk '+m.from); q.appendChild(document.createTextNode(m.text)); q.appendChild(officeH('small',null,m.name+' · '+hmWhen(m.at))); form.appendChild(q); }); }
+    if(p.messages.length&&p.status==='open'){ const t=officeField(form,'Reply','','textarea'), a=officeH('div','cpActs'); form.appendChild(a); btn(a,'Send reply',b=>act(b,'Sending…',{action:'reply',text:t.value},'Reply sent.'),true); }
+
+    if(p.invoice.cents){ form.appendChild(officeH('h3','','First invoice')); const v=p.invoice; form.appendChild(officeH('p','officeHint',v.total+' · '+(v.state==='paid'?'paid '+hmWhen(v.paidAt)+(v.how==='hand'?', recorded by hand: '+v.note:' through Stripe')+(v.test?' (TEST mode: no money moved)':''):v.state==='processing'?'a bank transfer is on its way':'not paid yet')));
+      if(p.status==='open'&&p.signed&&v.state==='open'){ const l=officeH('div','cpLine'), n=cpInput(l,'Paid another way? Check 1042, received today'); form.appendChild(l); btn(l,'Record payment',b=>act(b,'Recording…',{action:'mark-paid',note:n.value},'Payment recorded.')); }
+      if(p.status==='open'&&v.state!=='paid'&&p.signed&&cpData.pay) btn(form,'Check Stripe again',b=>act(b,'Checking…',{action:'check-payment'},'Read from Stripe just now.')); }
+
+    if(p.files.length||p.missing.length){ form.appendChild(officeH('h3','','Files')); p.files.forEach(f=>{ const l=officeH('div','cpLine'); const s=officeH('span',null,f.label+': '+f.name); s.style.cssText='flex:1 1 200px;min-width:0;overflow-wrap:anywhere'; l.appendChild(s); btn(l,'Download',b=>cpRun(b,msg,'Fetching…',()=>cpFile(p.id,f))); form.appendChild(l); }); if(p.missing.length) form.appendChild(officeH('p','officeHint','Not sent: '+p.missing.join(', '))); }
+    if(p.status==='open'){ const l=officeH('div','cpLine'), n=cpInput(l,'Ask for another file'); const e=cpData.mail?cpTick(l,'email them',true):null; form.appendChild(l); btn(l,'Ask',b=>act(b,'Asking…',{action:'ask',request:{label:n.value,required:true},notify:!!(e&&e.checked)},'Added to their list.')); }
+
+    if(p.detailsAt){ form.appendChild(officeH('h3','','What they told us')); const dl=officeH('dl','cpFacts'); p.questions.forEach(q=>{ dl.appendChild(officeH('dt',null,q.label)); dl.appendChild(officeH('dd',null,p.answers[q.key]||'Not answered')); }); form.appendChild(dl); }
+
+    if(p.status==='open'){ form.appendChild(officeH('h3','','Progress the client sees')); const box=officeH('div'); form.appendChild(box); const st=cpStageLines(box,p.stages,true), up=officeField(form,'Post an update (optional)','','textarea'); up.placeholder='First draft is ready for your review'; const a=officeH('div','cpActs'); form.appendChild(a); const e=cpData.mail?cpTick(a,'email the client',false):null; const b=btn(a,'Save progress',x=>act(x,'Saving…',{action:'progress',stages:st(),update:up.value,notify:!!(e&&e.checked)},'Progress saved. The client’s page shows it now.'),true); b.id='cpProgress'; }
+
+    const f=cpFold(form,'Agreement',p.signed?'signed by both':p.agreement.firm?'signed by us':'not signed'); f.appendChild(officeH('div','cpWords',p.agreement.title+'\n\n'+p.agreement.body)); [['ClearSky',p.agreement.firm],[p.client.company||p.client.name,p.agreement.client]].forEach(x=>{ if(x[1]) f.appendChild(officeH('p','officeHint','For '+x[0]+': '+x[1].signature+' ('+x[1].name+', '+x[1].title+'), '+new Date(x[1].at).toLocaleString())); });
+    const h=cpFold(form,'History',p.history.length+(p.history.length===1?' entry':' entries')), dl=officeH('dl','cpFacts'); p.history.forEach(x=>{ dl.appendChild(officeH('dt',null,new Date(x.at).toLocaleString())); dl.appendChild(officeH('dd',null,(x.client?p.client.name+': ':'')+x.text)); }); h.appendChild(dl);
+  });
+}
+async function cpFile(id,f){
+  const r=await fetch('/api/client-portal?id='+id+'&file='+f.id,{headers:{Authorization:'Bearer '+await auth.currentUser.getIdToken()}}); if(!r.ok) throw new Error('That file could not be fetched (HTTP '+r.status+').');
+  const a=document.createElement('a'), url=URL.createObjectURL(await r.blob()); a.href=url; a.download=f.name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+el('cpNew').addEventListener('click',()=>cpEditor(null));
 
 /* ── THE COMMAND PALETTE ─────────────────────────────────────────────────
    Thomas, 2026-12-22: "a huge upgrade". Twenty-one screens and ten desks on

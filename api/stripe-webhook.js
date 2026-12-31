@@ -10,6 +10,8 @@
    written by _lib/stripe-customer.js): read back from Stripe and recorded
    once (amountDue, lastPaidAt, amountPaid, the receipt), never by the tier
    path below, which would move subscriptionDue to the invoice's own date.
+   A ClearSky client's own portal invoice (metadata omegaClient) is read back
+   and recorded by api/client-portal.js, and touches no workspace.
    Everything else is the LEGACY Stripe tier path, unchanged:
    invoice.paid            → lastPaidAt, subscriptionDue, status active
    invoice.payment_failed  → paymentFailedAt (status flips to 'suspended'
@@ -24,6 +26,7 @@ var A = require('./_lib/admin');
 var CustomerLite = require('./customer-subscribe');
 var StripeBilling = require('./_lib/stripe-billing');
 var StripeCustomer = require('./_lib/stripe-customer');
+var ClientPortalRule = require('./_lib/client-portal');
 
 /* A package invoice event: reconcile the invoice it is about now (that one
    alone, so a long history never delays it; the access rule still reads
@@ -98,6 +101,10 @@ module.exports = function (req, res) {
         res.status(200).json({ received: true, package: r });
       });
     });
+    /* a ClearSky client paying on their own portal (metadata omegaClient):
+       read back and recorded there; it is no workspace's billing. */
+    var portal = ClientPortalRule.eventPortal(evt);
+    if (portal) return require('./client-portal').webhook(portal).then(function (r) { res.status(200).json({ received: true, client: r }); });
     var dueOrg = StripeCustomer.eventOrg(evt);
     if (dueOrg) return dueEvent(dueOrg, evt.data.object.id, stripe, module.exports.deps).then(function (r) { res.status(200).json({ received: true, due: r }); });
     /* A tenant's CUSTOMER paying for Editor Lite (api/customer-subscribe.js,
