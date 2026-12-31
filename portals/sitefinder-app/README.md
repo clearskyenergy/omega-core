@@ -35,3 +35,9 @@ root by absolute path. Holds and the cost estimator stay on the desktop.
 Test: `SITEFINDER_BROWSER=bundled node scripts/test-sitefinder-app.js` (or
 with the Chrome channel and the optional Playwright install in
 `scripts/site-agent`).
+
+**An address anywhere** (2026-12-31): the search box reads ComEd's layer where it
+reaches, and otherwise asks the utility that serves the point through the same
+`/api/site-catalog` `circuit` door a listing uses, by `lat`/`lng`. Nothing is
+kept for a bare point. With no figure, the card prints the door's own sentence
+(whose wire it is and what that utility publishes).

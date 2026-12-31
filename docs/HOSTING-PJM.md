@@ -1670,6 +1670,20 @@ The door reads one point per question, attributed and linked to the utility's
 own map, never a bulk read. Legal sign-off on each `termsNote` is still
 needed before relying on them commercially.
 
+## Checked again (2026-12-31): AEP's map is closed, Delmarva's main layer is on the stand-in
+
+- **AEP Ohio and Indiana Michigan Power (Michigan)**: `PROD_MI_HC_GRID` now answers
+  `499 Token Required`. On 2026-12-11 AEP moved its own web maps to a shared service
+  (`PROD_HC_GRID_PUBLIC`) that answers its dashboard and refuses any other reader
+  (403). That is AEP's access control, so it is not worked around: the door says the
+  map did not respond, new sites there get no figure, and a figure already read stays
+  as it was. It needs AEP's permission or a new public service.
+- **Delmarva**: layer 2 (`DPL`) of `PHI_Hosting_Capacity10_2_2026` was overwritten on
+  2026-12-30 with a load table (no `Allowable_PV_kW`). Four Delaware and Maryland
+  points still read whole through the door; where only the lateral layer answers, the
+  reading is partial and is not kept.
+- Every other wired PJM utility answered at its own test point.
+
 ## The maps, drawn (2026-12-10)
 
 Tommy, from the Site Finder on a phone, outside Illinois: "The hosting capacity

@@ -509,18 +509,27 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
      the desktop: /api/site-catalog `circuit` asks the national hosting-capacity
      door for the one listing, the server keeps the answer with it, and the row
      then carries the same fields a ComEd row has. */
+  /* A LOOKED-UP ADDRESS IS ASKED TOO (2026-12-31, Tommy: "its working for comed arent we supposed to be doing
+     this for all pjm"). It was read from ComEd's layer alone, so an address in Delaware, Maryland, New Jersey,
+     Pennsylvania, Ohio or Virginia said "No published circuit" over a map that publishes one. It is no listing, so
+     it is asked by its point, as the desktop asks (askUtility), and the server keeps nothing. */
+  function isPoint(r) { return /^site:/.test(String(r && r.id)); }
   function unreadListing(r) {
-    return !!(r && r.listed && !/^site:/.test(String(r.id)) && r.lat != null && r.lon != null && !r.approx && !r.utilityAsked &&
+    return !!(r && (r.listed || isPoint(r)) && r.lat != null && r.lon != null && !r.approx && !r.utilityAsked &&
       !(r.feederId && r.circ && r.circ.known) && !(r.circuit && r.circuit.national));
   }
   function readUtility(r, done) {
     if (!unreadListing(r)) { done(false); return; }
     r.utilityAsked = true;
-    var org = ST.org, body = { orgId: org, action: "circuit", id: r.id };
-    if (r.listingSet) body.set = r.listingSet;
+    var org = ST.org, body = { orgId: org, action: "circuit" };
+    if (isPoint(r)) { body.lat = r.lat; body.lng = r.lon; } else { body.id = r.id; if (r.listingSet) body.set = r.listingSet; }
     api("/api/site-catalog", body, function (err, d) {
       var f = !err && d && d.fields;
-      if (org !== ST.org || !f) { done(false); return; }
+      if (org !== ST.org) return;
+      /* what the utility's door said in words, for a point with no figure: whose wire, and why there is none */
+      r.utilitySays = err ? "The utility lookup did not answer: " + err.message : (d && d.answer && d.answer.note) || "";
+      if (err) r.utilityAsked = false; else r.circuitTried = true;
+      if (!f) { done(false); return; }
       r.feederId = f.feederId || ""; r.sub = f.sub || ""; r.nameplate = f.nameplate; r.queue = f.queue || 0; r.circuit = f.circuit; r.utility = f.utility;
       /* WHICH SIDE THE FIGURE IS (2026-12-29, "Use net load"): the server sizes a battery on the load side wherever
          the utility publishes one and says so (circuit.sized), with what the utility publishes on each side beside
@@ -827,9 +836,9 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     var one = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=" + encodeURIComponent(q) + "&benchmark=Public_AR_Current&format=json";
     fetch(one).then(function (r) { return r.json(); }).then(function (j) {
       var m = j && j.result && j.result.addressMatches && j.result.addressMatches[0];
-      if (m && m.coordinates) { cb(null, { lat: +m.coordinates.y, lon: +m.coordinates.x, matched: m.matchedAddress || q, src: "census" }); return; }
-      return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (a) {
-        if (a && a[0]) cb(null, { lat: +a[0].lat, lon: +a[0].lon, matched: a[0].display_name || q, src: "nominatim" }); else cb(new Error("That address could not be placed. Try adding the city and ZIP."));
+      if (m && m.coordinates) { cb(null, { lat: +m.coordinates.y, lon: +m.coordinates.x, matched: m.matchedAddress || q, state: ((/,\s*([A-Z]{2})\s*(?:,\s*\d{5})?\s*$/.exec(m.matchedAddress || "")) || [])[1] || "", src: "census" }); return; }
+      return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&addressdetails=1&q=" + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (a) {
+        if (a && a[0]) cb(null, { lat: +a[0].lat, lon: +a[0].lon, matched: a[0].display_name || q, state: ((/^US-([A-Z]{2})$/.exec((a[0].address || {})["ISO3166-2-lvl4"] || "")) || [])[1] || "", src: "nominatim" }); else cb(new Error("That address could not be placed. Try adding the city and ZIP."));
       });
     })["catch"](function (e) { cb(new Error("The geocoder did not answer: " + (e.message || e))); });
   }
@@ -841,13 +850,15 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       if (epoch !== ST.epoch) return;
       if (err) { status.textContent = err.message; return; }
       var id = "site:" + hit.lat.toFixed(5) + "," + hit.lon.toFixed(5);
-      var rec = prepare({ id: id, addr: q, city: "", state: "IL", zip: "", lat: hit.lat, lon: hit.lon, type: "Site lookup", subtype: "Checked address",
+      var rec = prepare({ id: id, addr: q, city: "", state: hit.state || "", zip: "", lat: hit.lat, lon: hit.lon, type: "Site lookup", subtype: "Checked address",
         geocode: { status: "matched", source: hit.src, accuracy: hit.src === "census" ? "street-interpolated, not rooftop" : "OpenStreetMap match", matchedAddress: hit.matched },
         owner: { name: "" }, photos: [], src: "lookup", lookedUpAt: new Date().toISOString() });
       ST.byId[id] = rec;
       if (map) map.setView([hit.lat, hit.lon], 15);
       status.textContent = "Reading the circuit at " + q + "…";
-      resolveCircuits([rec], function () {
+      /* ComEd's layer first, where it reaches; anywhere it gave nothing, the utility that serves the point */
+      function read(next) { resolveCircuits([rec], function () { if (epoch !== ST.epoch) return; readUtility(rec, function (got) { if (epoch !== ST.epoch) return; if (got) scoreRows([rec], next); else next(); }); }); }
+      read(function () {
         if (epoch !== ST.epoch) return;
         /* The looked-up site leads the list; the catalogue around it follows. */
         var body = { orgId: ST.org, bbox: { n: hit.lat + 0.02, s: hit.lat - 0.02, e: hit.lon + 0.027, w: hit.lon - 0.027 }, page: 0 };
@@ -857,7 +868,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
           rows.forEach(function (r) { ST.byId[r.id] = r; });
           ST.rows = [rec].concat(rows); ST.fitPins = false;
           renderFind();
-          status.textContent = (rec.circ.known ? fmt(rec.circ.sellable) + (loadSized(rec) ? " kW of " + netWord(rec) + "load capacity on " : " kW available on ") + rec.feederId + " at " + q : "No published circuit at " + q) + (rows.length ? " · " + rows.length + " listings nearby, reading their circuits…" : ".");
+          status.textContent = (rec.circ.known ? fmt(rec.circ.sellable) + (loadSized(rec) ? " kW of " + netWord(rec) + "load capacity on " : " kW available on ") + rec.feederId + " at " + q : "No published circuit at " + q + (rec.utilitySays ? ". " + rec.utilitySays.replace(/\.\s*$/, "") : "")) + (rows.length ? " · " + rows.length + " listings nearby, reading their circuits…" : ".");
           location.hash = "#/site/" + encodeURIComponent(id);
           if (rows.length) resolveCircuits(rows, function () { if (epoch === ST.epoch) { renderFind(); status.textContent = status.textContent.replace(", reading their circuits…", "."); } });
         });
@@ -945,6 +956,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
       saveNoteHtml(r) +
       '<div class="row" style="margin-top:8px"><span class="pill ' + pill + '" style="white-space:normal">' + esc(r.circ.known ? (r.circ.sellable > 0 ? fmt(r.circ.sellable) + (loadSized(r) ? " kW of " + netWord(r) + "load capacity on " : " kW available on ") + (r.feederId || "the circuit") : stop ? stop.long : "0 kW published on " + (r.feederId || "the circuit") + " \u00b7 verify with the utility") : (r.approx ? "Area pin — no circuit attributed" : r.circuitTried ? "No circuit from the utility\u2019s feed here. Verify with the utility" : "Circuit not read yet")) + "</span>" +
         (r.circuitDistance ? '<span class="note">nearest circuit ' + r.circuitDistance + " m</span>" : "") + "</div>" +
+      (!r.circ.known && r.utilitySays ? '<p class="note" id="utilitySays" style="margin:8px 0 0">' + esc(r.utilitySays) + "</p>" : "") +
       /* the circuit and its substation as the utility names them, and the utility's own map to verify the figure on */
       (r.circ.known && namesLine(r) ? '<p class="note" id="wireNames" style="margin:8px 0 0">' + esc(namesLine(r)) + "</p>" : "") +
       /* sized on the load side: what the generation side has, in amber where it has nothing */
