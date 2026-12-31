@@ -190,5 +190,18 @@ var PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF').toString('base64
   eq((await st()).yours, false); NOW += 3 * DAY; eq([(await st()).act, (await st()).label], ['Nudge Jen', 'Not opened in 3 days']); await client(W, 'start'); eq((await st()).label, 'Waiting for Jen to sign'); NOW += 4 * DAY; eq((await st()).label, 'Stopped at Agreement for 4 days');
   var ev = (await read({})).events; eq([ev.length, ev[0].who, ev[0].text], [1, 'Harbor Cold Storage', 'Opened the portal'], 'what clients did, and not what we did');
   delete process.env.MAIL_USER; await refused(function () { return staff({ action: 'link', id: W.id, deliver: 'email' }); }, 409, /Copy the link/, 'no mail, said plainly'); eq((await read({})).mail, false);
+  /* 9: no mailbox on the server: the same words, ready to send from a person's own */
+  SENT = []; var by = await staff({ action: 'link', id: W.id, deliver: 'link' }); eq([by.letter.to, /client portal/.test(by.letter.subject), by.letter.text.indexOf(by.link) > 0, SENT.length], ['jen@harborcold.example', true, true, 0]); ok((await look(linkIn(by.letter.text))).you.first === 'Jen', 'the link in it opens');
+  var re = await staff({ action: 'reply', id: W.id, text: 'Yes, Monday works.' }); eq([re.warning, re.letter.to], [null, 'jen@harborcold.example']); ok(/Yes, Monday works/.test(re.letter.text) && JSON.stringify(rec(W.id)).indexOf(re.link.split('key=')[1]) < 0, 'a reply is written for them, and its key is not kept');
+  var quiet = await staff({ action: 'progress', id: W.id, stages: rec(W.id).stages, update: 'Started', notify: false }); eq([quiet.link, quiet.letter], [null, null], 'nobody is written to unless asked');
+  process.env.MAIL_USER = 'support@clearsky-usa.com';
+
+  /* 10: a payment shows on the list with no webhook at all */
+  reset(); W = await sent(); await client(W, 'start'); var pv = await look(W); await client(W, 'sign', { name: 'Jen Okafor', title: 'Owner', signature: 'Jen Okafor', consent: true, contentHash: pv.agreement.fingerprint }); await client(W, 'pay'); SENT = [];
+  NOW += 61000; await read({}); eq(rec(W.id).invoice.state, 'open', 'not paid until Stripe says so');
+  STRIPE.pay(); await read({}); eq(rec(W.id).invoice.state, 'open', 'asked at most once a minute'); NOW += 61000; STRIPE.down = true; eq((await read({})).portals.length, 1, 'Stripe down, and the list still answers'); STRIPE.down = false;
+  NOW += 61000; await read({}); eq([rec(W.id).invoice.state, SENT.length], ['paid', 1], 'paid, and said once'); NOW += 61000; await read({}); eq(SENT.length, 1);
+  reset(); W = await sent(); await client(W, 'start'); pv = await look(W); await client(W, 'sign', { name: 'Jen Okafor', title: 'Owner', signature: 'Jen Okafor', consent: true, contentHash: pv.agreement.fingerprint }); await client(W, 'pay');
+  NOW += 61000; api.deps.listWait = 30; STRIPE.client.checkout.sessions.retrieve = function () { return new Promise(function () {}); }; eq((await read({})).portals.length, 1, 'a Stripe that never answers does not hold the list');
   console.log('test-client-portal: ' + count + ' checks passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

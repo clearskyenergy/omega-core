@@ -289,6 +289,8 @@ FD.mock('../api/_lib/admin', {
 });
 var sales = require('../api/sales');
 var landSites = require('../api/land-sites');
+/* the client portal's door asks for the mail package, which a plain checkout does not have; nothing here sends */
+const ModuleLoad = require('module'), realLoad = ModuleLoad._load; ModuleLoad._load = function (name) { return name === 'nodemailer' ? { createTransport: () => ({}) } : realLoad.apply(this, arguments); };
 var clientPortal = require('../api/client-portal');
 
 var DAY = 86400000, NOW = Date.now();

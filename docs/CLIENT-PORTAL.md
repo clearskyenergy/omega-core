@@ -42,10 +42,13 @@ A tenant's customer portal (`docs/CUSTOMER-PORTAL.md`) is a different thing.
 ## Setting it up
 - Nothing is required to use it. Without `STRIPE_SECRET_KEY` the client is told payment details will come by email and
   staff record the payment; with a test key the page says Test mode. Without mail, links are copied.
-- The Stripe webhook already exists. For a payment to show within seconds without anyone opening the page, its
-  endpoint must send `checkout.session.completed` and, for bank transfers, `checkout.session.async_payment_succeeded`
-  and `checkout.session.async_payment_failed`.
-- The rules' `client_portals` block deploys by hand; until then the default deny covers the collection.
+- **Payments need no Stripe setup.** The staff list asks Stripe about payment pages still open (ten at a time, each at most
+  once a minute, four seconds at most), so a payment shows when Mission Control loads its clients, when the client
+  returns, or when the record is opened. The webhook only makes it quicker: its endpoint may also send
+  `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.async_payment_failed`.
+- **Mail needs no setup either.** With no mailbox on the server (`MAIL_USER`, `MAIL_PASS`), the same words come back as
+  a `letter` and *Open the email* puts them in the person's own mail, ready to send. Notices to us are then on Home only.
+- The rules' `client_portals` block deploys by hand (deployed 2026-12-31); the default deny covers the collection either way.
 
 ## Not built
 Refunds (in Stripe; the portal still reads paid), recurring invoices, a countersigned PDF (print the page), a drawn

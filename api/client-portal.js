@@ -84,11 +84,15 @@ async function mail(to, subject, title, html, text, brand, replyTo) {
   } catch (e) { return { ok: false, error: str(e && e.message, 200) }; }
 }
 function note(text) { return text ? '<p style="border-left:3px solid #cbd5e1;padding-left:12px;color:#334155">' + MAIL.esc(text).replace(/\n/g, '<br>') + '</p>' : ''; }
+function wordsTo(r, url, o) { return 'Hi ' + P.first(r.client.name) + ',\n\n' + o.line + '\n\n' + (o.message ? o.message + '\n\n' : '') + o.button + ': ' + url + '\n\nThis link is private to you; please do not forward it.'; }
+/* the same email for a person to send from their own mailbox: what Mission
+   Control opens when the server has none, or when they asked for the link */
+function letter(r, url, o) { return { to: r.client.email, subject: o.subject, text: wordsTo(r, url, o) }; }
 function toClient(r, url, brand, o) {
   var hi = P.first(r.client.name);
   return mail(r.client.email, o.subject, o.title, '<p>Hi ' + MAIL.esc(hi) + ',</p><p>' + MAIL.esc(o.line) + '</p>' + note(o.message) + MAIL.button(url, o.button, brand.accent)
     + '<p style="color:#64748b;font-size:13px">This link is private to you: anyone who has it can open your portal, so please do not forward it. You can come back to it any time.</p>',
-    'Hi ' + hi + ',\n\n' + o.line + '\n\n' + (o.message ? o.message + '\n\n' : '') + o.button + ': ' + url + '\n\nThis link is private to you; please do not forward it.', brand, r.sentBy && r.sentBy.email);
+    wordsTo(r, url, o), brand, r.sentBy && r.sentBy.email);
 }
 /* our side hears what the client did; a mail that fails never undoes it */
 async function tellUs(db, r, what, detail) {
@@ -124,6 +128,19 @@ async function settle(db, r, now) {
   });
   if (paid) await tellUs(db, next, 'paid ' + P.money(next.invoice.cents), next.invoice.livemode === false ? 'Stripe TEST mode: no money moved.' : '');
   return { record: next };
+}
+/* the list asks Stripe about payment pages still open, so a payment shows on
+   Home and Clients even when the webhook never says so: ten at a time, each at
+   most once a minute, and never holds the list up for more than LIST_WAIT */
+var LOOKED = {}, LIST_WAIT = 4000;
+function settleOpen(db, rows, now) {
+  var due = rows.filter(function (r) { return r.status === 'open' && r.invoice && r.invoice.sessionId && r.invoice.state !== 'paid' && !(now - LOOKED[r.id] < 60000); }).sort(function (a, b) { return (LOOKED[a.id] || 0) - (LOOKED[b.id] || 0); }).slice(0, 10);
+  if (!due.length) return Promise.resolve();
+  var timer, late = new Promise(function (ok) { timer = setTimeout(ok, module.exports.deps && module.exports.deps.listWait || LIST_WAIT); });
+  return Promise.race([late, Promise.all(due.map(async function (r) {
+    LOOKED[r.id] = now;
+    try { rows[rows.indexOf(r)] = (await settle(db, r, now)).record; } catch (e) { console.error('[client-portal] list check', e && e.message); }
+  }))]).then(function () { clearTimeout(timer); });
 }
 function checkoutUrl(u) { try { var x = new URL(u); return x.protocol === 'https:' && x.hostname === 'checkout.stripe.com' && !x.username && !x.password ? x.href : null; } catch (e) { return null; } }
 async function pay(db, r, now) {
@@ -180,6 +197,7 @@ async function staffGet(db, q, res, now) {
   if (!q.id) {
     var rows = [], snap = await coll(db).where('orgId', '==', ORG).limit(LIST_MAX + 1).get();
     snap.forEach(function (d) { rows.push(d.data() || {}); });
+    await settleOpen(db, rows, now);
     rows.sort(function (a, b) { return b.updatedAt - a.updatedAt; });
     return { ok: true, portals: rows.slice(0, LIST_MAX).map(function (r) { return P.rowView(r, now); }), truncated: rows.length > LIST_MAX, events: P.eventsOf(rows, now - RECENT), starter: P.starter(), pay: SC.mode(), mail: MAIL.configured() };
   }
@@ -214,27 +232,32 @@ async function staffPost(db, caller, b, now) {
     if (r.lastSendId === sendId) return { ok: true, repeat: true, portal: P.staffView(r, now) };
     deliver = delivery(b.deliver); key = S.token(); brand = await brandOf(db);
     next = await change(db, r.id, function (cur) { if (b.updatedAt != null && Number(b.updatedAt) !== cur.updatedAt) fail(409, 'This portal changed somewhere else. Open it again, read it, then send it.'); return countLink(P.send(cur, b.sign, key, by, now, sendId), now); }, 'send', by.email, now);
+    var url = linkOf(brand, r.id, key), hello = { subject: 'Welcome to ' + brand.name + ': let\u2019s get you set up', title: 'Welcome, ' + P.first(next.client.name), line: 'Everything we need to start ' + next.title + ' is in one place. It takes about five minutes.', message: S.para(b.message, 2000), button: 'Get started' };
     if (deliver === 'email') {
-      m = await toClient(next, linkOf(brand, r.id, key), brand, { subject: 'Welcome to ' + brand.name + ': let\u2019s get you set up', title: 'Welcome, ' + P.first(next.client.name), line: 'Everything we need to start ' + next.title + ' is in one place. It takes about five minutes.', message: S.para(b.message, 2000), button: 'Get started' });
+      m = await toClient(next, url, brand, hello);
       if (!m.ok) {
         await change(db, r.id, function (cur) { return cur.lastSendId === sendId && !P.signed(cur) ? Object.assign({}, r, { updatedAt: now + 1 }) : cur; });
         fail(502, 'The email to ' + next.client.email + ' could not be sent (' + m.error + '). Nothing went out. Try again, or copy the link instead.');
       }
     }
-    return { ok: true, deliver: deliver, link: deliver === 'link' ? linkOf(brand, r.id, key) : null, portal: P.staffView(next, now) };
+    return { ok: true, deliver: deliver, link: deliver === 'link' ? url : null, letter: deliver === 'link' ? letter(next, url, hello) : null, portal: P.staffView(next, now) };
   }
   if (a === 'link') {
     deliver = delivery(b.deliver); key = S.token(); brand = await brandOf(db);
     next = await change(db, r.id, function (cur) { return countLink(P.relink(cur, key, now), now); }, 'link', by.email, now);
-    if (deliver === 'email') { m = await toClient(next, linkOf(brand, r.id, key), brand, { subject: brand.name + ': your client portal', title: 'Your client portal', line: 'Here is your link to pick up where you left off with ' + next.title + '.', message: S.para(b.message, 2000), button: 'Open your portal' }); if (!m.ok) fail(502, 'The email could not be sent (' + m.error + '). Copy the link instead.'); }
-    return { ok: true, deliver: deliver, link: deliver === 'link' ? linkOf(brand, r.id, key) : null, portal: P.staffView(next, now) };
+    var to = linkOf(brand, r.id, key), again = { subject: brand.name + ': your client portal', title: 'Your client portal', line: 'Here is your link to pick up where you left off with ' + next.title + '.', message: S.para(b.message, 2000), button: 'Open your portal' };
+    if (deliver === 'email') { m = await toClient(next, to, brand, again); if (!m.ok) fail(502, 'The email could not be sent (' + m.error + '). Copy the link instead.'); }
+    return { ok: true, deliver: deliver, link: deliver === 'link' ? to : null, letter: deliver === 'link' ? letter(next, to, again) : null, portal: P.staffView(next, now) };
   }
   /* what follows can mail the client a link of its own; the change stands if the mail does not go */
   async function andTell(fn, action, o, wanted) {
     key = S.token();
     next = await change(db, r.id, function (cur) { var x = fn(cur); return wanted ? countLink(P.relink(x, key, now), now) : x; }, action, by.email, now);
-    if (wanted) { brand = await brandOf(db); m = await toClient(next, linkOf(brand, r.id, key), brand, Object.assign({ button: 'Open your portal' }, o(brand))); if (!m.ok) warning = 'Saved, but the email could not be sent (' + m.error + ').'; }
-    return { ok: true, warning: warning, portal: P.staffView(next, now) };
+    var link = null, mine = null, words;
+    if (wanted) { brand = await brandOf(db); words = Object.assign({ button: 'Open your portal' }, o(brand)); }
+    if (wanted && !MAIL.configured()) { link = linkOf(brand, r.id, key); mine = letter(next, link, words); }
+    else if (wanted) { m = await toClient(next, linkOf(brand, r.id, key), brand, words); if (!m.ok) warning = 'Saved, but the email could not be sent (' + m.error + ').'; }
+    return { ok: true, warning: warning, link: link, letter: mine, portal: P.staffView(next, now) };
   }
   if (a === 'progress') return andTell(function (c) { return P.progress(c, b, by, now); }, 'progress', function (br) { return { subject: br.name + ': an update on ' + r.title, title: 'An update on your project', line: 'There is news on ' + r.title + '.', message: S.para(b.update, 1000) }; }, b.notify === true);
   if (a === 'reply') return andTell(function (c) { return P.message(c, 'firm', b.text, now, by); }, 'reply', function (br) { return { subject: br.name + ' replied to you', title: 'A reply to your question', line: 'We answered you on ' + r.title + '.', message: S.para(b.text, 2000) }; }, true);
