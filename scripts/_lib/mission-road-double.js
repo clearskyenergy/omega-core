@@ -149,6 +149,7 @@ function moneyUpdate(M, b) {
   else if (b.op === 'expense.remove') { M.expenses = M.expenses.filter(function (e) { return e.id !== b.id; }); said = 'Removed.'; }
   else if (b.op === 'bill.set') { M.bills.push(Object.assign({ id: id('b'), next: { due: '2027-01-15', state: 'ok', days: 17 } }, b.bill)); said = 'Added ' + b.bill.name + '.'; }
   else if (b.op === 'bill.paid') { x = find(M.bills, b.id); if (!x) return { ok: false, refused: 'No such bill.' }; x.lastPaid = b.on; (x.paid = x.paid || []).push({ on: b.on, amount: b.amount, due: x.next.due }); x.next = { due: '2027-01-12', state: 'paid', days: 14 };   /* the day he paid it, as the book keeps it */ said = 'Recorded: you paid ' + x.name + ' on ' + b.on + '.'; }
+  else if (b.op === 'actual.set' && b.month > '2026-12') return { ok: false, refused: b.month + ' has not started yet. Record what came in and went out once it has.' };
   else if (b.op === 'actual.set') { M.actuals[b.month] = M.actuals[b.month] || {}; ['income', 'expenses'].forEach(function (k) { if (!b[k]) return; M.actuals[b.month][k] = M.actuals[b.month][k] || {}; Object.keys(b[k]).forEach(function (i) { if (b[k][i] == null) delete M.actuals[b.month][k][i]; else M.actuals[b.month][k][i] = b[k][i]; }); }); said = 'Recorded for ' + b.month + '.'; }
   else if (b.op === 'account.set') {
     if (['checking', 'savings', 'investment', 'credit', 'loan'].indexOf(b.account.kind) < 0) return { ok: false, refused: 'An account is checking, savings, investment, credit or loan.' };   /* the book's own kinds */

@@ -3451,7 +3451,10 @@ and address is read from the Mac, and the tests' are invented
   beside what was typed. An income amount changes for the whole line
   (`income.set`) or from a later month (`income.change`, which ends the line
   the month before and carries it on at the new amount); `mLive` keeps the
-  half still to come out of the Clients and Sales monthly sums. *What Ada is watching* is derived.
+  half still to come out of the Clients and Sales monthly sums. **Income
+  received** (`moneyReceived`, under the income lines) records what each
+  funded line paid in a month up to this one (`actual.set`), sending only
+  the boxes he changed. *What Ada is watching* is derived.
   The report is the module's own HTML in a frame that runs no script, and
   the page prints it. **Ada reads the book, reports what is due and what
   moved, and never pays a bill or moves money**: that is Thomas's. With a
