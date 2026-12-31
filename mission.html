@@ -1251,7 +1251,7 @@ body.arranging .scroll{pointer-events:none}
   .navGroup.shut .navHead .pill:not(:empty){display:inline-block}
   #nav .navGroup .navItem{padding-top:5px;padding-bottom:5px;min-height:0;line-height:1.35}
   /* A LAPTOP'S HEIGHT. The day and the business open must both fit, with every other heading in sight. Workspace
-     and Money made the rail 24 screens and took it 66px past its foot in an 830px window, so under 860px the
+     and Money made the rail 24 screens (25 with Home) and took it 66px past its foot in an 830px window, so under 860px the
      rows give a little (26px is still a row to click). A window shorter than that, or Comfort's larger words,
      folds a group instead (the rail's own rule, run at load and when the window changes): nothing is cut off. */
   @media(max-height:860px){
@@ -1260,6 +1260,9 @@ body.arranging .scroll{pointer-events:none}
     .navGroup{margin-top:0}
     #nav .navGroup .navItem{padding-top:3.5px;padding-bottom:3.5px}
     #nav .navHead{padding-top:3px;padding-bottom:3px}
+    /* Home made it 25: TYPE and the mute share a line again, which gives the row back without squeezing the screens' */
+    :root[data-reading="calm"] .railFoot .vRow{gap:5px}
+    :root[data-reading="calm"] .railFoot .vRow button{font-size:12.5px;padding:5px 6px;min-height:32px}
   }
   /* the voice block gives its height back to the screens: its heading is the state line beside it */
   .railFoot>.ptitle{display:none}
@@ -2254,6 +2257,187 @@ body.officeReading::before{display:none!important}
 #palList button.sel{background:#1d3a4b}
 #palFoot{font:11px/1 var(--mono);letter-spacing:1px;color:var(--dim);padding:9px 14px;border-top:1px solid #27414f}
 @media(max-width:700px){#palOpen{display:none}#pal{padding-top:6vh}}
+
+/* ── HOME ────────────────────────────────────────────────────────────────
+   The front screen: what the agents did, what only he can do, and every part
+   of the business as one card that opens its own screen. It has its own look
+   (glass over a horizon) in every display mode, off that mode's own accent.
+   One accent a card; a figure is always in ink, never in the accent. */
+#home{--a:var(--glow-cyan);--gold:#e8bd5a;--violet:#a99bf5;--green:#6fdca6;--blue:#7fb6ff;--coral:#ff8f80;--teal:#63d3cf;
+  --glass:rgba(9,17,27,.9);--night:#07111b;--deep:#060d15;--line:rgba(200,225,240,.13);border-radius:16px;isolation:isolate}
+:root[data-mode="silver"] #home{--gold:#e2e2e6;--violet:#bdbdc6;--green:#d2d2d8;--blue:#c6c6ce;--teal:#b4b4bd;--glass:rgba(17,17,19,.92);--night:#111114;--deep:#0a0a0c}
+#home .hmSky{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:16px;pointer-events:none;
+  background:radial-gradient(90% 70% at 74% 12%,color-mix(in srgb,var(--a) 17%,transparent),transparent 62%),linear-gradient(180deg,#050c14,#07111b 60%,#060d15)}
+:root[data-mode="silver"] #home .hmSky{background:radial-gradient(90% 70% at 74% 12%,rgba(255,255,255,.08),transparent 62%),#0a0a0c}
+#home .hmSky::before{content:'';position:absolute;inset:0;opacity:.75;
+  background-image:radial-gradient(1px 1px at 22px 34px,#cfe9f5,transparent),radial-gradient(1px 1px at 148px 96px,#9fc4d6,transparent),radial-gradient(1.4px 1.4px at 236px 24px,#fff,transparent),radial-gradient(1px 1px at 310px 178px,#a8cbdc,transparent),radial-gradient(1px 1px at 82px 214px,#d9eef8,transparent),radial-gradient(1.2px 1.2px at 372px 88px,#cfe3ee,transparent);
+  background-size:400px 260px}
+/* the horizon belongs to the hero and scrolls away with it, so its edge never runs behind a table further down */
+#home .hmHorizon{position:absolute;left:0;right:0;top:0;height:820px;overflow:hidden;z-index:-1;pointer-events:none;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+#home .hmHorizon::after{content:'';position:absolute;left:34%;top:318px;width:1500px;height:1500px;border-radius:50%;
+  background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--a) 20%,var(--night)),var(--deep) 34%);
+  box-shadow:0 -1px 0 color-mix(in srgb,var(--a) 70%,transparent),0 -10px 70px color-mix(in srgb,var(--a) 34%,transparent)}
+#hmBody{position:relative;flex:1;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding:26px 28px 30px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--a) 40%,transparent) transparent;color:#eaf2f8}
+#home button{font-family:var(--ui);letter-spacing:0;text-transform:none}
+#home .hmDim{color:#a9bccb}
+#home .hmHero{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:center}
+#home .hmChip{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.3;padding:6px 12px;border-radius:99px;color:#eaf2f8;
+  border:1px solid color-mix(in srgb,var(--a) 45%,transparent);background:color-mix(in srgb,var(--a) 12%,transparent)}
+#home .hmDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot,#7d8f9d)}
+#home .hmDot.on{--dot:var(--good);box-shadow:0 0 9px var(--good)}
+#home .hmDot.busy{--dot:var(--glow-cyan);box-shadow:0 0 10px var(--glow-cyan);animation:hmPulse 1.6s ease-in-out infinite}
+#home .hmDot.warn{--dot:var(--warn)}
+#home .hmDot.bad{--dot:var(--bad)}
+@keyframes hmPulse{50%{opacity:.35}}
+#hmHi{font-size:clamp(32px,4.1vw,54px);line-height:1.06;font-weight:650;letter-spacing:-.025em;margin:16px 0 14px;color:#fff;text-wrap:balance}
+#hmHi b{font-weight:650;color:color-mix(in srgb,var(--a) 82%,#fff)}
+#hmSum{font-size:17px;line-height:1.55;max-width:56ch;color:#c3d2de}
+#hmSum b{color:#fff;font-weight:650}
+#home .hmActs{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+#home .hmGo{font-size:15px;font-weight:600;min-height:44px;padding:10px 20px;border-radius:99px;border:1px solid color-mix(in srgb,var(--a) 50%,transparent);background:rgba(8,16,25,.6);color:#eaf2f8;cursor:pointer}
+#home .hmGo:hover{background:color-mix(in srgb,var(--a) 18%,#08101a)}
+#home .hmGo.main{background:color-mix(in srgb,var(--a) 82%,#fff);border-color:transparent;color:#06131c}
+#home .hmGo.main:hover{filter:brightness(1.08)}
+#home .hmOrbBox{text-align:center;min-width:0}
+#home .hmOrb{width:190px;height:190px;margin:4px auto 18px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 50% 48%,#fff 0,color-mix(in srgb,var(--a) 70%,#fff) 9%,color-mix(in srgb,var(--a) 62%,#04121a) 38%,color-mix(in srgb,var(--a) 26%,#04101a) 68%,#04101a 100%);
+  box-shadow:0 0 70px color-mix(in srgb,var(--a) 45%,transparent),inset 0 0 40px color-mix(in srgb,var(--a) 60%,transparent)}
+#home .hmOrb::before,#home .hmOrb::after{content:'';position:absolute;inset:-16px -34px;border:1px solid color-mix(in srgb,var(--a) 45%,transparent);border-radius:50%;transform:rotate(-16deg) scaleY(.3)}
+#home .hmOrb::after{inset:-8px -20px;transform:rotate(22deg) scaleY(.42);opacity:.6}
+#home .hmOrb.off{filter:grayscale(.85) brightness(.55)}
+#home .hmOrb:not(.off){animation:hmBreathe 5s ease-in-out infinite}
+@keyframes hmBreathe{50%{transform:scale(1.025)}}
+#hmOrbName{font-size:12.5px;letter-spacing:.09em;color:#cfe0eb;display:inline-flex;align-items:center;gap:8px}
+#hmNow{font-size:14px;line-height:1.45;color:#a9bccb;margin-top:6px;min-height:41px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#hmKpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+#home .hmCard,#home .hmKpi{--acc:var(--a);position:relative;min-width:0;text-align:left;color:#eaf2f8;border:1px solid color-mix(in srgb,var(--acc) 34%,transparent);border-radius:16px;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 15%,transparent),transparent 58%),var(--glass);padding:16px 18px}
+#home .hmKpi{display:grid;grid-template-rows:auto auto auto 1fr;align-content:start;cursor:pointer;font-size:14px;line-height:1.4;white-space:normal;min-height:0}
+#home .hmKpi:hover,#home .hmCard.door:hover{border-color:color-mix(in srgb,var(--acc) 75%,transparent)}
+#home .hmKpi .l{font-size:13px;color:#b9cad7}
+#home .hmKpi .f{font-size:28px;font-weight:650;letter-spacing:-.02em;line-height:1.2;margin-top:4px;color:#fff;font-variant-numeric:tabular-nums}
+#home .hmKpi .u{font-size:12.5px;color:#a9bccb;margin-top:2px}
+#home .hmSpark{display:block;width:100%;height:34px;margin-top:10px;align-self:end;overflow:visible}
+#home .hmMeter{height:7px;border-radius:9px;background:rgba(255,255,255,.1);margin-top:14px;overflow:hidden;align-self:end}
+#home .hmMeter i{display:block;height:100%;border-radius:9px;background:var(--acc)}
+#hmTick{display:flex;align-items:center;gap:14px;margin-top:14px;border:1px solid var(--line);border-radius:99px;background:var(--glass);padding:9px 16px;overflow:hidden;font-size:13px;line-height:1.4}
+#hmTick .h{flex:none;font-weight:600;display:inline-flex;gap:8px;align-items:center;color:#eaf2f8}
+#hmTick .w{flex:1;min-width:0;contain:inline-size;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 18px,#000 calc(100% - 28px),transparent)}
+#hmTick .run{display:inline-flex;padding-left:18px;will-change:transform;animation:hmRun var(--dur,60s) linear infinite}
+#hmTick .w:hover .run,#hmTick .w:focus-within .run{animation-play-state:paused}
+#hmTick .run span{padding-right:34px;color:#c3d2de}
+#hmTick .run time{color:#8fa5b5;margin-right:8px;font-variant-numeric:tabular-nums}
+#hmTick .run b{color:#fff;font-weight:600;margin-right:7px}
+@keyframes hmRun{to{transform:translateX(-50%)}}
+#home .hmSec{margin-top:34px}
+#home .hmHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:14px}
+#home .hmHead h2{font-size:23px;line-height:1.25;font-weight:650;letter-spacing:-.015em;color:#fff}
+#home .hmHead p{font-size:14px;color:#a9bccb}
+#home .hmLink{margin-left:auto;background:none;border:0;padding:4px 0;min-height:0;font-size:14px;color:color-mix(in srgb,var(--a) 75%,#fff);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#hmNeeds .g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#home .hmAsk{--acc:var(--a);display:flex;flex-direction:column}
+#home .hmAsk[data-tone="bad"]{--acc:var(--coral)}
+#home .hmAsk[data-tone="warn"]{--acc:var(--gold)}
+#home .hmAsk .k{font-size:12.5px;color:#b9cad7;display:flex;align-items:center;gap:8px}
+#home .hmAsk .k .hmDot{--dot:var(--acc)}
+#home .hmAsk .t{font-size:17px;font-weight:600;line-height:1.35;margin-top:8px;color:#fff;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#home .hmAsk .w{font-size:14px;line-height:1.5;color:#b9cad7;margin:6px 0 16px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#home .hmAsk .b{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+#home .hmAsk .b em{font-style:normal;font-size:14px;font-weight:600;color:#eaf2f8}
+#home .hmAsk .b button{margin-left:auto;font-size:14px;font-weight:600;min-height:40px;padding:8px 16px;border-radius:99px;border:0;background:var(--acc);color:#0a131b;cursor:pointer}
+#home .hmAsk .b button:hover{filter:brightness(1.1)}
+#home .hmNote{font-size:13.5px;line-height:1.5;color:#a9bccb;margin-top:12px}
+#home .hmClear{border:1px solid var(--line);border-radius:16px;background:var(--glass);padding:18px;font-size:15px;color:#c3d2de}
+#hmOps .g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px}
+#home .hmCard{grid-column:span 4;display:flex;flex-direction:column;cursor:default}
+#home .hmCard.wide{grid-column:span 8}
+#home .hmCard .top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+#home .hmCard .nm{font-size:15px;font-weight:600;color:#fff}
+#home .hmCard .ds{font-size:13px;color:#a9bccb;margin-top:1px}
+#home .hmCard .op{flex:none;font-size:13px;min-height:32px;padding:4px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:transparent;color:#eaf2f8;cursor:pointer}
+#home .hmCard .op:hover{background:color-mix(in srgb,var(--acc) 20%,transparent)}
+#home .hmCard .big{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1.2;margin-top:12px;color:#fff;font-variant-numeric:tabular-nums}
+#home .hmCard .un{font-size:13px;color:#a9bccb;line-height:1.45}
+#home .hmCard .off{font-size:14px;line-height:1.5;color:#b9cad7;margin-top:12px}
+#home .hmSplit{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:14px;align-items:end;flex:1}
+#home .hmBars{display:flex;align-items:flex-end;gap:6px;height:132px}
+#home .hmBars>div{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:left}
+#home .hmBars b{font-size:17px;font-weight:650;color:#fff;font-variant-numeric:tabular-nums;line-height:1.2}
+#home .hmBars span{font-size:12px;color:#a9bccb;line-height:1.3;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#home .hmBars i{display:block;border-radius:4px 4px 0 0;background:var(--acc);min-height:3px;opacity:.9}
+#home .hmBars i.zero{background:rgba(255,255,255,.18)}
+#home .hmBars.thin{gap:4px;height:104px;margin-top:14px}
+#home .hmBars.thin i.now{opacity:1}
+#home .hmBars.thin i:not(.now){opacity:.5}
+#home .hmAx{display:flex;justify-content:space-between;font-size:12px;color:#a9bccb;margin-top:5px}
+#home .hmRows{list-style:none;margin-top:12px;min-width:0}
+#home .hmRows li{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4;min-width:0}
+#home .hmRows li:first-child{border-top:0}
+#home .hmRows .a{flex:1;min-width:0;color:#dbe7ef;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home .hmRows .z{flex:none;color:#a9bccb;font-size:12.5px;font-variant-numeric:tabular-nums}
+#home .hmFoot{margin-top:auto;padding-top:12px}
+#home .hmFoot div{border-top:1px solid var(--line);padding-top:10px;font-size:13.5px;line-height:1.45;color:#c3d2de;overflow-wrap:anywhere}
+#home .hmRing{display:flex;gap:18px;align-items:center;margin-top:14px}
+#home .hmRing svg{flex:none;width:104px;height:104px}
+#home .hmRing ul{list-style:none;flex:1;min-width:0;font-size:14px}
+#home .hmRing li{display:flex;align-items:center;gap:8px;padding:4px 0;color:#dbe7ef}
+#home .hmRing li b{margin-left:auto;color:#fff;font-variant-numeric:tabular-nums}
+#home .hmRing li i{flex:none;width:9px;height:9px;border-radius:3px}
+#home .hmSay{margin-top:12px;border-radius:12px;background:rgba(255,255,255,.06);padding:10px 12px;font-size:14px;line-height:1.45;color:#dbe7ef;overflow:hidden}
+#home .hmSay b{display:block;font-size:12.5px;color:#a9bccb;font-weight:500;margin-bottom:2px}
+#home .hmSay span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#home .hmCnt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+#home .hmCnt div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.35;color:#a9bccb}
+#home .hmCnt b{display:block;font-size:18px;color:#fff;font-variant-numeric:tabular-nums}
+#home .hmTeam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+#home .hmTeam button{display:block;text-align:left;border:1px solid var(--line);border-left:3px solid var(--lane);border-radius:10px;background:rgba(255,255,255,.035);padding:9px 11px;min-height:0;cursor:pointer;color:#eaf2f8;white-space:normal;line-height:1.4;min-width:0}
+#home .hmTeam button:hover{background:rgba(255,255,255,.09)}
+#home .hmTeam .r{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600}
+#home .hmTeam .r span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#home .hmTeam .r small{font-size:12px;font-weight:400;color:#a9bccb}
+#home .hmTeam p{font-size:12.5px;color:#a9bccb;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hmFlow .hmMap{border:1px solid var(--line);border-radius:16px;background:var(--glass);padding:10px 14px}
+#hmFlow svg{display:block;width:100%;height:auto}
+#hmFlow svg text{font-family:var(--ui)}
+#hmFlow .wire{fill:none;stroke:color-mix(in srgb,var(--a) 30%,transparent);stroke-width:1.4}
+#hmFlow .pulse{fill:none;stroke:color-mix(in srgb,var(--a) 80%,#fff);stroke-width:2;stroke-linecap:round;stroke-dasharray:2 34;animation:hmFlow 2.8s linear infinite}
+@keyframes hmFlow{to{stroke-dashoffset:-72}}
+#hmFlow .box{fill:rgba(12,23,34,.92);stroke:rgba(200,225,240,.2)}
+#hmFlow .desk{cursor:pointer}
+#hmFlow .desk:hover circle.o,#hmFlow .desk:focus-visible circle.o{stroke-width:3}
+#hmFlow .desk:focus{outline:none}
+#hmFlow .hmFlat{display:none}
+#hmToasts{position:absolute;top:16px;right:18px;z-index:5;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100% - 36px));pointer-events:none}
+#home .hmToast{pointer-events:auto;text-align:left;border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);border-radius:12px;background:#0d1823;box-shadow:0 14px 40px rgba(0,0,0,.5);padding:11px 14px;color:#eaf2f8;font-size:13.5px;line-height:1.4;cursor:pointer;white-space:normal;animation:hmIn .25s ease-out}
+#home .hmToast b{display:block;font-size:14px;color:#fff}
+@keyframes hmIn{from{opacity:0;transform:translateY(-8px)}}
+#home button:focus-visible{outline:2px solid #b0dfee;outline-offset:3px}
+@media(max-width:1280px){
+  #hmNeeds .g{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #hmKpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #home .hmCard{grid-column:span 6}#home .hmCard.wide{grid-column:span 12}
+}
+@media(max-width:1100px){#hmBody{overflow:visible;flex:none;padding:20px 18px 24px}}
+@media(max-width:900px){#hmFlow svg.net{display:none}#hmFlow .hmFlat{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:6px 2px}#home .hmHero{grid-template-columns:minmax(0,1fr) 220px}#home .hmOrb{width:130px;height:130px}}
+@media(max-width:700px){
+  #hmBody{padding:16px 14px 20px}
+  #home .hmHero{grid-template-columns:minmax(0,1fr);gap:10px}
+  #home .hmOrbBox{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;text-align:left;order:2}
+  #home .hmOrb{width:46px;height:46px;margin:0;box-shadow:0 0 22px color-mix(in srgb,var(--a) 45%,transparent)}
+  #home .hmOrb::before,#home .hmOrb::after{display:none}
+  #hmOrbName{flex:1}#hmNow{flex:1 1 100%;margin:2px 0 0;min-height:0}
+  #home .hmHorizon::after{left:-40%;top:420px}
+  #hmSum{font-size:16px}
+  #home .hmActs .hmGo{flex:1}
+  #hmKpis{gap:10px}#home .hmKpi{padding:13px 13px}#home .hmKpi .f{font-size:23px}
+  #hmTick{border-radius:14px;flex-wrap:wrap;gap:4px 12px}#hmTick .w{flex:1 1 100%}
+  #hmNeeds .g{grid-template-columns:minmax(0,1fr)}
+  #home .hmCard,#home .hmCard.wide{grid-column:span 12}
+  #home .hmSplit{grid-template-columns:minmax(0,1fr);gap:12px}
+  #home .hmTeam{grid-template-columns:minmax(0,1fr)}
+  #home .hmLink{margin-left:0;min-height:36px}
+}
+@media(prefers-reduced-motion:reduce){#hmTick .w{overflow-x:auto}#hmTick .run{animation:none!important}#hmTick .run [aria-hidden]{display:none}#hmFlow .pulse{animation:none!important}}
 </style>
 </head>
 <body>
@@ -2291,6 +2475,7 @@ body.officeReading::before{display:none!important}
          as a strip or in the More sheet the wrappers are display:contents and
          every screen shows. The screen you are on shows even in a folded group. -->
     <nav id="nav">
+      <button class="navItem" data-view="home">⌂  Home</button>
       <button class="navItem on" data-view="command">◧  Command Center</button>
       <button class="navItem" data-view="workspace">◰  Workspace<span class="pill" id="nWs"></span></button>
       <div class="navGroup" data-group="today">
@@ -2374,6 +2559,36 @@ body.officeReading::before{display:none!important}
         <button id="resetLayout" hidden title="Put every panel back where the page puts it">↺ LAYOUT</button>
       </div>
     </header>
+
+    <!-- ========== HOME ========== -->
+    <section class="view" data-view="home" id="home" aria-label="Home">
+      <div class="hmSky" aria-hidden="true"></div>
+      <div id="hmBody">
+        <div class="hmHorizon" aria-hidden="true"></div>
+        <div class="hmHero">
+          <div>
+            <span class="hmChip" id="hmChip"></span>
+            <h1 id="hmHi"></h1>
+            <p id="hmSum"></p>
+            <div class="hmActs">
+              <button type="button" class="hmGo main" id="hmReview" hidden></button>
+              <button type="button" class="hmGo" id="hmAsk">Ask Jarvis</button>
+            </div>
+          </div>
+          <div class="hmOrbBox">
+            <div class="hmOrb" id="hmOrb" aria-hidden="true"></div>
+            <div id="hmOrbName"></div>
+            <div id="hmNow"></div>
+          </div>
+        </div>
+        <div id="hmKpis"></div>
+        <div id="hmTick" hidden></div>
+        <section id="hmNeeds" class="hmSec" aria-label="What needs you"></section>
+        <section id="hmOps" class="hmSec" aria-label="Your operations"></section>
+        <section id="hmFlow" class="hmSec" aria-label="How the work moves"></section>
+      </div>
+      <div id="hmToasts" role="status" aria-live="polite"></div>
+    </section>
 
     <!-- ========== COMMAND CENTER ========== -->
     <section class="view on" data-view="command">
@@ -3076,7 +3291,7 @@ body.officeReading::before{display:none!important}
 
   <!-- The phone bar. Hidden above 700px; see THE PHONE BAR in the styles. -->
   <nav class="ptabs" id="ptabs" aria-label="Screens">
-    <button data-view="command"><span class="ic">◧</span>Home</button>
+    <button data-view="home"><span class="ic">⌂</span>Home</button>
     <button data-view="tasks"><span class="ic">▤</span>Tasks<span class="pill" data-for="nTasks"></span></button>
     <button data-view="outbox"><span class="ic">✉</span>Outbox<span class="pill" data-for="nOut"></span></button>
     <button data-view="calendar"><span class="ic">▦</span>Calendar<span class="pill" data-for="nCal"></span></button>
@@ -6620,7 +6835,8 @@ window.addEventListener('message', e=>{
 });
 
 const VIEW_WORDS = {
-  command:  ['command center','command centre','command','home','the core','core','dashboard','main'],
+  home:     ['home','the home screen','home screen','my home screen'],
+  command:  ['command center','command centre','command','the core','core','dashboard','main'],
   tasks:    ['tasks','task list','my tasks','the tasks','to do list','todo list'],
   outbox:   ['outbox','out box','the outbox','email','emails','mail','drafts','waiting to go out'],
   calendar: ['calendar','my calendar','the calendar','schedule','my schedule','agenda','diary'],
@@ -7179,11 +7395,12 @@ function showView(name){
   document.body.classList.toggle("officeReading",name==="office");
   [...document.querySelectorAll('.view')].forEach(v=>v.classList.toggle('on', v.dataset.view===name));
   [...document.querySelectorAll('.navItem')].forEach(b=>b.classList.toggle('on', b.dataset.view===name));
-  const inBar=['command','tasks','outbox','calendar'].includes(name);
+  const inBar=['home','tasks','outbox','calendar'].includes(name);
   [...document.querySelectorAll('.ptabs button')].forEach(b=>b.classList.toggle('on', b.dataset.view===name || (!inBar && b.dataset.view==='more')));
   try{ localStorage.setItem('jarvisView', name); }catch(_){}
   if(name==='command' && arc && arc.resize) arc.resize();
   if(name==='command') try{ quantumCore.resize(); }catch(_){}
+  if(name==='home') loadHome();
   if(name==='clients') loadBook(false);
   /* The Outbox ranks by WHO a draft is addressed to, which needs the client
      book. Without it every row scored the same and no reason was printed —
@@ -7535,21 +7752,34 @@ function renderQuick(){
    that cannot move at all until Thomas does something — an address he has
    not supplied, an item the builder refused and left blocked. Everything
    here is read from a field, never inferred. */
-function renderNeeds(s){
+/* WHAT NEEDS HIM: one list, read by the Command Center's panel and by Home.
+   A row is [tone, left, right, draft|null, click|null, card|null]; the card is
+   how Home says the same row (what it is, why, and its one button). A row with
+   no card is news, not something only he can do. */
+function needsList(s){
   const out=[];
   /* The draft rides on the row (4th slot) so a click can open it — only when
      it has an id, because a row that opens nothing must not offer to. */
-  (s.draftList||[]).forEach(d=>{ if(!d.to && (!rmOn()||rmDraftOn({label:d.subject,to:d.to}))) out.push(['warn', d.subject||'(no subject)', 'needs a recipient', d.id?d:null]); });
-  (s.todos||[]).forEach(t=>{ if(t.status==='blocked') out.push(['bad', t.title||'(untitled)', 'blocked']); });
+  (s.draftList||[]).forEach(d=>{ if(!d.to && (!rmOn()||rmDraftOn({label:d.subject,to:d.to}))) out.push(['warn', d.subject||'(no subject)', 'needs a recipient', d.id?d:null, null,
+    {tag:'Draft', why:'It has no address, so it cannot be sent.', act:d.id?'Open the draft':'Open the Outbox', run:d.id?null:()=>showView('outbox')}]); });
+  (s.todos||[]).forEach(t=>{ if(t.status==='blocked') out.push(['bad', t.title||'(untitled)', 'blocked', null, null, {tag:'Task', why:t.detail||'It is marked blocked.', act:'Open Tasks', run:()=>showView('tasks')}]); });
   if((s.counts||{}).queued) out.push(['info', (s.counts.queued)+' meetings waiting to be analysed','queued']);
   /* The sales board's two things only he can do: approve a signup (on the
      console) and answer a demo request a business day old. 5th slot: where
      the click goes. */
   if(salesData){
     const offMap=(text,addr)=>rmOn()&&rmOf(text,salesAddr(addr))==='off';
-    ((salesData.approvals||{}).pending||[]).filter(p=>!offMap(p.name,p.orgId)).forEach(p=>out.push(['warn','Approve '+(p.name||p.orgId), (p.waitingDays>=1?Math.round(p.waitingDays)+'d':'new')+' · signup', null, ()=>showView('sales')]));
-    ((salesData.inbound||{}).unanswered||[]).filter(u=>u.businessDays>=1&&!offMap(u.name,u.email)).forEach(u=>out.push(['warn','Answer '+(u.name||u.email), 'demo request', null, ()=>showView('sales')]));
+    ((salesData.approvals||{}).pending||[]).filter(p=>!offMap(p.name,p.orgId)).forEach(p=>{
+      const page=(salesData.today||[]).find(t=>t.kind==='approve'&&t.url&&p.orgId&&t.url.includes(p.orgId));
+      out.push(['warn','Approve '+(p.name||p.orgId), (p.waitingDays>=1?Math.round(p.waitingDays)+'d':'new')+' · signup', null, ()=>showView('sales'),
+        {tag:'Signup', why:'Their workspace opens when you approve it.', fig:p.waitingDays>=1?'waiting '+Math.round(p.waitingDays)+' day'+(Math.round(p.waitingDays)===1?'':'s'):'new today', act:'Review the signup', run:page?()=>window.open(page.url,'_blank','noopener'):null}]); });
+    ((salesData.inbound||{}).unanswered||[]).filter(u=>u.businessDays>=1&&!offMap(u.name,u.email)).forEach(u=>out.push(['warn','Answer '+(u.name||u.email), 'demo request', null, ()=>showView('sales'),
+      {tag:'Demo request', why:[u.company,u.interest].filter(Boolean).join(' · ')||'They asked for a demo on the website.', fig:'waiting '+sDays(u.businessDays), act:'Answer in Gmail', run:u.email?()=>window.open('https://mail.google.com/mail/u/0/#search/'+encodeURIComponent('to:'+u.email+' OR from:'+u.email+' OR in:drafts '+u.email),'_blank','noopener'):null}]));
   }
+  return out;
+}
+function renderNeeds(s){
+  const out=needsList(s);
 
   /* A draft row is not clamped: its click means "open", not "expand". */
   listInto('needs', out, r=>({left:r[1], right:r[2], cls:r[0]==='bad'?'bad':r[0]==='warn'?'warn':'', clamp:!r[3]&&!r[4]}),
@@ -7565,6 +7795,7 @@ function renderNeeds(s){
     row.classList.add('rowClick');
     row.addEventListener('click',()=>showDraft({id:r[3].id, label:r[1], to:r[3].to||null}, row));
   });
+  try{ renderHome(); }catch(_){ }      /* the same list, on the front screen */
 }
 
 /* ── connections ─────────────────────────────────────────────────────────
@@ -14852,7 +15083,7 @@ authMod.onAuthStateChanged(auth,u=>{
   /* ?view= names a screen (the installed app starts on ?view=command, so the
      home-screen tile opens the Command Center whatever was open last);
      otherwise the last view on this browser. */
-  if(u){ try{ const want=logicParams.get('view'); showView(want&&document.querySelector('.view[data-view="'+want.replace(/[^a-z]/g,'')+'"]')?want:(localStorage.getItem('jarvisView')||'command')); }catch(_){ showView('command'); }
+  if(u){ try{ const want=logicParams.get('view'); showView(want&&document.querySelector('.view[data-view="'+want.replace(/[^a-z]/g,'')+'"]')?want:(localStorage.getItem('jarvisView')||'home')); }catch(_){ showView('home'); }
          try{ renderPhone(); }catch(_){}
          load(); loadThread(); setInterval(load,30000);
          loadSales(false); setInterval(()=>{ if(document.visibilityState==='visible') loadSales(false); }, 60000);
@@ -14898,6 +15129,309 @@ async function sendToGlass(){
   if(b) b.addEventListener('click', sendToGlass);
   if(i) i.addEventListener('keydown', e=>{ if(e.key==='Enter') sendToGlass(); });
 })();
+
+/* ══ HOME ════════════════════════════════════════════════════════════════
+   The front screen (Thomas, 2026-12-31, of a consulting firm's own system:
+   "can you make Jarvis functions like this?"): what the agents did, the few
+   things only he can do with ONE button each, every part of the business as
+   a card that opens its own screen, and the agents as a map of what comes
+   in, who works it and what goes out.
+
+   IT HOLDS NO RULE AND NO FIGURE OF ITS OWN. What needs him is needsList()
+   (the Command Center's own list) and the office's, the runner's and the
+   money book's own answers; each card reads what that card's screen reads.
+   The model for this screen shows "hours saved" and "94% autonomy": nothing
+   here measures either, so neither is shown. A source that did not answer is
+   named on its card, and no zero is drawn in its place. */
+const HOME_FRESH=5*60000;                 /* the office's log is 400 records a read: every five minutes while Home is on screen */
+let homeAll=false, homeBusy=false, homeLand=null, homeLandErr='', homeLandAt=0, homeQueue=null, homeTried=false;
+const homeSigs={}, homeSeen=new Set();
+const HM_WORDS=['Nothing','One thing','Two things','Three things','Four things','Five things','Six things','Seven things','Eight things','Nine things'];
+function homeOn(){ return !!document.querySelector('.view.on[data-view="home"]'); }
+function hmTime(ms){ const d=new Date(ms); return isNaN(d)?'':d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); }
+function hmWhen(ms){ const d=new Date(ms), t=new Date(); if(isNaN(d)) return ''; if(d.toDateString()===t.toDateString()) return hmTime(ms);
+  const y=new Date(t); y.setDate(y.getDate()-1); return (d.toDateString()===y.toDateString()?'yesterday':d.toLocaleDateString([],{month:'short',day:'numeric'}))+', '+hmTime(ms); }
+function hmPlural(n,one,many){ return n+' '+(n===1?one:(many||one+'s')); }
+function hmMac(err){ return err==='old'?'JARVIS on the Mac is older than this screen. Restart it to load this.':err&&err!=='offline'?'The Mac answered, but this could not be read: '+err:'The Mac is not answering, so this is not read.'; }
+/* a section is drawn again only when what it shows has changed, so nothing under a finger moves for no reason */
+function hmDraw(id,data,fn){ const h=el(id); if(!h) return; const sig=JSON.stringify(data); if(homeSigs[id]===sig) return; homeSigs[id]=sig; h.textContent=''; fn(h,data); }
+function hmOpen(view){ showView(view); window.scrollTo(0,0); }
+function hmDesk(key){ officeSel=key; showView('office'); try{ if(officeActs) renderOffice(); }catch(_){ } window.scrollTo(0,0); }
+function hmGmail(q){ window.open('https://mail.google.com/mail/u/0/#search/'+encodeURIComponent(q),'_blank','noopener'); }
+
+async function loadHome(){
+  renderHome();
+  if(homeBusy) return; homeBusy=true;
+  try{
+    if(!brainOn) await probeBrain();
+    await Promise.allSettled([homeLog(), loadSales(false), homeMac()]);
+  }finally{ homeBusy=false; homeTried=true; renderHome(); }
+}
+/* the office's log: the Office screen's own first read, then a fresh copy of the log alone. A new entry that
+   matters to him is said once, in the corner; what was there on the first read is not news. */
+async function homeLog(){
+  if(!officeActs){ await loadOffice(false); (officeActs||[]).forEach(a=>homeSeen.add(hmKey(a))); return; }
+  if(!homeSeen.size) officeActs.forEach(a=>homeSeen.add(hmKey(a)));
+  if(Date.now()-officeAt<HOME_FRESH) return;
+  const got=await officeFetchActivity(); officeActs=got; officeAt=Date.now();
+  got.slice().reverse().forEach(a=>{ const k=hmKey(a); if(homeSeen.has(k)) return; homeSeen.add(k); hmToastFor(a); });
+}
+function hmKey(a){ return String(a.id||(a.kind+'|'+a.ms+'|'+a.summary)); }
+async function homeMac(){
+  if(!brainOn){ homeQueue=null; if(!homeLand) homeLandErr='offline'; if(!officeExec) officeExecErr='offline'; if(!moneyBook) moneyErr='offline'; return; }
+  await Promise.allSettled([
+    loadOfficeExec(),
+    /* read once: the book changes on the Money screen, and a second read here would redraw that screen under words he has typed */
+    moneyBook?null:loadMoney(false),
+    brainAsk('/office/queue').then(q=>{ homeQueue=q; },()=>{ homeQueue=null; }),
+    homeLand&&Date.now()-homeLandAt<HOME_FRESH?null:brainAsk('/land/book').then(b=>{ homeLand=b; homeLandAt=Date.now(); homeLandErr=''; },e=>{ homeLand=null; homeLandErr=e.status===404?'old':(e.message||'unreadable'); })
+  ]);
+}
+setInterval(()=>{ if(document.visibilityState==='visible' && homeOn()) loadHome(); },60000);
+
+/* ── what only he can do ── */
+function homeAsks(){
+  const s=lastStatus||{}, out=[], ready=!!s.counts;
+  if(ready) needsList(s).forEach(r=>{ const c=r[5]; if(!c) return; out.push({tone:r[0], tag:c.tag, title:c.title||r[1], why:c.why||'', fig:c.fig||'', act:c.act, run:c.run||r[4]||(r[3]?()=>showDraft({id:r[3].id,label:r[1],to:r[3].to||null}):null)}); });
+  if(ready){
+    const go=(outboxAll||[]).filter(d=>d.to&&(!rmOn()||rmDraftOn(d)));
+    if(go.length) out.push({tone:'info',tag:'Outbox',title:hmPlural(go.length,'email is','emails are')+' written and waiting for you to send',why:go.slice(0,3).map(d=>d.label).join(' · '),fig:'',act:'Review the Outbox',run:()=>hmOpen('outbox')});
+  }
+  if(officeActs){
+    const st=officeState();
+    st.approvals.forEach(r=>out.push({tone:'warn',tag:'Approval · '+hmDeskName(r.desk),title:r.approval.text||'#'+r.approval.id,why:'Reply APPROVE #'+r.approval.id+' or DECLINE #'+r.approval.id+' on the desk’s email. The desk acts on its next run.',fig:hmWhen(r.ms),act:'Open the email',run:()=>hmGmail('"#'+r.approval.id+'"')}));
+    const plans=OFFICE_DESKS.filter(d=>{ const p=st.by[d.key].plan; return p&&p.plan.status==='proposed'; });
+    if(plans.length) out.push({tone:'warn',tag:'Weekly plan',title:plans.map(d=>d.name).join(', ')+(plans.length===1?' has':' have')+' a plan for this week waiting for your word',why:plans.length===1?st.by[plans[0].key].plan.plan.text:'',fig:'',act:plans.length===1?'Read '+plans[0].who+'’s plan':'Read the plans',run:()=>hmDesk(plans[0].key)});
+  }
+  const hl=officeExec&&officeExec.health, stop=hl&&hl.lastStop;
+  if(stop&&hl.stoppedSince>=3) out.push({tone:'bad',tag:'Agents stopped',title:'The desks have stopped answering',why:hl.stoppedSince+' runs have stopped on an error since the last good one. The last stopped on: '+stop.error,fig:hmWhen(Date.parse(stop.at)),act:'Open the Office',run:()=>hmOpen('office')});
+  ((moneyBook&&moneyBook.ready!==false&&moneyBook.watch)||[]).filter(w=>w.level==='red'||w.level==='amber').forEach(w=>out.push({tone:w.level==='red'?'bad':'warn',tag:'Money',title:w.what,why:'From Ada’s watch list. She never pays a bill: that is yours.',fig:'',act:'Open Money',run:()=>hmOpen('money')}));
+  const rank={bad:0,warn:1,info:2}; return out.map((x,i)=>[x,i]).sort((a,b)=>(rank[a[0].tone]-rank[b[0].tone])||(a[1]-b[1])).map(x=>x[0]);
+}
+function hmWho(k){ const d=OFFICE_DESKS.find(x=>x.key===k||x.who.toLowerCase()===k); return d?d.who:k; }
+function hmDeskName(k){ const d=OFFICE_DESKS.find(x=>x.key===k); return d?d.name:k; }
+/* what was not read, in words: a short list never passes for a quiet day */
+function homeUnread(){
+  const out=[];
+  if(!(lastStatus||{}).counts) out.push('your mail and tasks');
+  if(!officeActs) out.push('the office’s log');
+  if(!salesData) out.push('the sales board');
+  if(!moneyBook) out.push('the money book');
+  if(!officeExec) out.push('the runner on the Mac');
+  return out;
+}
+
+/* ── the log, counted ── */
+function homeTally(since){
+  const t={runs:0,sent:0,drafts:0,meetings:0,research:0,handoffs:0,approvals:0,all:0};
+  (officeActs||[]).forEach(a=>{ if(a.ms<since||!(a.desk||/^agent:/i.test(String(a.by||'')))||a.memo!=null||a.plan) return; t.all++;
+    if(a.kind==='agent-run') t.runs++; else if(a.kind==='email-sent'||a.kind==='proposal-sent') t.sent++; else if(a.kind==='email-drafted'||a.kind==='linkedin-drafted') t.drafts++;
+    else if(a.kind==='meeting') t.meetings++; else if(a.kind==='research') t.research++; else if(a.handoff) t.handoffs++; else if(a.approval&&a.approval.status==='requested') t.approvals++; });
+  return t;
+}
+function homeDay0(){ const d=new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+/* entries a day, oldest first; only the days the log handed back still covers */
+function homeDays(n){
+  const a=officeActs||[], d0=homeDay0(), out=[], from=a.length>=400?a[a.length-1].ms:0;
+  for(let i=n-1;i>=0;i--){ const s=new Date(d0); s.setDate(s.getDate()-i); const e=new Date(s); e.setDate(e.getDate()+1); if(s.getTime()<from) continue;
+    out.push({day:s.toLocaleDateString([],{month:'short',day:'numeric'}), n:a.filter(x=>x.ms>=s&&x.ms<e&&(x.desk||/^agent:/i.test(String(x.by||'')))&&x.memo==null&&!x.plan).length}); }
+  return out;
+}
+function homeEvents(n){
+  return (officeActs||[]).filter(a=>a.memo==null&&!a.plan&&a.text).slice(0,n).map(a=>{ const d=a.desk&&OFFICE_DESKS.find(x=>x.key===a.desk);
+    const t=a.approval?(a.approval.status==='requested'?'asked for your approval: '+a.approval.text:'approval '+a.approval.status):a.handoff?'handed to '+hmWho(a.handoff.to)+': '+a.handoff.text:a.text;
+    return {ms:a.ms, when:hmWhen(a.ms), who:d?d.name:/^agent:/i.test(String(a.by||''))?String(a.by).slice(6):a.kind==='demo-request'?'Website':String(a.by||'').split('@')[0]||'Log', text:t}; });
+}
+function homeWorking(){ return ((homeQueue&&homeQueue.recent)||[]).filter(r=>r.status==='running'&&Date.now()-Date.parse(r.startedAt)<45*60000).map(r=>r.job); }
+function homeMonth(){
+  const b=moneyBook; if(!b||b.ready===false) return null;
+  const ms=((b.pnl||{}).business||{}).months||[]; if(!ms.length) return null;
+  const now=mToday().slice(0,7), cur=ms.find(m=>m.month===now)||ms[0];
+  return {months:ms, cur, v:(cur.income||{}).committed, proj:(cur.income||{}).projected};
+}
+function homeMoneyWhy(){ return moneyBook&&moneyBook.ready===false?'No money book is on file on the Mac yet.':moneyBook?'The money book has no month to show yet.':hmMac(moneyErr); }
+
+/* ── drawing ── */
+function hmSpark(vals,titles){
+  const W=160,H=34,mx=Math.max(1,...vals),x=i=>vals.length<2?W:i*W/(vals.length-1),y=v=>H-3-(v/mx)*(H-7);
+  const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.setAttribute('preserveAspectRatio','none'); svg.setAttribute('class','hmSpark'); svg.setAttribute('role','img'); svg.setAttribute('aria-label',titles);
+  const p=vals.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+  svg.innerHTML='<title></title><polygon points="0,'+H+' '+p+' '+W+','+H+'" fill="var(--acc)" opacity=".12"/><polyline points="'+p+'" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+  svg.querySelector('title').textContent=titles; return svg;
+}
+function hmCard(host,o){
+  const c=officeH('article','hmCard'+(o.wide?' wide':'')); c.dataset.card=o.view; c.style.setProperty('--acc',o.acc);
+  const top=officeH('div','top'), l=officeH('div'); l.appendChild(officeH('div','nm',o.name)); l.appendChild(officeH('div','ds',o.what)); top.appendChild(l);
+  const b=officeH('button','op','Open'); b.type='button'; b.setAttribute('aria-label','Open '+o.name); b.addEventListener('click',()=>hmOpen(o.view)); top.appendChild(b); c.appendChild(top);
+  host.appendChild(c); return c;
+}
+function hmBig(c,v,u){ c.appendChild(officeH('div','big',v)); if(u) c.appendChild(officeH('div','un',u)); }
+function hmRows(c,list){ const u=officeH('ul','hmRows'); list.forEach(r=>{ const li=officeH('li'); const a=officeH('span','a',r[0]); a.title=r[0]; li.appendChild(a); if(r[1]) li.appendChild(officeH('span','z',r[1])); u.appendChild(li); }); c.appendChild(u); }
+function hmFoot(c,t){ const f=officeH('div','hmFoot'); f.appendChild(officeH('div',null,t)); c.appendChild(f); }
+function hmBars(c,list){ const h=officeH('div','hmBars'), mx=Math.max(1,...list.map(x=>x[1]||0)); list.forEach(x=>{ const d=officeH('div'); d.title=x[0]+': '+(x[1]==null?'not read':x[1]); d.appendChild(officeH('b',null,num(x[1]))); d.appendChild(officeH('span',null,x[0])); const i=officeH('i',x[1]?'':'zero'); i.style.height=(x[1]?Math.max(4,Math.round(x[1]/mx*78)):3)+'px'; d.appendChild(i); h.appendChild(d); }); c.appendChild(h); return h; }
+
+function renderHome(){
+  if(!homeOn()) return;
+  try{ homeHero(); homeKpis(); homeTicker(); homeNeedsDraw(); homeOps(); homeFlow(); }catch(e){ console.error('home',e); }
+}
+function homeHero(){
+  const asks=homeAsks(), n=asks.length, unread=homeUnread(), ready=homeTried||!unread.length;
+  const on=officeExec&&Array.isArray(officeExec.jobsOn)?OFFICE_DESKS.filter(d=>officeExec.jobsOn.includes(d.key)).length:null, busy=homeWorking();
+  const hl=officeExec&&officeExec.health, stopped=!!(hl&&hl.lastStop&&hl.stoppedSince>=3);
+  hmDraw('hmChip',[on,busy,stopped,officeExec&&officeExec.officeEnabled,officeExecErr,ready],h=>{
+    const off=officeExec&&officeExec.officeEnabled===false;
+    h.appendChild(officeH('span','hmDot '+(stopped?'bad':busy.length?'busy':on&&!off?'on':'')));
+    h.appendChild(document.createTextNode(on==null?(ready?(officeExecErr==='old'?'Restart JARVIS on the Mac to read the desks':'The Mac that runs the desks is not answering'):'Reading the desks'):off?'The office is switched off':stopped?'The desks have stopped on an error':on+' of '+OFFICE_DESKS.length+' desks on autopilot'+(busy.length?' · '+busy.map(hmDeskName).join(', ')+' working now':''))); });
+  const hr=new Date().getHours(), who=String((auth.currentUser&&auth.currentUser.displayName)||'').trim().split(/\s+/)[0];
+  hmDraw('hmHi',[hr<5||hr>=17?'evening':hr<12?'morning':'afternoon',who],(h,d)=>{ h.appendChild(document.createTextNode('Good '+d[0]+(d[1]?', ':'.'))); if(d[1]) h.appendChild(officeH('b',null,d[1]+'.')); });
+  const t=homeTally(homeDay0()), last=homeEvents(1)[0]||null;
+  hmDraw('hmSum',[t,n,ready,!!officeActs,last&&last.when,(lastStatus||{}).counts?1:0],h=>{
+    const bits=[]; const add=(k,verb,one,many)=>{ if(t[k]) bits.push([verb,hmPlural(t[k],one,many)]); };
+    add('runs','reported','run'); add('sent','sent','email'); add('drafts','wrote','draft'); add('meetings','logged','meeting'); add('research','researched','company','companies'); add('handoffs','handed over','job');
+    const txt=x=>h.appendChild(document.createTextNode(x)), bold=x=>h.appendChild(officeH('b',null,x));
+    if(!officeActs) txt(ready?'The office’s log could not be read, so what the desks did today is not shown. ':'Reading what the desks did today. ');
+    else if(bits.length){ txt('Since midnight your desks '); bits.slice(0,4).forEach((b,i,a)=>{ txt((i?(i===a.length-1?' and ':', '):'')+b[0]+' '); bold(b[1]); }); txt('. '); }
+    else if(last) txt('The desks have logged nothing yet today. The last entry was '+last.who+', '+last.when+'. ');
+    else txt('The desks have logged nothing yet. ');
+    if(ready){ bold(HM_WORDS[n]||n+' things'); txt((n===1?' needs':n?' need':' needs')+' you'+(unread.length?' in what could be read':'')+'.'); } });
+  const rv=el('hmReview'); rv.hidden=!n; const rt='Review '+hmPlural(n,'item'); if(rv.textContent!==rt) rv.textContent=rt;
+  el('hmOrb').classList.toggle('off',!brainOn);
+  hmDraw('hmOrbName',[brainOn,ready],h=>{ h.appendChild(officeH('span','hmDot'+(brainOn?' on':''))); h.appendChild(document.createTextNode(brainOn?'JARVIS is online':ready?'JARVIS on the Mac is offline':'Reaching the Mac')); });
+  hmDraw('hmNow',last?[last.who,last.text,last.when]:[],(h,d)=>{ if(d.length) h.textContent=d[0]+': '+d[1]+' ('+d[2]+')'; });
+}
+function homeKpis(){
+  const m=homeMonth(), g=rmGoalParts(), fu=(salesData||{}).funnel, inb=(salesData||{}).inbound||{}, days=homeDays(14), wk=homeTally(homeDay0()-6*864e5), td=homeTally(homeDay0());
+  const list=[
+    {v:'money',acc:'var(--gold)',l:m?'Committed income · '+mMonth(m.cur.month):'Committed income',f:m?mUsd(m.v):dash,u:m?(m.proj?mUsd(m.proj)+' more projected, not counted':'the lines marked actual'):homeMoneyWhy(),s:m?m.months.map(x=>Number((x.income||{}).committed)||0):null,st:m?'Committed income by month, '+mMonth(m.months[0].month)+' to '+mMonth(m.months[m.months.length-1].month):''},
+    g?{v:'land',acc:'var(--green)',l:(g.who?g.who+' · ':'')+g.what,f:g.uncounted?dash:g.signed+' of '+g.target,u:(g.uncounted?'not counted yet':'')+(g.left==null?'':(g.uncounted?' · ':'')+(g.left<0?Math.abs(g.left)+' days past the date':g.left+' days left')),p:g.uncounted?null:Math.min(100,Math.round(g.signed/g.target*100))}
+     :{v:'clients',acc:'var(--green)',l:'Paying workspaces',f:fu?num(fu.paying):dash,u:fu?num(fu.trial)+' on trial':'The sales board is not read.'},
+    {v:'office',acc:'var(--violet)',l:'Agent work · 7 days',f:officeActs?String(wk.all):dash,u:officeActs?hmPlural(td.all,'entry','entries')+' logged today':'The office’s log is not read.',s:officeActs&&days.length>1?days.map(x=>x.n):null,st:days.length?'Entries a day, '+days[0].day+' to '+days[days.length-1].day:''},
+    {v:'sales',acc:'var(--blue)',l:'Time to answer a demo',f:salesData?sHrs(inb.medianResponseHours30):dash,u:!salesData?'The sales board is not read.':inb.medianResponseHours30==null?'none answered in 30 days':'median, business hours, 30 days'}
+  ];
+  hmDraw('hmKpis',list,h=>list.forEach(k=>{ const b=officeH('button','hmKpi'); b.type='button'; b.dataset.go=k.v; b.style.setProperty('--acc',k.acc);
+    b.appendChild(officeH('span','l',k.l)); b.appendChild(officeH('span','f',k.f)); b.appendChild(officeH('span','u',k.u));
+    if(k.s) b.appendChild(hmSpark(k.s,k.st)); else if(k.p!=null){ const w=officeH('span','hmMeter'), i=officeH('i'); i.style.width=k.p+'%'; w.appendChild(i); b.appendChild(w); }
+    b.addEventListener('click',()=>hmOpen(k.v)); h.appendChild(b); }));
+}
+function homeTicker(){
+  const ev=homeEvents(12), h=el('hmTick'); h.hidden=!ev.length;
+  hmDraw('hmTick',ev,()=>{ const t=officeH('span','h'); t.appendChild(officeH('span','hmDot on')); t.appendChild(document.createTextNode('Latest from the desks')); h.appendChild(t);
+    const w=officeH('div','w'), run=officeH('div','run'); run.style.setProperty('--dur',Math.max(40,ev.reduce((n,e)=>n+e.text.length+20,0)/9)+'s');
+    [0,1].forEach(k=>{ const g=officeH('div'); g.style.display='inline-flex'; if(k) g.setAttribute('aria-hidden','true'); ev.forEach(e=>{ const s=officeH('span'); s.appendChild(officeH('time',null,e.when)); s.appendChild(officeH('b',null,e.who)); s.appendChild(document.createTextNode(e.text.length>150?e.text.slice(0,147)+'…':e.text)); g.appendChild(s); }); run.appendChild(g); });
+    w.appendChild(run); h.appendChild(w); });
+}
+function homeNeedsDraw(){
+  const asks=homeAsks(), unread=homeUnread(), ready=homeTried||!unread.length;
+  hmDraw('hmNeeds',[asks,unread,ready,homeAll],h=>{
+    const hd=officeH('div','hmHead'); hd.appendChild(officeH('h2',null,!asks.length?(ready?'Nothing needs you right now':'Reading what needs you'):(HM_WORDS[asks.length]||asks.length+' things')+' only you can do'));
+    if(asks.length>3){ const b=officeH('button','hmLink',homeAll?'Show the first three':'Show all '+asks.length); b.type='button'; b.addEventListener('click',()=>{ homeAll=!homeAll; homeNeedsDraw(); }); hd.appendChild(b); }
+    h.appendChild(hd);
+    const g=officeH('div','g'); (homeAll?asks:asks.slice(0,3)).forEach(a=>{ const c=officeH('article','hmCard hmAsk'); c.style.gridColumn='auto'; c.dataset.tone=a.tone;
+      const k=officeH('div','k'); k.appendChild(officeH('span','hmDot')); k.appendChild(document.createTextNode(a.tag)); c.appendChild(k); c.appendChild(officeH('div','t',a.title)); c.appendChild(officeH('div','w',a.why));
+      const b=officeH('div','b'); if(a.fig) b.appendChild(officeH('em',null,a.fig)); const go=officeH('button',null,a.act); go.type='button'; go.addEventListener('click',()=>a.run&&a.run()); b.appendChild(go); c.appendChild(b); g.appendChild(c); });
+    if(asks.length) h.appendChild(g); else if(ready) h.appendChild(officeH('div','hmClear',unread.length?'Nothing in what could be read.':'No draft without an address, no approval, no signup, no bill and no plan is waiting on you.'));
+    if(ready&&unread.length) h.appendChild(officeH('p','hmNote','Not read just now: '+unread.join(', ')+'. Something there may need you too.')); });
+}
+function homeOps(){
+  const s=lastStatus||{}, d=salesData, fu=(d||{}).funnel||{}, ps=fu.prospects||{}, m=homeMonth(), b=moneyBook, L=homeLand;
+  const tasks=triaged.filter(r=>!(r.noise||r.dupeOf)&&(!rmOn()||rmTaskOn(r))), next=(s.schedule||[]).find(e=>e.startsAt&&new Date(e.startsAt).getTime()>Date.now());
+  const bills=((b&&b.bills)||[]).filter(x=>x.next&&x.next.state!=='paid').sort((x,y)=>x.next.days-y.next.days);
+  const last=MSG.threads.filter(t=>!t.jarvis&&msgText(t.last)).sort((x,y)=>(y.unread>0)-(x.unread>0)||(y.at||0)-(x.at||0))[0]||null, unreadT=MSG.threads.length?MSG.threads.filter(t=>t.unread>0).length:null;
+  const moves=((d||{}).activity||[]).filter(a=>a.kind!=='agent-run'&&a.kind!=='note').slice(0,4).map(a=>[(k=>k.charAt(0).toUpperCase()+k.slice(1))(SALES_KIND[a.kind]||a.kind)+(a.summary?': '+a.summary:''),hmWhen(Date.parse(a.at))]);
+  const drafts=(outboxAll||[]).filter(x=>!rmOn()||rmDraftOn(x)).length, st=officeActs?officeState():null, busy=homeWorking();
+  const team=OFFICE_DESKS.map(x=>{ const y=st&&st.by[x.key], r=y&&y.rows.find(z=>z.text||z.approval||z.handoff), on=officeJobOn(x.key); return {key:x.key,name:x.name,who:x.who,lane:officeLane(officeSeatOf(x)).color,today:y?y.today:null,
+    dot:busy.includes(x.key)?'busy':on===false?'':y&&y.cls==='ran'?'on':y&&y.cls==='late'?'warn':'', say:busy.includes(x.key)?'working now':on===false?'off':!y?'not read':y.cls==='ran'?'on time':y.cls==='late'?'overdue':'no run yet',
+    line:r?(r.approval?'Approval '+r.approval.status+': '+r.approval.text:r.handoff?'Handed to '+hmWho(r.handoff.to)+': '+r.handoff.text:r.text):'Nothing logged'}; });
+  const land=L&&L.ready!==false&&L.stages?L.stages.map(x=>[x.label,(L.counts||{})[x.key]||0]):null;
+  const data={fu,moves,m,bills:bills.slice(0,1),mw:homeMoneyWhy(),tasks:tasks.slice(0,4).map(r=>[r.t.title,(r.why||[]).join(' · ')]),tn:tasks.length,next:next&&[next.title,next.startsAt],cal:!!s.counts,last:last&&[last.title,last.last,last.at],unreadT,drafts,un:d?((d.inbound||{}).unanswered||[]).length:null,team,land,lp:L&&(L.parcels||[]).length,lw:L&&L.why,le:homeLandErr,sd:!!d,goal:rmGoalWords()};
+  hmDraw('hmOps',data,h=>{
+    const hd=officeH('div','hmHead'); hd.appendChild(officeH('h2',null,'Your operations')); hd.appendChild(officeH('p',null,'Open any card to go in.')); h.appendChild(hd);
+    const g=officeH('div','g'); h.appendChild(g); let c;
+    c=hmCard(g,{view:'sales',name:'Sales pipeline',what:'Prospects, demos and wins',acc:'var(--a)',wide:true});
+    if(!d) c.appendChild(officeH('p','off','The sales board could not be read. It opens for a verified ClearSky sign-in.'));
+    else{ hmBig(c,num(fu.openProspects),'open prospects · '+num(fu.signups30)+' signups in 30 days'); const sp=officeH('div','hmSplit'); c.appendChild(sp); const a=officeH('div'), z=officeH('div'); sp.appendChild(a); sp.appendChild(z);
+      hmBars(a,[['Target',ps.target],['Contacted',ps.contacted],['Demo',ps.demo],['Trial',ps.trial],['Proposal',ps.proposal],['Won',ps.won]].map(x=>[x[0],x[1]||0]));
+      if(moves.length) hmRows(z,moves); else z.appendChild(officeH('p','off','No move logged yet.')); }
+    c=hmCard(g,{view:'money',name:'Money',what:'Committed business income',acc:'var(--gold)'});
+    if(!m) c.appendChild(officeH('p','off',homeMoneyWhy()));
+    else{ hmBig(c,mUsd(m.v),mMonth(m.cur.month)+(m.proj?' · '+mUsd(m.proj)+' projected, not counted':'')); const bars=officeH('div','hmBars thin'), mx=Math.max(1,...m.months.map(x=>x.income.committed||0));
+      m.months.forEach(x=>{ const w=officeH('div'); w.title=mMonth(x.month)+': '+mUsd(x.income.committed); const i=officeH('i',(x===m.cur?'now':'')+(x.income.committed?'':' zero')); i.style.height=(x.income.committed?Math.max(4,Math.round(x.income.committed/mx*100)):3)+'px'; w.appendChild(i); bars.appendChild(w); }); c.appendChild(bars);
+      const ax=officeH('div','hmAx'); ax.appendChild(officeH('span',null,mMonth(m.months[0].month))); ax.appendChild(officeH('span',null,mMonth(m.months[m.months.length-1].month))); c.appendChild(ax);
+      if(bills[0]) hmFoot(c,(bills[0].next.days<0?'Not recorded as paid: ':'Next bill: ')+bills[0].name+(bills[0].amount==null?'':', '+mUsd(bills[0].amount))+', due '+landDay(bills[0].next.due)); }
+    c=hmCard(g,{view:'tasks',name:'Tasks',what:'Ranked by what matters',acc:'var(--blue)'});
+    if(!s.counts) c.appendChild(officeH('p','off','Not read yet.'));
+    else{ hmBig(c,String(tasks.length),rmOn()?'open on the road map':'open'); if(tasks.length) hmRows(c,tasks.slice(0,4).map(r=>[r.t.title||'(untitled)',r.t.status==='blocked'?'blocked':''])); hmFoot(c,next?'Next on the calendar: '+next.title+', '+hmWhen(new Date(next.startsAt).getTime()):'Nothing more on the calendar.'); }
+    c=hmCard(g,{view:'clients',name:'Clients',what:'Workspaces on the platform',acc:'var(--violet)'});
+    if(!d) c.appendChild(officeH('p','off','The sales board could not be read.'));
+    else{ const parts=[['Paying',fu.paying||0,'var(--green)'],['On trial',fu.trial||0,'var(--violet)'],['Waiting for approval',fu.pending||0,'var(--gold)'],['Past due',fu.pastDue||0,'var(--coral)']]; hmRing(c,parts); }
+    c=hmCard(g,{view:'messages',name:'Messages and mail',what:'Texts, drafts and website requests',acc:'var(--teal)'});
+    if(last){ const q=officeH('div','hmSay'); q.appendChild(officeH('b',null,(last.title||last.handle)+' · '+hmWhen(last.at*1000)+(last.unread?' · unread':''))); q.appendChild(officeH('span',null,msgText(last.last))); c.appendChild(q); }
+    else c.appendChild(officeH('p','off',MSG.threads.length?'No text to show.':'Texts are read on the Mac, which is not answering.'));
+    const cn=officeH('div','hmCnt'); [[unreadT,'unread texts'],[s.counts?drafts:null,'drafts waiting'],[d?data.un:null,'website requests']].forEach(x=>{ const q=officeH('div'); q.appendChild(officeH('b',null,num(x[0]))); q.appendChild(document.createTextNode(x[1])); cn.appendChild(q); }); c.appendChild(cn);
+    c=hmCard(g,{view:'office',name:'Your agents',what:'Each desk and the last thing it logged',acc:'var(--a)',wide:true});
+    const tg=officeH('div','hmTeam'); team.forEach(x=>{ const q=officeH('button'); q.type='button'; q.dataset.desk=x.key; q.style.setProperty('--lane',x.lane); q.title=x.name+' · '+x.say; const r=officeH('div','r'); r.appendChild(officeH('span','hmDot '+x.dot)); r.appendChild(officeH('span',null,x.who===x.name?x.name:x.who+' · '+x.name)); r.appendChild(officeH('small',null,x.say)); q.appendChild(r); q.appendChild(officeH('p',null,x.line)); q.addEventListener('click',()=>hmDesk(x.key)); tg.appendChild(q); }); c.appendChild(tg);
+    c=hmCard(g,{view:'land',name:'Landman',what:'Battery sites, from found to signed',acc:'var(--green)'});
+    if(!land) c.appendChild(officeH('p','off',L?(L.why||'No land book is on file on the Mac yet.'):homeLandErr||homeTried?hmMac(homeLandErr):'Reading the land book.'));
+    else{ hmBig(c,String((L.parcels||[]).length),'parcels in the book'); hmRows(c,land.filter(x=>x[1]).slice(-7).map(x=>[x[0],String(x[1])])); if(data.goal) hmFoot(c,data.goal); }
+  });
+}
+function hmRing(c,parts){
+  const tot=parts.reduce((n,p)=>n+p[1],0), w=officeH('div','hmRing'), NS='http://www.w3.org/2000/svg', svg=document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 104 104'); svg.setAttribute('aria-hidden','true');
+  const R=42,C=2*Math.PI*R; let at=0, inner='<circle cx="52" cy="52" r="42" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="11"/>';
+  parts.forEach(p=>{ if(!p[1]) return; const len=p[1]/tot*C, gap=p[1]===tot?0:2.5; inner+='<circle cx="52" cy="52" r="42" fill="none" stroke="'+p[2]+'" stroke-width="11" stroke-dasharray="'+Math.max(1,len-gap)+' '+C+'" stroke-dashoffset="'+(-at)+'" transform="rotate(-90 52 52)"/>'; at+=len; });
+  svg.innerHTML=inner+'<text x="52" y="60" text-anchor="middle" font-size="24" font-weight="650" fill="#fff">'+tot+'</text>'; w.appendChild(svg);
+  const u=officeH('ul'); parts.forEach(p=>{ const li=officeH('li'), i=officeH('i'); i.style.background=p[2]; li.appendChild(i); li.appendChild(document.createTextNode(p[0])); li.appendChild(officeH('b',null,String(p[1]))); u.appendChild(li); }); w.appendChild(u); c.appendChild(w);
+}
+
+/* ── the map: what comes in, the desks, what went out. Every number is a count of records; a wire moves only where one is above zero. ── */
+function homeFlow(){
+  const s=lastStatus||{}, ing=s.ingest||{}, inb=(salesData||{}).inbound||{}, wk=homeTally(homeDay0()-6*864e5), log=!!officeActs, st=log?officeState():null, busy=homeWorking();
+  const ins=[['Your mail',ing.at?num(ing.fetched)+' read, '+hmWhen(Date.parse(ing.at)):'not read',Number(ing.fetched)||0,'outbox'],
+    ['Website requests',salesData?num(inb.demoRequests7)+' this week':'not read',Number(inb.demoRequests7)||0,'sales'],
+    ['Texts',MSG.threads.length?MSG.threads.filter(t=>t.unread>0).length+' unread':'not read',MSG.threads.filter(t=>t.unread>0).length,'messages'],
+    ['Calendar',s.counts?(s.schedule||[]).length+' today':'not read',(s.schedule||[]).length,'calendar'],
+    ['Tasks you hand over',homeQueue?(homeQueue.waiting||[]).length+' waiting':'not read',((homeQueue||{}).waiting||[]).length,'office']];
+  const o=(l,n)=>[l,log?n+' in 7 days':'not read',log?n:0]; const outs=[o('Emails sent',wk.sent),o('Drafts written',wk.drafts),o('Companies researched',wk.research),o('Meetings logged',wk.meetings),o('Jobs handed over',wk.handoffs),o('Approvals asked',wk.approvals)];
+  const desks=officeFloorOrder().map(d=>({key:d.key,name:d.name,who:d.who,ini:d.key==='legal'?'GC':d.who.charAt(0)+d.last.charAt(0),lane:officeLane(officeSeatOf(d)).color,on:officeJobOn(d.key),busy:busy.includes(d.key),cls:st?st.by[d.key].cls:'never'}));
+  const ran=st?desks.filter(d=>d.cls==='ran').length:null;
+  hmDraw('hmFlow',[ins,outs,desks,ran],h=>{
+    const hd=officeH('div','hmHead'); hd.appendChild(officeH('h2',null,'How the work moves')); hd.appendChild(officeH('p',null,'What comes in, who works it and what went out.')); h.appendChild(hd);
+    const box=officeH('div','hmMap'); h.appendChild(box);
+    const W=1120,H=500,cx=560,cy=250,R=168,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.setAttribute('class','net'); svg.setAttribute('role','group'); svg.setAttribute('aria-label','The desks, what reaches them and what they produced');
+    const mk=(t,a,p,x)=>{ const e=document.createElementNS(NS,t); Object.keys(a).forEach(k=>e.setAttribute(k,a[k])); if(x!=null) e.textContent=x; (p||svg).appendChild(e); return e; };
+    const side=(list,x,left)=>list.forEach((r,i)=>{ const y=(H-list.length*66)/2+i*66+33, x1=left?x+210:x, x2=left?cx-R-50:cx+R+50, mid=(x1+x2)/2, p='M'+x1+' '+y+' C'+mid+' '+y+' '+mid+' '+(cy+(y-cy)*.35)+' '+x2+' '+(cy+(y-cy)*.35);
+      mk('path',{d:p,class:'wire'}); if(r[2]) mk('path',{d:left?p:p,class:'pulse'});
+      mk('rect',{x:x,y:y-25,width:210,height:50,rx:11,class:'box'}); mk('text',{x:x+14,y:y-4,fill:'#fff','font-size':14,'font-weight':600},null,r[0]); mk('text',{x:x+14,y:y+15,fill:'#a9bccb','font-size':13},null,r[1]); });
+    side(ins,6,true); side(outs,W-216,false);
+    mk('circle',{cx:cx,cy:cy,r:R,fill:'none',stroke:'rgba(200,225,240,.16)'}); mk('circle',{cx:cx,cy:cy,r:78,fill:'color-mix(in srgb,var(--a) 14%,#08121b)',stroke:'color-mix(in srgb,var(--a) 70%,transparent)','stroke-width':2});
+    mk('text',{x:cx,y:cy+4,'text-anchor':'middle',fill:'#fff','font-size':32,'font-weight':650},null,ran==null?dash:ran+' of '+desks.length); mk('text',{x:cx,y:cy+27,'text-anchor':'middle',fill:'#a9bccb','font-size':13},null,ran==null?'not read':'ran on time');
+    desks.forEach((d,i)=>{ const a=-Math.PI/2+i*2*Math.PI/desks.length, x=cx+R*Math.cos(a), y=cy+R*Math.sin(a);
+      const g=mk('g',{class:'desk',tabindex:0,role:'button','aria-label':'Open '+d.name+' · '+d.who,'data-desk':d.key}); mk('title',{},g,d.name+' · '+d.who+(d.on===false?' · off':''));
+      mk('circle',{cx:x,cy:y,r:22,fill:'#0d1a26',stroke:d.lane,'stroke-width':1.8,class:'o',opacity:d.on===false&&!d.busy?.45:1},g); mk('text',{x:x,y:y+5,'text-anchor':'middle','font-size':14,'font-weight':600,fill:d.on===false&&!d.busy?'#8798a5':'#fff'},g,d.ini);
+      if(d.busy||d.cls==='ran'||d.cls==='late') mk('circle',{cx:x+16,cy:y-16,r:5,fill:d.busy?'var(--glow-cyan)':d.cls==='ran'?'var(--good)':'var(--warn)',stroke:'#0d1a26','stroke-width':2},g);
+      mk('text',{x:x,y:y+37,'text-anchor':'middle','font-size':12,fill:'#c3d2de'},g,d.who==='Legal'?'Legal':d.who);
+      const go=()=>hmDesk(d.key); g.addEventListener('click',go); g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } }); });
+    box.appendChild(svg);
+    const f=officeH('div','hmFlat'); [['Coming in',ins],['Went out',outs]].forEach(x=>{ const q=officeH('div'); q.appendChild(officeH('div','hmDim',x[0])); const u=officeH('ul','hmRows'); x[1].forEach(r=>{ const li=officeH('li'); li.style.display='block'; li.appendChild(officeH('div',null,r[0])); li.appendChild(officeH('div','hmDim',r[1])); u.appendChild(li); }); q.appendChild(u); f.appendChild(q); }); box.appendChild(f);
+  });
+}
+
+/* ── news, once, while Home is on screen ── */
+function hmToastFor(a){
+  const d=hmDeskName(a.desk||'');
+  if(a.approval&&a.approval.status==='requested') return hmToast(d+' needs your approval',a.approval.text,()=>hmGmail('"#'+a.approval.id+'"'));
+  if(a.kind==='demo-request') return hmToast('New demo request',a.summary,()=>hmOpen('sales'));
+  if(a.kind==='reply') return hmToast('A reply came in',a.summary,()=>hmOpen('sales'));
+  if(a.kind==='meeting') return hmToast('Meeting logged',a.summary,()=>hmOpen('calendar'));
+  if(a.kind==='agent-run'&&a.desk) return hmToast(d+' finished a run',a.text,()=>hmDesk(a.desk));
+}
+function hmToast(title,text,run){
+  const host=el('hmToasts'); if(!host||!homeOn()) return; while(host.children.length>2) host.firstChild.remove();
+  const b=officeH('button','hmToast'); b.type='button'; b.appendChild(officeH('b',null,title)); b.appendChild(document.createTextNode(String(text||'').slice(0,140))); b.addEventListener('click',()=>{ b.remove(); run(); }); host.appendChild(b);
+  setTimeout(()=>b.remove(),9000);
+}
+el('hmReview').addEventListener('click',()=>{ const n=el('hmNeeds'); n.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'}); });
+el('hmAsk').addEventListener('click',()=>el('ask').focus());
 
 /* ── THE COMMAND PALETTE ─────────────────────────────────────────────────
    Thomas, 2026-12-22: "a huge upgrade". Twenty-one screens and ten desks on
