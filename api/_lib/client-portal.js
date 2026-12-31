@@ -258,6 +258,9 @@ function judgeSession(r, s, live) {
   if (s.status === 'expired') return 'expired';
   return 'open';
 }
+/* The portal a Stripe event is about, or null: the webhook asks this rule before
+   its workspace paths, and loads the door only when the answer is a portal. */
+function eventPortal(evt) { var o = evt && evt.data && evt.data.object, id = o && o.metadata && o.metadata.omegaClient; return validId(id) ? id : null; }
 function applySession(rec, verdict, now) {
   var r = clone(rec), v = r.invoice;
   if (v.state === 'paid' || v.state === 'none') return { record: r, changed: false };
@@ -369,6 +372,6 @@ function eventsOf(rows, since) {
 }
 
 module.exports = { BLANK: BLANK, LIMITS: LIMITS, starter: starter, compose: compose, fresh: fresh, save: save, send: send, blanks: blanks, opens: opens, start: start, sign: sign, signed: signed, intact: intact,
-  details: details, reserve: reserve, fileState: fileState, removeFile: removeFile, liveFiles: liveFiles, filesDone: filesDone, message: message, payable: payable, sessionOpened: sessionOpened, judgeSession: judgeSession,
+  details: details, reserve: reserve, fileState: fileState, removeFile: removeFile, liveFiles: liveFiles, filesDone: filesDone, message: message, payable: payable, sessionOpened: sessionOpened, judgeSession: judgeSession, eventPortal: eventPortal,
   applySession: applySession, markPaid: markPaid, progress: progress, ask: ask, relink: relink, close: close, steps: steps, onboarded: onboarded, standing: standing, sensitive: sensitive,
   clientView: clientView, staffView: staffView, rowView: rowView, eventsOf: eventsOf, newId: newId, validId: validId, fileId: fileId, money: money, first: first };

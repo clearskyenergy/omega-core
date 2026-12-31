@@ -26,7 +26,7 @@ var A = require('./_lib/admin');
 var CustomerLite = require('./customer-subscribe');
 var StripeBilling = require('./_lib/stripe-billing');
 var StripeCustomer = require('./_lib/stripe-customer');
-var ClientPortal = require('./client-portal');
+var ClientPortalRule = require('./_lib/client-portal');
 
 /* A package invoice event: reconcile the invoice it is about now (that one
    alone, so a long history never delays it; the access rule still reads
@@ -103,8 +103,8 @@ module.exports = function (req, res) {
     });
     /* a ClearSky client paying on their own portal (metadata omegaClient):
        read back and recorded there; it is no workspace's billing. */
-    var portal = ClientPortal.eventPortal(evt);
-    if (portal) return ClientPortal.webhook(portal).then(function (r) { res.status(200).json({ received: true, client: r }); });
+    var portal = ClientPortalRule.eventPortal(evt);
+    if (portal) return require('./client-portal').webhook(portal).then(function (r) { res.status(200).json({ received: true, client: r }); });
     var dueOrg = StripeCustomer.eventOrg(evt);
     if (dueOrg) return dueEvent(dueOrg, evt.data.object.id, stripe, module.exports.deps).then(function (r) { res.status(200).json({ received: true, due: r }); });
     /* A tenant's CUSTOMER paying for Editor Lite (api/customer-subscribe.js,

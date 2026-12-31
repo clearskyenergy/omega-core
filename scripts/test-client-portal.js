@@ -28,8 +28,9 @@ async function refused(fn, status, re, label) { var err = null; try { await fn()
 var NOW = Date.parse('2027-01-11T15:00:00Z'), DAY = 864e5; Date.now = function () { return NOW; };
 function tick(ms) { NOW += ms || 61000; }
 process.env.MAIL_USER = 'support@clearsky-usa.com'; process.env.MAIL_PASS = 'test-pass'; delete process.env.MAIL_FROM; delete process.env.TENANT_WILDCARD_LIVE; process.env.STRIPE_SECRET_KEY = 'sk_live_stand_in';
-var SENT = [], MAIL_FAIL = false, nm = require.resolve('nodemailer', { paths: [path.join(ROOT, 'api', '_lib')] });
-require.cache[nm] = { id: nm, filename: nm, loaded: true, exports: { createTransport: function () { return { sendMail: function (m) { if (MAIL_FAIL) return Promise.reject(new Error('smtp down')); SENT.push(m); return Promise.resolve({ messageId: 'm' }); } }; } } };
+var SENT = [], MAIL_FAIL = false, MAILER = { createTransport: function () { return { sendMail: function (m) { if (MAIL_FAIL) return Promise.reject(new Error('smtp down')); SENT.push(m); return Promise.resolve({ messageId: 'm' }); } }; } };
+/* the stand-in answers whether or not the real package is installed (CI installs none) */
+var ModuleLoad = require('module'), realLoad = ModuleLoad._load; ModuleLoad._load = function (name) { return name === 'nodemailer' ? MAILER : realLoad.apply(this, arguments); };
 var DB, CALLER;
 function httpError(s, m) { var e = new Error(m); e.status = s; return e; }
 F.mock('../api/_lib/admin', { handler: function (fn) { return fn; }, httpError: httpError, db: function () { return DB; }, init: function () { return {}; }, safeOrg: String, orgOf: function (e) { return String(e).split('@')[1]; }, isDegraded: function () { return false; },
@@ -126,7 +127,7 @@ var PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF').toString('base64
   SENT = []; eq(await api.webhook(id), { portal: id, state: 'paid' }); eq([SENT.length, SENT[0].subject], [1, 'Jen Okafor (Harbor Cold Storage) paid $1,450.00']);
   await api.webhook(id); eq([SENT.length, rec(id).history.filter(function (h) { return h.kind === 'paid'; }).length], [1, 1], 'told once');
   await refused(function () { return client(L, 'pay'); }, 409, /already paid/, 'never twice');
-  eq([api.eventPortal({ data: { object: { metadata: { omegaClient: id } } } }), api.eventPortal({ data: { object: { metadata: { orgId: 'x.example' } } } }), api.eventPortal({})], [id, null, null]);
+  eq([P.eventPortal({ data: { object: { metadata: { omegaClient: id } } } }), P.eventPortal({ data: { object: { metadata: { orgId: 'x.example' } } } }), P.eventPortal({})], [id, null, null]);
   var B = await signed(); await client(B, 'pay'); STRIPE.transfer(); eq((await client(B, 'paid')).portal.invoice.state, 'processing', 'a bank transfer is on its way');
   await refused(function () { return client(B, 'pay'); }, 409, /on its way/, 'no second payment meanwhile'); STRIPE.last().payment_intent.status = 'requires_payment_method';
   eq((await staff({ action: 'check-payment', id: B.id })).portal.invoice.state, 'open', 'a transfer that failed is owed again'); await client(B, 'pay'); eq(STRIPE.calls.length, 3, 'on a new page');

@@ -160,9 +160,7 @@ async function endCheckout(r) {
   s = await stripe.checkout.sessions.retrieve(r.invoice.sessionId);
   if (s && s.status === 'open') await stripe.checkout.sessions.expire(r.invoice.sessionId);
 }
-/* The portal a Stripe event is about, or null. api/stripe-webhook.js asks
-   before its workspace paths; the event is only the wake-up. */
-function eventPortal(evt) { var o = evt && evt.data && evt.data.object, id = o && o.metadata && o.metadata.omegaClient; return P.validId(id) ? id : null; }
+/* api/stripe-webhook.js calls this for a portal's event, which is only the wake-up. */
 async function webhook(id) {
   var db = A.db(), r = data(await coll(db).doc(id).get()), got;
   if (!r) return { portal: id, ignored: 'no such portal' };
@@ -313,7 +311,6 @@ module.exports = A.handler(async function (req, res) {
   if (Object.keys(b).some(function (k) { return k !== 'action' && STAFF_FIELDS[b.action].indexOf(k) < 0; })) fail(400, 'Unsupported field');
   return staffPost(db, caller, b, now);
 });
-module.exports.eventPortal = eventPortal;
 module.exports.webhook = webhook;
 /* tests hand in a Stripe double here */
 module.exports.deps = null;

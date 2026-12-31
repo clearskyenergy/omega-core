@@ -25,8 +25,9 @@ var SHOTS = (function () { var i = process.argv.indexOf('--shots'); return i > 0
 function ok(c, m, d) { if (c) { n++; return; } bad++; console.error('FAIL ' + m + (d === undefined ? '' : ' — ' + JSON.stringify(d).slice(0, 900))); }
 
 process.env.MAIL_USER = 'support@clearsky-usa.com'; process.env.MAIL_PASS = 'x'; delete process.env.MAIL_FROM; delete process.env.TENANT_WILDCARD_LIVE; process.env.STRIPE_SECRET_KEY = 'sk_live_stand_in';
-var SENT = [], nm = require.resolve('nodemailer', { paths: [path.join(ROOT, 'api', '_lib')] });
-require.cache[nm] = { id: nm, filename: nm, loaded: true, exports: { createTransport: function () { return { sendMail: function (m) { SENT.push(m); return Promise.resolve({ messageId: 'm' }); } }; } } };
+var SENT = [], MAILER = { createTransport: function () { return { sendMail: function (m) { SENT.push(m); return Promise.resolve({ messageId: 'm' }); } }; } };
+/* the stand-in answers whether or not the real package is installed (CI installs none) */
+var ModuleLoad = require('module'), realLoad = ModuleLoad._load; ModuleLoad._load = function (name) { return name === 'nodemailer' ? MAILER : realLoad.apply(this, arguments); };
 var DB, STRIPE, BUCKET = {};
 function httpError(s, m) { var e = new Error(m); e.status = s; return e; }
 F.mock('../api/_lib/admin', { handler: function (fn) { return fn; }, httpError: httpError, db: function () { return DB; }, init: function () { return {}; }, safeOrg: String, orgOf: String, isDegraded: function () { return false; }, FieldValue: function () { return {}; },
