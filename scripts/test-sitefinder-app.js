@@ -66,7 +66,7 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, geolocation: { latitude: 42.03, longitude: -87.78 }, permissions: ['geolocation'] });
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', e => { errors.push(e.message); console.error('Browser error:', e.stack || e.message); });
-    let signedIn = null, authCb = null; const layerAsks = [];
+    let signedIn = null, authCb = null; const layerAsks = [], batAsks = [];
     await page.addInitScript(() => {
       window.CLEARSKY_CONFIG = { firebase: { apiKey: 'x', projectId: 'test' } };
       const user = { uid: 'test-only', email: 'rep@chileasing.com', displayName: 'Test Rep', getIdToken: () => Promise.resolve('fixture-token') };
@@ -142,6 +142,15 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
         const offer = L.offer({ kw, kwh, acres: b.acres, termYears: b.termYears }); const result = PC.compose({ capex: est, lease: offer, askPrice: b.askPrice, sqft: b.sqft }); delete offer.components;
         await route.fulfill({ json: { build: 'project-cost/1', result, estimate: { total: est.total }, offer, disclaimer: 'An internal deployment cost, not a bid.' } }); return;
       }
+      /* ComEd's battery map: a township over the whole view and, near its middle, two feeders that overlap */
+      if (url.pathname.startsWith('/comed-proxy/')) {
+        const layer = url.pathname.split('/')[2], where = url.searchParams.get('where'); batAsks.push(layer + ' ' + where);
+        const box = (x, y, d) => ({ rings: [[[x - d, y - d], [x + d, y - d], [x + d, y + d], [x - d, y + d], [x - d, y - d]]] });
+        const features = layer === '71' ? [{ attributes: { ASSET_NAME: '41N13E', FDR: 'T1', BESS_HC: 2500 }, geometry: box(-87.78, 42.03, 0.2) }]
+          : layer === '75' && where === 'BESS_HC>1000' ? [{ attributes: { FDR: 'C785', FDR_N: 'F1', SS: 'TSS1', SS_N: 'S0741', BESS_HC: 1200, PV_HC_kW: 1200, EV_HC_kW: 3400 }, geometry: box(-87.80, 42.05, 0.004) },
+            { attributes: { FDR: 'C786', BESS_HC: 1900 }, geometry: box(-87.80, 42.05, 0.004) }] : [];
+        await route.fulfill({ json: { features } }); return;
+      }
       if (url.pathname === '/api/hosting-layer') {
         layerAsks.push(url.search); assert.equal(route.request().headers().authorization, 'Bearer fixture-token', 'the layer is asked as the signed-in person');
         const la = Number(url.searchParams.get('s')), lo = Number(url.searchParams.get('w'));
@@ -201,6 +210,44 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     await until(page, () => window.OmegaHostingLayers.state().n === 2, 'the layer again');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the longer note does not widen a phone');
     await page.evaluate(() => { window.OmegaHostingLayers.map().setView([42.03, -87.78], 13); });
+    /* ComEd's battery map: the desktop's four views on the phone, off until asked for */
+    const legendOff = () => page.locator('#legend').isVisible().then(v => !v);
+    const tapMap = async (lat, lon) => { const p = await page.evaluate(([a, b]) => { const m = window.OmegaHostingLayers.map(), r = document.getElementById('map').getBoundingClientRect(), q = m.latLngToContainerPoint([a, b]); return [r.left + q.x, r.top + q.y]; }, [lat, lon]); await page.touchscreen.tap(p[0], p[1]); };
+    assert.deepEqual(batAsks.filter(a => /^(71|72) /.test(a) || /BESS_HC>1000$/.test(a)), [], 'nothing is asked of ComEd for views nobody turned on');
+    assert.equal(await page.locator('#batKey').isVisible(), false);
+    await page.locator('[data-bat=twp]').click(); await page.locator('[data-bat=big]').click();
+    await until(page, () => /Townships: 1\.[\s\S]*Feeders over 1,000 kW: 2\./.test(document.getElementById('batNote').textContent), 'the battery map');
+    assert.match(await page.locator('#batKey').innerText(), /2,000 kW or more[\s\S]*under 500 kW[\s\S]*cards size on net load capacity/);
+    assert.equal(await legendOff(), true, 'the capacity colours step aside, their key with them');
+    assert.equal(await page.locator('#capToggle').getAttribute('class'), '');
+    assert.equal(await page.evaluate(() => localStorage.getItem('sfapp.cap')), 'on', 'the person\'s own Capacity choice is not rewritten');
+    await page.evaluate(() => { window.scrollTo(0, 0); window.OmegaHostingLayers.map().setView([42.05, -87.80], 14, { animate: false }); });
+    await page.waitForTimeout(300);
+    await tapMap(42.05, -87.80);
+    const sheet = page.locator('#batSheet'); await sheet.waitFor({ state: 'visible' });
+    assert.match(await sheet.innerText(), /^C786 \| 1,900 kW[\s\S]*Not reported[\s\S]*Check this spot[\s\S]*2 feeders overlap here:[\s\S]*C785 \| 1,200 kW/, 'the largest feeder first, the finer view over the township, a blank said as one');
+    if (process.env.SITEFINDER_SHOTS) await page.screenshot({ path: path.join(process.env.SITEFINDER_SHOTS, 'phone-battery.png') });
+    assert.ok(await sheet.evaluate(el => [...el.querySelectorAll('.kv span')].every(s => s.getBoundingClientRect().width > 120)), 'the values have room to be read');
+    assert.ok(await sheet.evaluate(el => { const r = el.getBoundingClientRect(); for (let y = r.top + 4; y < r.bottom; y += 12) for (const x of [30, 195, 360]) if (!el.contains(document.elementFromPoint(x, y))) return false; return true; }), 'nothing of the map draws over the sheet');
+    await sheet.locator('[data-hit]').click();
+    assert.match(await sheet.innerText(), /^C785 \| 1,200 kW[\s\S]*TSS1[\s\S]*S0741[\s\S]*3,400 kW/, 'the feeder beneath opens its own record');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the switches and the sheet do not widen a phone');
+    await sheet.locator('[data-x]').click(); assert.equal(await sheet.isVisible(), false);
+    /* a tap on a listing's dot is the listing's, never the shape's underneath */
+    await page.evaluate(() => { window.OmegaHostingLayers.map().setView([42.02, -87.77], 15, { animate: false }); }); await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.OmegaComEdLayers.batteryHit(42.02, -87.77).length), 1, 'the dot stands on a township');
+    await page.evaluate(() => { let c = null; window.__siteApp.dots().layer.eachLayer(l => { const p = l.getLatLng(); if (Math.abs(p.lat - 42.02) < 1e-6) c = l; }); window.__dotOpened = 0; c.on('click', () => { window.__dotOpened++; }); window.__sheetOpens = 0; new MutationObserver(() => { if (!document.getElementById('batSheet').classList.contains('hide')) window.__sheetOpens++; }).observe(document.getElementById('batSheet'), { attributes: true });
+      Object.keys(window.__siteApp.ST.byId).length; document.querySelectorAll('.csPin').forEach(e => { e.style.display = 'none'; }); });
+    await tapMap(42.02, -87.77);
+    await until(page, () => window.__dotOpened === 1 && /#\/site\//.test(location.hash), 'the listing behind the dot');
+    assert.equal(await page.evaluate(() => window.__sheetOpens), 0, 'the shape under a dot stays shut');
+    await page.evaluate(() => { document.querySelectorAll('.csPin').forEach(e => { e.style.display = ''; }); location.hash = '#/find'; });
+    await page.locator('#viewFind').waitFor({ state: 'visible' });
+    await page.locator('[data-bat=twp]').click(); await page.locator('[data-bat=big]').click();
+    assert.equal(await legendOff(), false, 'and Capacity comes back with the last view');
+    assert.equal(await page.locator('#capToggle').getAttribute('class'), 'on');
+    assert.equal(await page.evaluate(() => localStorage.getItem('sfapp.battery')), '');
+    await page.evaluate(() => { window.OmegaHostingLayers.map().setView([42.03, -87.78], 13, { animate: false }); });
     /* every listing set: the dots on the map, the list in another state, the listing read from its own utility */
     if (await page.evaluate(() => !!window.L)) {
       const dots = await page.evaluate(() => { let n = 0; window.__siteApp.dots().layer.eachLayer(() => n++); return n; });
@@ -404,6 +451,6 @@ async function until(page, fn, label) { const t = Date.now(); while (Date.now() 
     await page.locator('#signOut').click();
     await page.locator('#viewSignin').waitFor({ state: 'visible' });
     assert.deepEqual(errors, []);
-    console.log('Site Finder app passed: sign-in gate, near-me listings with circuits and scores, site screen with facts, fit, lease offer, proposal, call sheet and save, saved list, account, sign-out.');
+    console.log('Site Finder app passed: sign-in gate, the ComEd battery map with its record sheet, near-me listings with circuits and scores, site screen with facts, fit, lease offer, proposal, call sheet and save, saved list, account, sign-out.');
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

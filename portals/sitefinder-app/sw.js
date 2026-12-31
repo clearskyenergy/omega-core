@@ -17,7 +17,7 @@
    permitted from /portals/sitefinder-app/. Same shape as the SkyFund worker: the
    listing catalogue and the circuit reads always go to the network.  ES5.
    ═══════════════════════════════════════════════════════════════════════════════ */
-var VERSION = 'sitefinder-app-2026-09-22';
+var VERSION = 'sitefinder-app-2026-12-31';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 
@@ -33,7 +33,7 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf('/api/') === 0) return;
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname.indexOf('/comed-proxy') === 0) return;
   e.respondWith(fetch(req).then(function (res) {
     if (res && res.ok && res.type === 'basic') {
       var copy = res.clone();

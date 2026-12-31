@@ -16,8 +16,11 @@ same data and details, without that map's 12 Solela sites.
   dots' canvas lies over every shape. The popup's *Check this spot* drops the pin.
 - The Hosting capacity shading steps aside while a view is on (orange means the
   opposite there) and comes back after. Off by default, remembered per browser.
-- Not done: the phone app (`portals/sitefinder-app`) does not have it.
-- Test: `scripts/tests/tbatterymap.js`.
+- The phone app (`portals/sitefinder-app`) has the same four views from the same
+  file, as switches under its map. A tapped shape opens ComEd's record in a sheet
+  over the tab bar (its map is 170 px tall, a popup is not). Its service worker no
+  longer keeps ComEd's answers: they are megabytes each and must never be stale.
+- Tests: `scripts/tests/tbatterymap.js`, and the phone's in `scripts/test-sitefinder-app.js`.
 
 ## Omega Maximus: the photo under a plan is the ground the plan draws (2026-12-29)
 

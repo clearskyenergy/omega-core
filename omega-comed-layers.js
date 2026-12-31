@@ -1428,11 +1428,13 @@
   function batDraw(view, s) {
     var g = L.layerGroup(), v = M.BATTERY_VIEWS[view], i;
     batClear(s);
+    /* a canvas on every page: the desktop's map draws on one already, the phone's would make an SVG path a feeder */
+    if (!s.canvas && L.canvas) s.canvas = L.canvas({ pane: "batPane" + v.order });
     for (i = 0; i < s.rows.length; i++) (function (f) {
       var a = f.attributes || {}, c = M.batteryColor(a.BESS_HC), poly;
       if (!f.geometry || !f.geometry.rings) return;
       poly = L.polygon(ringsToLatLngs(f.geometry.rings), { pane: "batPane" + v.order, color: c, weight: v.layer === 75 ? 1.5 : 1,
-        opacity: 0.9, fillColor: c, fillOpacity: v.layer === 75 ? 0.45 : 0.28, interactive: false });
+        opacity: 0.9, fillColor: c, fillOpacity: v.layer === 75 ? 0.45 : 0.28, interactive: false, renderer: s.canvas });
       poly._a = a;
       g.addLayer(poly);
     })(s.rows[i]);
