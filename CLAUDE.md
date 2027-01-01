@@ -3477,10 +3477,24 @@ and address is read from the Mac, and the tests' are invented
   for the owner's electric bill, say the two programmes plainly (behind the
   meter may lower the bill, front of the meter is a lease payment, and the
   space is leased either way) and carry no figure. Landman's picker is
-  Battery programme · ComEd site sales · the tenants (`LAND_DESKS`,
+  the clients, then the two land books: Battery programme · ComEd site sales (`LAND_DESKS`,
   `landBooks`): the screen draws the book that is on screen, a task handed
   over from it goes to that desk's queue, and an answer that does not say it
   is the ComEd book (a brain from before it) is never drawn as one.
+- **Landman is every client on the road map** (2027-01-01, Tommy, of a picker
+  that named two of his four clients: "this space for the landman should
+  acutally reflect all the cleints i ahve as this is now my businesss plan
+  and offering"). `landClients()` is the ONE list: the road map's partners in
+  its order with their standing, joined to the tenants file by key, else by
+  name or workspace domain, then any tenant not on the road map. Landman
+  opens on *All clients* (`mc.landOn`); the land books come after them, and
+  Cole's desk opens his. A client the tenants file does not hold
+  (`onMac: false`) still lists its own Site Finder's sites, read at its road
+  map domain, and its study can be run; its terms, agreement, signed mark and
+  owner deck are not offered, because the Mac refuses a tenant it does not
+  know, and the screen says to add it to `agreement.json`. No workspace, or
+  no domain, is said in words, never a zero. With the Mac away the clients
+  are the road map as last read and their sites still show.
 - **Cole's work on a site** (Tommy: "cole should be able to develop for the
   site a 10% drawing like we put into the system already for these projects
   as well as a sales ppt pitch deck to the site owner"; of the parcel's
@@ -3515,7 +3529,7 @@ and address is read from the Mac, and the tests' are invented
   Google does not answer. On the page (`tenFormLoad`, `tenRows`) the form's
   sites and the starred ones are ONE list with a filter for where each came
   from (`#landSrc`: All sources · Intake form · Site Finder), and `landWho`
-  `every` is all the companies at once, each row naming its own. One
+  `every` is all the clients at once, each row naming its own. One
   property on both, told by street and ZIP, is one row, the tracker's, its
   blanks filled from the form; two companies' rows are never joined. The
   form's meter column is the BTM / FOM mark until one is saved here, its
