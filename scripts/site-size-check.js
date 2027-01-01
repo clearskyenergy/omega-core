@@ -24,8 +24,14 @@
    The lot: a Cook County PIN is read off the county's parcel layer; anywhere
    else, --lat/--lon (or an address that resolves to the property) finds the lot
    through the platform's parcel engine. A site whose lot cannot be found is
-   stopped, never judged at a pin. ComEd only: another utility's site is
-   stopped with that said, because no other map is read here. */
+   stopped, never judged at a pin.
+
+   Any other utility: --readings readings.json, { "SITE-1": { utility, line, load,
+   generation, queue, ft, source, date } } in kW, off the Utilities desk's sheet or
+   the utility's own public page (keep the screenshot with the site). One site:
+   --reading '<the same object>'. The same rule sizes it, PROPOSED. A site with
+   no reading or no load figure goes in utility-requests.md and .json, the
+   urgent request to the Utilities desk, and the run ends with code 2. */
 'use strict';
 var fs = require('fs'), path = require('path');
 var C = require('./_lib/size-check'), S = require('../api/_lib/comed-service');
@@ -72,7 +78,8 @@ var live = {
 };
 async function readSite(site, eng) {
   var u = str(site.utility);
-  if (u && !/com\s*ed|commonwealth edison/i.test(u)) return { ok: false, error: 'This site is ' + u + '\'s, not ComEd\'s. Its own hosting map has to be read by hand before anything is built.' };
+  /* the serving utility as written on the reading, else on the site */
+  if (site.reading || (u && !/com\s*ed|commonwealth edison/i.test(u))) { var rd = C.fromReading(site.reading ? Object.assign({ utility: u }, site.reading) : null); rd.utility = rd.utility || u; return rd; }
   var pins = [].concat(site.pins || []).map(str).filter(Boolean), lot;
   if (pins.some(function (p) { return !/^[0-9-]{10,20}$/.test(p); })) return { ok: false, error: 'A parcel number is not in the county\'s form (11-11-111-001-0000).' };
   try { lot = await (pins.length ? eng.pins(pins) : eng.point(site)); } catch (e) { return { ok: false, error: 'The lot was not found: ' + e.message + '.' }; }
@@ -103,29 +110,30 @@ async function run(sites, opts, eng) {
     }
   }
   var other = opts.siteFinder ? C.siteFinder(rows, sites, opts.siteFinder) : [];
-  var at = opts.now || new Date().toISOString(), res = { at: at, service: S.SERVICE.split('/services/')[1].split('/')[0], clear: rows.filter(function (r) { return r.status === 'clear'; }).length, stopped: rows.filter(function (r) { return r.status === 'stop'; }).length, sites: rows, notTracked: other };
-  if (opts.out) { fs.mkdirSync(opts.out, { recursive: true }); fs.writeFileSync(path.join(opts.out, 'size-check.json'), JSON.stringify(res, null, 1)); fs.writeFileSync(path.join(opts.out, 'size-check.md'), C.markdown(rows, at)); }
+  var at = opts.now || new Date().toISOString(), res = { at: at, service: S.SERVICE.split('/services/')[1].split('/')[0], clear: rows.filter(function (r) { return r.status === 'clear'; }).length, stopped: rows.filter(function (r) { return r.status === 'stop'; }).length, sites: rows, gaps: C.gaps(rows, sites.skipped), notTracked: other };
+  if (opts.out) { fs.mkdirSync(opts.out, { recursive: true }); fs.writeFileSync(path.join(opts.out, 'size-check.json'), JSON.stringify(res, null, 1)); fs.writeFileSync(path.join(opts.out, 'size-check.md'), C.markdown(rows, at)); fs.writeFileSync(path.join(opts.out, 'utility-requests.json'), JSON.stringify(res.gaps, null, 1)); fs.writeFileSync(path.join(opts.out, 'utility-requests.md'), C.gapsMarkdown(res.gaps, at)); }
   return res;
 }
 function sitesFrom(argv) {
   var file = arg(argv, 'sites'), split = function (v) { return str(v).split(',').map(str).filter(Boolean); };
   var t = arg(argv, 'tracker'), only = split(arg(argv, 'only'));
   if (t) {
-    var d = arg(argv, 'decisions') ? JSON.parse(fs.readFileSync(arg(argv, 'decisions'), 'utf8')) : {}, got = C.fromTracker(require('./_lib/land-screen').csvRows(fs.readFileSync(t, 'utf8')), d);
-    if (only.length) { got.sites = got.sites.filter(function (s) { return only.indexOf(s.id) >= 0; }); var gone = only.filter(function (o) { return !got.sites.some(function (s) { return s.id === o; }); }); if (gone.length) throw new Error('not in the tracker as a ComEd site: ' + gone.join(', ')); }
-    if (!got.sites.length) throw new Error('no ComEd site to check in ' + t);
+    var d = arg(argv, 'decisions') ? JSON.parse(fs.readFileSync(arg(argv, 'decisions'), 'utf8')) : {}, got = C.fromTracker(require('./_lib/land-screen').csvRows(fs.readFileSync(t, 'utf8')), d, arg(argv, 'readings') ? JSON.parse(fs.readFileSync(arg(argv, 'readings'), 'utf8')) : null);
+    if (only.length) { got.sites = got.sites.filter(function (s) { return only.indexOf(s.id) >= 0; }); var gone = only.filter(function (o) { return !got.sites.some(function (s) { return s.id === o; }); }); if (gone.length) throw new Error('not in the tracker as a site to check (No-Go, or no reading on file): ' + gone.join(', ')); got.skipped = []; }
+    if (!got.sites.length && !got.skipped.some(function (k) { return k.gap; })) throw new Error('no site to check in ' + t);
     if (arg(argv, 'files')) { if (got.sites.length !== 1) throw new Error('--files are one site\'s documents: name it with --only'); got.sites[0].files = split(arg(argv, 'files')); }
     got.sites.skipped = got.skipped; return got.sites;
   }
   if (file) { var j = JSON.parse(fs.readFileSync(file, 'utf8')); j = Array.isArray(j) ? j : j.sites; if (!Array.isArray(j) || !j.length) throw new Error('no sites in ' + file); return j; }
   if (!arg(argv, 'address') && !arg(argv, 'pins') && !arg(argv, 'lat')) throw new Error('Give --sites <file>, or one site: --pins or --address or --lat and --lon, with --kw and --kwh.');
-  return [{ fit: arg(argv, 'cabinets') ? { cabinets: arg(argv, 'cabinets'), note: arg(argv, 'fit-note') } : null, id: arg(argv, 'id'), address: arg(argv, 'address'), meter: arg(argv, 'meter'), pins: split(arg(argv, 'pins')), lat: arg(argv, 'lat'), lon: arg(argv, 'lon'), utility: arg(argv, 'utility'), kw: arg(argv, 'kw'), kwh: arg(argv, 'kwh'), hours: arg(argv, 'hours'), files: split(arg(argv, 'files')),
+  return [{ fit: arg(argv, 'cabinets') ? { cabinets: arg(argv, 'cabinets'), note: arg(argv, 'fit-note') } : null, id: arg(argv, 'id'), address: arg(argv, 'address'), meter: arg(argv, 'meter'), pins: split(arg(argv, 'pins')), lat: arg(argv, 'lat'), lon: arg(argv, 'lon'), utility: arg(argv, 'utility'), reading: arg(argv, 'reading') ? JSON.parse(arg(argv, 'reading')) : null, kw: arg(argv, 'kw'), kwh: arg(argv, 'kwh'), hours: arg(argv, 'hours'), files: split(arg(argv, 'files')),
     decision: arg(argv, 'line') ? { line: arg(argv, 'line'), by: arg(argv, 'by'), date: arg(argv, 'date'), note: arg(argv, 'note') } : null }];
 }
 module.exports = { live: live, run: run, readSite: readSite, sitesFrom: sitesFrom, textOf: textOf };
 if (require.main === module) (async function () {
   var argv = process.argv.slice(2), sites = sitesFrom(argv), sf = arg(argv, 'sitefinder'), res = await run(sites, { out: arg(argv, 'out'), siteFinder: sf ? require('./_lib/land-screen').csvRows(fs.readFileSync(sf, 'utf8')) : null });
   if (argv.indexOf('--json') >= 0) process.stdout.write(JSON.stringify(res, null, 1) + '\n'); else process.stdout.write(C.markdown(res.sites, res.at) + '\n' + (sites.skipped && sites.skipped.length ? '\nNot checked here: ' + sites.skipped.map(function (s) { return s.id + ' (' + s.why + ')'; }).join('; ') + '\n' : ''));
+  if (res.gaps.length && argv.indexOf('--json') < 0) process.stdout.write('\n' + C.gapsMarkdown(res.gaps, res.at));
   if (res.notTracked.length && argv.indexOf('--json') < 0) process.stdout.write('\nIn Site Finder and not in this list: ' + res.notTracked.join('; ') + '\n');
-  process.exitCode = res.stopped ? 2 : 0;
+  process.exitCode = res.stopped || res.gaps.length ? 2 : 0;
 })().catch(function (e) { process.stderr.write(e.message + '\n'); process.exitCode = 1; });

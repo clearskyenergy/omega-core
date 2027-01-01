@@ -206,6 +206,16 @@ async function run() {
   ok(pv.preview.plan && pv.preview.plan.units.length === 2 && pv.preview.plan.lot.length === 8, 'with the plan off the saved drawing');
   ok(DOC.body(pv.preview).indexOf('data-section="24"') > 0, 'and it renders');
   eq(stored().length, 0, 'a preview stores nothing');
+  /* the Word file (Tommy, 2027-01-01): the same words, editable, and stored nowhere */
+  var wd = await post({ action: 'word', projectId: 'p1', fields: full(), signers: SIGNERS, clauses: { '19': 'Neither Party publishes anything about this Agreement.' } });
+  var JZ = require('../vendor/screening-jszip.min.js'), zip = await JZ.loadAsync(Buffer.from(wd.docx, 'base64')), xml = await zip.file('word/document.xml').async('string');
+  var words = function (x) { return x.replace(/<w:br\/>/g, ' ').replace(/<\/w:p>/g, ' ').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' '); }, W = words(xml);
+  ok(/^Site Host Agreement - .* - DRAFT\.docx$/.test(wd.name), 'named for the property, and a draft');
+  var want = []; pv.preview.document.sections.forEach(function (x) { want.push(x.title); x.clauses.forEach(function (c) { want.push((c.lead || '') + c.text); }); }); pv.preview.document.exhibits.forEach(function (x) { want.push(x.title); x.rows.forEach(function (r) { want.push(r.label, r.text); }); });
+  eq(want.filter(function (t) { return W.indexOf(t.replace(/\s+/g, ' ').trim()) < 0; }), [], 'every heading, clause and exhibit row is in the Word file, word for word');
+  eq([(xml.match(/<wps:wsp>/g) || []).length >= 3, /w:left w:val="single"/.test(xml), /DRAFT for review/.test(W), stored().length], [true, true, true, 0], 'with the plan, the changed clause marked, called a draft, and nothing stored');
+  ok(/w:highlight w:val="yellow"/.test(await (await JZ.loadAsync(Buffer.from((await post({ action: 'word', projectId: 'p1' })).docx, 'base64'))).file('word/document.xml').async('string')), 'what is not filled in is highlighted');
+  await refused(function () { return post({ action: 'word', projectId: 'px', fields: {} }, OUTSIDER); }, 403, /Omega Maximus/, 'and the same gate');
   var bare = await post({ action: 'preview', projectId: 'p1' });
   ok(bare.preview.blanks.length > 20 && bare.preview.plan, 'an empty preview lists its blanks');
   eq((await post({ action: 'preview', projectId: 'p1', includePlan: false })).preview.plan, null, 'the plan can be left out');

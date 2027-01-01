@@ -2519,7 +2519,12 @@ working; only what a person reads says Omega Maximus.
   account, and the fingerprint of what was shown; it is not an identity
   check beyond the emailed link, not a sealed PDF and not a notarisation,
   and the page and the certificate say so. Exhibit D (the recordable
-  easement) is signed separately. `scripts/test-site-host-agreement.js`,
+  easement) is signed separately. **Word** (2027-01-01, Tommy: "the sha needs to
+  be input as a word doc when it comes out of the editor so that we can edit"):
+  the dialog's Word button (the door's `word` action) and, for a desk,
+  `scripts/site-host-word.js` both write the same view through the ONE writer
+  `api/_lib/sha-docx.js`, blanks highlighted, nothing supplied
+  (`tsitehostword.js`). `scripts/test-site-host-agreement.js`,
   `scripts/render-site-host-agreement.js`. Design and the not-built list for
   both documents: `docs/MAXIMUS-CLIENT-DOCUMENTS.md`.
 - **The solar year is for the array as drawn** (2026-12-29, Tommy: "fix the
@@ -2803,8 +2808,11 @@ ways (net load, and net generation less the queue), and stops where the lot has
 no export (2026-12-30, "finding the best feeder ... for the FOM"); an address's nearest lot is refused; a line near the lot that takes a cabinet more is a BIGGER OPTION,
 said first, never the size until a person's recorded decision `{line, by, date,
 note}`; sites on one line share it once; `--files` holds every document to the
-checked size; `--tracker` reads the intake sheet's CSV. `feasibility-run.js`
-runs it for Illinois and writes nothing on a stopped size. Site Finder says
+checked size; `--tracker` reads the intake sheet's CSV. **Another utility's site is sized too**
+(2027-01-01): `--readings` takes the power IN that utility publishes, with its
+source and date, always PROPOSED, and a site with none writes an urgent request
+for the Utilities desk (`utility-requests.json`, exit 2), never a silent blank.
+`feasibility-run.js` runs it for Illinois and writes nothing on a stopped size. Site Finder says
 when the circuit it names does not reach the lot (`omega-lot-gap.js`, the ONE
 distance measure). `docs/SITE-INTAKE-WORKFLOW.md`; `tsizecheck.js`.
 
