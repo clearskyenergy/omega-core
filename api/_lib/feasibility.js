@@ -141,7 +141,9 @@ function floodOf(water, lot) {
     : l ? 'No part of the lot is in FEMA\'s special flood hazard area' : 'Read at the address point only, not across the lot';
   if (!f || f.status !== 'read') return { read: false, zone: '', hazard: null, lotHazard: l ? part : null, lotZones: zones, lotWords: lotWords, note: f && f.note ? str(f.note, 200) : '' };
   var zone = str(f.zone, 20);
-  return { read: true, zone: zone, hazard: f.sfha === true || SFHA.test(zone), lotHazard: l ? part : null, lotZones: zones, lotWords: lotWords, note: str(f.words || f.note, 200) };
+  return { read: true, zone: zone, hazard: f.sfha === true || SFHA.test(zone), lotHazard: l ? part : null, lotZones: zones, lotWords: lotWords,
+    /* the map's own words are about the pin: beside a lot that floods in part they would say it does not */
+    note: part ? '' : str(f.words || f.note, 200) };
 }
 /* what the checklists take, from what was read; a thing not read is left out, and reads "unknown" there */
 function evidenceOf(inp, power, flood, atlas) {
@@ -149,7 +151,7 @@ function evidenceOf(inp, power, flood, atlas) {
   if (p) { ev.subMeasured = true; ev.subKm = p.distanceMi == null ? null : p.distanceMi * 1.609344; ev.subName = subName(p.substation); ev.subKv = p.kv; }
   if (s.utility && s.utility.name) { ev.utilityMeasured = true; ev.utility = s.utility.name; }
   if (s.market && s.market.iso) { ev.isoMeasured = true; ev.iso = s.market.label || s.market.iso; }
-  if (flood.read) { ev.floodMeasured = true; ev.floodZone = flood.zone; ev.inFlood = !!flood.hazard; }
+  if (flood.read || flood.lotHazard) { ev.floodMeasured = true; ev.inFlood = !!(flood.hazard || flood.lotHazard); ev.floodZone = flood.hazard || !flood.lotHazard ? flood.zone : flood.lotZones + ' on part of the lot'; }
   if (f) {
     if (f.route && f.route.mi != null) { ev.fiberMeasured = true; ev.fiberKm = f.route.mi * 1.609344; }
     if (num(f.routesIn25km) != null) ev.fiberScreen = { routes: num(f.routesIn25km), facilities: f.carrierHotel ? 1 : 0, radiusKm: 25 };

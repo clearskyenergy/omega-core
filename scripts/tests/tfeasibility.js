@@ -174,6 +174,7 @@ var lotAE = { status: 'read', sfha: true, zones: ['AE', 'AE floodway'], whole: f
 ['', 'bess'].forEach(function (sc) {
   var hit = fAt(lotAE, sc), t = JSON.stringify(hit);
   ok('a dry pin on a lot that floods is a condition, and is never called outside the floodplain ' + sc, /Part of the lot is in FEMA's special flood hazard area \(zone AE, AE floodway\)/.test(hit.decisions[0].conditions.join(' ')) && !/"[^"]*[Oo]utside FEMA's special flood hazard area \(zone X\)/.test(t), t.match(/[^"]*[Oo]utside[^"]*/g));
+  ok('and no row, note or checklist under it still reads dry ' + sc, !/outside the mapped floodplain|Not in a mapped special flood hazard area/.test(t) && /AE, AE floodway on part of the lot/.test(t), t.match(/[^"]*(outside the mapped floodplain|Not in a mapped special)[^"]*/g));
   ok('a lot read whole and dry says the whole lot ' + sc, /No part of the lot is in FEMA's special flood hazard area/.test(JSON.stringify(fAt({ status: 'read', sfha: false, zones: [], whole: false }, sc))));
   ok('a lot not read says the pin alone was ' + sc, /address point only, not across the lot/.test(JSON.stringify(fAt({ status: 'failed' }, sc))) && !/No part of the lot is in FEMA/.test(JSON.stringify(fAt(null, sc))));
 });
