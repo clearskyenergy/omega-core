@@ -5,7 +5,12 @@
 'use strict';
 var fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..', '..');
 var S = require('../../api/_lib/state-storage'), V = require('../../api/_lib/value-stack'), SIM = require('../../api/_lib/vpp-sim');
-var F = require('../../api/_lib/feasibility'), DK = require('../../api/_lib/feasibility-deck'), P = require('../../api/price-site')._helpers;
+var F = require('../../api/_lib/feasibility'), DK = require('../../api/_lib/feasibility-deck');
+/* the price's own arithmetic needs no database: a machine without firebase-admin (the CI unit job) still runs it */
+var Module = require('module'), load = Module._load;
+Module._load = function (name) { if (name === 'firebase-admin') { try { return load.apply(this, arguments); } catch (e) { return {}; } } return load.apply(this, arguments); };
+var P = require('../../api/price-site')._helpers;
+Module._load = load;
 var pass = 0, fail = 0;
 function ok(n, c, d) { if (c) pass++; else { fail++; console.error('FAIL ' + n + (d !== undefined ? '\n  ' + (typeof d === 'string' ? d : JSON.stringify(d)) : '')); } }
 function J(x) { return S.judge(Object.assign({ state: 'NJ', utility: 'PSE&G', kw: 100, kwh: 400 }, x)); }
