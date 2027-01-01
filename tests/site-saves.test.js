@@ -176,6 +176,13 @@ test('updates read current server state, preserve attribution and explicit nulls
     assert.ok((await call(f.s, 'patch', 's', patch)).err, field);
   }
 });
+test('which side of the meter and the host\'s peak are kept with the site, and cleared by a null', async function () {
+  var f = fixture(); await start(f);
+  await call(f.s, 'save', { id: 's', hookup: { meter: 'BTM', hostPeakKw: 320 } });
+  assert.equal(f.s.get('s').hookup.meter, 'BTM'); assert.equal(f.s.get('s').hookup.hostPeakKw, 320);
+  assert.equal((await call(f.s, 'patch', 's', { hookup: { meter: 'FTM', hostPeakKw: null } })).err, null); assert.equal(f.s.get('s').hookup.meter, 'FTM');
+  assert.equal((await call(f.s, 'patch', 's', { hookup: null })).err, null); assert.ok(!f.s.get('s').hookup);
+});
 test('ambiguous keys fail closed and never duplicate a CRM parcel', async function () {
   var f = fixture();
   f.data['sites/one'] = { orgId: 'a.com', siteId: 's', status: 'target' };

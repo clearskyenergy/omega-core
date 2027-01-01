@@ -299,7 +299,8 @@
     ["city", "state", "zip", "clsLabel", "cls", "yearBuilt", "assessedValue",
       "owner", "ownerOfRecord", "annualKwh", "photos", "comed", "comedCovering",
       "buffFt", "queueRefreshed", "geoSrc", "geoInterp", "geoStreet", "approx",
-      "approxKind", "offTerritory", "addressResolved", "src", "lastSale"].forEach(function (key) {
+      "approxKind", "offTerritory", "addressResolved", "src", "lastSale",
+      "hookup"].forEach(function (key) {
       if (rec[key] != null) doc[key] = rec[key];
     });
 
@@ -340,7 +341,7 @@
   var EDITABLE = ("address siteName ownerName ownerPhone feeder sub lat lon type subtype sqft lotAcres " +
     "county score band size phase market estimate nameplate queue hostingCapacityKw capacityBasis capacityAt " +
     "loadCapacityKw generationCapacityKw " +
-    "city state zip annualKwh status note").split(" ");
+    "city state zip annualKwh hookup status note").split(" ");
   function validate(rec, patch) {
     clean(rec);
     if (own(rec, "status") && (typeof rec.status !== "string" || !rec.status.trim()))

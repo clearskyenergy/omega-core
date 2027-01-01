@@ -771,6 +771,15 @@
 #phSrc{width:100%;font:inherit;font-size:12px;padding:5px 7px;border-radius:5px;
   border:1px solid var(--line,#d9dee3)}
 #phSrc:disabled{background:#f4f6f8;color:#98a2ac}
+.spAsk{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.spAsk label{flex:1 1 150px;min-width:0;font-size:11.5px;color:var(--dim)}
+.spAsk select,.spAsk input{display:block;width:100%;box-sizing:border-box;margin-top:3px;font:inherit;font-size:12.5px;color:var(--ink);padding:6px 7px;border:1px solid var(--line);border-radius:5px;background:transparent}
+.spHead{margin:0 0 8px;padding:8px 10px;border-left:3px solid var(--amber,#c98a2b);background:rgba(201,138,43,.09);font-size:12.5px;line-height:1.45}
+.spHead.sp-eligible{border-color:var(--green);background:rgba(47,125,79,.09)}
+.spNext{margin:0 0 8px;padding-left:20px;font-size:12px;line-height:1.5}
+.spLbl{display:block;margin:0 0 3px;font-size:12px}
+#statePays .srcPill{display:inline-block;margin-left:6px;padding:1px 7px;border:1px solid var(--line);border-radius:10px;font-size:10.5px;font-weight:600;color:var(--dim)}
+.spMore{margin:0 0 8px;font-size:12px;line-height:1.5}.spMore summary{cursor:pointer}.spMore ul{margin:4px 0 0;padding-left:18px}
 #phSel{width:100%;font:inherit;font-size:12.5px;padding:5px 7px;border-radius:5px;
   border:1px solid var(--line,#d9dee3)}
 
@@ -4552,6 +4561,26 @@
     try { render(); } catch (e) {}
   }
 
+  /* WHICH SIDE OF THE METER THE BATTERY CONNECTS ON, AND HOW BIG THE HOST IS (2027-01-01, New Jersey). Two facts nothing in
+     the public record carries and a state's storage payment turns on: a person's answer, kept with the saved site as the
+     service phase is, sent with the price and the studies. Which payment they decide is the server's (state-storage.js). */
+  function hookupOf(r) {
+    var k = (r && r.hookup) || {}, p = k.hostPeakKw == null || k.hostPeakKw === '' ? null : Number(k.hostPeakKw);
+    return { meter: k.meter === 'BTM' || k.meter === 'FTM' ? k.meter : '', hostPeakKw: p > 0 && isFinite(p) ? p : null };
+  }
+  function setHookup(id, meter, peak) {
+    var r = ST.byId[id]; if (!r) return;
+    var p = Number(String(peak == null ? '' : peak).replace(/[, ]/g, '')), priced = !!_estimates[id];
+    var next = { meter: meter === 'BTM' || meter === 'FTM' ? meter : '', hostPeakKw: p > 0 && isFinite(p) ? Math.min(1000000, Math.round(p * 10) / 10) : null };
+    r.hookup = next.meter || next.hostPeakKw != null ? { meter: next.meter, hostPeakKw: next.hostPeakKw, at: new Date().toISOString() } : null;
+    for (var i = 0; i < ST.saved.length; i++) if (ST.saved[i].id === id) { ST.saved[i].hookup = r.hookup; break; }
+    if (isSaved(id) && window.OmegaSiteSaves) window.OmegaSiteSaves.patch(id, { hookup: r.hookup }, savedWriteDone);
+    /* a price on screen was worked out on the old answer: ask again, never leave it standing */
+    if (priced) priceInPlace(r);
+    redrawDrawer(r);
+    try { render(); } catch (e) {}
+  }
+
   /* One chip, and it always says which of the two it is. */
   function phaseChip(r) {
     var p = phaseOf(r);
@@ -4595,7 +4624,7 @@
       else if (row.estimate === null && typeof _estimates !== "undefined") delete _estimates[row.id];
       var current = ST.current && ST.current.id === row.id ? ST.current : null;
       if (current) {
-        current.service = row.service; current.sizePick = row.sizePick;
+        current.service = row.service; current.sizePick = row.sizePick; current.hookup = row.hookup;
         current.estimate = row.estimate;
       }
     });
@@ -4624,6 +4653,7 @@
       if (before) {
         if (row.service === undefined) row.service = before.service;
         if (row.sizePick === undefined) row.sizePick = before.sizePick;
+        if (row.hookup === undefined) row.hookup = before.hookup;
         if (row.estimate === undefined && before.estimate) row.estimate = before.estimate;
       }
       if (before && row.sizePick === null && before.sizePick !== null) {
@@ -7979,6 +8009,10 @@
             esc(inc.items[ii].short || inc.items[ii].how || '')]);
         }
         rows.push(['Net cost', plainMoney(financial.netCostUsd), '']);
+        /* what the state pays a battery: said on the card whether or not it could be counted (the server's judgement) */
+        var sp = financial.programs;
+        if (sp) rows.push([sp.state === 'NJ' ? 'New Jersey pays' : 'The state pays', sp.counted ? plainMoney(sp.amount.usd) + '/yr' : sp.verdict === 'depends' && sp.amount ? plainMoney(sp.amount.usd) + '/yr if it qualifies' : 'Nothing today',
+          sp.counted ? 'for ' + esc(sp.amount.years) + ' years, counted below; not open yet' : sp.verdict === 'depends' ? 'not counted until the meter side and the host\u2019s peak are on file' : esc(sp.headline)]);
         if(vs && vs.perYear > 0) rows.push(['Earns', plainMoney(vs.perYear) + '/yr', vs.streams.length + ' revenue streams']);
         var yr = financial.paybackYears;
         if(yr != null) rows.push(['Pays back in', yr < 1 ? 'under a year' : (Math.round(yr*10)/10) + ' years', 'across the whole stack']);
@@ -8058,6 +8092,27 @@
     var uc = financial.utility;
     h += '<p class="note"><b>Utility cost \u2014 one-off:</b> ' + esc(uc.capexNote) +
          '<br><b>Utility cost \u2014 every year:</b> ' + esc(uc.opexNote) + '</p>';
+    return h + '</div>';
+  }
+
+  /* WHAT THE STATE PAYS A BATTERY (2027-01-01: New Jersey's Garden State Energy Storage Program and the state's other
+     incentives). The two answers that decide it are asked here; every word and every figure is the server's judgement
+     (api/_lib/state-storage.js), returned with the price. Drawn only where the state has one. */
+  var STATE_PAYS = { NJ: 'New Jersey storage incentives' };
+  function statePaysHtml(r) {
+    var title = STATE_PAYS[String(r.state || '').toUpperCase()]; if (!title) return '';
+    var k = hookupOf(r), est = _estimates[r.id], j = est && est.financial && est.financial.programs;
+    var h = '<div class="sec" id="statePays"><h4>' + title + '</h4>' +
+      '<div class="spAsk"><label data-noselect="1">Battery connects<select id="spMeter" data-noselect="1">' +
+      [['', 'Not decided'], ['BTM', 'Behind the host\u2019s meter'], ['FTM', 'In front of the meter']].map(function (o) { return '<option value="' + o[0] + '"' + (k.meter === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select></label><label data-noselect="1">Host\u2019s peak load (kW)<input id="spPeak" data-noselect="1" type="text" inputmode="decimal" placeholder="From the supply bill" value="' + (k.hostPeakKw != null ? esc(k.hostPeakKw) : '') + '"></label></div>';
+    if (!j) return h + '<p class="note">' + (_priceRequests[r.id] ? 'Checking the state\u2019s programmes\u2026' : 'Price this site to see which of the state\u2019s programmes would pay this battery.') + '</p></div>';
+    h += '<p class="spHead sp-' + esc(j.verdict) + '">' + esc(j.headline) + '</p>';
+    if (j.next.length) h += '<b class="spLbl">What to do next</b><ol class="spNext">' + j.next.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
+    if (j.conditions.length) h += '<details class="spMore" data-noselect="1"><summary data-noselect="1">How the payment works</summary><ul>' + j.conditions.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></details>';
+    h += '<div class="vsList">' + j.programs.map(function (x) {
+      return '<div class="vsRow"><div class="vsName">' + esc(x.name) + '<span class="srcPill">' + esc(x.status) + '</span></div><div class="vsHow"><b>' + esc(x.pays) + '.</b>' + (x.words !== j.headline ? ' ' + esc(x.words) : '') + '</div>' +
+        '<div class="vsRef">' + esc(x.ref) + (/^https:\/\//.test(x.url) ? ' <a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">Source</a>' : '') + '</div></div>'; }).join('') + '</div>';
     return h + '</div>';
   }
 
@@ -8148,7 +8203,8 @@
       assumedSize:pick.kw == null, volt:'', poiFt:null, padArea:null,
       soil:'', ahj:'', labor:'', utilityUpgrade:'', carryUpgrade:false, quoteDate:'',
       /* where it is: the rebates and the programmes priced are that state's, never another's */
-      site:{id:r.id, address:r.addr || '', state:r.state || '', utility:r.utility || '', feederId:r.feederId || '', positionIsBuilding:!r.approx} };
+      site:{id:r.id, address:r.addr || '', state:r.state || '', utility:(r.utility && r.utility.name) || (typeof r.utility === 'string' ? r.utility : r.feederId ? utilityName(r) : ''), utilityUnsure:!!(r.utility && r.utility.confident === false), feederId:r.feederId || '', positionIsBuilding:!r.approx,
+        meter:hookupOf(r).meter, hostPeakKw:hookupOf(r).hostPeakKw} };
   }
   function computeEstimate(r) {
     var user = window.firebase && firebase.auth().currentUser;
@@ -8826,7 +8882,7 @@
       circuit: { id: circuitName(r), alias: comedNames(r).feederAlias || '', substation: comedNames(r).sub || (comedNames(r).subAlias ? '' : r.sub || ''), substationAlias: comedNames(r).subAlias || '', batteryProfile: comedNames(r).profile || '',
         freeKw: r.nameplate != null ? Math.max(0, r.nameplate - (r.queue || 0)) : null, sizedOn: onLoad ? 'load' : '',
         genKw: two && two.pv != null ? two.pv : null, queuedKw: two && two.queue != null ? two.queue : null },
-      size: pick.kw != null ? { kw: pick.kw, kwh: pick.kwh != null ? pick.kwh : null } : null, costs: costs };
+      size: pick.kw != null ? { kw: pick.kw, kwh: pick.kwh != null ? pick.kwh : null } : null, meter: hookupOf(r).meter, hostPeakKw: hookupOf(r).hostPeakKw, costs: costs };
   }
   /* The study is drawn as a deck of 16:9 pages (2026-12-14, Tommy, of a developer's Feasibility 0 deck:
      "In the feasibility report I want it to look like this"): a dark cover on contour lines, the notice, the
@@ -8953,6 +9009,11 @@
       '<div>' + map(maps.region, 'The site') + (maps.region ? '<p class="cap">About ' + esc(maps.region.widthMi) + ' mi across. Substations from federal data.</p>' : '') + '</div></div>');
     var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)]].concat(tf.compute && tf.compute.length ? [['Compute basis of design', ul(tf.compute)]] : []).concat([['Totals', ul(tf.totals)]]), 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
       '<div>' + map(maps.site, '') + (maps.site ? '<p class="cap">About ' + fmt(maps.site.widthFt) + ' ft across.' + (maps.site.lot ? ' Lot line from the parcel record.' : ' The lot line was not read.') + '</p>' : '') + '</div></div>');
+    /* what the state pays a battery, in the server's words (state-storage.js); no page where the state has no record */
+    var inc = st.incentives, pays = !inc ? '' : slide(inc.title, 'Read ' + inc.readWords + '. Programmes change: confirm each before it is relied on', '<div class="rec ' + (inc.verdict === 'eligible' ? 'go' : 'verify') + '" style="margin:0 0 10px">' + esc(inc.headline) + '</div>' +
+      (inc.next.length ? '<div class="two" style="--cols:1fr 1fr"><div class="col"><div class="hb g">What to do next</div>' + ul(inc.next) + '</div><div class="col"><div class="hb">How the payment works</div>' + ul(inc.conditions) + '</div></div>' : '') +
+      '<table class="gt"><tr><th>Programme</th><th>Where it stands</th><th>What it pays, and who</th><th>Source</th></tr>' + inc.programs.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.status) + '</td><td><b>' + esc(x.pays) + '.</b>' + (x.words !== inc.headline ? ' ' + esc(x.words) : '') + '</td><td>' + esc(x.ref) + '</td></tr>'; }).join('') + '</table>', { flow: true });
     var costs = (function () { for (var i = 0; i < st.sections.length; i++) if (st.sections[i].key === 'costs') return st.sections[i]; return { rows: [] }; })();
     var region = slide('Regional Perspective', '', '<div class="two" style="--cols:1fr 1fr 1fr"><div class="col"><div class="hb">Market</div>' + ul(rg.market) + '<div class="hb">Costs</div>' + ul(costs.rows.map(function (x) { return x.value === 'Not read' ? x.note || 'Not priced' : x.label + ': ' + x.value + (x.note ? ' (' + x.note + ')' : ''); })) + '</div>' +
       '<div class="col"><div class="hb g">Advantages</div>' + ul(rg.advantages.length ? rg.advantages : ['None read in this study.']) + '</div><div class="col"><div class="hb r">Challenges and Considerations</div>' + ul(rg.challenges) + '</div></div>');
@@ -9011,7 +9072,7 @@
     var body = '<div class="bar"' + (q && q.crm ? ' data-site="' + esc(r.id) + '"' : '') + '><b>' + esc(st.title) + '</b><small>Click the Prepared for name to change it</small><span style="flex:1"></span>' +
       (q && q.crm ? '<button id="sfCsv" class="alt" title="The study\u2019s row for the board, as a sheet to import by hand">Board row (CSV)</button><button id="sfSend" class="go" title="Send this site to the workspace\u2019s Monday board with the study\u2019s answers. You see what will be written first">Approve and send to Monday</button>' : '') +
       '<button onclick="window.print()">Print or save as PDF</button></div><div class="deck">' +
-      numbered(cover + notice + exec + (gates || gng) + review + infra + fit + region + gaps + rules + st.decisions.map(checklist).join('') + end) + '</div>';
+      numbered(cover + notice + exec + (gates || gng) + review + infra + fit + pays + region + gaps + rules + st.decisions.map(checklist).join('') + end) + '</div>';
     return feasDoc(body, st.title + ' · ' + addr);
   }
   /* level 0: the go / no-go, in a window to print. level 1: the same readings as a PowerPoint deck to the scope of
@@ -10379,6 +10440,7 @@
          is "so what do I actually put there". */
       fitOptionsHtml(r) +
       valueStackHtml(r) +
+      statePaysHtml(r) +
       (r.saveLo ? '<div class="note">Demand-charge exposure removed: <b>' + money(r.saveLo) +
         '\u2013' + money(r.saveHi) + '</b> a year at $' + DEMAND_LO + '\u2013' + DEMAND_HI +
         '/kW-month. Screening range, not a quote.</div>' : '') +
@@ -10829,6 +10891,11 @@
       if (use) use.onclick = function () {
         setPhase(r.id, use.getAttribute("data-phsug"), false, '');
       };
+    })();
+    /* the two answers a state's storage payment turns on */
+    (function () {
+      var m = document.getElementById('spMeter'), p = document.getElementById('spPeak'); if (!m || !p) return;
+      m.onchange = p.onchange = function () { setHookup(r.id, m.value, p.value); };
     })();
     renderCostBack(r.id);
 

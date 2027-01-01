@@ -322,6 +322,10 @@ async function desktop(browser) {
   await page.click('#sha-ed [data-act="print"]');
   await page.waitForFunction(function () { var f = document.querySelector('iframe[title="Site Host Agreement"]'); return !!f && !!f.contentDocument && !!f.contentDocument.querySelector('.sha-doc [data-section="24"]'); });
   checks++;
+  /* the frame takes the focus when it prints and is removed after it: a signature typed before
+     then can land in the frame and not in the box, so the print is finished first */
+  await page.waitForFunction(function () { return !document.querySelector('iframe[title="Site Host Agreement"]'); }, null, { timeout: 15000 });
+  checks++;
 
   /* send: links to share, each signer's own */
   await page.click('#sha-ed [data-do="send"]');

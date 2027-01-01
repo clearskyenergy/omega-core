@@ -1685,7 +1685,8 @@ Saddle River (Rockland Electric), Vineland and Newark.
 **What New Jersey does not have that ComEd does**, and the tool says so: PSE&G
 and JCP&L publish no circuit name, and no utility there publishes whether a
 battery profile exists. New Jersey's storage incentive (the Garden State
-program) is not in the value stack: no rate is on file, so none is shown.
+program) was not in the value stack in this pass; it is now, judged site by
+site (`docs/STATE-STORAGE-INCENTIVES.md`).
 
 `tests/hosting-layer.test.js`, `tests/listing-circuit.test.js`,
 `tests/sitefinder-server.test.js`, `scripts/tests/tfeasibility.js`,

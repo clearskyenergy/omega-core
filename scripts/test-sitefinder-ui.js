@@ -62,6 +62,7 @@ const standins = [
     const utilityAsks=[];   /* listings whose own utility was asked when their card opened */
     const layerAsks=[];     /* the other utilities' published maps, drawn for the view (omega-hosting-layers.js) */
     const feasAsks=[];
+    let njPrices=null;       /* the New Jersey case's price questions, when it is on */
     let natCase=null;        /* what the utility answers for a searched point, when a case sets it */
     let natHold=null;        /* ... and a promise it waits on first, when a case holds the answer back */
     let comedCase=null;      /* what ComEd's own service answers at a point, when a case sets it: the records on its address-resolved layer */
@@ -222,6 +223,11 @@ const standins = [
         const est={total:{base,lo:base*0.9,hi:base*1.2},kw,kwh,hours:Number(b.hours||4),estimateClass:'Class 5',estimateClassPlain:'Screening estimate',assumedSize:!!b.assumedSize,accuracy:{rangeLowUsd:base*0.7,rangeHighUsd:base*1.5},financial:{incentives:{total:base*0.3},netCostUsd:base*0.7}};
         const offer=SL.offer({kw,kwh,acres:b.acres,termYears:b.termYears});const result=PC.compose({capex:est,lease:offer,askPrice:b.askPrice,sqft:b.sqft});delete offer.components;
         await route.fulfill({json:{build:'project-cost/1',result,estimate:{total:est.total},offer,disclaimer:'An internal deployment cost, not a bid.'}});return;
+      }
+      /* the real price, on the repository's own book, while the New Jersey case is on */
+      if (url.pathname === '/api/price-site' && njPrices) {
+        const b=route.request().postDataJSON(); njPrices.push(b);
+        await route.fulfill({json:require('../api/price-site')._helpers.finish({staff:false},'example.com',b,{rates:null,installer:null,supplier:null})}); return;
       }
       if (url.pathname === '/api/price-site' && process.env.SITEFINDER_WALKTHROUGH) {
         const result=require('../api/price-site')._helpers.finish({staff:false},'example.com',route.request().postDataJSON(),{rates:null,installer:null,supplier:null,note:'Illustrative walkthrough using generic model rates, not a supplier quote.'});
@@ -918,6 +924,32 @@ const standins = [
       assert.doesNotMatch(nj,/outside ComEd|ComEd|Illinois|on nearest service point|\bnet load\b/i,'nothing of Illinois on a New Jersey card');
       assert.match(nj,/Estimated Generation Capacity 0 Estimated Load Capacity 600 Estimated Hosting Capacity, both ways 0/,'its published record, in no word that is ComEd\'s own'); assert.match(nj,/names no circuit here: quote the address/);
       assert.deepEqual(parcelAsks[0],{lat:at.lat,lng:at.lng,near:true,publicOnly:true},'the lot is asked of the public layers only');
+      /* WHAT NEW JERSEY PAYS A BATTERY (2027-01-01, the Garden State Energy Storage Program): two questions on the card decide it,
+         the price is asked again on each answer, and the payment is counted only when it fits */
+      njPrices=[];
+      const pays=()=>page.locator('#statePays').innerText().then(t=>t.replace(/\s+/g,' ')), priced=n=>page.waitForFunction(k=>{const e=document.querySelector('#statePays .spHead');return !!e&&e.className.indexOf('sp-'+k)>=0;},n);
+      assert.match(await pays(),/Price this site to see which of the state.s programmes would pay this battery/);
+      const njCard='.card[data-id="site:40.51040,-74.35320"]';
+      await page.locator(njCard+' [data-cost-id]').click();
+      await priced('depends'); assert.match(await pays(),/Could pay this battery about \$[\d,]+ a year for 10 years, if it sits behind the meter of a customer under 500 kW of peak load\. Still needed: which side of the meter/);
+      assert.equal(njPrices[0].site.state,'NJ'); assert.equal(njPrices[0].site.meter,''); assert.equal(njPrices[0].site.hostPeakKw,null);
+      await page.selectOption('#spMeter','BTM'); await page.waitForFunction(()=>/Still needed: the host/.test((document.querySelector('#statePays')||{}).innerText||''));
+      await page.fill('#spPeak','320'); await page.locator('#spPeak').press('Tab'); await priced('eligible');
+      assert.match(await pays(),/This battery fits Block 1: about \$[\d,]+ a year for 10 years\. Enrolment is not open yet\. That counts 320 of its 600 kW/); assert.match(await pays(),/Not law/); assert.match(await pays(),/Awarded out/);
+      const last=njPrices[njPrices.length-1]; assert.equal(last.site.meter,'BTM'); assert.equal(last.site.hostPeakKw,320); assert.equal(last.site.utility,'PSE&G');
+      const njP=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
+      assert.match(njP,/Garden State storage payment \(Block 1\)/,'the value stack counts it'); assert.match(njP,/cannot also be paid by PJM/); assert.doesNotMatch(njP,/Illinois|ComEd/);
+      assert.match((await page.locator(njCard).innerText()).replace(/\s+/g,' '),/New Jersey pays \$[\d,.kK]+\/yr for 10 years, counted below; not open yet/);
+      assert.equal(await page.locator('#spPeak').inputValue(),'320'); assert.equal(await page.locator('#spMeter').inputValue(),'BTM');
+      assert.equal(await page.evaluate(()=>{const b=document.getElementById('dBody');return b.scrollWidth<=b.clientWidth+1;}),true,'the section does not push the card sideways');
+      if(process.env.SITEFINDER_SHOTS){ await page.evaluate(()=>document.getElementById('statePays').scrollIntoView({block:'start'})); await page.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'nj-state-pays.png')}); }
+      const njFeas=feasAsks.length, [njStudy]=await Promise.all([page.context().waitForEvent('page'),page.locator(njCard+' [data-feas-id]').click()]);
+      await njStudy.locator('.dec').waitFor({timeout:15000});
+      assert.equal(feasAsks[njFeas].card.meter,'BTM'); assert.equal(feasAsks[njFeas].card.hostPeakKw,320);
+      const njs=(await njStudy.locator('body').innerText()).replace(/\s+/g,' '); assert.match(njs,/New Jersey storage incentives/i); assert.match(njs,/Assembly bill A1072/); assert.match(njs,/Garden State C-PACE/);
+      assert.equal(await njStudy.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+      if(process.env.SITEFINDER_SHOTS){ await njStudy.setViewportSize({width:1320,height:800}); await njStudy.locator('h2:has-text("New Jersey storage incentives")').scrollIntoViewIfNeeded(); await njStudy.screenshot({path:path.join(process.env.SITEFINDER_SHOTS,'nj-study.png')}); }
+      await njStudy.close(); feasAsks.length=njFeas; njPrices=null;
       await page.evaluate(()=>{ window.OmegaListings.parcelAt=window.__heldParcelAt; });
       natCase=null; await page.locator('#dClose').click();
     }

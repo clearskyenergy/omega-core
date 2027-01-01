@@ -731,7 +731,14 @@ ok('under a megawatt the card says kWh', function () {
   var start = html.indexOf('  var _priceRequests = {}');
   var end = html.indexOf('  /* The old route,', start);
   assert(start >= 0 && end > start, 'async pricing functions are present');
+  ctx.utilityName = function () { return 'ComEd'; };
+  var hk = html.indexOf('  function hookupOf(r)'); vm.runInContext(html.slice(hk, html.indexOf('  function setHookup(', hk)), ctx);
   vm.runInContext(html.slice(start,end),ctx);
+  /* the utility goes as its NAME (2027-01-01: the whole record was sent and read back as "object Object") */
+  assert.strictEqual(ctx.pricingRequest({id:'a',utility:{name:'PSE&G',confident:true}}).site.utility,'PSE&G');
+  assert.strictEqual(ctx.pricingRequest({id:'a',utility:{name:'PSE&G',confident:false}}).site.utilityUnsure,true);
+  assert.strictEqual(ctx.pricingRequest({id:'a',feederId:'F1'}).site.utility,'ComEd');
+  assert.strictEqual(ctx.pricingRequest({id:'a',hookup:{meter:'BTM',hostPeakKw:'320'}}).site.hostPeakKw,320);
   var site = {id:'site:fixture',addr:'Fixture',feederId:'feeder',approx:false};
   function response(kw){return {total:{lo:90,base:100,hi:120}, accuracy:{aace:5},
     estimateClass:'Class 5',kw:kw,kwh:kw*6,hours:6,financial:{netCostUsd:75}};}
