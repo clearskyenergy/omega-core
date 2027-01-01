@@ -30,12 +30,20 @@
    the answer: a listing's own reading goes through the national door, which
    applies them. The page says so.
 
+   THE SIDE THE PAGE IS LOOKING FOR (2027-01-01, New Jersey: the cards sized a
+   battery on the load side while the map under them was shaded by the
+   generation side, so one site read 0 kW in colour and 600 kW in words).
+   `side: 'load'` draws the load side wherever a battery is sized on it
+   (listing-circuit.js LOAD_SIZED, the card's own list), by the layer a battery
+   question reads; every other utility is drawn as it was, and each source says
+   which side it is. Without it nothing changes: the generation side.
+
    Pure: plan() and shape() do no I/O. The door (api/hosting-layer.js) asks. */
 'use strict';
 var HS = require('./hosting-sources');
 var LC = require('./listing-circuit');
 
-var VERSION = 'hosting-layer-2';
+var VERSION = 'hosting-layer-3';
 var MIN_ZOOM = 12;            /* ComEd's own floor: wider than this is a block of colour */
 var MAX_SPAN_DEG = 0.6;       /* a view wider than this is refused, whatever zoom it claims */
 var MAX_ROWS = 1500;          /* per layer; more than this is said (truncated), never hidden */
@@ -72,6 +80,17 @@ function genLayers(e, view) {
   var ls = typeof e.draw === 'function' && view ? e.draw(areaKm2(view)) : (e.layers || []);
   return ls.filter(function (l) { return !l.join && !l.comed && !l.attrsOnly && (l.for || HS.MODES).indexOf('export') >= 0; });
 }
+/* The layers whose figure a battery is sized on, for a utility on LOAD_SIZED; [] where it is not, or publishes no load
+   map that can be drawn. Rockland's charging side is a join on the card and a map of its own here (`charge`); the
+   Ohio companies' load map is asked on a load question only (LOAD_APART). */
+function loadLayers(e) {
+  if (!LC.loadSized(e.key)) return [];
+  var can = (e.layers || []).filter(function (l) { return !l.comed && !l.attrsOnly && Array.isArray(l.for); });
+  var own = can.filter(function (l) { return l.charge === true; });
+  if (own.length) return own;
+  var apart = LC.LOAD_APART.indexOf(e.key) >= 0;
+  return can.filter(function (l) { return !l.join && l.for.indexOf('load') >= 0 && l.for.indexOf('export') < 0 && (apart || l.for.indexOf('storage') >= 0); });
+}
 function loadOnly(e) { return !!(e.publishes && !e.publishes.gen && e.publishes.load); }
 /* Wired utilities whose map cannot be drawn by view. Each carries one COUNT
    request (no rows, no shapes): whether anything of theirs crosses the view,
@@ -104,17 +123,18 @@ function queryUrl(base, id, layer, view) {
    share one service (FirstEnergy's three in Ohio, Duke's two in the
    Carolinas) are asked once and named together. `resolved` is the door's
    map of registry key -> a renamed service's current address. */
-function plan(view, resolved) {
+function plan(view, resolved, side) {
   var seen = {}, out = [];
   HS.ENTRIES.forEach(function (e) {
     if (!drawable(e) || !overlaps(view, e.bbox)) return;
-    genLayers(e, view).forEach(function (l) {
+    var loads = side === 'load' ? loadLayers(e) : [];
+    (loads.length ? loads : genLayers(e, view)).forEach(function (l) {
       var base = (resolved && resolved[e.key]) || l.url;
       (l.ids || []).forEach(function (id) {
         var sig = base + '#' + id + '#' + (l.where || '');
         if (seen[sig]) { if (seen[sig].names.indexOf(e.display) < 0) seen[sig].names.push(e.display); seen[sig].keys.push(e.key); return; }
         seen[sig] = { key: e.key, keys: [e.key], names: [e.display], holding: e.holding || '', entry: e, layer: l, id: id, url: queryUrl(base, id, l, view),
-          viewer: e.viewerUrl || '', grain: e.grain || '', queue: e.queue || '', side: loadOnly(e) ? 'load' : 'gen' };
+          viewer: e.viewerUrl || '', grain: e.grain || '', queue: e.queue || '', side: loads.length || loadOnly(e) ? 'load' : 'gen', only: loadOnly(e) };
         out.push(seen[sig]);
       });
     });
@@ -157,10 +177,10 @@ function row(src, feature, view) {
   /* a utility that publishes load only (PECO) is drawn by its load figure, and the source says so */
   var load = src.side === 'load';
   var band = (load ? p.loadBand : p.genBand) || null;
-  var one = load ? p.load : p.gen;
+  var one = load ? (p.load != null ? p.load : p.charge) : p.gen;
   var fig = one != null ? one : band ? band.minKw : null;
   if (fig == null) return null;
-  var q = !load && p.genQueue != null ? Math.max(0, p.genQueue) : null;
+  var lq = load && src.only !== true ? p.loadQueue : load ? null : p.genQueue, q = lq != null ? Math.max(0, lq) : null;
   var kw = src.queue === 'subtract' && q != null ? Math.max(0, fig - q) : fig;
   var o = { t: g.t, c: g.c, kw: Math.round(kw) };
   if (band && band.maxKw != null && band.maxKw > band.minKw) o.hi = Math.round(band.maxKw);
@@ -182,7 +202,7 @@ function shape(src, body, view) {
 function describe(src, outcome, n, truncated) {
   var name = src.names.length > 1 && src.holding ? src.holding + ' (' + src.names.join(', ') + ')' : src.names.join(', ');
   return { key: src.key, utility: name, outcome: outcome, count: n || 0, truncated: !!truncated,
-    grain: src.grain || '', queueNetted: src.queue === 'subtract', side: src.side === 'load' ? 'load' : 'gen',
+    grain: src.grain || '', queueNetted: src.queue === 'subtract', side: src.side === 'load' ? 'load' : 'gen', loadOnly: src.only === true,
     viewerUrl: /^https:\/\//.test(src.viewer) ? src.viewer : '' };
 }
 

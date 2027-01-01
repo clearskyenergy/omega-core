@@ -104,6 +104,7 @@ async function run(opts, eng) {
   if (line) card.circuit = { id: line.line };
   var deps = { atlas: eng.atlas, hosting: line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
   if (eng.vicinity) deps.vicinity = eng.vicinity;
+  if (eng.lotMap) deps.lotMap = eng.lotMap;
   if (opts.image) deps.image = opts.image; if (opts.structures) deps.structures = opts.structures;
   var res = await H.readFeasibility(null, eng.caller.orgId, 0, { lat: located.lat, lng: located.lng, level: level, scope: scope, brand: str(opts.brand), preparedFor: str(opts.preparedFor), card: card }, eng.caller, { headers: {} }, deps);
   var study = res.study, day = str(opts.now || study.at).slice(0, 10);

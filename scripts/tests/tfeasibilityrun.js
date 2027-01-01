@@ -87,6 +87,25 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   verdict = { status: 'stop', stops: [{ code: 'no-line', words: 'x' }], notes: [], lines: [] };
   ok((await FR.run({ address: '1 Test St, Peoria, IL 61602', lat: 40.7, lng: -89.6, level: 0, kw: 500, out: out, now: '2026-01-08T00:00:00Z', checkSize: check }, second())).sizeCheck === null, 'Illinois ground with no ComEd line near is another utility\'s, never a failed size');
 
+  /* 5b New Jersey (2027-01-01): a load question does not read the generation side there, so the door is asked about the
+     battery as well, at the same point, and the utility's map is read across the lot */
+  function njDoor(asks, fail) { return function (b) {
+    asks.push(b); if (fail && b.mode === 'storage') return Promise.reject(new Error('timed out'));
+    var bat = b.mode === 'storage' ? { sizedOn: 'load', kw: 600, publishedKw: 600, queuedKw: null, exportKw: 250, genKw: 250, genQueuedKw: 2734, genQueue: 'netted', capKw: null } : { sizedOn: 'load', kw: 600, publishedKw: 600, queuedKw: null, exportKw: null, genKw: null, genQueuedKw: null, capKw: null, genNotAsked: true };
+    return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'PSE&G', key: 'pseg' }, best: 0, battery: bat, circuits: [{ id: '', name: 'nearest service point', ledgerId: 'pseg:40.5,-74.3', loadKw: 600, genKw: b.mode === 'storage' ? 250 : null, publishedKw: 600, queuedKw: null, notes: [], sides: {} }] } });
+  }; }
+  var ring = [[40.5000, -74.3010], [40.5000, -74.3000], [40.5010, -74.3000], [40.5010, -74.3010]], views = [];
+  function njEngines(asks, fail) { return engines({ hosting: njDoor(asks, fail), caller: { uid: 'nj-' + asks.length + (fail ? 'f' : ''), orgId: 'clearsky-usa.com', staff: true },
+    parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, apn: '1205_1_1', acres: 2, source: 'nj', county: 'MIDDLESEX', ring: ring } }); },
+    lotMap: function (v) { views.push(v); return Promise.resolve({ sources: [{ key: 'pseg', side: 'load', outcome: 'ok', utility: 'PSE&G' }, { key: 'jcpl', side: 'load', outcome: 'ok', utility: 'JCP&L' }],
+      rows: [{ t: 'p', c: [40.5005, -74.3005], kw: 600, u: 0 }, { t: 'p', c: [40.5008, -74.3004], kw: 1030, u: 0 }, { t: 'p', c: [40.5006, -74.3006], kw: 9999, u: 1 }] }); } }); }
+  var a1 = [], rn = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', out: out, now: '2027-01-01T00:00:00Z' }, njEngines(a1)), sn = fs.readFileSync(path.join(rn.dir, 'study.json'), 'utf8');
+  ok(a1.map(function (b) { return b.mode; }).join() === 'load,storage' && a1[0].lat === a1[1].lat, 'a load question, then the battery\'s at the same point');
+  ok(JSON.parse(sn).facts.genKw === 250 && /DER queue 2,734 kW/.test(sn) && !/generation side was not read/.test(sn), 'the generation side New Jersey publishes is in the study');
+  ok(views.length === 1 && /2 service points, from 600 to 1,030 kW/.test(sn) && /1,030 kW against 600 kW/.test(sn) && !/9,999/.test(sn), 'the rest of the lot is read on its own utility\'s map, and another utility\'s never stands in');
+  var a2 = [], rf = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', out: out, now: '2027-01-02T00:00:00Z' }, njEngines(a2, true)), sf = fs.readFileSync(path.join(rf.dir, 'study.json'), 'utf8');
+  ok(a2.length === 2 && JSON.parse(sf).facts.batteryKw === 600 && /generation side (of the circuit )?was not read/.test(sf), 'the second answer fails: the first stands, and the side is said as not read');
+
   /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');

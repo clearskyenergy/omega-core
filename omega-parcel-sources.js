@@ -192,7 +192,14 @@
       service: 'https://maps.nj.gov/arcgis/rest/services/Framework/Cadastral/MapServer',
       lineLayer: 0, restyle: true, minZoom: 14,
       bbox: [38.92, -75.57, 41.36, -73.88], test: [40.7357, -74.1724],
-      lookup: { layer: 0, idField: 'PAMS_PIN', owner: 'OWNER_NAME', county: 'New Jersey', countyField: 'COUNTY' , requireId: true } },
+      lookup: { layer: 0, idField: 'PAMS_PIN', owner: 'OWNER_NAME', county: 'New Jersey', countyField: 'COUNTY' , requireId: true,
+        /* what the state's tax list carries beside the outline (read live 2027-01-01). OWNER_NAME is on the layer and
+           comes back blank for every lot: the state withholds it, so the record says who does name the owner. */
+        about: { address: 'PROP_LOC', town: 'MUN_NAME', use: 'PROP_CLASS', building: 'BLDG_DESC', built: 'YR_CONSTR',
+          uses: { '1': 'Vacant land', '2': 'Residential', '3A': 'Farm (regular)', '3B': 'Farm (qualified)', '4A': 'Commercial', '4B': 'Industrial', '4C': 'Apartment',
+            '5A': 'Railroad (class I)', '5B': 'Railroad (class II)', '15A': 'Exempt: public school', '15B': 'Exempt: other school', '15C': 'Exempt: public property',
+            '15D': 'Exempt: church or charity', '15E': 'Exempt: cemetery', '15F': 'Exempt: other' },
+          ownerNote: 'New Jersey\u2019s public parcel layer withholds the owner\u2019s name: the municipal tax assessor or the county clerk names the owner of record.' } } },
     /* The state publishes only the counties that agreed to share: Erie,
        Onondaga, Albany and Tompkins draw; Monroe and Saratoga do not. */
     { id: 'ny', label: 'New York (participating counties)',
@@ -782,6 +789,7 @@
       out[s.id] = { url: (s.lookup.service || s.service) + '/' + s.lookup.layer, idField: s.lookup.idField,
                     owner: s.lookup.owner, label: s.lookup.county, bbox: s.bbox.slice() };
       if (s.lookup.countyField) out[s.id].countyField = s.lookup.countyField;
+      if (s.lookup.about) out[s.id].about = s.lookup.about;
       if (s.lookup.skip) out[s.id].skip = s.lookup.skip;
       if (s.lookup.zoning === false) out[s.id].zoning = false;
       if (s.lookup.requireId) out[s.id].requireId = true;

@@ -1,5 +1,5 @@
 /* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
-   GET /api/hosting-layer?s=&w=&n=&e=&z=
+   GET /api/hosting-layer?s=&w=&n=&e=&z=&side=load|gen
 
    The published hosting capacity map for a map view, outside ComEd: the
    shapes each wired utility publishes there, each with its kW, for the Site
@@ -55,7 +55,7 @@ function cachedResolve(deps, key) {
     return d && d.v === HS.VERSION && d.expiresAt > deps.now() && /^https:\/\//.test(String(d.url || '')) ? d.url : null;
   }, function () { return null; });
 }
-function askOne(src, view, deps) {
+function askOne(src, view, deps, side) {
   return deps.fetchJson(src.url, SOURCE_MS).then(function (j) {
     if (!gone(j) || !src.layer.resolve) return j;
     return cachedResolve(deps, src.key).then(function (url) {
@@ -64,7 +64,7 @@ function askOne(src, view, deps) {
     }).then(function (url) {
       if (!url || url === src.layer.url) return j;
       var moved = {}; moved[src.key] = url;
-      var again = HL.plan(view, moved).filter(function (p) { return p.key === src.key && p.id === src.id; })[0];
+      var again = HL.plan(view, moved, side).filter(function (p) { return p.key === src.key && p.id === src.id; })[0];
       return again ? deps.fetchJson(again.url, SOURCE_MS) : j;
     });
   }).then(function (j) {
@@ -78,12 +78,12 @@ function run(q, deps) {
   var view = HL.viewOf(q);
   if (!view) throw A.httpError(400, 's, w, n and e are required: the map view, in degrees');
   if (HL.tooWide(view, q.z)) return Promise.resolve({ version: HL.VERSION, zoom: true, minZoom: HL.MIN_ZOOM, sources: [], rows: [] });
-  var todo = HL.plan(view);
+  var side = q.side === 'load' ? 'load' : 'gen', todo = HL.plan(view, null, side);
   /* a wired utility whose map cannot be asked for by view (Dominion): one count, and it is named only where it has lines */
   var counts = Promise.all(HL.undrawn(view).map(function (u) {
     return deps.fetchJson(u.url, SOURCE_MS).then(function (j) { return j && j.count > 0 ? u.source : null; }, function () { return null; });
   }));
-  return Promise.all([Promise.all(todo.map(function (src) { return askOne(src, view, deps); })), counts]).then(function (both) {
+  return Promise.all([Promise.all(todo.map(function (src) { return askOne(src, view, deps, side); })), counts]).then(function (both) {
     var got = both[0], rows = [], sources = [];
     got.forEach(function (g, i) {
       sources.push(HL.describe(g.src, g.outcome, g.rows.length, g.truncated));
@@ -108,4 +108,4 @@ module.exports = A.handler(function (req, res) {
     });
   });
 });
-module.exports._helpers = { run: run };
+module.exports._helpers = { run: run, liveFetchJson: liveFetchJson };

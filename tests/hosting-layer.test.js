@@ -144,3 +144,47 @@ test('the page: the Site Finder loads the layer and the function is deployed', f
   assert.doesNotMatch(js, /arcgis|FeatureServer|=>|\bconst\b|\blet\b/, 'no service named in the browser, and ES5');
   assert.ok(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).functions['api/hosting-layer.js']);
 });
+
+test('the load side, for a battery: New Jersey is drawn by the figure its cards are sized on, and every source says its side', function () {
+  function keys(v, side) { return HL.plan(v, null, side).map(function (x) { return x.key + ':' + x.id + ':' + x.side; }); }
+  var edison = [40.50, -74.37, 40.52, -74.35], shore = [39.43, -74.61, 39.45, -74.58], saddle = [41.04, -74.12, 41.05, -74.10];
+  assert.deepEqual(keys(edison, 'load'), ['pseg:0:load', 'pseg:1:load', 'jcpl:0:load']);
+  assert.deepEqual(keys(edison), ['pseg:0:gen', 'pseg:1:gen', 'jcpl:0:gen'], 'not asked for, nothing changes');
+  assert.deepEqual(keys(shore, 'load'), ['ace:0:load'], 'Atlantic City Electric: its load map, not the restriction joined to the generation one');
+  assert.ok(keys(saddle, 'load').indexOf('reco:0:load') >= 0);
+  /* a utility whose battery is not sized on the load side keeps the side it publishes */
+  assert.ok(HL.plan([37.5, -77.5, 37.6, -77.4], null, 'load').every(function (x) { return x.side === 'gen' || x.key !== 'dominion'; }));
+  var G = { type: 'Point', coordinates: [-74.36, 40.51] }, view = [40.5, -74.4, 40.6, -74.3];
+  var ps = HL.plan(edison, null, 'load')[0], one = HL.shape(ps, { features: [{ geometry: G, properties: { voltage: '13', capacity_remaining: 600 } }] }, view).rows[0];
+  assert.equal(one.kw, 600); assert.equal(HL.describe(ps, 'ok', 1, false).loadOnly, false);
+  /* Rockland: what a battery charges at, never its EV headroom */
+  var re = HL.plan(saddle, null, 'load').filter(function (x) { return x.key === 'reco'; })[0];
+  assert.match(re.url, /SC_SECTION/); assert.ok(!/EV_HEADROOM/.test(re.url));
+  assert.equal(HL.shape(re, { features: [{ geometry: { type: 'LineString', coordinates: [[-74.11, 41.041], [-74.11, 41.045]] }, properties: { CIRCUIT: '49-2-13', SC_SECTION: 6.1 } }] }, saddle).rows[0].kw, 6100);
+});
+
+test('the door passes the side on, and the page asks for the one it is looking for', async function () {
+  var asked = [], H = require('../api/hosting-layer')._helpers, q = { s: '40.50', w: '-74.37', n: '40.52', e: '-74.35', z: '14', side: 'load' };
+  var out = await H.run(q, { now: Date.now, fetchJson: function (u) { asked.push(u); return Promise.resolve({ features: [] }); } });
+  assert.equal(out.sources.length, 3); assert.ok(out.sources.every(function (s) { return s.side === 'load'; })); assert.ok(asked.every(function (u) { return /capacity_remaining|remainnum/.test(u); }));
+  var fs = require('node:fs'), path = require('node:path'), read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); };
+  assert.match(read('clearsky-sitefinder.html'), /side: function \(\) \{ return SET\.use === "pv" \? "gen" : "load"; \}/);
+  assert.match(read('portals/sitefinder-app/index.html'), /side: function \(\) \{ return "load"; \}/);
+});
+
+/* ── THE WHOLE LOT, ON THE UTILITY'S OWN MAP (lot-capacity.js, 2027-01-01) ── */
+test('across the lot: points, lines and cells on it and near it, a line never encloses, and nothing is added up', function () {
+  var LT = require('../api/_lib/lot-capacity'), ring = [[40.5000, -74.3010], [40.5000, -74.3000], [40.5010, -74.3000], [40.5010, -74.3010]], v = LT.viewOf(ring);
+  assert.ok(v.s < 40.4990 && v.n > 40.5020 && v.w < -74.3020 && v.e > -74.2990, 'the lot and 500 ft round it');
+  var r = LT.read([{ t: 'p', c: [40.5005, -74.3005], kw: 0 }, { t: 'p', c: [40.5005, -74.2990], kw: 650 }, { t: 'p', c: [40.5100, -74.3005], kw: 9000 }, { t: 'p', c: [40.5004, -74.3004], kw: null }], ring, { utility: 'PSE&G' });
+  assert.equal(r.on.count, 1); assert.equal(r.on.maxKw, 0); assert.equal(r.near.kw, 650); assert.ok(r.near.ft > 250 && r.near.ft < 300, String(r.near.ft)); assert.equal(r.what, 'service point');
+  assert.match(LT.words(r, 0).ask, /650 kW, about \d+ ft off it: ask PSE&G/); assert.equal(LT.words(r, 700).ask, '', 'judged on more than that: nothing to ask');
+  /* a feeder drawn round the lot is near it, not on it; one that crosses is on it */
+  var round = { t: 'l', id: 'A', c: [[[40.4995, -74.3015], [40.4995, -74.2995], [40.5015, -74.2995], [40.5015, -74.3015], [40.4995, -74.3015]]], kw: 500 }, across = { t: 'l', id: 'B', c: [[[40.5005, -74.3020], [40.5005, -74.2990]]], kw: 300 };
+  r = LT.read([round, across], ring, { utility: 'U' }); assert.equal(r.on.count, 1); assert.equal(r.on.id, 'B'); assert.equal(r.near.id, 'A'); assert.equal(r.what, 'line section');
+  /* a grid cell the lot is inside is on it */
+  r = LT.read([{ t: 'g', c: [[[40.49, -74.31], [40.51, -74.31], [40.51, -74.29], [40.49, -74.29], [40.49, -74.31]]], kw: 1200 }], ring, { utility: 'U', truncated: true }); assert.equal(r.on.count, 1); assert.match(LT.words(r, 1200).words, /More is published here than its map returned/);
+  r = LT.read([], ring, { utility: 'U' }); assert.equal(r.on.count, 0); assert.match(LT.words(r, 5).words, /^None of U's published/);
+  assert.equal(LT.read([], null), null); assert.equal(LT.words(null, 5), null);
+});
+

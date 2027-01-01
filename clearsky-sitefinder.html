@@ -1446,6 +1446,8 @@
   /* Where a utility names no feeder (BGE's grid block, PECO's quad, a Dominion line), the
      reading's own name for what the figure is drawn from stands in for it. */
   function circuitName(r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ""); }
+  /* the same in a sentence: PSE&G and JCP&L publish points with no circuit name, so "600 kW on the nearest service point" */
+  function wireName(r) { var n = circuitName(r); return /^nearest /.test(n) ? "the " + n : n; }
   /* COMED NAMES A CIRCUIT AND ITS SUBSTATION TWICE (2026-12-29, Tommy, with ComEd's own map beside this page for
      480-484 W 16th St in Chicago Heights: "we show the subtation and the feeder etc we are not giving accurate
      deatils and this is a huge issue"). ComEd's popup prints Feeder (FDR: F575), Feeder Alias (FDR_N: F3563),
@@ -1498,7 +1500,7 @@
     var n = natOf(r), b = n && n.band;
     if (!n || !r.circ || !r.circ.known || r.circ.sellable > 0 || r.circ.oversubscribed) return "";
     if (b && !(b.lo > 0) && b.hi > 0) return utilityName(r) + " publishes a range here (under " + fmt(b.hi) + " kW), not one figure: verify it";
-    if (verifyList(r).length) return utilityName(r) + " publishes 0 kW on " + (circuitName(r) || "the nearest circuit") + ", which is not confirmed for this address: verify it";
+    if (verifyList(r).length) return utilityName(r) + " publishes 0 kW on " + (wireName(r) || "the nearest circuit") + ", which is not confirmed for this address: verify it";
     return "";
   }
   /* WHICH SIDE A FIGURE IS (2026-12-10, Tommy: "it needs to be apples to apples on how we
@@ -1742,7 +1744,7 @@
     var st = r && r.circ;
     if (!st || !st.known || st.sellable > 0 || st.oversubscribed) return null;
     var s = natSide(r); if (!s) return null;
-    var w = sideNames(r), u = utilityName(r), wire = circuitName(r) || "this circuit";
+    var w = sideNames(r), u = utilityName(r), wire = wireName(r) || "this circuit";
     if (!s.sized && (s.genZero || s.genQueued)) {
       var left = s.genQueued ? "left " : "";
       return { side: "gen", kw: s.ev, label: "No generation capacity",
@@ -1792,7 +1794,7 @@
     if (!st || !st.known || st.sellable > 0) return null;
     var side = st.oversubscribed ? null : sideStop(r);
     if (side) return side;
-    var u = utilityName(r), wire = circuitName(r) || "this circuit";
+    var u = utilityName(r), wire = wireName(r) || "this circuit";
     var why = (r.cst && r.cst.why) || "", note = (r.cst && r.cst.note) || "";
     var check = "Check " + wire + " on " + u + "\u2019s own map, then ask " + u + " for a pre-application report before ruling this site out.";
     var est = " A published map is an estimate: verify with " + u + " before ruling the site out.";
@@ -1857,7 +1859,7 @@
   function genSide(r) {
     var s = natSide(r);
     if (!s || !s.sized || !(s.ev > 0)) return null;
-    var w = sideNames(r), u = utilityName(r), wire = circuitName(r) || "this circuit";
+    var w = sideNames(r), u = utilityName(r), wire = wireName(r) || "this circuit";
     var G = w.gen.charAt(0).toUpperCase() + w.gen.slice(1), q = s.queue != null && s.queue > 0 ? s.queue : 0;
     var sizedOn = u + " publishes " + fmt(s.ev) + " kW of " + w.load;
     /* the generation side's map did not answer for this card: said, and never as "none published" */
@@ -1915,7 +1917,7 @@
   function storageVerdict(r) {
     var s = natSide(r);
     if (!s || !s.sized || s.ev == null) return null;
-    var u = utilityName(r), w = sideNames(r), wire = circuitName(r) || "this circuit", load = s.ev;
+    var u = utilityName(r), w = sideNames(r), wire = wireName(r) || "this circuit", load = s.ev;
     var left = s.pv == null ? null : s.left != null ? Math.max(0, s.left)
       : (s.rule === "subtract" && s.queue != null ? Math.max(0, s.pv - s.queue) : s.pv);
     if (s.cap && s.cap.binds && left != null) left = Math.min(left, Math.max(0, s.cap.kw));
@@ -1943,7 +1945,7 @@
   }
   function natSideHtml(r) {
     var s = natSide(r); if (!s) return "";
-    var u = esc(utilityName(r)), wire = esc(circuitName(r) || "this circuit");
+    var u = esc(utilityName(r)), wire = esc(wireName(r) || "this circuit");
     if (s.sized) {
       var w = sideNames(r), lead = '<b>Sized on ' + esc(w.load) + '.</b> ';
       /* beside the figure, each in its utility's own rule: the generation queue, a queue of load, a restriction on
@@ -2039,7 +2041,7 @@
   function verifyWords(r, code) {
     var u = utilityName(r), n = natOf(r) || {};
     return code === "feeder" ? u + " publishes this figure for a grid cell or line section (" + (circuitName(r) || "unnamed") + "), not for a feeder confirmed at this address"
-      : code === "address" ? (circuitName(r) || "the circuit") + " is the nearest " + u + " publishes, not one resolved at this address"
+      : code === "address" ? (wireName(r) || "the circuit") + " is the nearest " + u + " publishes, not one resolved at this address"
       : code === "range" ? u + " publishes a range, and the figure is its low end"
       : code === "utility" ? "more than one utility may serve this point, and " + u + " is the one whose map answered"
       : code === "old" ? u + "\u2019s map is over a year old" + (n.refreshed ? " (" + n.refreshed + ")" : "")
@@ -2052,7 +2054,7 @@
     var named = n ? (n.id || n.name || "") : (r.feederId || "");
     if (!v.length) {
       return r && r.feederId && r.circ && r.circ.known
-        ? '<p class="note"><b>Direct utility feed.</b> ' + esc(utilityName(r)) + '\u2019s own published figure' + (named ? ' for ' + esc(named) : '') + ', resolved at this address.</p>'
+        ? '<p class="note"><b>Direct utility feed.</b> ' + esc(utilityName(r)) + '\u2019s own published figure' + (named ? ' for ' + esc(wireName(r)) : '') + ', resolved at this address.</p>'
         : "";
     }
     for (i = 0; i < v.length; i++) { w = verifyWords(r, v[i]); if (w) out.push(w); }
@@ -2083,6 +2085,19 @@
     return !!(r && r.listed && !/^site:/.test(String(r.id)) && r.lat != null && r.lon != null && !r.approx &&
       !(r.feederId && r.circ && r.circ.known) && !natOf(r));
   }
+  /* A site outside Illinois: the lot under the pin off the platform's own parcel door (api/parcel.js), the public
+     layers only: opening a card never spends the licensed source. One question a point while the page is open. */
+  var _lots = {};
+  SRC.parcelDoor = function (lat, lon, cb) {
+    var user = window.firebase && firebase.auth && firebase.auth().currentUser, k = Number(lat).toFixed(5) + "," + Number(lon).toFixed(5), done = false;
+    if (_lots[k]) { cb(null, _lots[k]); return; }
+    if (!user) { cb(new Error("Sign in to read the parcel")); return; }
+    function end(e, d) { if (done) return; done = true; if (!e && d && d.ok === true) _lots[k] = d; cb(e, d); }
+    setTimeout(function () { end(new Error("timed out")); }, 20000);
+    user.getIdToken().then(function (token) {
+      return fetch("/api/parcel", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ lat: Number(lat), lng: Number(lon), near: true, publicOnly: true }) });
+    }).then(function (res) { return res.ok ? res.json() : Promise.reject(new Error("HTTP " + res.status)); }).then(function (d) { end(null, d); }, function (e) { end(e); });
+  };
   function offComed(r) { return !!(r && r.lat != null && r.lon != null && LAY && LAY.inTerritory && !LAY.inTerritory(r.lat, r.lon)); }
   /* The utility's published record in ComEd's field names, and the two figures the card
      reads beside it. */
@@ -3817,6 +3832,7 @@
   var NAT = window.OmegaHostingLayers || null, HOSTN = { n: null, err: null };
   if (NAT) NAT.init(map, {
     color: LAY ? LAY.bandColor : null,
+    side: function () { return SET.use === "pv" ? "gen" : "load"; },
     token: function () { var u = window.firebase && firebase.auth().currentUser; return u ? u.getIdToken() : Promise.reject(new Error("Sign in to draw the utilities\u2019 hosting capacity maps.")); },
     onChange: function () { natPaint(); }
   });
@@ -4287,6 +4303,7 @@
       b.className = "on";
       SET.use = b.getAttribute("data-use");
       if (LAY) { LAY.useField = SET.use; LAY.refreshHosting(function (n, e) { layCount("cHost", n, e); }); }
+      if (document.getElementById("lyHost").checked) natRefresh();
       /* The circuit column changed, so every ledger figure derived from it is
          now wrong until the rows are re-registered. */
       ingest(ST.rows.slice());
@@ -5316,13 +5333,13 @@
     var st = r.circ;
     if (!p.n) {
       return '<div class="sec"><h4>Others on this circuit</h4><p class="note">' +
-        'No other property in the current view sits on <b>' + esc(circuitName(r)) +
+        'No other property in the current view sits on <b>' + esc(wireName(r)) +
         '</b>. That is a floor, not a total \u2014 widen the map to see the rest ' +
         'of the circuit.</p></div>';
     }
     var lines = [];
     lines.push('<b>' + p.n + '</b> other propert' + (p.n === 1 ? "y" : "ies") +
-      ' in view sit' + (p.n === 1 ? "s" : "") + ' on ' + esc(circuitName(r)) +
+      ' in view sit' + (p.n === 1 ? "s" : "") + ' on ' + esc(wireName(r)) +
       (p.ci ? ', <b>' + p.ci + '</b> of them commercial or industrial' : "") + '.');
 
     /* The competitive read. Deliberately not a score — it is a ratio a rep
@@ -5705,12 +5722,12 @@
     var cls = held ? "partial" : !known ? "unknown" : under || soft0 || stop || left <= 0 ? "partial" : (r.cst && r.cst.key === "partial" ? "partial" : "open");
     var txt = held ? "You hold this"
       : r.offTerritory && !(natOf(r) && known) ? (r.natMiss ? (r.natMiss.who ? "Verify with " + r.natMiss.who : "Utility did not answer") : "Utility not read yet")
-      : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (circuitName(r) || "the circuit") : "")
-      : soft0 ? "0 kW published" + (long ? " on " + (circuitName(r) || "the nearest circuit") : "")
+      : under ? "Under " + fmt(nb.hi) + " kW" + (long ? ((natSide(r) || {}).genOnly ? " of generation capacity on " : (natSide(r) || {}).loadOnly ? " of load capacity on " : " on ") + (wireName(r) || "the circuit") : "")
+      : soft0 ? "0 kW published" + (long ? " on " + (wireName(r) || "the nearest circuit") : "")
       : known ? (left > 0 ? fmt(left) + (long ? ((natSide(r) || {}).genOnly ? " kW of generation capacity on " : (natSide(r) || {}).loadOnly ? " kW of load capacity on "
-                                                 : loadSized(r) ? " kW of " + sideNames(r).load + " on " : " kW available on ") + (circuitName(r) || "the circuit") : " kW free")
+                                                 : loadSized(r) ? " kW of " + sideNames(r).load + " on " : " kW available on ") + (wireName(r) || "the circuit") : " kW free")
                           : stop ? (long ? stop.long : stop.short)
-                          : (long ? "0 kW published on " + (circuitName(r) || "the circuit") + " \u00b7 verify" : "0 kW \u00b7 verify"))
+                          : (long ? "0 kW published on " + (wireName(r) || "the circuit") + " \u00b7 verify" : "0 kW \u00b7 verify"))
       : r.approx ? "Area pin"
       : stationOf(r) ? "Station " + Number(stationOf(r).loadMw).toLocaleString() + " MW" + (long ? " load limit at " + stationOf(r).name + ", " + stationOf(r).miles + " mi" : "")
       : natOf(r) ? natShort(r)
@@ -6134,8 +6151,12 @@
      falling back to a nearest-record guess and presenting it the same way. */
   function parcelBlockHtml(p) {
     if (!p) return "";
-    var bits = [];
+    var bits = [], door = p.src === "door";
     if (p.pin) bits.push("PIN <b>" + esc(p.pin) + "</b>");
+    if (p.acres && door) bits.push(p.acres.toFixed(2) + " acres");
+    if (p.use || p.useClass) bits.push("tax class " + esc(p.useClass) + (p.use ? " (" + esc(p.use) + ")" : ""));
+    if (p.building) bits.push("building " + esc(p.building));
+    if (p.yearBuilt && door) bits.push("built " + esc(p.yearBuilt));
     /* Which COLUMN each value was read from. Two tools built against this
        same county have disagreed about that more than once, and a blank
        owner because the field name is wrong looks identical to a parcel with
@@ -6148,10 +6169,10 @@
       if (p.fields.pin) prov.push("PIN from " + esc(p.fields.pin));
     }
     return '<div class="sec"><h4>Parcel under this pin</h4>' +
-      '<p class="note"><b>' + esc(p.addr || "address field returned nothing") + '</b>' +
-      " \u2014 " + esc(p.county) + ". " + bits.join(" \u00b7 ") +
+      '<p class="note"><b>' + esc(p.addr || (door ? "No address on this lot\u2019s record" : "address field returned nothing")) + '</b>' +
+      " \u2014 " + esc(p.town ? p.town + ", " + p.county : p.county) + ". " + bits.join(" \u00b7 ") +
       (p.owner ? "<br>Owner of record: <b>" + esc(p.owner) + "</b>"
-               : "<br>Owner field returned nothing.") +
+               : "<br>" + esc(p.ownerNote || (door ? "The public parcel layer carries no owner for this lot." : "Owner field returned nothing."))) +
       (prov.length ? '<br><small>' + prov.join(" \u00b7 ") + "</small>" : "") +
       (p.note ? '<br><small>' + esc(p.note) + "</small>" : "") +
       '</p></div>';
@@ -6618,7 +6639,7 @@
     var known = !!(r.circ && r.circ.known) && !r.offTerritory, kw = known ? (r.circ.sellable || 0) : null;
     var st = (state || "") + (SEEN[r.id] ? " seen" : "");
     /* its own utility's circuit, by the utility's name for it (r.feederId is the ledger's key) */
-    var wire = circuitName(r) || "the circuit";
+    var wire = wireName(r) || "the circuit";
     if (!known) return '<div class="mkd' + st + (r.approx ? " area" : "") + '" title="' + esc(r.addr || "") +
       (natOf(r) ? " · no published circuit (" + esc(utilityName(r)) + ")" : r.offTerritory ? " · utility not read yet: open the card" : r.approx ? " · area pin, no circuit attributed" : " · circuit not read yet: zoom in or open the card") + '"></div>';
     var soft = kw <= 0 ? softZero(r) : "";
@@ -6843,25 +6864,31 @@
     /* --- parcel ----------------------------------------------------- */
     var p = live.parcel;
     if (!p) {
-      rows.push("No county assessor service is registered for this location, " +
+      rows.push(nat || offComed(r)
+        ? "No public parcel record answered at this pin, so the parcel details are whatever the listing recorded."
+        : "No county assessor service is registered for this location, " +
                 "so the parcel details are whatever the harvest recorded.");
     } else {
-      var diffs = [];
-      if (p.addr && r.addr && keyFromFull(p.addr) && keyFromFull(r.addr) &&
+      /* the platform's own parcel door (outside Illinois): the nearest lot is a lot to check, never a difference found,
+         and a tax map's acreage is not a listing's to the hundredth */
+      var diffs = [], door = p.src === "door", record = door ? "the public parcel record (" + esc(p.county) + ")" : esc(p.county) + " County";
+      if (!p.nearest && p.addr && r.addr && keyFromFull(p.addr) && keyFromFull(r.addr) &&
           keyFromFull(p.addr).full !== keyFromFull(r.addr).full) {
         diffs.push("address \u2014 county says <b>" + esc(p.addr) + "</b>");
       }
       if (p.owner && r.ownerOfRecord && p.owner.toUpperCase() !== String(r.ownerOfRecord).toUpperCase()) {
         diffs.push("owner of record \u2014 county says <b>" + esc(p.owner) + "</b>");
       }
-      if (p.acres && r.lotAcres && Math.abs(p.acres - r.lotAcres) > 0.05) {
+      if (!p.nearest && p.acres && r.lotAcres && Math.abs(p.acres - r.lotAcres) > (door ? Math.max(0.25, r.lotAcres * 0.1) : 0.05)) {
         diffs.push("acreage \u2014 county says <b>" + p.acres.toFixed(2) + "</b>");
       }
       if (diffs.length) {
-        warn.push("PARCEL DIFFERS from " + esc(p.county) + " County\u2019s live " +
-          "record: " + diffs.join("; ") + ".");
+        warn.push("PARCEL DIFFERS from " + (door ? record : esc(p.county) + " County\u2019s live " +
+          "record") + ": " + diffs.join("; ") + ".");
+      } else if (p.nearest) {
+        rows.push("The pin is on no lot. The nearest on " + record + " is " + (p.pin ? "<b>" + esc(p.pin) + "</b>" : "unnumbered") + ": confirm it is the site\u2019s.");
       } else {
-        rows.push("Parcel confirmed against " + esc(p.county) + " County" +
+        rows.push("Parcel " + (door ? "read from " : "confirmed against ") + record +
           (p.pin ? ", PIN <b>" + esc(p.pin) + "</b>" : "") + ".");
       }
       if (p.asOf) {
@@ -7102,16 +7129,19 @@
     var ord = LAY.COMED_ORDER || [];
     function place(k) { var i = ord.indexOf(k.toUpperCase()); return i < 0 ? ord.length : i; }
     keys.sort(function (a, b) { var d = place(a) - place(b); return d ? d : (a < b ? -1 : a > b ? 1 : 0); });
-    var out = "", seen = {};
+    var out = "", seen = {}, twoSided = attrs.PV_HC_kW != null && attrs.EV_HC_kW != null, named = !!(attrs.FEEDER || attrs.FDR);
     for (var i = 0; i < keys.length; i++) {
       var raw = attrs[keys[i]];
       if (raw == null || raw === "") continue;
       if (/^(objectid|globalid|shape|orig_fid$)/i.test(keys[i])) continue;
       /* SS_N is ComEd's "Substation Alias" (its "Substation" is SS); in another utility's record it is the substation.
          BESS_HC is the figure ComEd colours its map by, the smaller of its two sides, and no longer ComEd's battery
-         figure (2026-12-29); in another utility's record it IS the battery's figure, and keeps that name. */
+         figure (2026-12-29); in another utility's record it is the battery's figure only where one side is published:
+         with both, it is the smaller of them and the battery is sized on the load side (2027-01-01, PSE&G: 600 kW of
+         load read beside "battery 0"). "Net" is ComEd's own word and is on no other utility's figure. */
       var label = who !== "ComEd" && keys[i].toUpperCase() === "SS_N" ? "Substation"
-        : who !== "ComEd" && keys[i].toUpperCase() === "BESS_HC" ? "Estimated Hosting Capacity, battery"
+        : who !== "ComEd" && keys[i].toUpperCase() === "BESS_HC" ? "Estimated Hosting Capacity, " + (twoSided ? "both ways" : "battery")
+        : who !== "ComEd" && /^(PV|EV)_HC_KW$/i.test(keys[i]) ? (/^PV/i.test(keys[i]) ? "Estimated Generation Capacity" : "Estimated Load Capacity")
         : laid && keys[i].toUpperCase() === "BUFF_DIST" ? "Distance to the circuit (ft)" : (L[keys[i].toUpperCase()] || keys[i]);
       if (seen[label + "\n" + raw]) continue;
       seen[label + "\n" + raw] = true;
@@ -7128,7 +7158,7 @@
         'above does not match ComEd\u2019s map, the identifier they use is one of ' +
         'these \u2014 quote that one when you call.'
         : '<p class="note">What ' + esc(who) + ' publishes for the circuit at this point, under the ' +
-        'same headings as every other utility here. Quote the feeder above when you call.' +
+        'same headings as every other utility here. ' + (named || who === "ComEd" ? 'Quote the feeder above when you call.' : 'Its map names no circuit here: quote the address when you call.') +
         /* ComEd answering through the utility lookup (an address west of the area this page reads from its map directly) */
         (who === "ComEd" ? ' ComEd\u2019s own map prints the net generation and net load figures and colours the ' +
           'circuit by the smaller of the two; a battery here is sized on the net load figure.' : '')) +
@@ -8117,7 +8147,8 @@
       hours:fit ? fit.hours : (pick.hours || ASSUMED_HOURS),
       assumedSize:pick.kw == null, volt:'', poiFt:null, padArea:null,
       soil:'', ahj:'', labor:'', utilityUpgrade:'', carryUpgrade:false, quoteDate:'',
-      site:{id:r.id, address:r.addr || '', feederId:r.feederId || '', positionIsBuilding:!r.approx} };
+      /* where it is: the rebates and the programmes priced are that state's, never another's */
+      site:{id:r.id, address:r.addr || '', state:r.state || '', utility:r.utility || '', feederId:r.feederId || '', positionIsBuilding:!r.approx} };
   }
   function computeEstimate(r) {
     var user = window.firebase && firebase.auth().currentUser;
@@ -9416,7 +9447,7 @@
         }).join('') + '</span>' +
       '</div>' +
       '<div class="szCap">Capped at <b>' + fmt(pick.cap) + ' kW</b> \u2014 what is still ' +
-        'sellable on ' + esc(circuitName(r)) + (loadSized(r)
+        'sellable on ' + esc(wireName(r)) + (loadSized(r)
           ? ': its ' + esc(sideNames(r).load) + ', less filed projects and your '
           : ' after the queue, filed projects and your ') +
         'team\u2019s holds. Duration is an equipment choice and is not capped: an 8-hour ' +
@@ -10333,7 +10364,7 @@
         : sz.circuitLimited && sz.loadCeiling == null
           /* "This customer's load would justify — kW" on every site with no load on file */
           ? (loadSized(r) ? 'The circuit\u2019s ' + esc(sideNames(r).load) + ' sets the size: ' : 'The circuit sets the size: ') +
-            fmt(sz.circuitCeiling) + ' kW is still available on ' + esc(circuitName(r) || r.feederId) +
+            fmt(sz.circuitCeiling) + ' kW is still available on ' + esc(wireName(r) || r.feederId) +
             '. No building load is on file, so nothing here says the customer can use that much.'
         : sz.circuitLimited
           ? 'The circuit is the binding constraint. This customer\u2019s load would justify ' +
@@ -10505,7 +10536,7 @@
     if (SYNC_NOTE) {
       h.push('<div class="warn"><b>This claim will not be shared.</b> ' +
         esc(SYNC_NOTE) + ' Until that is fixed, another rep can hold the same ' +
-        'capacity on ' + esc(circuitName(r) || "this circuit") +
+        'capacity on ' + esc(wireName(r) || "this circuit") +
         ' and neither of you will be warned.</div>');
     }
     if (own) {
@@ -10838,9 +10869,9 @@
         if (sizePick(r).kw !== kw) setSize(r.id, kw, sizePick(r).hours);
         if (!isSaved(r.id)) starSite(r); else persistSaved();
         say(status === "prospect"
-          ? "Saved as a prospect. No capacity is held \u2014 " + circuitName(r) +
+          ? "Saved as a prospect. No capacity is held \u2014 " + wireName(r) +
             " is still open to the rest of the team."
-          : "Held. " + circuitName(r) + " now shows " + fmt(L.feederState(r.feederId).sellable) +
+          : "Held. " + wireName(r).replace(/^the /, "The ") + " now shows " + fmt(L.feederState(r.feederId).sellable) +
             " kW left for everyone on the team.", "ok");
         refreshAll(r.id);
       });
@@ -10850,7 +10881,7 @@
     if (rel) rel.onclick = function () {
       L.release(L.allocId(r.feederId, r.id), function (err) {
         if (err) { say(err.message, "err"); return; }
-        say("Released. The capacity is back on " + circuitName(r) + ".", "ok");
+        say("Released. The capacity is back on " + wireName(r) + ".", "ok");
         refreshAll(r.id);
       });
     };

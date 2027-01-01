@@ -2759,6 +2759,23 @@ here is what Solela's people see once it is deployed.
 the Firebase double; `scripts/render-comed-gate.js` (in
 `test:sitefinder-ui`) measures the gate in Chromium on four screens.
 
+**New Jersey reads as completely as ComEd** (2027-01-01, Thomas: "make sure
+that the sitefinder tool works as good in the state of new jersey as it does
+for ComEd ... for feasibility etc"). A study asks the door about a load, and
+where that question cannot answer for a battery (`listing-circuit.js
+asksBattery`: every New Jersey utility) it asks about the battery too
+(`withBattery`; ComEd and PECO are asked once). `api/_lib/lot-capacity.js`
+(pure) says what the utility publishes across the whole lot and within 500 ft,
+beside the one figure and never summed into it, because PSE&G and JCP&L publish
+unnamed service points. A point with no circuit name is never printed as a
+circuit. `/api/hosting-layer?side=load` shades the side a battery is sized on.
+Outside Illinois a card reads its lot through `/api/parcel`
+(`OmegaListings.parcelDoor`, `publicOnly`: never the metered source).
+`/api/price-site` takes the site's state and utility: never Illinois's rebate
+or ComEd's VPP rate on another state's site. What differs by state in the three
+gates is ONE table, `bess-qualification.js STATE_RULES` (IL, NJ), and a study
+prints its own state's law alone. `docs/HOSTING-PJM.md` eleventh pass.
+
 **The size comes first** (2026-12-30, Tommy, of a site sized on its own
 small line with one five times bigger a short way off its lot: "make sure these mistakes never happen
 again"). `scripts/site-size-check.js` on `scripts/_lib/size-check.js` (pure)

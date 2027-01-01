@@ -183,6 +183,22 @@ var oh = Q.judge(inp({ card: BF.card({ state: 'OH', county: 'Franklin', countyFi
 ok('outside Illinois no Illinois statute, fee or one-call centre is quoted', oh.jurisdiction.statute === null && !/ILCS|JULIE|ComEd/.test(JSON.stringify(oh.gates)) && row(oh, 'PJM zone') === 'AEP' && row(oh, 'ComEd rebate eligible') !== 'Yes', JSON.stringify(oh.gates).match(/.{60}(ILCS|JULIE|ComEd).{60}/));
 ok('where townships zone, the township is named', oh.jurisdiction.type === 'township' && /Madison/.test(oh.jurisdiction.ahj));
 
+/* 6b. New Jersey (2027-01-01): its own law, one-call centre, noise limit and interconnection rules, and none of Illinois's */
+function njAt(place, sub, parcel, size) { return Q.judge(inp({ card: BF.card(Object.assign({ state: 'NJ', county: 'Middlesex', countyFips: '34023', address: '1 Test Ave, Edison, NJ 08837' }, size || {})), parcel: parcel || inp().parcel,
+  vicinity: BF.vicinity({ jurisdiction: { status: 'read', state: 'NJ', stateFips: '34', county: { name: 'Middlesex', full: 'Middlesex County', fips: '34023' }, incorporated: !!place, place: place || null, subdivision: sub, via: 'geocoder', source: 'US Census Bureau boundaries' } }),
+  screen: Object.assign(BF.screen(), { utility: { name: 'PSE&G', basis: 'utility' } }) })); }
+var EDT = { name: 'Edison', full: 'Edison township', kind: 'township' }, nj = njAt(null, EDT), nk = by(nj), njWords = JSON.stringify([nj.gates, nj.zpd, nj.reference, nj.timeline, nj.verdict]);
+ok('a New Jersey township is a municipality that zones its own land, and no county is named as the zoner', nj.jurisdiction.type === 'township' && nj.jurisdiction.ahj === 'Edison Township' && /a township is a municipality and zones its own land/.test(nj.jurisdiction.words) && !/where it does not, the county does/.test(njWords) && row(nj, 'G1: Jurisdiction type') === 'Suburban Municipality', nj.jurisdiction);
+ok('no Illinois rule in any gate, item or reference of a New Jersey study', !/Illinois|ILCS|JULIE|ComEd|Ill\. Adm/.test(njWords), njWords.match(/.{80}(Illinois|ILCS|JULIE|ComEd).{80}/));
+ok('the use the state law permits, its 10 acres against this lot\'s, and the variance where it does not reach', /10 or more contiguous acres/.test(nk.zoning.note) && /P\.L\.2026, c\.84/.test(nk.zoning.note) && /use variance/.test(nk.zoning.note) && nk.zoning.status === 'open' && row(nj, 'G1: Zoning status') === 'TBD', nk.zoning.note);
+var pOf = function (ac) { return Object.assign({}, inp().parcel, { acres: ac, source: 'nj', owner: null }); };
+ok('a lot under the 10 acres says so, and one over it still waits on the district', /9\.81 acres, under the 10/.test(by(njAt(null, EDT, pOf(9.81))).zoning.note) && /12\.5 acres: in an industrial or commercial district it meets that size/.test(by(njAt(null, EDT, pOf(12.5))).zoning.note) && by(njAt(null, EDT, pOf(12.5))).zoning.status === 'open');
+ok('the statute\'s clock, the one-call centre, the noise limit and the interconnection rules are New Jersey\'s', nj.timeline.months === 6 && /120 days/.test(nj.timeline.words) && /New Jersey One Call \(811\)/.test(nk.underground.note) && nj.zpd.some(function (x) { return /N\.J\.A\.C\. 7:29/.test(x); }) && /N\.J\.A\.C\. 14:8-5/.test(njWords) && /letter of interpretation/.test(nk.environmental.note));
+var noOwner = by(njAt(null, EDT, pOf(12), { owner: '' }));
+ok('the owner the state layer withholds is said, with who names it; the plat is the state\'s layer', /withholds the owner/.test(noOwner.ownership.note) && /state parcel layer/.test(noOwner.plat.note));
+ok('references are the lot\'s own state\'s and dated as read', nj.referenceRead === '2027-01-01' && nj.reference.every(function (x) { return !x.state || x.state === 'NJ'; }) && nj.reference.some(function (x) { return x.state === 'NJ'; }) && chi.reference.every(function (x) { return x.state !== 'NJ'; }) && chi.reference.some(function (x) { return x.state === 'IL'; }) && chi.referenceRead === Q.READ);
+ok('the tracker holds the New Jersey law of September 9, 2026 as enacted', BF.zoning === undefined || JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'data', 'zoning', 'measures.json'), 'utf8')).records.some(function (r) { return r.state === 'NJ' && r.status === 'enacted' && /c\.84/.test(r.title) && r.sources[0].kind === 'primary'; }));
+
 /* 7. the battery's own study: the gate is the headline, and the two never disagree */
 function study(over, scope) {
   var i = inp(over);

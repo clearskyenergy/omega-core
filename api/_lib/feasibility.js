@@ -49,6 +49,7 @@ var Q = require('./bess-qualification.js');             /* a battery site's thre
 var subName = require('../../omega-prime-project.js').subName;   /* a federal record with a number for a name, in words: the ONE rule */
 var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
 var LC = require('./listing-circuit');                  /* which utilities a battery is sized on the load side for: the ONE list (LOAD_SIZED) */
+var LOTCAP = require('./lot-capacity');
 
 var VERSION = 4;   /* 4 (2026-12-29): the battery is judged on the load side where the Site Finder sizes it there (powerOf), and a published capacity figure alone never makes a no-go (verify) */
 /* The floors a decision rests on. */
@@ -111,17 +112,21 @@ function powerOf(screen, card) {
   var h = screen && screen.hosting && screen.hosting.coverage === 'read' ? screen.hosting : null, c = card && card.circuit || {};
   var onCard = c.sizedOn === 'load';
   var load = h && num(h.loadKw) != null ? num(h.loadKw) : num(c.loadKw), stor = h && num(h.storageKw) != null ? num(h.storageKw) : num(c.storageKw != null ? c.storageKw : onCard ? null : c.freeKw);
-  /* the load side decides only where the figure and the word come from the same reading */
-  var sizedOn = (h ? num(h.loadKw) != null && LC.questionReads(screen.utility && screen.utility.key, 'load').load : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
-  if (load == null && num(c.freeKw) != null) load = num(c.freeKw);
   /* the door's own word for a battery at this circuit, where the screen kept one */
   var bt = h && h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  /* the load side decides only where the figure and the word come from the same reading: the load question's own, or the
+     battery question's beside it (site-catalog.js hostingFor: Rockland, whose load answer is EV headroom) */
+  var apart = bt && num(bt.kw) != null && !LC.questionReads(screen.utility && screen.utility.key, 'load').load;
+  var sizedOn = (h ? num(h.loadKw) != null && (apart || LC.questionReads(screen.utility && screen.utility.key, 'load').load) : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
+  if (load == null && num(c.freeKw) != null) load = num(c.freeKw);
   var gen = bt ? num(bt.genKw) : (h ? num(h.genKw) : num(c.genKw)), queued = bt ? num(bt.genQueuedKw) : (h ? num(h.queuedKw) : num(c.queuedKw));
   /* what is left on the generation side: the door's figure (its queue by its utility's rule, a restriction on new DER
      where one binds), else the published figure less the queue, unless the utility already took it off */
   var genFree = bt ? num(bt.exportKw) : (gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0)));
-  return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? load : stor != null ? stor : load, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
-    circuit: named(h ? h.circuit : c.id, h ? h.circuitAlias : c.alias, 80), substation: h ? (h.substationName ? named(h.substationName, h.substation, 120) : str(h.substation, 120)) : (c.substation ? named(c.substation, c.substationAlias, 120) : c.substationAlias ? 'alias ' + str(c.substationAlias, 40) : ''),
+  /* a utility that publishes points and no circuit name (PSE&G, JCP&L): the point is said as one, never as a circuit to ask for by name */
+  var nm = named(h ? h.circuit : c.id, h ? h.circuitAlias : c.alias, 80), point = /^nearest /i.test(nm) ? nm : '';
+  return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? (apart ? num(bt.kw) : load) : stor != null ? stor : load, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
+    circuit: point ? '' : nm, point: point, substation: h ? (h.substationName ? named(h.substationName, h.substation, 120) : str(h.substation, 120)) : (c.substation ? named(c.substation, c.substationAlias, 120) : c.substationAlias ? 'alias ' + str(c.substationAlias, 40) : ''),
     batteryProfile: str(h ? h.batteryProfile : c.batteryProfile, 8), utility: str(screen && screen.utility && screen.utility.name || card && card.utility, 120),
     basis: str(h && h.basis, 160), refreshed: str(h && h.refreshed, 40),
     note: !h && screen && screen.hosting && screen.hosting.note ? str(screen.hosting.note, 300) : '' };
@@ -210,7 +215,7 @@ function verifyWords(power) {
    the generation side; any other reading says what it said before. */
 function capWords(power, fresh) {
   var load = fresh ? ' free for new load' : ' free for load';
-  if (power.sizedOn === 'load') return [kw(power.loadKw) + ' of load capacity free, which a battery is judged on', power.genKw != null ? kw(power.genKw) + ' on the generation side' : 'a generation side that was not read'];
+  if (power.sizedOn === 'load') return [kw(power.batteryKw != null ? power.batteryKw : power.loadKw) + ' of load capacity free, which a battery is judged on', power.batteryKw != null && power.loadKw != null && power.batteryKw !== power.loadKw ? kw(power.loadKw) + load : '', power.genKw != null ? kw(power.genKw) + ' on the generation side' : 'a generation side that was not read'].filter(Boolean);
   return [power.storageKw != null ? kw(power.storageKw) + ' free for storage' : '', power.loadKw != null ? kw(power.loadKw) + load : ''].filter(Boolean);
 }
 /* What the generation side has, in one sentence, for a battery judged on the load side. */
@@ -232,12 +237,14 @@ function decideBess(power, flood, zoning, card) {
     why.push(verifyWords(power));
     cond.push('Check the circuit' + (power.circuit ? ' (' + power.circuit + ')' : '') + ' on ' + (power.utility || 'the utility') + '\'s own hosting-capacity map at the address.');
     cond.push('Ask ' + (power.utility || 'the utility') + ' for a pre-application report: it gives the figure, the queue ahead and the upgrade, if any.');
+    if (power.lotAsk) cond.push(power.lotAsk);
     cond.push('Until that answer is in hand the site is neither ruled in nor ruled out on capacity.');
   }
   var pick = card && card.size || null;
   if (pick && num(pick.kw) != null) why.push('The sizer\'s battery for this site is ' + kw(num(pick.kw)) + (num(pick.kwh) != null ? ' / ' + Math.round(num(pick.kwh)).toLocaleString('en-US') + ' kWh' : '') + '.');
   if (d === 'go') {
     cond.push('Capacity is the utility\'s published figure, not a commitment: confirm it with a pre-application or the utility\'s own study.');
+    if (power.lotAsk) cond.push(power.lotAsk);
     /* judged on the load side: what the battery may send back is the utility's answer wherever the generation side has less than the battery's size */
     if (onLoad) {
       if (power.genFreeKw == null) cond.push('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.');
@@ -300,10 +307,10 @@ function decideTogether(power, bess, compute) {
     if (unit == null) { d = 'verify'; why.push('The utility\'s published map shows ' + kw(power.loadKw) + ' of load free. With the smallest compute unit drawing about ' + kw(need) + ', under ' + kw(FLOOR.bessKw) + ' is left for a battery to charge on: on the published figure it is one or the other here, not both.'); why.push('What the circuit can carry is ' + (power.utility || 'the utility') + '\'s to confirm; a published figure alone does not rule the two out.'); }
     else {
       /* the battery's own side caps it: the storage figure, unless the battery is judged on the load side (then the load left is the cap) */
-      var roof = power.sizedOn === 'load' || power.storageKw == null ? null : power.storageKw;
+      var roof = power.sizedOn === 'load' ? (power.batteryKw != null && power.batteryKw < power.loadKw ? power.batteryKw : null) : power.storageKw;
       d = 'go'; left = Math.round(power.loadKw - unit * FLOOR.pue); batt = Math.round(Math.min(left, roof != null ? roof : left));
       why.push('No battery is sized yet. The largest compute unit that still leaves the battery its floor is ' + unit.toLocaleString('en-US') + ' kW of IT (about ' + kw(unit * FLOOR.pue) + ' at the meter), leaving ' + kw(left) + ' of load for the battery to charge on.');
-      why.push('That leaves room for a battery of up to ' + kw(batt) + (roof != null ? ' (the storage side shows ' + kw(roof) + ' free)' : '') + '. Set the battery in the sizer and the compute unit is fitted to what it leaves.');
+      why.push('That leaves room for a battery of up to ' + kw(batt) + (roof != null ? ' (the ' + (power.sizedOn === 'load' ? 'battery\'s charging' : 'storage') + ' side shows ' + kw(roof) + ' free)' : '') + '. Set the battery in the sizer and the compute unit is fitted to what it leaves.');
     }
   }
   if (d === 'go') {
@@ -468,8 +475,10 @@ function compose(inp) {
   inp = inp || {};
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
-  var power = powerOf(screen, card), many = circuitsWords(inp.circuits, screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
+  var power = powerOf(screen, card), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw),
+    many = [circuitsWords(inp.circuits, power.point || screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), lotCap ? lotCap.words : ''].filter(Boolean).join(' '), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
   /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
+  if (lotCap) { power.lotWords = lotCap.words; power.lotAsk = lotCap.ask; }
   var vic = inp.vicinity || null, vj = vic && vic.jurisdiction && vic.jurisdiction.status === 'read' ? vic.jurisdiction : null, B = inp.scope === 'bess' && level === 0;
   var where = { state: str(card.state || (vj && vj.state), 2).toUpperCase(), county: str(parcel && parcel.county || (vj && vj.county && vj.county.name) || card.county, 80), countyFips: str(card.countyFips || (vj && vj.county && vj.county.fips), 5), city: str(card.city, 80) };
   var zoning = null; try { zoning = zoningOf(inp.zoningData || null, where, now); } catch (e) { zoning = null; }
@@ -516,7 +525,7 @@ function compose(inp) {
   var u = screen && screen.utility, p = screen && screen.power, m = screen && screen.market;
   sections.push({ key: 'power', title: 'Power and the grid', rows: [
     row('Serving utility', u && u.name ? u.name : str(card.utility, 120), u && u.basis === 'territory' ? 'By service territory' : ''),
-    row('Circuit', power.circuit, many), row('Substation on that circuit', power.substation),
+    row('Circuit', power.circuit || (power.point ? 'No circuit is named on the utility\'s map: read at the ' + power.point : ''), many), row('Substation on that circuit', power.substation),
     /* which figure it is, then where it was read: two sentences, never one run into the other */
     row('Free for a battery', power.batteryKw != null ? kw(power.batteryKw) : '', [power.sizedOn === 'load' ? 'The load side: what a battery can charge at.' : power.storageKw != null ? 'The storage figure.' : '',
       power.from ? 'From ' + power.from + '.' : (power.note || '')].filter(Boolean).join(' ')),

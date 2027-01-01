@@ -8825,7 +8825,7 @@
    "effective": "2026-03-24",
    "expires": null,
    "summary": "Requires the Board of Public Utilities to approve incentive awards for transmission-scale energy storage totalling at least 1,000 MW and moves the deadline from 30 June to 31 December 2026; the Board's second round, approved 16 December 2026, awarded 810 MW across five projects in four counties, bringing the total to 1,165 MW. It is a procurement law with no siting process, so local zoning under the Municipal Land Use Law still governs a site.",
-   "note": "Primary sources (the chaptered law, approved 24 March 2026 and effective immediately; the Governor's release; the Board's release of 16 December 2026). That local zoning still governs is my reading: nothing in the law read addresses local land use approval. No New Jersey law or rule specific to siting standalone battery storage was found; a bill to treat incentive-eligible storage as an inherently beneficial use (S689) is recorded separately.",
+   "note": "Primary sources (the chaptered law, approved 24 March 2026 and effective immediately; the Governor's release; the Board's release of 16 December 2026). That local zoning still governs is my reading: nothing in the law read addresses local land use approval. The land use law of 9 September 2026 that names battery storage (P.L. 2026, c.84) is recorded separately, as is a bill to treat incentive-eligible storage as an inherently beneficial use (S689).",
    "confidence": "high",
    "sources": [
     {
@@ -8845,6 +8845,35 @@
      "publisher": "New Jersey Board of Public Utilities",
      "kind": "primary",
      "retrieved": "2026-12-27"
+    }
+   ]
+  },
+  {
+   "id": "nj-state-of-new-jersey-p-l-2026-c-84-s3183-battery-storage-permitted-use",
+   "state": "NJ",
+   "level": "state",
+   "jurisdiction": "State of New Jersey",
+   "countyFips": [],
+   "counties": [],
+   "subjects": [
+    "bess"
+   ],
+   "type": "law",
+   "effect": "enabling",
+   "title": "P.L. 2026, c.84 (S3183) - battery storage a permitted use on 10 or more acres in industrial and commercial districts, and on landfills, brownfields and rooftops",
+   "status": "enacted",
+   "statusDate": "2026-09-09",
+   "effective": "2026-09-09",
+   "expires": null,
+   "summary": "Amends the Municipal Land Use Law so that a facility for the production or storage of electric energy from solar, photovoltaic, battery storage or wind technology is a permitted use in every industrial or commercial district on 10 or more contiguous acres under one owner (C.40:55D-66.11), and battery storage is a permitted use in every municipality on a rooftop, landfill, brownfield, contaminated site, mining site or closed resource extraction site (C.40:55D-66.16).",
+   "note": "Primary source (the chaptered law, approved and effective 9 September 2026). That it settles the use and not the site plan, and that it reaches a standalone battery, is my reading of the text: counsel should confirm it for a given site. A smaller parcel, or another district, stays under the municipality's own zoning.",
+   "confidence": "high",
+   "sources": [
+    {
+     "url": "https://pub.njleg.gov/Bills/2026/PL26/84_.HTM",
+     "publisher": "New Jersey Legislature",
+     "kind": "primary",
+     "retrieved": "2027-01-01"
     }
    ]
   },

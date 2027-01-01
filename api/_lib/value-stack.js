@@ -66,7 +66,9 @@
 
     /* 1 — PJM capacity, published on both halves. */
     var e = isFinite(hours) ? elccFor(hours) : null;
-    if (e) {
+    if (input.market && !/^pjm$/i.test(input.market)) {
+      missing.push("Wholesale capacity — this site is not in PJM, whose price this platform carries, so nothing is claimed.");
+    } else if (e) {
       var ucapMw = mw * e.rate;
       streams.push({
         id: "pjm.capacity",
@@ -98,7 +100,7 @@
         tier: "planning",
         how: Math.round(kw).toLocaleString() + " kW against $" + dLo + "–$" + dHi +
              " / kW-month of delivery and capacity charge.",
-        ref: "A screening band for ComEd C&I, not this customer's tariff. " +
+        ref: (input.demandRef || "A screening band for ComEd C&I, not this customer's tariff.") + " " +
              "Twelve months of bills replaces it."
       });
     } else {
@@ -121,7 +123,7 @@
              "indicative until a contract stands behind it."
       });
     } else {
-      missing.push("Virtual power plant — no programme rate on file.");
+      missing.push(input.vppMissing || "Virtual power plant — no programme rate on file.");
     }
 
     var total = 0, totalHi = 0, i;
@@ -153,7 +155,7 @@
                                 : "From the interconnection study."),
       opexPerYear: opex,
       opexNote: opex == null
-        ? "No standby or facilities charge on file. ComEd bills these against the "
+        ? "No standby or facilities charge on file. " + (input.utility || "ComEd") + " bills these against the "
           + "interconnected capacity and they run every year, so a pro forma "
           + "without one is optimistic by a fixed amount annually."
         : Math.round(kw).toLocaleString() + " kW at $" + opexRate + " / kW-month."
