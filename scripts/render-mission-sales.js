@@ -335,6 +335,9 @@ function reset() { db.data.clear(); Object.keys(SEED).forEach(function (k) { db.
     size: { kw: 5000, kwh: 20000 }, crm: { stage: 'dev' }, assignedTo: { email: 'ana@ten.example', name: 'Ana' }, updatedAt: 10 });
   db.seed('sites/ten.example__b', { orgId: 'ten.example', siteId: 'b', saved: true, address: '2 Tracker Ave', updatedAt: 20 });
   db.seed('sites/ten.example__gone', { orgId: 'ten.example', siteId: 'gone', saved: false, address: 'Unstarred', updatedAt: 30 });
+  /* a client the road map names and the tenants file does not: its workspace is found by its domain */
+  db.seed('omega_orgs/cedar.example', { name: 'Cedar Compute', status: 'active' });
+  db.seed('sites/cedar.example__c', { orgId: 'cedar.example', siteId: 'c', saved: true, address: '9 Cedar Way, Elgin, IL 60120', lat: 42, lon: -88, utility: 'ComEd', size: { kw: 1000, kwh: 4000 }, crm: { stage: 'predev' }, updatedAt: 5 });
   db.seed('sites/other.example__z', { orgId: 'other.example', siteId: 'z', saved: true, address: 'Not theirs', updatedAt: 40 });
 }
 reset();
@@ -820,6 +823,13 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     /* ── LANDMAN: site host leases, on the real land-book rule ── */
     if (vp.name === 'phone') { await page.click('#moreTab'); await page.click('#moreList .navItem[data-view="land"]'); }
     else await railGo(page, 'land');
+    if (vp.name === 'phone') {
+      /* a browser that has chosen nothing opens on the clients (the desktop came through Cole's drawer, whose door is the book) */
+      await page.waitForSelector('#landMain tr[data-site]', { timeout: 15000 }).catch(function () {});
+      ok(await page.getAttribute('#landWho button[data-who="every"]', 'aria-pressed') === 'true' && await page.locator('#landMain tr[data-site]').count() === 2, 'Landman opens on every client and their sites');
+    } else ok(await page.getAttribute('#landWho button[data-who="book"]', 'aria-pressed') === 'true', 'the Land desk\u2019s door opens the battery programme\u2019s book');
+    await page.click('#landWho button[data-who="book"]');
+    await page.waitForSelector('#landMain tr[data-id]', { timeout: 15000 }).catch(function () {});
     await page.waitForSelector('#landLadder .landStage', { timeout: 15000 }).catch(function () {});
     await page.waitForTimeout(300);
     function landRead() {
@@ -972,8 +982,8 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
 
     /* a tenant's own sites: the picker, its Site Finder CRM through the REAL door, the BTM / FOM mark, the terms and the export */
     ok(await page.locator('#landWho button').count() === 5 && await page.getAttribute('#landWho button[data-who="book"]', 'aria-pressed') === 'true'
-      && (await page.evaluate(function () { return [].map.call(document.querySelectorAll('#landWho button'), function (x) { return x.dataset.who; }).join(); })) === 'book,comed,one,two,every',
-      'the picker offers the two books, then the tenants on file, then every company at once, the battery programme first');
+      && (await page.evaluate(function () { return [].map.call(document.querySelectorAll('#landWho button'), function (x) { return x.dataset.who; }).join(); })) === 'every,one,two,book,comed',
+      'the picker offers all the clients, then each one, then the two land books');
     await page.click('#landWho button[data-who="one"]');
     await page.waitForSelector('#landMain tr[data-site]', { timeout: 8000 }).catch(function () {});
     var tn = await page.evaluate(function () { var t = function (q) { var n = document.querySelector(q); return n ? n.textContent : ''; };
@@ -1435,7 +1445,22 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(await rPage.evaluate(function () { return document.querySelector('.view.on').dataset.view === 'workspace' && document.querySelector('#wsCos button[aria-pressed="true"]').dataset.co === 'birch'; }), rTag + ': a partner\u2019s row opens its workspace');
 
     /* Landman: Cole is handed a site's feasibility report, 10% drawing and owner deck from the parcel */
+    /* every client on the road map is in Landman, whether or not the Mac holds its paper */
     await rView('land', 1200);
+    await rPage.waitForSelector('#landMain tr[data-site="cedar.example__c"]', { timeout: 8000 }).catch(function () {});
+    var lw = await rPage.evaluate(function () { return { row: [].map.call(document.querySelectorAll('#landWho button'), function (b) { return b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''); }), of: [].map.call(document.querySelectorAll('#landMain tr[data-site]'), function (r) { return r.dataset.of; }).sort().join(),
+      note: document.getElementById('landNote').innerText.replace(/\s+/g, ' '), side: document.getElementById('landSide').innerText.replace(/\s+/g, ' ') }; });
+    ok(lw.row.join(' | ') === 'All clients* | Ten Co | Birch Industrial Partners | Cedar Computeprojected | Dogwood Partnersprospect | Second Tenant With A Long Name | Battery programme | ComEd site sales', rTag + ': Landman opens on all clients: the road map\u2019s four in its order with their standing, a tenant not on it after them, then the land books', lw.row);
+    ok(lw.of === 'cedar,one,one' && /Birch Industrial Partners has no workspace on the platform yet \(looked for birch\.example\)/.test(lw.note) && /Dogwood Partners has no email domain on the road map/.test(lw.note), rTag + ': a client the Mac has no paper for still lists its own workspace\u2019s sites, and one with nothing to read says why', lw);
+    ok(/Cedar 1 \u00b7 projected/.test(lw.side) && /Dogwood no domain on file \u00b7 prospect/.test(lw.side) && /Paper not on file Birch, Cedar, Dogwood/i.test(lw.side), rTag + ': the side panel counts each client\u2019s sites and names whose paper is not on file', lw.side);
+    await rClean('Landman on all clients');
+    if (shotsAt) await rPage.screenshot({ path: path.join(shotsAt, 'mission-land-clients-' + rTag.replace(/\W+/g, '-') + '.png') });
+    await rPage.click('#landWho button[data-who="cedar"]');
+    await rPage.click('#landMain tr[data-site="cedar.example__c"]'); await rPage.waitForSelector('#coleWork');
+    var lc1 = await rPage.evaluate(function () { return { note: document.getElementById('landNote').innerText.replace(/\s+/g, ' '), side: document.getElementById('landSide').innerText.replace(/\s+/g, ' '), deck: document.querySelector('#coleWork input[data-cole="deck"]').disabled, study: document.querySelector('#coleWork input[data-cole="study"]').disabled, writes: !!document.querySelector('#tenSave, #tenExport, #tenSignedGo, #colePaper') }; });
+    ok(/Cedar Compute is not in agreement\.json on the Mac/.test(lc1.note) && /Cedar Compute is not in agreement\.json/.test(lc1.side) && lc1.deck && !lc1.study && !lc1.writes, rTag + ': its site opens, its study can be run, and nothing the Mac would refuse is offered', lc1);
+    await rClean('Landman on a client with no paper on file');
+    await rPage.click('#landWho button[data-who="book"]');
     await rPage.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
     await rPage.click('#landMain tr[data-id="P1"]');
     await rPage.waitForSelector('#coleWork', { timeout: 8000 }).catch(function () {});
@@ -1583,7 +1608,9 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="workspace"]').click(); }); await oPage.waitForTimeout(1000);
     var ow = await oPage.evaluate(function () { return { cos: [].map.call(document.querySelectorAll('#wsCos button'), function (b) { return b.textContent.trim(); }), tools: document.querySelectorAll('#wsHome .wsPlace').length, goal: document.getElementById('wsGoal').hidden, text: document.getElementById('wsHome').innerText }; });
     ok(ow.cos.join(' | ') === 'Ten Co | Second Tenant With A Long Name' && ow.tools >= 8 && ow.goal && /kept in this browser only/.test(ow.text), 'an older brain: the Workspace offers the Landman tenants and the platform\u2019s tools, no goal, and keeps a new link in this browser', ow);
-    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="land"]').click(); }); await oPage.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
+    await oPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="land"]').click(); }); await oPage.waitForSelector('#landMain tr[data-site]', { timeout: 8000 }).catch(function () {});
+    ok((await oPage.evaluate(function () { return [].map.call(document.querySelectorAll('#landWho button'), function (b) { return b.dataset.who; }).join(); })) === 'every,one,two,book,comed', 'an older brain: with no road map, Landman\u2019s clients are the tenants on file');
+    await oPage.click('#landWho button[data-who="book"]'); await oPage.waitForSelector('#landMain tr[data-id="P1"]', { timeout: 8000 }).catch(function () {});
     await oPage.click('#landMain tr[data-id="P1"]'); await oPage.waitForSelector('#coleWork', { timeout: 8000 }).catch(function () {});
     ok(/does not make the drawing and the deck yet: it is older than this screen/.test(await oPage.textContent('#coleWork')), 'an older brain: Cole\u2019s control says the drawing and the deck are not made yet');
     ok(!oErrors.length, 'an older brain: no uncaught page error', oErrors);
@@ -1599,7 +1626,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   busyTwin.counts = { backlog: 3, drafts: 56, meetings: 91, queued: 25, people: 239 };
   busyTwin.features = [{ id: 'chat', label: 'Chat', enabled: true }, { id: 'voice', label: 'Voice', enabled: false }, { id: 'sms', label: 'Text', enabled: true, blocked: 'A2P in review' }, { id: 'build', label: 'Build', enabled: true }, { id: 'routines', label: 'Routines', enabled: true }];
   busyTwin.twilio = { from: '+13125550100' };
-  for (var cc of runs('command') ? [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }].filter(function (c) { return !ONE_MODE || c.mode === ONE_MODE; }) : []) {
+  for (var cc of runs('command') ? [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1220, h: 735, mode: 'quantum' }, { w: 1101, h: 735, mode: 'silver' }, { w: 1440, h: 830, mode: 'doom' }].filter(function (c) { return !ONE_MODE || c.mode === ONE_MODE; }) : []) {
     var tag = cc.w + ' x ' + cc.h + ' ' + cc.mode;
     reset(); landReset();
     var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
@@ -1629,6 +1656,13 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(f.pageTaller <= 0 && f.pageWider <= 0, tag + ': the page is no taller and no wider than its window', [f.pageTaller, f.pageWider]);
     ok(f.cols.length === 3 && f.cols.every(function (c) { return c.bottom <= f.barTop && (c.holds <= c.shows + 1 || c.scrolls); }), tag + ': every column ends above the Ask bar, and one that holds more than it shows scrolls inside itself', { bar: f.barTop, cols: f.cols });
     ok(!f.under.length, tag + ': no panel is drawn under or below the Ask bar', f.under);
+    /* the rail stands BESIDE the screen at every width down to 1101: between there and 1280 its buttons once stood one
+       to a line across the whole window and everything else began under them (Thomas, 2027-01-01) */
+    var side = await cPage.evaluate(function () { var r = document.querySelector('.rail').getBoundingClientRect(), m = document.querySelector('.main').getBoundingClientRect(), c = document.createElement('canvas').getContext('2d');
+      return { rail: Math.round(r.width), beside: r.right <= m.left + 1 && Math.abs(r.top - m.top) <= 1, tall: Math.round(r.bottom - innerHeight),
+        broken: [].filter.call(document.querySelectorAll('#overview .row .k'), function (k) { var st = getComputedStyle(k); c.font = st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily; return k.textContent.split(/\s+/).some(function (w) { return c.measureText(w).width > k.clientWidth + 1; }); }).map(function (k) { return k.textContent; }) }; });
+    ok(side.beside && side.rail === 196 && side.tall <= 0, tag + ': the rail stands beside the screen and inside the window', side);
+    ok(!side.broken.length, tag + ': no Overview name is broken inside a word', side.broken);
     /* THE DECK (Thomas, 2026-12-29: "nicer cleaner format easier to read ... doesnt overlap"): Overview stays, and
        Sales, Today, Status and Messages take turns under it. Each tab in turn: it alone is drawn, it ends above the
        bar, what it holds past its room scrolls inside it, and no text is on text. */
@@ -1732,7 +1766,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
      What the desks did, what only he can do with one button each, a card for each part of the business, and the
      desks as a map. Judged: every figure is the one its own screen's source holds, a click lands where the button
      says, a new entry in the log is said once, and with the Mac off each card says so and draws no zero. */
-  for (var hv of runs('home') ? [{ name: 'laptop', w: 1440, h: 830 }, { name: 'phone', w: 390, h: 844 }, { name: 'laptop, silver', w: 1366, h: 700, mode: 'silver' }, { name: 'laptop, Mac off', w: 1440, h: 830, off: true }] : []) {
+  for (var hv of runs('home') ? [{ name: 'laptop', w: 1440, h: 830 }, { name: 'phone', w: 390, h: 844 }, { name: 'laptop, silver', w: 1366, h: 700, mode: 'silver' }, { name: 'laptop window', w: 1220, h: 735 }, { name: 'laptop, Mac off', w: 1440, h: 830, off: true }] : []) {
     reset(); landReset();
     var hB = { exec: execFresh(), studies: [], running: [], asked: [], tenSites: {}, tenAsked: [] }, hTag = 'home, ' + hv.name, hErrors = [];
     var hR = ROAD.state({ tenant: { key: 'one', name: 'Ten Co', short: 'Ten', domain: 'ten.example' } }); hR.signed = function () { return 2; };
@@ -1817,6 +1851,16 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(!hc.length && !hs.length && hw <= 1, hTag + ': no text on text, none out of its box, nothing sideways', { on: hc, out: hs, wide: hw });
     var small = await hPage.evaluate(function () { return [].filter.call(document.querySelectorAll('#home *'), function (e) { return !e.children.length && e.textContent.trim() && !e.closest('svg') && e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 12; }).map(function (e) { return e.textContent.slice(0, 30); }); });
     ok(!small.length, hTag + ': nothing is set smaller than 12 px', small);
+    if (hv.off) {
+      /* Landman needs the Mac for the paper, not for the clients: the road map as last read here, and each one's own workspace */
+      await hPage.evaluate(function () { localStorage.setItem('mc.roadmap', JSON.stringify({ ok: true, ready: true, off: [], partners: [{ key: 'cedar', name: 'Cedar Compute', short: 'Cedar', status: 'projected', domains: ['alias.example', 'cedar.example'] }, { key: 'one', name: 'Ten Co', short: 'Ten', status: 'active', domains: ['ten.example'] }] })); });
+      await hPage.evaluate(function () { document.querySelector('#nav .navItem[data-view="land"]').click(); });
+      await hPage.waitForSelector('#landMain tr[data-site="cedar.example__c"]', { timeout: 8000 }).catch(function () {});
+      var lo = await hPage.evaluate(function () { return { n: document.querySelectorAll('#landMain tr[data-site]').length, note: document.getElementById('landNote').innerText.replace(/\s+/g, ' ') }; });
+      ok(lo.n === 3 && (lo.note.match(/The Mac is not answering/g) || []).length === 1 && !/could not be read/.test(lo.note), hTag + ': Landman still lists each client\u2019s own sites (by the domain that is its workspace), and says once what the Mac holds', lo);
+      await hPage.click('#landMain tr[data-site="cedar.example__c"]'); await hPage.waitForSelector('#coleWork', { timeout: 8000 }).catch(function () {});
+      ok(!(await hPage.$('#tenSave, #tenExport, #tenSignedGo')) && !(await hPage.evaluate(TEXT_COLLISIONS, '.view[data-view="land"]')).length, hTag + ': and offers nothing there that only the Mac can keep');
+    }
     ok(!hErrors.length, hTag + ': no uncaught page error', hErrors);
     await hPage.close();
   }
