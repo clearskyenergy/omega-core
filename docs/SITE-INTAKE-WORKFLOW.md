@@ -61,7 +61,7 @@ The rule is `scripts/_lib/utility-scrub.js` (pure, `scripts/tests/tutilityscrub.
 - **Every site says what is missing and who closes it**, and each utility gets one question for all its sites.
 - It writes files only: the desk's table, `writes.json` (the fewest ranges that bring the desk's sheet up to date), the report and `fills.json`. It types in no intake sheet and contacts nobody.
 
-An address no geocoder resolves is placed from the desk's Location column, or from a map link on the intake row.
+The desk's Location column says where the property is, ahead of any address lookup, while the address is unchanged. An address no geocoder resolves can also be placed from a map link on the intake row.
 
 ## What it does not do
 

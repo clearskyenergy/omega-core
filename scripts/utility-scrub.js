@@ -27,7 +27,7 @@ async function readSite(site, eng, opts) {
   var reg = opts.registry || require('../api/_lib/hosting-sources'), LT = require('../api/_lib/lot-capacity'), out = { at: opts.now };
   /* "1807–1821 Main" and "Ste 200" are how a person writes it, not how a geocoder reads it */
   var plain = site.address.replace(/,?\s*(ste|suite|unit|bldg)\.?\s*[\w-]+/i, '').replace(/^(\d+)\s*[–-]\s*\d+/, '$1');
-  out.geo = await quiet(function () { return eng.geocode(plain); }, 20000);
+  out.geo = U.placeOf(site, opts.previous, true) || await quiet(function () { return eng.geocode(plain); }, 20000);
   if (!out.geo || out.geo.precision !== 'exact') { var again = plain === site.address ? null : await quiet(function () { return eng.geocode(site.address); }, 20000); if (again && again.precision === 'exact') out.geo = again; }
   if (!out.geo || out.geo.precision !== 'exact') out.geo = U.placeOf(site, opts.previous) || out.geo;
   if (!out.geo || out.geo.precision !== 'exact') return out;

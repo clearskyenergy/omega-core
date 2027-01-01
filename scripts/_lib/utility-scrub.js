@@ -262,11 +262,13 @@ function sheetOf(merged, previous, left, only) {
   if (table.length > 1) writes.push({ range: 'V2:W' + table.length, values: table.slice(1).map(function (r) { return [r[21], r[22]]; }) });
   return { table: table, writes: writes };
 }
-/* where a person or the desk said the property is, for an address no geocoder resolves: this sheet's Location column,
-   else a map link somebody put on the intake row */
-function placeOf(site, previous) {
-  var head = previous && previous[0] ? previous[0].map(str) : [], i = head.indexOf('Site ID'), j = head.indexOf('Location (lat, lng)'), row = i < 0 || j < 0 ? null : previous.slice(1).filter(function (r) { return str(r[i]) === site.id; })[0];
-  var m = /^(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})$/.exec(row ? str(row[j]) : '') || /maps[^\s]*?[?&@/](?:q=|query=)?(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,})/.exec(site.lot + ' ' + site.notes), la = m && Number(m[1]), ln = m && Number(m[2]);
+/* where a person or the desk said the property is: this sheet's Location column, which wins over an address lookup (one
+   landed 1,600 ft from its own lot, and a correction typed here did not hold) while the address is the one it was typed
+   for; else, for an address no geocoder resolves, a map link somebody put on the intake row */
+function placeOf(site, previous, typedOnly) {
+  var head = previous && previous[0] ? previous[0].map(str) : [], i = head.indexOf('Site ID'), j = head.indexOf('Location (lat, lng)'), row = i < 0 || j < 0 ? null : previous.slice(1).filter(function (r) { return str(r[i]) === site.id; })[0], k = head.indexOf('Address');
+  if (row && k >= 0 && site.address && str(row[k]) !== str(site.address)) row = null;
+  var m = /^(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})$/.exec(row ? str(row[j]) : '') || !typedOnly && /maps[^\s]*?[?&@/](?:q=|query=)?(-?\d{1,2}\.\d{4,}),(-?\d{1,3}\.\d{4,})/.exec(site.lot + ' ' + site.notes), la = m && Number(m[1]), ln = m && Number(m[2]);
   return m && la > 24 && la < 50 && ln > -125 && ln < -66 ? { lat: la, lng: ln, precision: 'exact', provider: 'the sheet' } : null;
 }
 /* what may be typed into the intake sheet: blank cells only, and only what is settled. Miles to the SUBSTATION. */

@@ -103,6 +103,9 @@ var q = U.asks([gen, Object.assign({}, gen, { id: 'T-9' })]); eq([q.length, q[0]
 eq(U.placeOf({ id: 'T-1', lot: '', notes: 'map: https://www.google.com/maps?q=41.658097,-86.219801&t=k' }, null).lat, 41.658097, 'a map link on the row locates it');
 var typed = [U.COLUMNS, U.COLUMNS.map(function (c, i) { return i === 0 ? 'T-1' : i === 23 ? '40.123456, -75.654321' : ''; })];
 eq(U.placeOf({ id: 'T-1', lot: '', notes: '' }, typed).lng, -75.654321, 'so does the Location column'); eq(U.placeOf({ id: 'T-2', lot: '', notes: '' }, typed), null);
+typed[1][1] = '1 Sample St'; eq(U.placeOf({ id: 'T-1', address: '1 Sample St', lot: '', notes: '' }, typed, true).provider, 'the sheet');
+eq(U.placeOf({ id: 'T-1', address: '9 Other Rd', lot: '', notes: '' }, typed, true), null, 'a point typed for one address is not used for another');
+eq(U.placeOf({ id: 'T-1', lot: '', notes: 'maps?q=41.658097,-86.219801' }, null, true), null, 'a map link never goes ahead of the address lookup');
 var md = U.markdown([j, far], got.left, 'now', [f]); ok('the report says what it is', /Proposed, not confirmed: 1,500 kW \/ 6,000 kWh/.test(md) && /Left out: T-2/.test(md));
 
 /* ── the run, on a fake set of engines ── */
@@ -113,6 +116,10 @@ RUN.run([wide], { make: function () { return eng; }, now: '2027-01-01T08:00:00Z'
   eq(asked, ['10 Sample St, Exampleton, NJ 07000', 'storage'], 'a range and a suite are not sent to the geocoder, and a battery is asked about');
   eq([res.sites[0].status, res.sites[0].substation, res.sites[0].clearSqFt], ['proposed', '', null], 'an unnamed substation stays blank; a lot with unread buildings has no clear ground');
   ok('the CSV reads back', S.csvRows(RUN.csv(res.table)).length === 2);
+  asked.length = 0; var fixed = U.COLUMNS.map(function (c, i) { return i === 0 ? wide.id : i === 1 ? wide.address : i === 23 ? '40.000500, -75.000500' : ''; });
+  return RUN.run([wide], { make: function () { return eng; }, now: 'x', previous: [U.COLUMNS, fixed] });
+}).then(function (res) {
+  eq([asked, res.sites[0].place], [['storage'], '40.000500, -75.000500'], 'a location typed on the sheet is read there: no address lookup overrides it');
   return RUN.run([got.sites[0]], { make: function () { return Object.assign({}, eng, { hosting: function () { return Promise.reject(new Error('down')); } }); }, now: 'x' });
 }).then(function (res) {
   eq(res.sites[0].status, 'unread', 'a dead service stops no run');
