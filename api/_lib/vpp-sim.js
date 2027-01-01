@@ -40,6 +40,7 @@
 'use strict';
 var T = require('./bess-tariff');
 var V = require('./value-stack');
+var NJ1 = require('./state-storage').BLOCK1;
 var Rates = require('./utility-rates');
 /* The NextNRG Microgrid Controller's dispatch uplift: ONE rule, applied
    here because this is the ONE dispatch (api/_lib/nextnrg.js). */
@@ -666,6 +667,14 @@ var PROGRAMS = [
     segments: SEGMENTS, kind: 'capacity', perKwYear: 10, minHours: 2,
     bank: { paidBy: 'ComEd, under Rider SDVPP (approved; tariff sheets effective 16 July 2026)', vehicle: 'Rider SDVPP enrolment — service begins no later than 1 March 2027', tenor: 'five-year programme term; paid per season (June–September)' },
     ref: 'ComEd\'s Rider SDVPP (the PA 104-0458 compliance filing, ICC-stamped 1 June 2026, tariff sheets effective 16 July 2026) pays $10 per kW of performance per season, measured 4–6 pm weekdays June–September. It replaced the withdrawn Rider VPP / BYODLR proposal; the $150/kW-year planning figure carried before it had no primary source and is retired.' },
+  /* New Jersey's Garden State Energy Storage Program, Block 1. The rate, the event length and the size of customer are
+     state-storage.js's, never a copy. It pays on the battery's own meter, and is still capped at the host's load: a bigger
+     battery exports, which needs the utility's permission (the record's own rule). Scored on the lowest hour of a
+     three-hour event (minHours), and cannot be held beside PJM or a demand response programme (the group). */
+  { id: NJ1.id, name: 'Garden State Energy Storage Program, Block 1 (New Jersey)', markets: ['PJM'], states: ['NJ'], group: 'pjm-cap',
+    segments: SEGMENTS, kind: 'capacity', perKwYear: NJ1.usdPerKwYear, minHours: NJ1.eventHours, underPeakKw: NJ1.hostPeakKw, note: 'Enrolment is not open yet.',
+    bank: { paidBy: 'the electric distribution company (PSE&G, JCP&L, Atlantic City Electric or Rockland Electric)', vehicle: 'Block 1 enrolment through a DER provider; not open yet (utility filings are due February 12, 2027)', tenor: 'ten years, paid yearly on performance' },
+    ref: 'Up to $200 per kW a year for ten years for a new battery behind the meter of a customer under 500 kW of peak load share, paid on the lowest hour of each event. Enrolment is not open yet, and customers of a municipal or cooperative utility cannot enrol. ' + NJ1.ref },
 
   { id: 'ny.dlm', name: 'Utility DLM (Con Edison CSRP + DLRP)', markets: ['NYISO'], group: 'ny-dlm',
     segments: SEGMENTS, kind: 'capacity', perKwYear: 30, perKwYearNyc: 120, minHours: 4,
@@ -749,7 +758,7 @@ function programValue(p, ctx) {
   return { usd: kwCommitted * rate * perf, tier: 'planning',
            how: r2(kwCommitted) + ' kW committed (' + fmt(bat.kw) + ' kW for ' + (p.minHours || 1) + ' h' +
                 (kwCommitted < bat.kw ? ', limited by ' + r2(E) + ' usable kWh' : '') + ') × $' + rate + '/kW-yr × ' +
-                Math.round(perf * 100) + '% performance.' + capNote, ref: p.ref };
+                Math.round(perf * 100) + '% performance.' + capNote + (p.note ? ' ' + p.note : ''), ref: p.ref };
 }
 
 function programs(ctx) {
@@ -763,6 +772,7 @@ function programs(ctx) {
     if (p.segments.indexOf(seg) < 0) why = 'Not open to ' + seg + ' sites.';
     else if (p.needsSolar && !(ctx.solarKw > 0)) why = 'Needs storage charged from on-site renewables; no solar was entered.';
     else if (p.minPeakKw && ctx.peakKw < p.minPeakKw) why = 'Applies to interval-metered sites above ' + fmt(p.minPeakKw) + ' kW peak (this site: ' + fmt(ctx.peakKw) + ' kW).';
+    else if (p.underPeakKw && ctx.peakKw >= p.underPeakKw) why = 'Only for customers under ' + fmt(p.underPeakKw) + ' kW of peak load (this site: ' + fmt(ctx.peakKw) + ' kW).';
     var v = why ? null : programValue(p, ctx);
     if (v && v.skip) { why = v.skip; v = null; }
     var row = { id: p.id, name: p.name, group: p.group, category: 'grid' };

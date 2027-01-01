@@ -172,9 +172,16 @@ test('a site in New Jersey is never priced on Illinois\'s rebate or ComEd\'s pro
     assert.equal(f.state, 'NJ'); assert.ok(!/ComEd storage|Ameren|SDVPP|ComEd C&I|ComEd bills/.test(words(nj)), words(nj));
     assert.ok(f.incentives.total > 0 && f.incentives.total < il.financial.incentives.total, 'the federal credit stands');
     assert.deepEqual(f.stack.streams.map(function (x) { return x.id; }), ['pjm.capacity', 'demand']);
-    assert.match(f.stack.missing.join(' '), /New Jersey.s distributed storage programme/); assert.ok(f.netCostUsd > il.financial.netCostUsd); assert.match(f.basis, /No Illinois or ComEd programme/);
+    assert.match(f.stack.missing.join(' '), /Garden State Energy Storage Program . Could pay this battery/); assert.equal(f.programs.verdict, 'depends'); assert.equal(f.programs.counted, false); assert.ok(f.netCostUsd > il.financial.netCostUsd); assert.match(f.basis, /No Illinois or ComEd programme/);
     assert.equal(nj.total.base, il.total.base, 'the cost itself is the same model');
   }
+  /* the card's own utility record is read by its name (2027-01-01: it was printed as "object Object") */
+  var rec = (await h.request({ kw: 400, hours: 4, site: { state: 'NJ', utility: { name: 'PSE&G', confident: true } } })).body.financial;
+  assert.match(rec.utility.opexNote, /PSE&G bills these/); assert.ok(!/object/i.test(JSON.stringify(rec.programs))); assert.equal(rec.programs.utility, 'PSE&G');
+  assert.equal((await h.request({ kw: 400, hours: 4, site: { state: 'NJ', utility: 'PSE&G', utilityUnsure: true, meter: 'BTM', hostPeakKw: 320 } })).body.financial.programs.counted, false, 'a utility the map was not sure of settles nothing');
+  /* the state's payment is counted only with all three answers on file: the meter side, the host's peak and the utility */
+  var fits = (await h.request({ kw: 400, hours: 4, site: { state: 'NJ', utility: 'PSE&G', meter: 'BTM', hostPeakKw: 320 } })).body.financial;
+  assert.deepEqual(fits.stack.streams.map(function (x) { return x.id; }).sort(), ['demand', 'nj.gsesp.block1']); assert.equal(fits.programs.counted, true); assert.ok(fits.paybackYears > 0);
   assert.match((await h.request({ kw: 1000, hours: 4, site: { state: 'NJ', utility: 'PSE&G' } })).body.financial.utility.opexNote, /PSE&G bills these/);
   var az = (await h.request({ kw: 1000, hours: 4, site: { state: 'AZ' } })).body.financial;
   assert.ok(!az.stack.streams.some(function (x) { return x.id === 'pjm.capacity'; }), 'PJM capacity is claimed only in PJM');

@@ -58,6 +58,7 @@
 'use strict';
 
 var subName = require('../../omega-prime-project.js').subName;  /* a federal record with a number for a name, in words */
+var ST = require('./state-storage');                     /* what a state pays a battery (New Jersey), the ONE record */
 var SF = require('./site-fit');                          /* the ONE rectangle packer */
 var ZW = require('../../omega-zoning-watch.js');         /* the zoning and legislation tracker's own match and standing */
 
@@ -725,11 +726,12 @@ function crmOf(c, gates, verdict, zpd) {
   put('In PJM', mk.inPjm); put('PJM zone', mk.zone);
   put('ComEd rebate eligible', c.utility ? (comed ? 'TBD' : 'N/A') : '');
   if (mk.inPjm === 'Yes') put('Voltus BYOC deal', 'Evaluating');
-  put('VPP', c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
+  /* a state that pays a battery itself (state-storage.js): could it pay this one? */
+  var paid = c.incentives; put('VPP', paid ? (paid.verdict === 'not-eligible' ? 'No' : 'Evaluating') : c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
   put('Next step', verdict.next.slice(0, 3).map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'));
   gates.forEach(function (g) { g.checks.forEach(function (k) { k.crm.forEach(function (x) { put(x.column, x.value); }); }); });
   var g1 = gates[0], digest = g1.checks.filter(function (k) { return k.n <= 7 || k.n === 12 || k.n === 14; }).map(function (k) { return k.n + '. ' + k.label + ': ' + (k.value || G1_LABEL[k.status]) + '.'; });
-  put('G1: Notes / BTM load & FSL', str('Screened ' + str(c.now, 10) + ' from public data and the utility\'s published map; nothing here is confirmed.\n' + digest.join('\n'), 1900));
+  put('G1: Notes / BTM load & FSL', str('Screened ' + str(c.now, 10) + ' from public data and the utility\'s published map; nothing here is confirmed.\n' + (paid ? paid.brief + '\n' : '') + digest.join('\n'), 1900));
   put('EPC / development partner', 'TBD'); put('EPC / Partner handoff status', 'Not started');
   var header = ['Group'].concat(BOARD.columns.map(function (x) { return x.title; })), by = {}, name = siteName(card);
   cols.forEach(function (x) { by[x.column] = x.value; });
@@ -755,13 +757,15 @@ function judge(inp) {
     sizeKw: size && num(size.kw) != null && num(size.kw) > 0 ? num(size.kw) : null, sizeKwh: size && num(size.kwh) != null && num(size.kwh) > 0 ? num(size.kwh) : null, gas: inp.gas || null };
   c.measures = measuresOf(inp.zoningData || null, jur, now);
   c.timeline = timelineOf(jur, c.sizeKw);
+  c.incentives = ST.judge({ state: jur.state || where.state, utility: c.utility, utilityKey: screen.utility && screen.utility.key, meter: card.meter, hostPeakKw: card.hostPeakKw, kw: c.sizeKw, kwh: c.sizeKwh });
   c.design = designOf(c);
   var zpd = zpdOf(c), g1 = gate1(c), g2 = gate2(c, zpd), fg = finalGate(c), gates = [g1, g2, fg], verdict = verdictOf(g1, c);
   var sources = vic && vic.sources ? Object.keys(vic.sources).filter(function (k) { return vic[k] && vic[k].status !== 'failed'; }).map(function (k) { return vic.sources[k]; }) : [];
   var notRead = vic ? ['jurisdiction', 'around', 'neighbours', 'wetlands', 'soils', 'terrain', 'records'].filter(function (k) { return !vic[k] || vic[k].status === 'failed'; }).map(function (k) { return str(vic[k] && vic[k].note, 200) || k + ' was not read.'; }) : ['The public record around the lot was not read.'];
   return { v: VERSION, at: now, title: 'Battery site qualification', jurisdiction: { read: jur.read, type: jur.type, ahj: jur.ahj, county: jur.county, countyFips: jur.countyFips, state: jur.state, place: jur.place, label: jur.label, words: jur.words, statute: jur.statute ? { cite: jur.statute.cite, overKw: jur.statute.overKw, homeFt: jur.statute.homeFt, lineFt: jur.statute.lineFt } : null },
     timeline: c.timeline, design: c.design, gates: gates, verdict: verdict, zpd: zpd, crm: crmOf(c, gates, verdict, zpd), /* the rules for the lot's own state; every row where the state is not known */
-    reference: REFERENCE.filter(function (x) { return !x.state || !where.state && !jur.state || x.state === (jur.state || where.state); }), referenceRead: rulesOf(jur.state || where.state) ? rulesOf(jur.state || where.state).read : READ, sources: sources, notRead: notRead,
+    incentives: c.incentives || undefined,
+    reference: REFERENCE.filter(function (x) { return !x.state || !where.state && !jur.state || x.state === (jur.state || where.state); }).concat(c.incentives ? c.incentives.programs.slice(0, 2).map(function (x) { return { state: c.incentives.state, topic: x.name, figure: x.status + '. ' + x.pays + '.', source: x.ref }; }) : []), referenceRead: rulesOf(jur.state || where.state) ? rulesOf(jur.state || where.state).read : READ, sources: sources, notRead: notRead,
     /* what a source's licence asks to be printed with its facts (OpenStreetMap's credit, osm.js): the reader's own, and
        only for a part that was read */
     credits: vic && Array.isArray(vic.credits) ? vic.credits.filter(function (x) { return x && x.line; }) : [],

@@ -265,17 +265,23 @@ function siteEcho(s) {
 /* WHERE THE SITE IS (2027-01-01, New Jersey: every site priced here was given Illinois's storage rebate and ComEd's VPP
    rate, so a site in Edison read a payback no programme there pays). The state is the site's own, else the one its
    address ends in. A site with neither keeps the scenario this endpoint always answered, which its basis names. */
-var VPP_NOTE = {
-  NJ: 'Virtual power plant and storage incentive: none counted. New Jersey\'s distributed storage programme opens with behind-the-meter storage at homes and small businesses; '
-    + 'a front-of-the-meter battery is not eligible for that first block (Board of Public Utilities order of November 12, 2026, read January 1, 2027).'
-};
+var ST = require('./_lib/state-storage');
+/* `utility` is a name; a page saved before 2027-01-01 sends the card's whole utility record, which is read by its name. */
 function placeOf(s) {
   s = s && typeof s === 'object' ? s : {};
-  var st = String(s.state == null ? '' : s.state).trim().toUpperCase(), ut = String(s.utility == null ? '' : s.utility).replace(/[^\w&.,' ()-]/g, '').trim().slice(0, 80);
+  var st = String(s.state == null ? '' : s.state).trim().toUpperCase(), ut = String((s.utility && typeof s.utility === 'object' ? s.utility.name : s.utility) || '').replace(/[^\w&.,' ()-]/g, '').trim().slice(0, 80);
   if (!US.test(st)) st = require('./_lib/agent-sites').stateFromAddress(String(s.address || s.addr || '').slice(0, 300));
   if (!US.test(st)) st = '';
   var m = st && st !== 'IL' ? require('../omega-iso-market').resolve({ state: st, utility: ut }) : null;
-  return { state: st, elsewhere: !!st && st !== 'IL', utility: ut, market: m && m.iso && !m.split ? m.iso : '', vpp: VPP_NOTE[st] || 'Virtual power plant \u2014 no programme rate on file for ' + st + '.' };
+  return { state: st, elsewhere: !!st && st !== 'IL', utility: ut, market: m && m.iso && !m.split ? m.iso : '', vpp: 'Virtual power plant \u2014 no programme rate on file for ' + st + '.' };
+}
+/* Years to earn the net cost back. A payment with a term stops at the end of it: past year ten only what is left is counted. */
+function payback(net, stack, program) {
+  if (!stack || !(stack.perYear > 0)) return null;
+  var y = net / stack.perYear, t = program && program.years;
+  if (!t || y <= t) return y;
+  var rest = stack.perYear - program.usd;
+  return rest > 0 ? t + (net - stack.perYear * t) / rest : null;
 }
 var US = /^(A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])$/;
 
@@ -443,10 +449,16 @@ function finish(caller, org, b, pricing) {
     : ' Priced from the circuit\'s available ' + Math.round(r.kw).toLocaleString()
       + ' kW at ' + r.hours + ' hours.';
 
-  var where = placeOf(b.site);
+  var where = placeOf(b.site), siteIn = b.site && typeof b.site === 'object' ? b.site : {};
+  /* WHAT THE STATE PAYS A BATTERY (2027-01-01, New Jersey's Garden State Energy Storage Program): state-storage.js judges
+     this battery by its side of the meter, the host's peak and the utility, and only an answer with all three on file is
+     counted. null for a state with no record there, which leaves the scenario as it was. */
+  var paid = ST.judge({ state: where.state, utility: siteIn.utilityUnsure === true ? '' : where.utility, meter: siteIn.meter, hostPeakKw: H.num(siteIn.hostPeakKw), kw: r.kw, kwh: r.kwh });
+  var program = ST.stream(paid);
   var stack = V.stack(where.elsewhere ? { kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8, demandHiPerKwMonth: 14,
     demandRef: 'A planning band for a large commercial account, not ' + (where.utility || 'the serving utility') + '\'s tariff.',
-    market: where.market, vppMissing: where.vpp } : { kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8,
+    market: where.market, vppMissing: paid ? paid.line : where.vpp, program: program, demandKw: paid ? paid.hostPeakKw : null,
+    demandMissing: paid && paid.meter === 'FTM' ? 'Demand charges avoided \u2014 a front-of-the-meter battery is not behind a customer\'s bill.' : '' } : { kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8,
     demandHiPerKwMonth: 14, vppPerKwYear: 10,
     vppRef: 'ComEd Rider SDVPP (ICC-approved; tariff sheets effective 16 July '
       + '2026, service begins no later than 1 March 2027): $10 per kW of '
@@ -458,7 +470,8 @@ function finish(caller, org, b, pricing) {
     financial: {
       stack: stack, incentives: incentives,
       utility: V.utilityCost({ kw: r.kw, utility: where.elsewhere ? where.utility || 'The serving utility' : '', upgradeUsd: null, upgradeCarried: true, standbyPerKwMonth: null }),
-      netCostUsd: netCost, paybackYears: stack && stack.perYear > 0 ? netCost / stack.perYear : null,
+      netCostUsd: netCost, paybackYears: payback(netCost, stack, program),
+      programs: paid || undefined,
       state: where.state || null,
       basis: where.elsewhere ? 'Screening scenario for ' + where.state + ': the federal credit, the rebates on file for that state and the streams named here. No Illinois or ComEd programme is applied. Eligibility and rates are not independently verified for this site.'
         : 'Existing ComEd/PJM screening scenario; eligibility and rates are not independently verified for this site.'
