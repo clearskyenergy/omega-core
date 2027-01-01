@@ -2776,6 +2776,20 @@ or ComEd's VPP rate on another state's site. What differs by state in the three
 gates is ONE table, `bess-qualification.js STATE_RULES` (IL, NJ), and a study
 prints its own state's law alone. `docs/HOSTING-PJM.md` eleventh pass.
 
+**What New Jersey pays a battery is judged site by site** (2027-01-01, Thomas:
+"focused on the Garden State ... Energy Program and new jersey state
+incentives for their bess"). `api/_lib/state-storage.js` (pure) is the ONE
+record and the ONE judge: the Garden State Energy Storage Program's Block 1 is
+up to $200 per kW a YEAR for ten years, never a rebate per kWh, and only behind
+the meter of a customer under 500 kW in an investor-owned territory. It is
+COUNTED only when the meter side, the host's peak and the utility are all on
+file (the card's `hookup`), on no more than the host's peak, and never beside
+PJM capacity; otherwise it is said with what is still needed. Front of the
+meter gets nothing today; A1072 is not law and is never priced; enrolment is
+not open yet and every surface says so. The price, the studies, the deck (rate
+only, no site revenue), the gates and `vpp-sim.js` read it; no second copy of a
+figure. `docs/STATE-STORAGE-INCENTIVES.md`, `scripts/tests/tstatestorage.js`.
+
 **The size comes first** (2026-12-30, Tommy, of a site sized on its own
 small line with one five times bigger a short way off its lot: "make sure these mistakes never happen
 again"). `scripts/site-size-check.js` on `scripts/_lib/size-check.js` (pure)

@@ -52,6 +52,10 @@
   /* ── THE STACK ───────────────────────────────────────────────────────
      input: { kw, hours, demandLoPerKwMonth, demandHiPerKwMonth,
               vppPerKwYear, vppRef, utilityOpexPerKwYear, utilityOpexRef }
+     and, where a state pays the battery itself (state-storage.js):
+     { program: one stream that CANNOT be paid beside PJM capacity,
+       demandKw: the host's own peak (a battery cannot shave more than that),
+       demandMissing: why no demand charge is avoided here }
 
      Anything the caller does not supply is simply absent from the stack —
      never defaulted to a number. An absent stream shows as "not counted"
@@ -66,7 +70,10 @@
 
     /* 1 — PJM capacity, published on both halves. */
     var e = isFinite(hours) ? elccFor(hours) : null;
-    if (input.market && !/^pjm$/i.test(input.market)) {
+    var program = input.program && isFinite(+input.program.usd) && +input.program.usd > 0 ? input.program : null;
+    if (program) {
+      missing.push("PJM capacity — a battery paid by " + program.name + " cannot also be paid by PJM for the same service, so one of the two is counted.");
+    } else if (input.market && !/^pjm$/i.test(input.market)) {
       missing.push("Wholesale capacity — this site is not in PJM, whose price this platform carries, so nothing is claimed.");
     } else if (e) {
       var ucapMw = mw * e.rate;
@@ -92,24 +99,27 @@
        leaving it out understates the case as badly as inventing one
        overstates it. */
     var dLo = +input.demandLoPerKwMonth, dHi = +input.demandHiPerKwMonth;
-    if (isFinite(dLo) && isFinite(dHi) && dLo > 0) {
+    var dKw = +input.demandKw > 0 ? Math.min(kw, +input.demandKw) : kw;
+    if (!input.demandMissing && isFinite(dLo) && isFinite(dHi) && dLo > 0) {
       streams.push({
         id: "demand",
         name: "Demand charges avoided",
-        usd: kw * dLo * 12, usdHi: kw * dHi * 12,
+        usd: dKw * dLo * 12, usdHi: dKw * dHi * 12,
         tier: "planning",
-        how: Math.round(kw).toLocaleString() + " kW against $" + dLo + "–$" + dHi +
+        how: Math.round(dKw).toLocaleString() + " kW" + (dKw < kw ? " (the host's own peak)" : "") + " against $" + dLo + "–$" + dHi +
              " / kW-month of delivery and capacity charge.",
         ref: (input.demandRef || "A screening band for ComEd C&I, not this customer's tariff.") + " " +
              "Twelve months of bills replaces it."
       });
     } else {
-      missing.push("Demand charges avoided — no tariff band supplied.");
+      missing.push(input.demandMissing || "Demand charges avoided — no tariff band supplied.");
     }
 
     /* 3 — The utility's own virtual power plant programme. */
     var vpp = +input.vppPerKwYear;
-    if (isFinite(vpp) && vpp > 0) {
+    if (program) {
+      streams.push(program);
+    } else if (isFinite(vpp) && vpp > 0) {
       streams.push({
         id: "vpp",
         name: "Virtual power plant",

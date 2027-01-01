@@ -50,6 +50,7 @@ var subName = require('../../omega-prime-project.js').subName;   /* a federal re
 var OSM = require('./osm.js');                          /* the ONE record of OpenStreetMap's credit and licence */
 var LC = require('./listing-circuit');                  /* which utilities a battery is sized on the load side for: the ONE list (LOAD_SIZED) */
 var LOTCAP = require('./lot-capacity');
+var ST = require('./state-storage');                    /* what a state pays a battery, and whether it pays this one */
 
 var VERSION = 4;   /* 4 (2026-12-29): the battery is judged on the load side where the Site Finder sizes it there (powerOf), and a published capacity figure alone never makes a no-go (verify) */
 /* The floors a decision rests on. */
@@ -430,6 +431,7 @@ function gapsOf(st) {
   function add(item, why, who) { g.push({ item: item, why: why, who: who }); }
   add('Utility capacity confirmation', 'The capacity here is the utility\'s published figure. A pre-application report or the utility\'s study confirms how much power, and by when.', 'The serving utility');
   add('Service record', 'Service size, phase and voltage are not on file until a meter photo, the one-line or twelve months of bills are in hand.', 'The site host');
+  if (st.incentives && st.incentives.verdict === 'depends') add('Meter side and the host\'s peak load', 'They decide whether ' + st.incentives.title + ' pay this battery. Still needed: ' + st.incentives.needs.join('; ') + '.', 'The site host\'s supply bill and the design');
   if (st.fiberOpen && !st.bessOnly) add('Carrier quote for fiber', 'Fiber is reported and mapped, never confirmed. A carrier\'s written quote, with the lateral and its cost, is the gate for compute.', 'The carriers named in this study');
   add('Zoning verification', 'Whether a battery' + (st.bessOnly ? '' : ' or a compute unit') + ' is a permitted use is the planning department\'s answer, in writing.', st.ahj || 'The authority having jurisdiction');
   add('ALTA survey and title', 'The lot line, easements and encumbrances are the survey\'s and the title commitment\'s; the parcel record is neither.', 'Surveyor and title company');
@@ -671,6 +673,14 @@ function compose(inp) {
     .concat(B && g1.hydrant ? [row('Fire hydrant', g1.hydrant.status === 'unknown' ? '' : g1.hydrant.value, g1.hydrant.status === 'unknown' ? 'Not read: ' + g1.hydrant.note : (vic && vic.around && vic.around.status === 'read' ? 'Mapped by OpenStreetMap contributors' : 'Published by ' + ((vic && vic.aroundBackup || {}).hydrantsBy || 'the water utility')) + '; the fire marshal and the water utility confirm.')] : [])
     .concat([row('National Risk Index', '', 'Not read in a Feasibility ' + level + '.')]);
 
+  /* WHAT THE STATE PAYS A BATTERY (2027-01-01, New Jersey's Garden State Energy Storage Program): state-storage.js's own judgement of the
+     battery this study carries (the sizer's, else the circuit's room at four hours), on the meter side and the host's peak a person put on the
+     card. null where the state has no record there, and the study is then what it always was. */
+  var incKw = bess.size && bess.size.kw != null ? bess.size.kw : null, incentives = null;
+  try { incentives = ST.judge({ state: where.state, utility: utilName, utilityKey: u && u.key, meter: card.meter, hostPeakKw: card.hostPeakKw, kw: incKw, kwh: incKw != null ? (bess.size.kwh != null ? bess.size.kwh : incKw * 4) : null }); } catch (e) { incentives = null; }
+  if (incentives && incentives.verdict === 'eligible') S.push(incentives.brief);
+  if (incentives && incentives.verdict !== 'eligible') C.push(incentives.brief);
+
   var infra = [
     { key: 'power', title: 'Power', points: [
       utilName ? 'The site is in ' + utilName + '\'s service territory' + (u && u.basis === 'territory' ? ' (by the territory map)' : '') + '.' : 'The serving utility was not read.',
@@ -715,13 +725,13 @@ function compose(inp) {
   var regional = {
     market: [marketLine].concat(B ? [] : fiber && fiber.carrierHotel ? ['Nearest carrier hotel: ' + fiber.carrierHotel + (fiber.carrierHotelMi != null ? ', ' + fiber.carrierHotelMi + ' mi' : '') + '.'] : ['No carrier hotel was named near the site in this study.']),
     advantages: S.slice(0, 6),
-    challenges: zoneRisk.concat(zoning ? [zoning.bess.disclaimer] : ['The zoning and legislation tracker was not read.']).concat(['Public sentiment, workforce and incentives are not read in this study.']) };
+    challenges: zoneRisk.concat(zoning ? [zoning.bess.disclaimer] : ['The zoning and legislation tracker was not read.']).concat([incentives ? 'Public sentiment and workforce are not read in this study.' : 'Public sentiment, workforce and incentives are not read in this study.']) };
 
   return { v: VERSION, level: level, scope: B ? 'bess' : 'all', title: B ? BESS.title : TITLES[level], subtitle: B ? BESS.subtitle : 'Battery storage and compute evaluation', next: B ? BESS.next : NEXT[level], gapsTitle: B ? BESS.gapsTitle : '', at: now,
     qualification: qual,
     site: { address: str(card.address, 300), city: where.city, county: where.county, state: where.state, zip: str(card.zip, 12), lat: lat, lon: lon, type: str(card.type, 60) },
-    maps: mapsOf(lat, lon, inp.ring, inp.atlas, p), program: PROGRAM, decisions: B ? [bess] : [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional,
-    gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
+    maps: mapsOf(lat, lon, inp.ring, inp.atlas, p), program: PROGRAM, decisions: B ? [bess] : [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional, incentives: incentives || undefined,
+    gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', incentives: incentives, vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
     facts: { utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, genKw: power.genKw, batteryKw: power.batteryKw, sizedOn: power.sizedOn, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
     sections: sections, notRead: notRead, floors: FLOOR,
     /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own

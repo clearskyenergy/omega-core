@@ -12,7 +12,7 @@ person merges; you never do.
 
 ## What you keep true
 
-All of it lives in TWO files; never make a second copy of any figure:
+All of it lives in THREE files; never make a second copy of any figure:
 
 1. `api/_lib/value-stack.js`
    - `V.INCENTIVE_BOOK` — the one-time, utility- and market-specific
@@ -29,6 +29,14 @@ All of it lives in TWO files; never make a second copy of any figure:
      with its planning or published rate, `ref`, and `bank` facts
      (paidBy / vehicle / tenor).
    - `RATE_BOOK` — the regional planning tariffs (screening figures).
+3. `api/_lib/state-storage.js`
+   - New Jersey's storage programmes (the Garden State Energy Storage
+     Program and the state's other battery incentives): the rate, who
+     qualifies, where each stands, its document and the date it was read.
+     `vpp-sim.js` builds its New Jersey row from this record. Watch the
+     utility filings due 12 February 2027 (is Block 1 open yet?) and bill
+     A1072. `docs/STATE-STORAGE-INCENTIVES.md`; run
+     `node scripts/tests/tstatestorage.js` too.
 
 ## The method
 

@@ -206,6 +206,12 @@ is not known). In New Jersey:
 Any other state keeps the general words. None of this is legal advice, and no
 check can pass on it.
 
+**What the state pays the battery** (the Garden State Energy Storage Program)
+is judged by `api/_lib/state-storage.js` and carried on the qualification, in
+its references and in the board's notes; the board's VPP column reads
+Evaluating where the battery could be in it and No where it cannot
+(`docs/STATE-STORAGE-INCENTIVES.md`).
+
 ## OpenStreetMap
 
 Tommy, 2026-12-27, of https://www.openstreetmap.org/copyright: "Add this data

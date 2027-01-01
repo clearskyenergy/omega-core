@@ -327,6 +327,15 @@ function slides(st, opts) {
     'At notice to proceed: build, or sell the permitted, approved site.',
     'Each off-ramp sits at the end of a tranche (see Next Steps), so no tranche is spent before the answer that justifies it.']), 10);
 
+  /* 16b. what the state pays a battery (state-storage.js's own words; New Jersey, 2027-01-01). Only where the state has a record. The published
+     rate and what decides it, never a figure for the site: this deck states no revenue. */
+  if (st.incentives) {
+    s = light(ctx, st.incentives.title, 'Read ' + st.incentives.readWords + '. Programmes change: confirm each before it is relied on');
+    labelTable(s, 0.36, 1.16, 12.61, 3.1, [{ label: 'This battery', tint: C.gtint, paras: [{ text: st.incentives.brief, b: true }] }].concat(st.incentives.programs.map(function (x) {
+      return { label: x.name, paras: [{ text: x.status + '. ' + x.pays + '.', b: true }].concat(x.id === st.incentives.programs[0].id ? st.incentives.conditions.slice(0, 2).map(function (c) { return { text: c }; }) : [{ text: x.words }]).concat([{ text: 'Source: ' + x.ref, color: C.mute }]) };
+    })).concat(st.incentives.next.length ? [{ label: 'What to do next', paras: bullets(st.incentives.next) }] : []), { size: 9.5, maxH: 5.8, minRow: 0.4 });
+  }
+
   /* ── POWER STORY ── */
   dark(ctx, [{ text: 'Power Story', size: 30 }, { text: 'What the grid shows, what is possible, and the load ramp for the utility', size: 13, b: false, color: 'C9CCD1' }]);
 
