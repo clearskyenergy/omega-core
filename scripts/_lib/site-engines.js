@@ -86,6 +86,28 @@ function make(opts) {
         });
       });
     },
+    /* THE LOTS NAMED ON AN INTAKE SHEET (2027-01-01, the Utilities desk). An address lands in the street and the
+       nearest lot can be the neighbour's, so a lot is found by its own number. This returns every lot the same
+       public layers draw within `ft` of the point, as { id, source, rings [[ [lon, lat] ]] }; the caller matches the
+       numbers. `cut` says a layer sent only part of its answer, so a number that is not here is not proof of anything. */
+    lotsAround: function (lat, lng, ft) {
+      var P = api('parcel')._helpers, dLat = ft / 364000, dLng = dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180)), ask = opts.lotJson || H.liveFetchJson;
+      return Promise.all(P.countiesAt(lat, lng).map(function (key) {
+        var src = P.PARCELS[key], url = src.url + '/query?' + ['where=1%3D1', 'geometry=' + [lng - dLng, lat - dLat, lng + dLng, lat + dLat].join(','), 'geometryType=esriGeometryEnvelope', 'inSR=4326',
+          'spatialRel=esriSpatialRelIntersects', 'outFields=' + encodeURIComponent(src.idField), 'returnGeometry=true', 'outSR=4326', 'f=json'].join('&');
+        return Promise.resolve(ask(url, { timeoutMs: 15000 })).then(function (j) {
+          if (!j || j.error || !Array.isArray(j.features)) return { source: key, failed: true, lots: [] };
+          return { source: key, cut: j.exceededTransferLimit === true, lots: j.features.map(function (f) { return { id: String((f.attributes || {})[src.idField] || ''), source: key, rings: f.geometry && f.geometry.rings || [] }; }).filter(function (l) { return l.id && l.rings.length; }) };
+        }, function () { return { source: key, failed: true, lots: [] }; });
+      })).then(function (all) {
+        return { lots: [].concat.apply([], all.map(function (a) { return a.lots; })), cut: all.some(function (a) { return a.cut; }), failed: all.filter(function (a) { return a.failed; }).map(function (a) { return a.source; }) };
+      });
+    },
+    /* the clear ground inside one outline ([lat, lng]), by the same measure as `space` */
+    clearOn: function (ring) {
+      var SP = api('_lib/portfolio/assess-space');
+      return api('_lib/portfolio/structures').around(ring, 1, opts.fetch).then(null, function (e) { return { ok: false, reason: String(e && e.message || e).slice(0, 120) }; }).then(function (b) { return SP.measure(ring, b, {}); });
+    },
     /* the utilities' maps for a view, on the side a battery is sized on: what the study reads across the whole lot */
     lotMap: function (view, ms) {
       var L = api('hosting-layer')._helpers;

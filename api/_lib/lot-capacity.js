@@ -74,4 +74,4 @@ function words(lot, judgedKw) {
   if (lot.truncated) out.push('More is published here than its map returned.');
   return { words: out.join(' '), ask: ask };
 }
-module.exports = { NEAR_FT: NEAR_FT, viewOf: viewOf, read: read, words: words };
+module.exports = { NEAR_FT: NEAR_FT, viewOf: viewOf, shapeOf: shapeOf, read: read, words: words };

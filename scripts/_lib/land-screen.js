@@ -182,7 +182,8 @@ function screen(rows, termsIn) {
 
 /* A small CSV reader and writer: quoted cells, doubled quotes, CRLF. */
 /* the cells as they stand, a row an array; parseCsv reads the first row as the headings */
-function csvRows(text) {
+/* keepBlank: a caller that reports the sheet's own row numbers needs the empty rows counted */
+function csvRows(text, keepBlank) {
   var rows = [], row = [], cell = '', q = false, i, c;
   text = String(text || '').replace(/^\uFEFF/, '');
   for (i = 0; i < text.length; i++) {
@@ -190,7 +191,7 @@ function csvRows(text) {
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
     else if (c === '"') q = true;
     else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some(function (x) { return x !== ''; })) rows.push(row); row = []; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (keepBlank || row.some(function (x) { return x !== ''; })) rows.push(row); row = []; }
     else cell += c;
   }
   row.push(cell); if (row.some(function (x) { return x !== ''; })) rows.push(row);

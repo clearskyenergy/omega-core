@@ -9816,6 +9816,15 @@ const OFFICE_DESKS=[
   {key:'devco', name:'Dev Co', who:'Rhea', last:'Donovan', mail:'', lead:'Site feasibility · no mailbox', sched:'weekdays 10:20', days:[1,2,3,4,5], perDay:1, grace:30, cell:[2,2], seat:'cso',
    role:'Takes an address and runs Site Finder’s feasibility study on it: the grid screen, the serving utility and what its map publishes, the parcel and its clear ground, fiber, water and flood. Brings back the go / no-go for a battery, compute or both, the conditions, and the deck.',
    may:'Runs studies and files each deck on its own. It never re-judges the study and never tells an owner, a utility or a customer a result: the recommendation goes to Thomas, and each condition is handed to the desk that closes it.', sends:true, tools:'OMEGA Site Finder · Gmail · Google Drive'},
+  /* Thomas, 2027-01-01: "create a utilities desk in jarvis command center for
+     the system and the team that runs these details and is always looking for
+     hosting end export data on the sites our customers have in their
+     spreadsheet". The job note is jarvis/agents/office/utilities.md; the read is
+     scripts/utility-scrub.js, never re-judged here. Its daily run is a cloud
+     one, 4:00 AM Eastern, so it works with the Mac asleep. */
+  {key:'utilities', name:'Utilities', who:'Reese', last:'Calder', mail:'', lead:'Hosting and export data · no mailbox', sched:'daily 3:00 AM', days:[0,1,2,3,4,5,6], perDay:1, grace:30, cell:[3,2], seat:'cso',
+   role:'Reads every battery intake sheet each morning and finds what the utilities publish for the sites outside ComEd that have no size: who serves the meter, the substation and the line, power in, power out, what is queued ahead, and the lot it is read at. Keeps one sheet of it, says what is still missing and who closes it.',
+   may:'Reads public records and every intake sheet on its own, and writes one sheet, its own. Cole types the intake tracker from it. It never confirms a size or a status, and never contacts a utility or an owner: each question for one is drafted for you to approve.', tools:'OMEGA utility scrub · Google Sheets · Google Drive'},
   {key:'marketing', name:'Marketing', who:'Mila', last:'Sorensen', mail:'marketing@clearsky-usa.com', sched:'weekdays 10:05', days:[1,2,3,4,5], perDay:1, grace:30, cell:[1,1], seat:'cgo',
    role:'The press desk and the campaigns: pitches the Omega-Core story to the trade press on the beat, builds one campaign at a time for Thomas to approve, and one update to accounts when something ships. The LinkedIn post is its own routine, 7:57.',
    may:'Pitches outlets, never a price; an expense, an interview, a quote or an exclusive waits for Thomas’s APPROVE by email.', sends:true, tools:'Gmail · Typefully'},
@@ -9853,7 +9862,7 @@ const OFFICE_DESKS=[
    float clear above its own colleague: OFFICE_POD and OFFICE_TAG change
    together or the tags meet (scripts/render-mission-sales.js measures them). */
 const OFFICE_POD={w:5,d:4,ax:5,ay:5,left:1,back:1,right:1,front:3};
-const OFFICE_COLS=4, OFFICE_ROWS=4;   /* a fourth row since 2026-12-29: the CSO's lane took a third desk, and the front row is Money (Billing, Underwriting) beside your own office (Ada, and your pod) */
+const OFFICE_COLS=4, OFFICE_ROWS=4;   /* a fourth row since 2026-12-29: the CSO's lane took a third desk (a fourth, Utilities, on 2027-01-01), and the front row is Money (Billing, Underwriting) beside your own office (Ada, and your pod) */
 const OFFICE_WIDTH=OFFICE_POD.left+OFFICE_COLS*OFFICE_POD.w+(OFFICE_COLS-1)*OFFICE_POD.ax+OFFICE_POD.right;   /* 37 tiles */
 const OFFICE_DEPTH=OFFICE_POD.back+OFFICE_ROWS*OFFICE_POD.d+(OFFICE_ROWS-1)*OFFICE_POD.ay+OFFICE_POD.front;   /* 35 tiles */
 const OFFICE_TAG={w:184,h:46,lift:38};
@@ -10079,7 +10088,7 @@ function renderOfficeFloor(st){
     /* Stylized seated colleagues are always visible; only status lamps encode runs. */
     const dx=R.x+R.w/2-1.7, dy=R.y+1.8, ch=officeIso(dx+0.6,dy-0.1,0);
     const who=document.createElementNS(NS,'g');who.setAttribute('class','who seatedColleague');who.setAttribute('transform','translate('+ch[0]+','+ch[1]+')');
-    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70',offtake:'#c98f6e',projectdev:'#e2b796',land:'#d3a37f',devco:'#a8765a',underwriting:'#c08a68'}[d.key]||'#d9a580';
+    const skin={sales:'#e6b69c',marketing:'#bf8568',software:'#d9a580',support:'#895b43',billing:'#d8ae8d',admin:'#e7c3a7',legal:'#b88c70',offtake:'#c98f6e',projectdev:'#e2b796',land:'#d3a37f',devco:'#a8765a',underwriting:'#c08a68',utilities:'#9c6b4e'}[d.key]||'#d9a580';
     const longHair=['admin','marketing','offtake','devco','underwriting'].indexOf(d.key)>=0;
     officeShape(who,'ellipse',{cx:0,cy:4,rx:22,ry:9,fill:'#06121d',opacity:.45});
     officeShape(who,'path',{d:'M0 -5 L0 8 M-13 12 L0 8 L14 13 M0 8 L4 17',class:'chairFrame'});

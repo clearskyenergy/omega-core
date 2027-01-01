@@ -13,7 +13,7 @@ How a battery site that the team adds to the intake tracker becomes a complete, 
 - Sites that share one line share its capacity once.
 - A line near the lot (within about 640 ft of it) that takes at least one more cabinet (62.5 kW) is a BIGGER OPTION. It is said first, with its distance. It never sizes the site by itself.
 - Any other size is a person's decision, recorded as `{ line, by, date, note }`. No script and no desk makes one, and none cuts a size to a guess of the building's load.
-- A line that was not read is never a pass. Another utility's site is named and left out: its map is read by hand.
+- A line that was not read is never a pass. Another utility's site is named and left out of this check: the Utilities desk reads it (*Sites outside ComEd*, below).
 
 ## The steps
 
@@ -43,6 +43,25 @@ node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --meter FTM
 The first ends with code 2 when any site is stopped. `feasibility-run.js` runs the same check itself for Illinois sites and writes nothing when the stated size is stopped. The study is then judged on the line the check chose, even where the study's own point on the lot shows another line, and its next step names that line. The decisions file is the company's and never goes in this repository.
 
 Site Finder says the same thing on the card: when the circuit it names does not reach the lot, it says how far away it is and what the lot's own line takes (`omega-lot-gap.js`, the one distance measure).
+
+## Sites outside ComEd
+
+Every morning the Utilities desk reads every intake site outside ComEd that has no size:
+
+```
+node scripts/utility-scrub.js --sheet intake.csv --previous utility-data.csv --out <folder>
+```
+
+The rule is `scripts/_lib/utility-scrub.js` (pure, `scripts/tests/tutilityscrub.js`); the run reads through `scripts/_lib/site-engines.js`, the same engines as everything else.
+
+- **The lot is the sheet's own parcel numbers**, found in the public parcel layer around the address. The nearest lot is never used. A parcel that does not touch the rest is named and left out.
+- **The figure is the largest the serving utility publishes at that lot**, load and generation each on its own, 150 ft either side of a wire. A bigger one near it is a BIGGER OPTION, never the size. Two sites on one line share it once.
+- **A size is PROPOSED only when** the utility is settled, the lot is confirmed and the figure is a line's or a service point's. A map square is a ceiling. A point whose lot another company's map also covers, where the named one publishes nothing within 500 ft, has no settled utility: one electric bill decides it. Front of the meter takes the lower of power in and what is left of power out.
+- **Nothing is filled in.** Not published is blank, never 0. A map that did not answer, or that its utility has closed (`access` on the registry entry), is said to be so, and yesterday's figure stands, marked with its date.
+- **Every site says what is missing and who closes it**, and each utility gets one question for all its sites.
+- It writes files only: the desk's table, `writes.json` (the fewest ranges that bring the desk's sheet up to date), the report and `fills.json`. It types in no intake sheet and contacts nobody.
+
+The desk's Location column says where the property is, ahead of any address lookup, while the address is unchanged. An address no geocoder resolves can also be placed from a map link on the intake row.
 
 ## What it does not do
 
