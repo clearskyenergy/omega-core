@@ -2795,6 +2795,12 @@ not open yet and every surface says so. The price, the studies, the deck (rate
 only, no site revenue), the gates and `vpp-sim.js` read it; no second copy of a
 figure. `docs/STATE-STORAGE-INCENTIVES.md`, `scripts/tests/tstatestorage.js`.
 
+**The flood map is read over the whole lot** (2027-01-01, a study said "outside the
+floodplain" off a dry address pin, and most of that lot, the battery's first spot with
+it, was in zone AE): `site-water.js lotFlood` asks FEMA with the lot's outline and a
+study says both, the zone at the address and whether any part of the lot floods; a lot
+not read says so. Which zones touch it, never a share. `tfeasibility.js`.
+
 **The size comes first** (2026-12-30, Tommy, of a site sized on its own
 small line with one five times bigger a short way off its lot: "make sure these mistakes never happen
 again"). `scripts/site-size-check.js` on `scripts/_lib/size-check.js` (pure)

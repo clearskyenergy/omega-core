@@ -83,6 +83,36 @@ function floodOf(j) {
   return { status: 'read', zone: zone, subtype: sub, sfha: sfha, words: words, panel: str(pick(a, ['DFIRM_ID']), 12) };
 }
 
+/* FEMA over the WHOLE LOT (2027-01-01: a study said "outside the floodplain" off the address pin, and most of the lot was
+   in zone AE, the battery's first spot included). ring is [[lat,lng],…], as api/parcel.js gives it. Which zones touch the
+   lot, never how much of it: a figure needs the shapes, and FEMA can take minutes to send them. Not read is said. */
+function lotFloodOf(j) {
+  var rows = feats(j).map(function (f) { return f.attributes || {}; }), hit = [], other = false;
+  if (!rows.length) return { status: 'unmapped' };
+  rows.forEach(function (a) {
+    var zone = str(pick(a, ['FLD_ZONE']), 20), sub = str(pick(a, ['ZONE_SUBTY']), 80);
+    if (str(pick(a, ['SFHA_TF'])) === 'T') { zone += /FLOODWAY/i.test(sub) ? ' floodway' : ''; if (zone && hit.indexOf(zone) < 0) hit.push(zone); } else other = true;
+  });
+  return { status: 'read', sfha: hit.length > 0, zones: hit.sort(), whole: hit.length > 0 && !other };
+}
+/* An outline of hundreds of corners makes an address no service takes. The corner that changes the shape least goes first;
+   every nth corner would not do (51 Pennwood Place, 611 corners: that cut off the edge that is in zone AE). */
+function thin(pts, most) {
+  pts = pts.slice();
+  function area(i) { var n = pts.length, a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n]; return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])); }
+  while (pts.length > most) { var k = 0, m = Infinity, i, v; for (i = 0; i < pts.length; i++) { v = area(i); if (v < m) { m = v; k = i; } } pts.splice(k, 1); }
+  return pts;
+}
+function lotFlood(ring, deps) {
+  var pts = thin((ring || []).map(function (p) { return [Number(p[1].toFixed(6)), Number(p[0].toFixed(6))]; }), 120);
+  if (pts.length < 3) return Promise.resolve({ status: 'failed' });
+  pts.push(pts[0]);
+  var url = FEMA + '/query?f=json&geometryType=esriGeometryPolygon&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&outFields=FLD_ZONE,ZONE_SUBTY,SFHA_TF&geometry=' + encodeURIComponent(JSON.stringify({ rings: [pts], spatialReference: { wkid: 4326 } }));
+  var waits = deps.waits || WAITS;
+  function go(i) { return Promise.resolve().then(function () { return deps.fetchJson(url, { timeoutMs: waits[i] }); }).then(lotFloodOf).then(null, function () { return i + 1 < waits.length ? go(i + 1) : { status: 'failed' }; }); }
+  return go(0);
+}
+
 /* metres from a point to a segment, on a flat patch around the point */
 function segM(lat, lng, a, b) {
   var k = 111320, kx = k * Math.cos(lat * Math.PI / 180);
@@ -145,4 +175,4 @@ function read(lat, lng, deps) {
   });
 }
 
-module.exports = { VERSION: VERSION, SURFACE_M: SURFACE_M, SOURCES: SOURCES, systemOf: systemOf, floodOf: floodOf, surfaceOf: surfaceOf, read: read, title: title };
+module.exports = { VERSION: VERSION, SURFACE_M: SURFACE_M, SOURCES: SOURCES, systemOf: systemOf, floodOf: floodOf, lotFloodOf: lotFloodOf, lotFlood: lotFlood, thin: thin, surfaceOf: surfaceOf, read: read, title: title };

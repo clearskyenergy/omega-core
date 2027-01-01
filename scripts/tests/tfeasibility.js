@@ -169,6 +169,23 @@ ok('the judge is on its fourth version', F.VERSION === 4, F.VERSION);
 /* 4. conditions that matter are named */
 var fl = F.compose({ card: CARD, screen: SCREEN, water: Object.assign({}, WATER, { flood: { status: 'read', zone: 'AE', sfha: true, words: 'inside' } }), parcel: PARCEL });
 ok('a flood hazard zone is a condition on both', fl.decisions.slice(0, 2).every(function (d) { return /flood zone AE/.test(d.conditions.join(' ')); }));
+/* THE WHOLE LOT, not the pin (2027-01-01: BESS-040's pin is in zone X and 61% of its lot, the battery's first spot with it, is in zone AE) */
+var lotAE = { status: 'read', sfha: true, zones: ['AE', 'AE floodway'], whole: false }, fAt = function (lot, scope) { return F.compose({ scope: scope || '', card: CARD, screen: SCREEN, water: WATER, parcel: PARCEL, lotFlood: lot }); };
+['', 'bess'].forEach(function (sc) {
+  var hit = fAt(lotAE, sc), t = JSON.stringify(hit);
+  ok('a dry pin on a lot that floods is a condition, and is never called outside the floodplain ' + sc, /Part of the lot is in FEMA's special flood hazard area \(zone AE, AE floodway\)/.test(hit.decisions[0].conditions.join(' ')) && !/"[^"]*[Oo]utside FEMA's special flood hazard area \(zone X\)/.test(t), t.match(/[^"]*[Oo]utside[^"]*/g));
+  ok('a lot read whole and dry says the whole lot ' + sc, /No part of the lot is in FEMA's special flood hazard area/.test(JSON.stringify(fAt({ status: 'read', sfha: false, zones: [], whole: false }, sc))));
+  ok('a lot not read says the pin alone was ' + sc, /address point only, not across the lot/.test(JSON.stringify(fAt({ status: 'failed' }, sc))) && !/No part of the lot is in FEMA/.test(JSON.stringify(fAt(null, sc))));
+});
+(function () {
+  var W = require(require('path').join(__dirname, '..', '..', 'api', '_lib', 'site-water')), ft = function (z, s, t) { return { attributes: { FLD_ZONE: z, ZONE_SUBTY: s, SFHA_TF: t } }; };
+  var x = W.lotFloodOf({ features: [ft('X', 'AREA OF MINIMAL FLOOD HAZARD', 'F'), ft('AE', null, 'T'), ft('AE', 'FLOODWAY', 'T')] });
+  ok('the lot\'s zones are named, the floodway apart', x.sfha && x.zones.join() === 'AE,AE floodway' && x.whole === false);
+  ok('an empty map is unmapped, never dry', W.lotFloodOf({ features: [] }).status === 'unmapped');
+  var ring = [], i; for (i = 0; i < 300; i++) ring.push([i / 300, 0]); ring.push([1, 0], [1, 1], [0.5, 1.4], [0, 1]);
+  var t = W.thin(ring, 12);
+  ok('a long outline keeps its corners', t.length === 12 && [[1, 0], [1, 1], [0.5, 1.4], [0, 1]].every(function (c) { return t.some(function (p) { return p[0] === c[0] && p[1] === c[1]; }); }));
+})();
 var nf = F.compose({ card: CARD, screen: Object.assign({}, SCREEN, { fiber: Object.assign({}, SCREEN.fiber, { verdict: 'unlikely' }) }), water: WATER, parcel: PARCEL });
 ok('unlikely fiber is said as the hard gate for compute', /UNLIKELY/.test(dec(nf, 'compute').conditions.join(' ')) && !/UNLIKELY/.test(dec(nf, 'bess').conditions.join(' ')));
 var np = F.compose({ card: CARD, screen: SCREEN, water: WATER, parcel: { ok: false, reason: 'no parcel layer here' } });
@@ -282,6 +299,7 @@ ok('a Feasibility 1 never calls itself a Feasibility 0', !/in a Feasibility 0/.t
     hosting: function () { return Promise.resolve({ status: 200, body: { coverage: 'read', utility: { display: 'AEP Ohio', key: 'aep' }, best: { loadKw: 900, storageKw: 1200, id: 'F12' } } }); },
     parcel: function () { return Promise.reject(new Error('county layer down')); },
     network: function () { return Promise.resolve({ status: 200, body: { fcc: { status: 'ok', providers: [{ name: 'Carrier A', down: 1000, up: 1000 }] }, fiber: { verdict: 'likely' } } }); },
+    lotFlood: function () { return Promise.resolve({ status: 'read', sfha: false, zones: [], whole: false }); },
     water: function () { return Promise.resolve({ whole: true, system: WATER.system, flood: WATER.flood, surface: WATER.surface, sources: { system: 'EPA', flood: 'FEMA', surface: 'USGS' } }); },
     gas: function () { seen.gas = (seen.gas || 0) + 1; return Promise.resolve({ status: 'read', source: 'a stand-in record', radiusKm: 25, pipelines: [{ gas: true, distanceKm: 3.218, operator: 'Stand-in Gas' }] }); },
     /* what stands on and around the lot (site-vicinity.js): a stand-in, so this test never reaches a network */

@@ -89,4 +89,7 @@ The desk's Location column says where the property is, ahead of any address look
 - It does not know the building's load. Behind the meter, a line with no export pays only on that load, so the bills decide the return.
 - ComEd publishes each circuit as a strip about 150 ft either side of the wire. The distance is worked out from that strip and is approximate.
 - It does not measure the room on the lot, setbacks or a flood zone. A person or the drawing does, and the count is recorded.
+- The flood zone is read over the WHOLE LOT. Since 2027-01-01 a Site Finder study does this itself (`api/_lib/site-water.js lotFlood`): the
+  zone under the address pin says nothing about the ground a battery stands on. A study made before that date says "outside the floodplain"
+  off the pin alone, so read the map again for those.
 - It reads Cook County parcel numbers. Elsewhere it finds the lot from the address or coordinates.

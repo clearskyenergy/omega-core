@@ -548,7 +548,7 @@ function ckDocs(c) {
 function ckEnvironmental(c) {
   var v = c.vic || {}, w = v.wetlands, r = v.records, s = v.soils, f = c.flood || {}, hits = [], clear = [], gaps = [], st, label;
   if (ok(w)) { if (w.status === 'read' && w.on && w.on.length) hits.push(plural(w.on.length, 'mapped wetland') + ' on the lot' + (w.cover && w.cover.words ? ', ' + w.cover.words : '') + ' (' + w.on.slice(0, 2).map(function (x) { return x.type + (x.acres != null ? ', ' + x.acres + ' ac' + (w.cover && w.cover.words ? ' in all' : '') : ''); }).join('; ') + ')'); else if (w.status === 'read' && w.near && w.near.length) hits.push('a mapped wetland ' + w.near[0].ft + ' ft from the lot (' + w.near[0].type + ')'); else clear.push('no wetland mapped on or within ' + w.withinFt + ' ft'); } else gaps.push('wetlands');
-  if (f.read) { if (f.hazard) hits.push('FEMA flood zone ' + f.zone + ', a special flood hazard area'); else clear.push('outside FEMA\'s special flood hazard area (zone ' + f.zone + ')'); } else gaps.push('the flood zone');
+  if (f.read) { if (f.hazard) hits.push('FEMA flood zone ' + f.zone + ', a special flood hazard area'); else if (f.lotHazard) hits.push('FEMA flood zone ' + f.lotZones + ' on part of the lot'); else clear.push('outside FEMA\'s special flood hazard area (zone ' + f.zone + (f.lotHazard === false ? ', the whole lot)' : ', at the address point)')); } else gaps.push('the flood zone');
   /* a mapped river, stream or canal on or beside the lot is a trigger of its own (a water the Army Corps and the state
      may regulate, and a buffer the layout keeps off); a drain or a ditch is said and never called one. No map, no word. */
   var ar = v.around && v.around.status === 'read' ? v.around : null, ww = ar && ar.water || [], ditch = '';
@@ -614,6 +614,7 @@ function zpdOf(c) {
   if (j.state === 'IL') out.push('Noise: 41 dB in the 1,000 Hz band at night at a residential lot line (35 Ill. Adm. Code 901), measured or modelled for the inverters and the cooling.');
   if (j.read && rulesOf(j.state)) { out.push('State land use law: ' + rulesOf(j.state).use.words + ' (' + rulesOf(j.state).use.cite + ').'); rulesOf(j.state).zpd.forEach(function (x) { out.push(x); }); }
   if (c.flood && c.flood.read && c.flood.hazard) out.push('Floodplain: the point is in FEMA zone ' + c.flood.zone + '; a floodplain development permit and an elevated pad.');
+  else if (c.flood && c.flood.lotHazard) out.push('Floodplain: FEMA zone ' + c.flood.lotZones + ' is on part of the lot; keep the pad, the trench and the gear out of it, or a floodplain development permit.');
   var w = c.vic && c.vic.wetlands; if (w && w.status === 'read' && ((w.on && w.on.length) || (w.near && w.near.length))) out.push('Wetlands: mapped on or beside the lot; a delineation, then the Army Corps and the state on what is regulated.');
   out.push('Delivery: enclosures of about ' + fmt(CODE.containerLb[0]) + ' to ' + fmt(CODE.containerLb[1]) + ' lb against a ' + fmt(CODE.laneLb) + ' lb fire lane; the haul route and the crane pad.');
   return out;
