@@ -1,0 +1,77 @@
+/* © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
+
+   lot-capacity.js — WHAT A UTILITY PUBLISHES ACROSS THE WHOLE LOT, NOT AT ONE PIN
+   (2027-01-01, "make sure that the sitefinder tool works as good in the state of
+   new jersey as it does for ComEd … for feasibility etc").
+
+   ComEd's sites are checked against every line at the county's lot lines
+   (scripts/site-size-check.js). Elsewhere a study read the ONE figure nearest the
+   pin. In New Jersey that matters more, not less: PSE&G and JCP&L publish points,
+   not circuits, and at a 9.8 acre lot in Edison the point nearest the pin shows
+   0 kW of load capacity with 1,030 kW published across the street.
+
+   read()  rows are the utility's own, as the map layer reads them
+           (hosting-layer.js, `side: 'load'`, the figure a battery is sized on);
+           the ring is the lot's. Which are on the lot, and the best one near it.
+   words() the sentences a study prints. It never changes what the study is judged
+           on, never adds two figures together and never says which line serves the
+           lot: that is the utility's answer.
+
+   Distances are omega-lot-gap.js's, straight lines in feet. Pure. */
+'use strict';
+var GAP = require('../../omega-lot-gap');
+var NEAR_FT = 500;            /* how far past the lot line the utility's map is read */
+var MAX_ROWS = 1500;
+
+function n(v) { return Math.round(v).toLocaleString('en-US'); }
+function feet(v) { return v < 10 ? 'under 10 ft' : 'about ' + n(Math.round(v / 10) * 10) + ' ft'; }
+/* the lot's box, widened by NEAR_FT, as the layer door takes a view */
+function viewOf(ring) {
+  var la = ring.map(function (p) { return p[0]; }), ln = ring.map(function (p) { return p[1]; }), s = Math.min.apply(null, la), t = Math.max.apply(null, la);
+  var dy = NEAR_FT / 364000, dx = dy / Math.max(0.2, Math.cos((s + t) / 2 * Math.PI / 180));
+  return { s: s - dy, w: Math.min.apply(null, ln) - dx, n: t + dy, e: Math.max.apply(null, ln) + dx, z: 16 };
+}
+/* a drawn row as the rings gapFt measures: a line is its segments, so it never encloses anything */
+function shapeOf(r) {
+  if (r.t === 'p') return [[[r.c[1], r.c[0]], [r.c[1], r.c[0]]]];
+  var out = [];
+  (r.c || []).forEach(function (part) {
+    var p = part.map(function (x) { return [x[1], x[0]]; });
+    if (r.t === 'g') { if (p.length > 2) out.push(p); return; }
+    for (var i = 1; i < p.length; i++) out.push([p[i - 1], p[i]]);
+  });
+  return out;
+}
+function read(rows, ring, o) {
+  if (!Array.isArray(rows) || !Array.isArray(ring) || ring.length < 3) return null;
+  var lot = [ring.map(function (p) { return [p[1], p[0]]; })], on = [], off = [], kind = '';
+  lot[0].push(lot[0][0]);
+  rows.slice(0, MAX_ROWS).forEach(function (r) {
+    var kw = r && r.kw != null && isFinite(Number(r.kw)) ? Number(r.kw) : null, s = r ? shapeOf(r) : [], ft;
+    if (kw == null || !s.length) return;
+    ft = GAP.gapFt(lot, s);
+    if (ft > NEAR_FT) return;
+    kind = kind || r.t;
+    (ft === 0 ? on : off).push({ kw: kw, id: String(r.id || '').slice(0, 60), ft: ft });
+  });
+  function best(list) { return list.slice().sort(function (a, b) { return b.kw - a.kw || a.ft - b.ft; })[0] || null; }
+  var top = best(on), near = best(off), kws = on.map(function (x) { return x.kw; });
+  return { utility: String(o && o.utility || ''), what: kind === 'l' ? 'line section' : kind === 'g' ? 'grid cell' : 'service point', withinFt: NEAR_FT, truncated: !!(o && o.truncated) || rows.length > MAX_ROWS,
+    on: { count: on.length, minKw: on.length ? Math.min.apply(null, kws) : null, maxKw: top ? top.kw : null, id: top ? top.id : '' },
+    near: near && (!top || near.kw > top.kw) ? { kw: near.kw, id: near.id, ft: Math.round(near.ft) } : null };
+}
+/* { words, ask } for the figure the study is judged on; null where the lot's own map was not read */
+function words(lot, judgedKw) {
+  if (!lot || !lot.on) return null;
+  var who = lot.utility || 'the utility', out = [], ask = '', c = lot.on, top = c.maxKw, name = function (x) { return x.id ? x.id + ', ' : ''; };
+  if (c.count) out.push('On the lot itself ' + who + ' publishes ' + n(c.count) + ' ' + lot.what + (c.count === 1 ? '' : 's') + ', ' + (c.minKw === top ? n(top) + ' kW of load capacity' + (c.count === 1 ? '' : ' each') : 'from ' + n(c.minKw) + ' to ' + n(top) + ' kW of load capacity') + '.');
+  else out.push('None of ' + who + '\'s published ' + lot.what + 's is on the lot itself.');
+  if (judgedKw != null && c.count && top > judgedKw) ask = 'Another ' + lot.what + ' on the lot shows more than this study is judged on: ' + name(c) + n(top) + ' kW against ' + n(judgedKw) + ' kW. Ask ' + who + ' which one would serve the battery.';
+  if (lot.near && (judgedKw == null || lot.near.kw > judgedKw)) {
+    out.push('Within ' + n(lot.withinFt) + ' ft of the lot line the most it publishes is ' + n(lot.near.kw) + ' kW' + (lot.near.id ? ' (' + lot.near.id + ')' : '') + ', ' + feet(lot.near.ft) + ' away in a straight line.');
+    if (!ask) ask = 'The most load capacity near the lot is ' + n(lot.near.kw) + ' kW, ' + feet(lot.near.ft) + ' off it: ask ' + who + ' whether the site can be served from there, and what extending to it costs.';
+  }
+  if (lot.truncated) out.push('More is published here than its map returned.');
+  return { words: out.join(' '), ask: ask };
+}
+module.exports = { NEAR_FT: NEAR_FT, viewOf: viewOf, read: read, words: words };

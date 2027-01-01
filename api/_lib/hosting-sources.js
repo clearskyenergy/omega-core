@@ -1037,7 +1037,7 @@ var ENTRIES = [
     test: [41.0468, -74.0229], bbox: [40.9, -74.8, 41.4, -73.9], kind: 'arcgis', grain: 'line-section', geometry: 'line', radii: [60, 150, 400], resolvedWithinM: 60,
     publishes: { gen: true, load: true, storage: true }, units: 'MW', queue: 'context',
     layers: [L(ORU + 'ORU_NodalHCV_Prod/FeatureServer', [0], ['CIRCUIT', 'SUBSTATION', 'LOCAL_VOLTAGE', 'PV_SECTION', 'QUEUED_DER', 'HC_REFESH_DATE'], readRecoGen, { where: "REGION='RECO'" }),
-             L(ORU + 'ORU_EV_Storage_Prod/FeatureServer', [0], ['CIRCUIT', 'SC_SECTION', 'STORAGE_UPDATEDATE'], readRecoCharge, { for: ['storage'], join: true }),
+             L(ORU + 'ORU_EV_Storage_Prod/FeatureServer', [0], ['CIRCUIT', 'SC_SECTION', 'STORAGE_UPDATEDATE'], readRecoCharge, { for: ['storage'], join: true, charge: true }),
              L(ORU + 'ORU_EV_Storage_Prod/FeatureServer', [1], ['CIRCUIT', 'SD_SECTION'], readRecoDischarge, { for: ['storage'], join: true }),
              L(ORU + 'ORU_EVM_Feeders_Prod/FeatureServer', [0], ['CIRCUIT', 'EV_HEADROOM'], readRecoLoad, { for: ['load'], join: true })],
     viewerUrl: 'https://www.oru.com/en/business-partners/hosting-capacity', viewerLabel: "Orange & Rockland's hosting capacity maps",

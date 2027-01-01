@@ -86,6 +86,11 @@ function make(opts) {
         });
       });
     },
+    /* the utilities' maps for a view, on the side a battery is sized on: what the study reads across the whole lot */
+    lotMap: function (view, ms) {
+      var L = api('hosting-layer')._helpers;
+      return L.run(Object.assign({ side: 'load' }, view), { fetchJson: function (u) { return L.liveFetchJson(u, Math.min(ms || 9000, 8000)); }, now: Date.now, db: function () { return null; } });
+    },
     network: function (body) { return G.invoke(api('network-proximity'), req(body), G.TIMEOUT.network); },
     water: function (lat, lng) { return api('_lib/site-water').read(lat, lng, { fetchJson: H.liveFetchJson }); },
     /* what stands on and around the lot: the study door's own reader (public services, no key) */

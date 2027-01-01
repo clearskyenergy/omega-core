@@ -262,6 +262,23 @@ function siteEcho(s) {
   };
 }
 
+/* WHERE THE SITE IS (2027-01-01, New Jersey: every site priced here was given Illinois's storage rebate and ComEd's VPP
+   rate, so a site in Edison read a payback no programme there pays). The state is the site's own, else the one its
+   address ends in. A site with neither keeps the scenario this endpoint always answered, which its basis names. */
+var VPP_NOTE = {
+  NJ: 'Virtual power plant and storage incentive: none counted. New Jersey\'s distributed storage programme opens with behind-the-meter storage at homes and small businesses; '
+    + 'a front-of-the-meter battery is not eligible for that first block (Board of Public Utilities order of November 12, 2026, read January 1, 2027).'
+};
+function placeOf(s) {
+  s = s && typeof s === 'object' ? s : {};
+  var st = String(s.state == null ? '' : s.state).trim().toUpperCase(), ut = String(s.utility == null ? '' : s.utility).replace(/[^\w&.,' ()-]/g, '').trim().slice(0, 80);
+  if (!US.test(st)) st = require('./_lib/agent-sites').stateFromAddress(String(s.address || s.addr || '').slice(0, 300));
+  if (!US.test(st)) st = '';
+  var m = st && st !== 'IL' ? require('../omega-iso-market').resolve({ state: st, utility: ut }) : null;
+  return { state: st, elsewhere: !!st && st !== 'IL', utility: ut, market: m && m.iso && !m.split ? m.iso : '', vpp: VPP_NOTE[st] || 'Virtual power plant \u2014 no programme rate on file for ' + st + '.' };
+}
+var US = /^(A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])$/;
+
 module.exports = A.handler(function (req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (req.method !== 'POST') throw A.httpError(405, 'POST only');
@@ -426,20 +443,25 @@ function finish(caller, org, b, pricing) {
     : ' Priced from the circuit\'s available ' + Math.round(r.kw).toLocaleString()
       + ' kW at ' + r.hours + ' hours.';
 
-  var stack = V.stack({ kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8,
+  var where = placeOf(b.site);
+  var stack = V.stack(where.elsewhere ? { kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8, demandHiPerKwMonth: 14,
+    demandRef: 'A planning band for a large commercial account, not ' + (where.utility || 'the serving utility') + '\'s tariff.',
+    market: where.market, vppMissing: where.vpp } : { kw: r.kw, hours: r.hours, demandLoPerKwMonth: 8,
     demandHiPerKwMonth: 14, vppPerKwYear: 10,
     vppRef: 'ComEd Rider SDVPP (ICC-approved; tariff sheets effective 16 July '
       + '2026, service begins no later than 1 March 2027): $10 per kW of '
       + 'performance per season, measured 4–6 pm weekdays June–September.' });
   var incentives = V.incentives({ capexUsd: r.total.base, kwh: r.kwh, kw: r.kw, itcRate: 0.30,
-    rebates: V.rebatesFor({ state: 'IL', comed: true }, 'commercial', {}) });
+    rebates: V.rebatesFor(where.elsewhere ? { state: where.state, comed: false } : { state: 'IL', comed: true }, 'commercial', {}) });
   var netCost = Math.max(0, r.total.base - incentives.total);
   return {
     financial: {
       stack: stack, incentives: incentives,
-      utility: V.utilityCost({ kw: r.kw, upgradeUsd: null, upgradeCarried: true, standbyPerKwMonth: null }),
+      utility: V.utilityCost({ kw: r.kw, utility: where.elsewhere ? where.utility || 'The serving utility' : '', upgradeUsd: null, upgradeCarried: true, standbyPerKwMonth: null }),
       netCostUsd: netCost, paybackYears: stack && stack.perYear > 0 ? netCost / stack.perYear : null,
-      basis: 'Existing ComEd/PJM screening scenario; eligibility and rates are not independently verified for this site.'
+      state: where.state || null,
+      basis: where.elsewhere ? 'Screening scenario for ' + where.state + ': the federal credit, the rebates on file for that state and the streams named here. No Illinois or ComEd programme is applied. Eligibility and rates are not independently verified for this site.'
+        : 'Existing ComEd/PJM screening scenario; eligibility and rates are not independently verified for this site.'
     },
     type: COST_IN,
     siteId: siteInfo ? siteInfo.id : null,

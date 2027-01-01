@@ -78,6 +78,27 @@ var STATUTES = {
   IL: { cite: '55 ILCS 5/5-12024', act: 'Public Act 104-0458', effective: '2026-06-01', overKw: 1000, homeFt: 150, lineFt: 50, hearingDays: 60, decisionDays: 30, permitDays: 60,
     label: 'Unincorporated County (5-12024)' }
 };
+/* A STATE'S OWN RULES A SITE MEETS, beyond a county siting statute (2027-01-01, New Jersey: its studies read Illinois's
+   noise limit, Illinois's one-call clock and Illinois's engineer's stamp). Each is the published rule, reported as read
+   on `read`; a state with no entry says it is the authority's answer, never another state's figure. `municipal`: every
+   acre is in a municipality that zones it, townships included, and a county zones nothing. */
+var STATE_RULES = {
+  NJ: { read: '2027-01-01', municipal: true, label: 'Suburban Municipality',
+    zoned: 'In New Jersey a township is a municipality and zones its own land (Municipal Land Use Law, N.J.S.A. 40:55D). The county reviews a site plan only for its own roads and drainage.',
+    use: { acres: 10, cite: 'N.J.S.A. 40:55D-66.11 and 66.16, as amended by P.L.2026, c.84 (effective September 9, 2026)',
+      words: 'State law makes battery storage a permitted use in every industrial or commercial district on 10 or more contiguous acres under one owner, and in every municipality on a rooftop, landfill, brownfield, contaminated site, mining site or closed resource extraction site',
+      rest: 'Anywhere else the municipality\'s ordinance decides, and where it does not permit storage the project needs a use variance. The law settles the use, not the site plan: counsel confirms how it reads on this lot.' },
+    clock: { months: 6, words: 'A use variance with its site plan is decided within 120 days of a complete application, and final site plan within 45 days more: about 6 months at the statute\'s outside dates (N.J.S.A. 40:55D-76 and 50). Where the use is permitted, preliminary approval is 45 days at 10 acres or less and 95 above (40:55D-46). Applicants often agree to more time, and the construction permit follows.' },
+    oneCall: 'New Jersey One Call (811)', oneCallWords: ' (3 to 10 business days before any digging, N.J.S.A. 48:2-82; ask whether it takes a design request)',
+    owner: 'New Jersey\'s public parcel layer withholds the owner\'s name: the municipal tax assessor, or the deed on record with the county clerk or register, names the owner.',
+    environmental: 'New Jersey: wetlands carry a transition area of up to 150 ft, and NJDEP\'s letter of interpretation is what settles them; the state\'s flood hazard area can reach past FEMA\'s. Stormwater rules apply from 1 acre disturbed or a quarter acre of new impervious surface, and a soil erosion plan above 5,000 sq ft disturbed. ',
+    utility: 'New Jersey\'s rules (N.J.A.C. 14:8-5) set the steps: a pre-application (PAVE) report for a system over 500 kW, $300, within 15 business days and not binding. Level 2 is up to 2 MW of export on certified equipment, up to $50 plus $1 per kW. Level 3 is the rest, up to $100 plus $10 per kW with a $10,000 cap and the studies at cost: completeness in 15 business days, an impact study in 30, a facilities study in 45. ',
+    zpd: ['Site plan: preliminary and final approval by the planning board, or by the board of adjustment with a use variance; the county planning board where the lot is on a county road or drains to one.',
+      'Construction and fire codes: New Jersey\'s own editions (Uniform Construction Code and Uniform Fire Code), which the municipality\'s construction and fire officials apply.',
+      'Stormwater and soil: N.J.A.C. 7:8 from 1 acre disturbed or a quarter acre of new impervious surface; a soil conservation district\'s certified plan above 5,000 sq ft disturbed.',
+      'Noise: at a residential lot line, 65 dBA by day and 50 dBA from 10 pm to 7 am, and 45 dB at night in the 1,000 Hz band (N.J.A.C. 7:29-1.2), measured or modelled for the inverters and the cooling.'] }
+};
+function rulesOf(st) { return STATE_RULES[st] || null; }
 /* Illinois counties whose stormwater rule has a published threshold a battery pad can cross. */
 var STORMWATER = {
   '17031': 'Cook County (MWRD): runoff and volume control at 0.50 acre or more of non-residential development, detention at 3.0 acres or more.',
@@ -88,13 +109,20 @@ var REFERENCE = [
   { topic: 'Fire hydrants', figure: 'On-site hydrants may be required where any part of the facility is more than 400 ft from a hydrant, measured along the fire apparatus route.', source: 'Model International Fire Code 507.5.1' },
   { topic: 'Fire apparatus access', figure: 'A road 20 ft wide and unobstructed (26 ft where a hydrant is on it), 13 ft 6 in of vertical clearance, within 150 ft of the equipment, a surface that carries a 75,000 lb apparatus, and a turnaround on a dead end over 150 ft.', source: 'Model International Fire Code 503 and Appendix D' },
   { topic: 'Outdoor battery clearances', figure: 'At least 10 ft from lot lines, public ways, buildings, stored combustibles and hazardous materials; 3 ft with a 1-hour fire barrier; more than 100 ft from every exposure is a remote installation.', source: 'International Fire Code 1207.8, on NFPA 855 (2023)' },
-  { topic: 'Illinois, land a county zones: standalone storage over 1,000 kW', figure: '150 ft from occupied community buildings and nonparticipating residences; 50 ft from nonparticipating property lines and public road rights-of-way. A hearing within 60 days of filing, a decision within 30 days after it, a building permit within 60 days. A county may not be stricter than the statute, and may not ban storage in agricultural or industrial districts.', source: '55 ILCS 5/5-12024 (Public Act 104-0458, effective June 1, 2026)' },
-  { topic: 'Illinois municipalities', figure: 'Not covered by 5-12024. The city\'s or village\'s own zoning controls, and it may adopt a moratorium.', source: '55 ILCS 5/5-12024 reaches counties only' },
-  { topic: 'Listing and fire testing', figure: 'UL 1973 and UL 9540 listing under 5-12024; NFPA 855 (2026) asks for UL 9540A and witnessed large-scale fire testing.', source: '55 ILCS 5/5-12024; NFPA 855' },
-  { topic: 'Underground facilities, Illinois', figure: 'A planning or design request to the one-call system is answered by the facility owners within 10 days. A title or ALTA survey and a private locate clear easements and private lines.', source: '220 ILCS 50/5.2' },
-  { topic: 'ComEd interconnection', figure: 'Pre-application report $300. Level 2 application $100 plus $1 per kVA, reviewed in 60 business days. Level 4 review 205 business days.', source: 'ComEd\'s published interconnection fees, as reported' },
-  { topic: 'ComEd, behind the meter on 12 kV', figure: 'A system of 1 MW or more needs a ground-fault protection scheme, about $190,000 in ComEd\'s cost guide.', source: 'ComEd\'s cost guide, as reported' },
-  { topic: 'Noise, Illinois', figure: 'At night, from Class C land to Class A (residential) land: 41 dB in the 1,000 Hz octave band. Chicago adds 55 dB(A) at 100 ft from 8 pm to 8 am for stationary mechanical sources.', source: '35 Ill. Adm. Code 901; Chicago Municipal Code' },
+  { state: 'IL', topic: 'Illinois, land a county zones: standalone storage over 1,000 kW', figure: '150 ft from occupied community buildings and nonparticipating residences; 50 ft from nonparticipating property lines and public road rights-of-way. A hearing within 60 days of filing, a decision within 30 days after it, a building permit within 60 days. A county may not be stricter than the statute, and may not ban storage in agricultural or industrial districts. UL 1973 and UL 9540 listing is required.', source: '55 ILCS 5/5-12024 (Public Act 104-0458, effective June 1, 2026)' },
+  { state: 'IL', topic: 'Illinois municipalities', figure: 'Not covered by 5-12024. The city\'s or village\'s own zoning controls, and it may adopt a moratorium.', source: '55 ILCS 5/5-12024 reaches counties only' },
+  { topic: 'Listing and fire testing', figure: 'UL 1973 and UL 9540 listing; NFPA 855 (2026) asks for UL 9540A and witnessed large-scale fire testing.', source: 'NFPA 855' },
+  { state: 'NJ', topic: 'New Jersey, where battery storage is a permitted use', figure: 'In every industrial or commercial district on 10 or more contiguous acres under one owner; in every municipality on a rooftop, landfill, brownfield, contaminated site, mining site or closed resource extraction site. Elsewhere the municipality\'s own ordinance decides.', source: 'N.J.S.A. 40:55D-66.11 and 66.16, as amended by P.L.2026, c.84 (effective September 9, 2026)' },
+  { state: 'NJ', topic: 'New Jersey, land use decisions', figure: 'From a complete application: preliminary site plan 45 days at 10 acres or less and 95 above, final 45, a use variance with its site plan 120. Silence past the date is approval.', source: 'N.J.S.A. 40:55D-46, 50 and 76' },
+  { state: 'NJ', topic: 'New Jersey interconnection', figure: 'Pre-application (PAVE) report for a system over 500 kW: $300, 15 business days, not binding. Level 1: 50 kW or less with 25 kW or less of export. Level 2: up to 2 MW of export on certified equipment, up to $50 plus $1 per kW. Level 3: the rest, up to $100 plus $10 per kW, capped at $10,000, plus study costs; impact study 30 business days, facilities study 45.', source: 'N.J.A.C. 14:8-5, as amended July 7, 2025 and January 5, 2026' },
+  { state: 'NJ', topic: 'Underground facilities, New Jersey', figure: 'New Jersey One Call (811) is notified 3 to 10 business days before any digging. A title or ALTA survey and a private locate clear easements and private lines.', source: 'N.J.S.A. 48:2-82' },
+  { state: 'NJ', topic: 'Noise, New Jersey', figure: 'At a residential property line: 65 dBA from 7 am to 10 pm, 50 dBA from 10 pm to 7 am; in the 1,000 Hz octave band 60 dB by day and 45 dB at night.', source: 'N.J.A.C. 7:29-1.2' },
+  { state: 'NJ', topic: 'Stormwater and soil, New Jersey', figure: 'Stormwater rules from 1 acre disturbed or a quarter acre of new regulated impervious surface. A certified soil erosion and sediment control plan above 5,000 sq ft disturbed.', source: 'N.J.A.C. 7:8-1.2, as reported; N.J.S.A. 4:24-41' },
+  { state: 'NJ', topic: 'Wetlands and flood, New Jersey', figure: 'A transition area of 150 ft around exceptional wetlands and 50 ft around intermediate ones; NJDEP\'s letter of interpretation is the official determination. The state\'s flood hazard area can be larger than FEMA\'s.', source: 'N.J.A.C. 7:7A and 7:13, as reported' },
+  { state: 'IL', topic: 'Underground facilities, Illinois', figure: 'A planning or design request to the one-call system is answered by the facility owners within 10 days. A title or ALTA survey and a private locate clear easements and private lines.', source: '220 ILCS 50/5.2' },
+  { state: 'IL', topic: 'ComEd interconnection', figure: 'Pre-application report $300. Level 2 application $100 plus $1 per kVA, reviewed in 60 business days. Level 4 review 205 business days.', source: 'ComEd\'s published interconnection fees, as reported' },
+  { state: 'IL', topic: 'ComEd, behind the meter on 12 kV', figure: 'A system of 1 MW or more needs a ground-fault protection scheme, about $190,000 in ComEd\'s cost guide.', source: 'ComEd\'s cost guide, as reported' },
+  { state: 'IL', topic: 'Noise, Illinois', figure: 'At night, from Class C land to Class A (residential) land: 41 dB in the 1,000 Hz octave band. Chicago adds 55 dB(A) at 100 ft from 8 pm to 8 am for stationary mechanical sources.', source: '35 Ill. Adm. Code 901; Chicago Municipal Code' },
   { topic: 'Delivery', figure: 'A 20 ft battery container weighs about 94,800 to 102,000 lb, above the 75,000 lb a fire lane is built for: the delivery route and the crane\'s set-up are checked on their own.', source: 'Makers\' shipping weights, as reported' }
 ];
 /* The planning layout the space check draws. A stated assumption, not a product and not a code determination. */
@@ -167,7 +195,7 @@ function jurisdictionOf(j, where) {
   var st = str(j && j.state || where.state, 2).toUpperCase();
   if (!j || j.status !== 'read') {
     return { read: false, type: 'unknown', state: st, county: str(where.county, 80), countyFips: str(where.countyFips, 5), place: '', ahj: '', label: '', statute: null,
-      words: 'Whether the lot is inside a municipality\'s limits was not read' + (j && j.note ? ' (' + str(j.note, 120).replace(/\.$/, '') + ')' : '') + '. Inside the limits the municipality zones it; outside, ' + (TOWNSHIP[st] ? 'the township or the county does' : 'the county does') + '. Confirm with a call.' };
+      words: 'Whether the lot is inside a municipality\'s limits was not read' + (j && j.note ? ' (' + str(j.note, 120).replace(/\.$/, '') + ')' : '') + '. Inside the limits the municipality zones it; ' + (rulesOf(st) && rulesOf(st).municipal ? 'a township is a municipality here and zones its own land' : 'outside, ' + (TOWNSHIP[st] ? 'the township or the county does' : 'the county does')) + '. Confirm with a call.' };
   }
   var county = str(j.county && (j.county.full || j.county.name), 80), fips = str(j.county && j.county.fips, 5), pl = j.place, sub = j.subdivision, out;
   if (j.incorporated && pl) {
@@ -177,7 +205,8 @@ function jurisdictionOf(j, where) {
   } else if (TOWNSHIP[st] && sub && sub.name) {
     var tk = /^(township|town|borough|city|village)$/.test(sub.kind) ? sub.kind : 'township';
     out = { type: 'township', place: str(sub.name, 80), ahj: str(sub.name, 80) + ' ' + cap(tk), label: 'Other', statute: null };
-    out.words = 'The lot is outside every incorporated place, in ' + out.ahj + ' (' + county + '). In ' + st + ' a township normally zones its own land; where it does not, the county does.';
+    if (rulesOf(st) && rulesOf(st).municipal) { out.label = rulesOf(st).label; out.words = 'The lot is in ' + out.ahj + ' (' + county + '). ' + rulesOf(st).zoned; }
+    else out.words = 'The lot is outside every incorporated place, in ' + out.ahj + ' (' + county + '). In ' + st + ' a township normally zones its own land; where it does not, the county does.';
   } else {
     var law = STATUTES[st] || null;
     out = { type: 'unincorporated', place: '', ahj: county, label: law ? law.label : 'Other', statute: law };
@@ -208,7 +237,9 @@ function measuresOf(data, jur, today) {
   m.local.forEach(function (r) {
     var st = ZW.standing(r, today), restrictive = r.effect === 'restrictive', here = null;
     if (jur.read) {
-      if (r.level === 'county') here = jur.type === 'unincorporated' || jur.type === 'township';
+      /* where no county zones, whether a county's measure reaches the lot is a person's question */
+      if (r.level === 'county' && rulesOf(jur.state) && rulesOf(jur.state).municipal) here = null;
+      else if (r.level === 'county') here = jur.type === 'unincorporated' || jur.type === 'township';
       else {
         /* the lot's own government, by name AND kind. The same name on another kind of government (a village inside
            the township it is named for) is a question for a person, never a yes or a no; so is a name not understood. */
@@ -238,6 +269,8 @@ function timelineOf(jur, sizeKw) {
     if (sizeKw != null && sizeKw <= law.overKw) return { months: null, words: 'At or under ' + fmt(law.overKw) + ' kW the statute\'s clock does not apply: the county\'s own process, not estimated.' };
     return { months: Math.round((law.hearingDays + law.decisionDays + law.permitDays) / 30), words: 'A hearing within ' + law.hearingDays + ' days of filing, a decision within ' + law.decisionDays + ' days after it and the building permit within ' + law.permitDays + ' days: about ' + Math.round((law.hearingDays + law.decisionDays + law.permitDays) / 30) + ' months at the statute\'s outside dates (' + law.cite + ')' + (sizeKw == null ? ', for a system over ' + fmt(law.overKw) + ' kW' : '') + '.' };
   }
+  var own = jur && jur.read ? rulesOf(jur.state) : null;
+  if (own && own.clock) return { months: own.clock.months, words: own.clock.words };
   if (jur && jur.type === 'chicago') return { months: 4, words: 'A special use, where the zoning determination asks for one, typically takes 3 to 4 months; plan review varies.' };
   return { months: null, words: jur && jur.read ? 'The permitting time varies by ' + (jur.type === 'unincorporated' ? 'county' : 'municipality') + ' and is not estimated: ask ' + jur.ahj + '.' : 'Not estimated: the jurisdiction was not read.' };
 }
@@ -319,6 +352,7 @@ function ckCapacity(c) {
     else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + of + ' the circuit shows: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.' + exp; }
     else if (onLoad && (p.genFreeKw == null || p.genFreeKw <= 0)) { st = 'conditional'; note = 'Judged on the load side, what a battery can charge at: ' + kw(free) + ' (' + p.from + ').' + exp + ' Published, not a commitment: the pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
     else { st = 'pass'; note = 'From ' + p.from + '.' + (onLoad ? ' Judged on the load side, what a battery can charge at.' + exp : '') + ' Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    if (p.lotWords) note += ' ' + str(p.lotWords, 500);
     if (h && h.verify) note += ' ' + str(h.verify, 240);
     if (h && h.coverage === 'read' && h.addressResolved === false) note += ' The circuit was read for the block, not resolved at the address.';
   }
@@ -383,9 +417,9 @@ function ckSpace(c) {
   return check(2, 'space', 'Space: a battery within the setbacks', 'Usable area, setback distances', st, value, note, 'The analyst\'s site design (Gate 2)', [col('G1: Space & setbacks fit', G1_LABEL[st])]);
 }
 
-function oneCall(c) { return c.jur.type === 'chicago' ? '811 Chicago' : c.jur.state === 'IL' ? 'JULIE' : 'the state\'s 811 one-call centre'; }
+function oneCall(c) { return c.jur.type === 'chicago' ? '811 Chicago' : c.jur.state === 'IL' ? 'JULIE' : rulesOf(c.jur.state) ? rulesOf(c.jur.state).oneCall : 'the state\'s 811 one-call centre'; }
 function ckUnderground(c) {
-  var a = c.vic && c.vic.around, st, value = '', note, follow = ' A planning or design request to ' + oneCall(c) + (c.jur.state === 'IL' ? ' (answered within 10 days)' : '') + ', the title or ALTA survey and a private locate clear the ground: none of the three is replaced by a map.';
+  var a = c.vic && c.vic.around, st, value = '', note, follow = ' A planning or design request to ' + oneCall(c) + (c.jur.state === 'IL' ? ' (answered within 10 days)' : rulesOf(c.jur.state) ? rulesOf(c.jur.state).oneCallWords : '') + ', the title or ALTA survey and a private locate clear the ground: none of the three is replaced by a map.';
   if (!a || a.status !== 'read') { st = 'unknown'; note = why(a, 'What is mapped on and beside the lot was not read.') + follow; }
   else {
     var u = a.utilities || [], on = u.filter(function (x) { return x.crosses; }), near = u.filter(function (x) { return !x.crosses; });
@@ -479,6 +513,11 @@ function ckZoning(c, permitting) {
   if (blocked) { st = 'risk'; label = 'Blocker / Moratorium'; note = 'A moratorium is reported in force here (check 6): nothing is filed until it lifts or is confirmed gone.'; }
   else if (law && (c.sizeKw == null || c.sizeKw > law.overKw)) { st = 'conditional'; label = 'Special Use'; note = 'On land the county zones, a standalone system over ' + fmt(law.overKw) + ' kW is sited under ' + law.cite + ': the county may hold a hearing and attach the statute\'s standards, and may not be stricter than the statute or ban the use in agricultural and industrial districts. Which district this lot is in, and the county\'s conforming ordinance, are its planning department\'s answer.'; }
   else if (j.type === 'chicago') { st = 'open'; label = 'TBD'; note = 'Chicago\'s zoning ordinance has no battery-storage use of its own. Treated as a major utility it is a special use in the B, C and M districts; as a minor one, permitted by right. Get the zoning determination in writing before committing. Chicago also asks for a hazardous-materials use licence for stationary storage.'; }
+  else if (j.read && rulesOf(j.state) && rulesOf(j.state).use) {
+    var U = rulesOf(j.state).use, ac = c.parcel && c.parcel.ok ? num(c.parcel.acres) : null;
+    st = 'open'; label = 'TBD';
+    note = U.words + ' (' + U.cite + '). ' + (ac == null ? '' : ac >= U.acres ? 'The parcel record gives this lot ' + ac + ' acres: in an industrial or commercial district it meets that size, and the district is ' + j.ahj + '\'s to confirm in writing. ' : 'The parcel record gives this lot ' + ac + ' acres, under the ' + U.acres + ' that rule needs on its own. ') + U.rest;
+  }
   else { st = 'open'; label = j.read ? 'TBD' : ''; note = (j.read ? 'Whether a battery is permitted by right or by special use in this district is ' + j.ahj + '\'s answer, in writing.' : 'The jurisdiction was not read, so nobody is named to ask yet.') + (law ? ' At or under ' + fmt(law.overKw) + ' kW the statute does not apply.' : ''); }
   value = (j.read ? j.ahj : 'Jurisdiction not read') + (zone ? ' · parcel record zoning ' + zone : ' · no zoning on the parcel record');
   note = j.words + ' ' + note + (zone ? ' The district code is the parcel record\'s, not the zoning map\'s.' : '');
@@ -490,7 +529,7 @@ function ckZoning(c, permitting) {
 function ckDocs(c) {
   var p = c.parcel && c.parcel.ok ? c.parcel : null, t = c.vic && c.vic.terrain, s = c.vic && c.vic.soils, out = [];
   out.push(check(8, 'plat', 'Site host plat available', 'Yes, no or requested', 'open',
-    p ? 'Parcel ' + (p.apn || 'number not on the record') + (p.acres != null ? ' · ' + p.acres + ' acres' : '') : '', 'Ask the host for the recorded plat. ' + (p ? 'Meanwhile the lot is the ' + (p.source === 'regrid' || p.source === 'regrid-tiles' ? 'licensed parcel source\'s' : 'county parcel layer\'s') + ' outline, which is a tax map and not a plat.' : 'The parcel record was not read.'), 'The site host', []));
+    p ? 'Parcel ' + (p.apn || 'number not on the record') + (p.acres != null ? ' · ' + p.acres + ' acres' : '') : '', 'Ask the host for the recorded plat. ' + (p ? 'Meanwhile the lot is the ' + (p.source === 'regrid' || p.source === 'regrid-tiles' ? 'licensed parcel source\'s' : p.source === 'nj' ? 'state parcel layer\'s' : 'county parcel layer\'s') + ' outline, which is a tax map and not a plat.' : 'The parcel record was not read.'), 'The site host', []));
   out.push(check(9, 'title', 'Title survey available', 'Yes, no or requested', 'open', '', 'Ask the host for an ALTA/NSPS survey and the title commitment: easements and encumbrances are on neither the parcel record nor any map read here.', 'The site host; surveyor and title company', []));
   var tv = '', tn = 'Ask the host for a boundary and topographic survey. ';
   if (t && t.status === 'read') { tv = t.reliefFt + ' ft of relief across the lot' + (t.gradePct != null ? ', about ' + t.gradePct + '%' : '') + (t.falls ? ', falling to the ' + t.falls : ''); tn += 'Meanwhile: ' + tv + ', at about ' + fmt(t.elevationFt) + ' ft (USGS, ' + t.points + ' points). ' + str(t.note, 200); }
@@ -524,7 +563,7 @@ function ckEnvironmental(c) {
   else { st = gaps.length >= 3 ? 'unknown' : 'open'; label = 'TBD'; }
   var note = (hits.length ? 'Mapped: ' + hits.join('; ') + '. A wetland delineation or a Phase I environmental site assessment, as the case may be, is the study to order. ' : '') + (clear.length ? cap(clear.join('; ')) + '. ' : '') + (gaps.length ? 'Not read: ' + gaps.join(', ') + '. ' : '') +
     ditch + hydric + (hits.length ? '' : 'Nothing mapped is not a clean site: the inventory is drawn from aerial photographs and a register knows only what was reported. A Phase I is ordinary diligence before a lease is financed; whether one is ordered now is a person\'s call. ') +
-    (c.jur.countyFips && STORMWATER[c.jur.countyFips] ? 'Stormwater: ' + STORMWATER[c.jur.countyFips] : '');
+    (rulesOf(c.jur.state) ? rulesOf(c.jur.state).environmental : '') + (c.jur.countyFips && STORMWATER[c.jur.countyFips] ? 'Stormwater: ' + STORMWATER[c.jur.countyFips] : '');
   return check(12, 'environmental', 'Environmental study needed', 'Yes, no or to be decided', st, hits.length ? 'Study indicated: ' + hits.length + ' mapped ' + (hits.length === 1 ? 'trigger' : 'triggers') : gaps.length >= 3 ? '' : gaps.length ? 'Nothing mapped in what was read' : 'Nothing mapped by the desktop screen', note, 'An environmental consultant', [col('G1: Environmental study needed', label)]);
 }
 
@@ -548,8 +587,8 @@ function ckOwner(c) {
     st = 'conditional'; label = 'Issue / Pending'; value = rec + ' (owner of record)';
     note = 'The owner on the ' + (p.source === 'regrid' || p.source === 'regrid-tiles' ? 'licensed parcel record' : 'county\'s parcel record') + (p.nearest ? ', read for the nearest lot to the point' : '') + '. A tax record is not title: the title commitment confirms who can sign a lease, and for whom.';
     if (listed && !sameOwner(rec, listed)) note += ' The site\'s card names ' + listed + ', which is not the same name: find out which is the owner and which the tenant or the broker.';
-  } else if (listed) { st = 'open'; label = 'Issue / Pending'; value = listed + ' (from the site\'s card)'; note = 'The parcel record gave no owner; the name is the one on the site\'s card. Confirm it against the county recorder or a title commitment.'; }
-  else { st = 'open'; label = 'Not started'; value = ''; note = 'No owner was read: ' + (c.parcel && c.parcel.reason ? str(c.parcel.reason, 200) : 'the parcel record carries none') + '. The county assessor or recorder names the owner of record.'; }
+  } else if (listed) { st = 'open'; label = 'Issue / Pending'; value = listed + ' (from the site\'s card)'; note = 'The parcel record gave no owner; the name is the one on the site\'s card. Confirm it against the deed on record or a title commitment.'; }
+  else { st = 'open'; label = 'Not started'; value = ''; note = 'No owner was read: ' + (c.parcel && c.parcel.reason ? str(c.parcel.reason, 200) : 'the parcel record carries none') + '. ' + (rulesOf(c.jur.state) ? rulesOf(c.jur.state).owner : 'The county assessor or recorder names the owner of record.'); }
   crm.push(col('G1: Ownership confirmed', label));
   if (rec || listed) crm.push(col('Owner/entity', rec || listed));
   return check(14, 'ownership', 'Confirm property ownership', 'Owner of record confirmed', st, value, note, 'The title company', crm);
@@ -572,6 +611,7 @@ function zpdOf(c) {
   out.push('Fire code: ' + CODE.clearFt + ' ft from lot lines, public ways, buildings and stored combustibles (' + CODE.barrierFt + ' ft with a 1-hour barrier; over ' + CODE.remoteFt + ' ft from every exposure is remote); a hydrant within ' + CODE.hydrantFt + ' ft; a ' + CODE.laneFt + ' ft fire lane within ' + CODE.laneReachFt + ' ft of the equipment; UL 9540A and large-scale fire testing as the adopted NFPA 855 asks.');
   if (j.countyFips && STORMWATER[j.countyFips]) out.push('Stormwater: ' + STORMWATER[j.countyFips]);
   if (j.state === 'IL') out.push('Noise: 41 dB in the 1,000 Hz band at night at a residential lot line (35 Ill. Adm. Code 901), measured or modelled for the inverters and the cooling.');
+  if (j.read && rulesOf(j.state)) { out.push('State land use law: ' + rulesOf(j.state).use.words + ' (' + rulesOf(j.state).use.cite + ').'); rulesOf(j.state).zpd.forEach(function (x) { out.push(x); }); }
   if (c.flood && c.flood.read && c.flood.hazard) out.push('Floodplain: the point is in FEMA zone ' + c.flood.zone + '; a floodplain development permit and an elevated pad.');
   var w = c.vic && c.vic.wetlands; if (w && w.status === 'read' && ((w.on && w.on.length) || (w.near && w.near.length))) out.push('Wetlands: mapped on or beside the lot; a delineation, then the Army Corps and the state on what is regulated.');
   out.push('Delivery: enclosures of about ' + fmt(CODE.containerLb[0]) + ' to ' + fmt(CODE.containerLb[1]) + ' lb against a ' + fmt(CODE.laneLb) + ' lb fire lane; the haul route and the crane pad.');
@@ -591,7 +631,7 @@ function finalGate(c) {
     check(2, 'zpd-report', 'Paid ZPD report', 'Ordered or received, findings', 'open', '', 'After the lease is signed: the paid zoning, permitting and design report for this jurisdiction, against the items listed in Gate 2.', 'The ZPD consultant', [col('FG: Paid ZPD report', 'Not started')]),
     check(3, 'estimate', 'Construction estimate', 'Amount', 'open', est ? str(est.value, 40) + ' (screening estimate on the site\'s card)' : '', est ? 'The figure on the card is a screening estimate, not the construction estimate: that comes from the EPC on the analyst\'s design.' : 'Nothing is priced on this site yet. The construction estimate comes from the EPC on the analyst\'s design.', 'The EPC', []),
     check(4, 'proforma', 'Pro forma', 'Status, result', 'open', '', 'Run on the construction estimate, the lease as signed and the programme\'s contract terms, which are the contract\'s own and are not restated here.', 'Finance', [col('FG: Pro forma status', 'Not started')]),
-    check(5, 'utility-app', 'Apply to the utility and pay the first fee', 'Application date, fee paid, status', 'open', '', (comed ? 'ComEd: a pre-application report is $300; a Level 2 application is $100 plus $1 per kVA and is reviewed in 60 business days; a Level 4 review is 205 business days (as reported: confirm on ComEd\'s interconnection page). ' : 'The fee schedule and the review clock are ' + (c.utility || 'the serving utility') + '\'s: read its interconnection tariff. ') + 'In Illinois the design documents carry a PE stamp, except Level 1 and Level 2 applications under 1 MW.', c.utility || 'The serving utility', [col('FG: Utility app status', 'Not started')])];
+    check(5, 'utility-app', 'Apply to the utility and pay the first fee', 'Application date, fee paid, status', 'open', '', (comed ? 'ComEd: a pre-application report is $300; a Level 2 application is $100 plus $1 per kVA and is reviewed in 60 business days; a Level 4 review is 205 business days (as reported: confirm on ComEd\'s interconnection page). ' : rulesOf(c.jur.state) ? rulesOf(c.jur.state).utility + 'The form and the fee in force are on ' + (c.utility || 'the serving utility') + '\'s interconnection page. ' : 'The fee schedule and the review clock are ' + (c.utility || 'the serving utility') + '\'s: read its interconnection tariff. ') + (!c.jur.state || c.jur.state === 'IL' ? 'In Illinois the design documents carry a PE stamp, except Level 1 and Level 2 applications under 1 MW.' : 'Whether the design documents need an engineer\'s seal is on the utility\'s application checklist.'), c.utility || 'The serving utility', [col('FG: Utility app status', 'Not started')])];
   return { key: 'fg', title: BOARD.groups.fg, checks: list, tally: tally(list) };
 }
 
@@ -720,12 +760,13 @@ function judge(inp) {
   var sources = vic && vic.sources ? Object.keys(vic.sources).filter(function (k) { return vic[k] && vic[k].status !== 'failed'; }).map(function (k) { return vic.sources[k]; }) : [];
   var notRead = vic ? ['jurisdiction', 'around', 'neighbours', 'wetlands', 'soils', 'terrain', 'records'].filter(function (k) { return !vic[k] || vic[k].status === 'failed'; }).map(function (k) { return str(vic[k] && vic[k].note, 200) || k + ' was not read.'; }) : ['The public record around the lot was not read.'];
   return { v: VERSION, at: now, title: 'Battery site qualification', jurisdiction: { read: jur.read, type: jur.type, ahj: jur.ahj, county: jur.county, countyFips: jur.countyFips, state: jur.state, place: jur.place, label: jur.label, words: jur.words, statute: jur.statute ? { cite: jur.statute.cite, overKw: jur.statute.overKw, homeFt: jur.statute.homeFt, lineFt: jur.statute.lineFt } : null },
-    timeline: c.timeline, design: c.design, gates: gates, verdict: verdict, zpd: zpd, crm: crmOf(c, gates, verdict, zpd), reference: REFERENCE, referenceRead: READ, sources: sources, notRead: notRead,
+    timeline: c.timeline, design: c.design, gates: gates, verdict: verdict, zpd: zpd, crm: crmOf(c, gates, verdict, zpd), /* the rules for the lot's own state; every row where the state is not known */
+    reference: REFERENCE.filter(function (x) { return !x.state || !where.state && !jur.state || x.state === (jur.state || where.state); }), referenceRead: rulesOf(jur.state || where.state) ? rulesOf(jur.state || where.state).read : READ, sources: sources, notRead: notRead,
     /* what a source's licence asks to be printed with its facts (OpenStreetMap's credit, osm.js): the reader's own, and
        only for a part that was read */
     credits: vic && Array.isArray(vic.credits) ? vic.credits.filter(function (x) { return x && x.line; }) : [],
-    disclaimer: 'A screen from public data, the utility\'s published map and the zoning tracker\'s reports. A pass is a reading, not a confirmation: capacity is the utility\'s to confirm, the fire code the fire marshal\'s, zoning the planning department\'s, the ground the surveyor\'s and the one-call system\'s, title the title company\'s. The code figures are the model code and the statute as reported on ' + READ + '; the code a jurisdiction adopted is its own.' };
+    disclaimer: 'A screen from public data, the utility\'s published map and the zoning tracker\'s reports. A pass is a reading, not a confirmation: capacity is the utility\'s to confirm, the fire code the fire marshal\'s, zoning the planning department\'s, the ground the surveyor\'s and the one-call system\'s, title the title company\'s. The code figures are the model code and the statute as reported on ' + (rulesOf(jur.state || where.state) ? rulesOf(jur.state || where.state).read : READ) + '; the code a jurisdiction adopted is its own.' };
 }
 
-module.exports = { VERSION: VERSION, READ: READ, CODE: CODE, STATUTES: STATUTES, REFERENCE: REFERENCE, PLAN: PLAN, BOARD: BOARD, VERDICT_GROUP: VERDICT_GROUP, G1_LABEL: G1_LABEL,
+module.exports = { VERSION: VERSION, READ: READ, CODE: CODE, STATUTES: STATUTES, STATE_RULES: STATE_RULES, REFERENCE: REFERENCE, PLAN: PLAN, BOARD: BOARD, VERDICT_GROUP: VERDICT_GROUP, G1_LABEL: G1_LABEL,
   judge: judge, jurisdictionOf: jurisdictionOf, statuteSetbacks: statuteSetbacks, measuresOf: measuresOf, timelineOf: timelineOf, layoutOf: layoutOf, marketOf: marketOf, siteName: siteName };

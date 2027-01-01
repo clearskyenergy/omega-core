@@ -1638,6 +1638,60 @@ real door onto the row), and in Chromium by
 `scripts/render-grid-panel.js` and `scripts/render-omega-prime.js` (H321:
 Fits, in amber, with the record it writes).
 
+## Eleventh pass (2027-01-01): New Jersey, as complete as ComEd
+
+Thomas: "I need to make sure that the sitefinder tool works as good in the
+state of new jersey as it does for ComEd ... for feasibility etc". Read live at
+Edison (PSE&G), Eatontown (JCP&L), Egg Harbor (Atlantic City Electric), Upper
+Saddle River (Rockland Electric), Vineland and Newark.
+
+**What was wrong, and what it says now**
+
+- **The studies had no generation side.** They ask the door about a LOAD, and
+  in New Jersey that question does not read the generation map, so every study
+  said the generation side was not read. Where a load question cannot answer
+  for a battery (`listing-circuit.js asksBattery`) the door is asked about the
+  battery too, at the same point, and `withBattery` lays the two together. A
+  second answer that fails leaves the first standing. ComEd and PECO answer
+  both in one question and are asked once, as before.
+- **Rockland's battery was sized on the EV headroom.** Its load question reads
+  the headroom a building could add; its charging side is a layer of its own.
+  The battery is now judged on the charging side, compute on the headroom.
+- **One point stood for the whole lot.** PSE&G and JCP&L publish service
+  points, not feeders: at one Edison lot the nearest point reads 0 kW while
+  another 160 ft off the lot line reads 650 kW. `api/_lib/lot-capacity.js`
+  (pure) reads what the same map publishes on the lot and within 500 ft, and
+  the study says it beside the one figure. Nothing is added up, the figure the
+  battery is judged on does not move, and `NEAR_FT` is this screen's own
+  distance, not a utility's rule.
+- **An unnamed point was printed as a circuit.** "Circuit nearest service
+  point" is now "No circuit is named on the utility's map", and a card says "on
+  the nearest service point".
+- **The shaded map was the generation side** while the card sized a battery on
+  the load side. `GET /api/hosting-layer?side=load` draws the load side where a
+  battery is the question; the legend says which side is drawn.
+- **A card outside Illinois read no lot.** The page asked a worker whose
+  registry is Illinois counties. `S.parcelDoor` asks `/api/parcel` (public
+  layers only, never the metered source) and the state's tax list gives the
+  address, town, class and year. New Jersey's public layer withholds the
+  owner's name, and the card says who has it. The class names are the usual
+  MOD-IV ones and were not checked against the state's own table.
+- **The price was Illinois's.** A New Jersey site was given the Illinois
+  battery rebate and ComEd's VPP rate. `/api/price-site` now takes the site's
+  state and utility: rebates on file for that state, the PJM capacity price
+  where the market is PJM, and no VPP figure where none is on file. A site
+  whose state is not known still gets the old basis.
+
+**What New Jersey does not have that ComEd does**, and the tool says so: PSE&G
+and JCP&L publish no circuit name, and no utility there publishes whether a
+battery profile exists. New Jersey's storage incentive (the Garden State
+program) is not in the value stack: no rate is on file, so none is shown.
+
+`tests/hosting-layer.test.js`, `tests/listing-circuit.test.js`,
+`tests/sitefinder-server.test.js`, `scripts/tests/tfeasibility.js`,
+`tfeasibilityrun.js`, `tparcel.js`, `tbessqualification.js` and the New Jersey
+card in `scripts/test-sitefinder-ui.js` hold it.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services

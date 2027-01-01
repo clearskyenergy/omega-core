@@ -125,7 +125,32 @@
     });
   };
 
+  /* OUTSIDE ILLINOIS THE PLATFORM'S OWN PARCEL DOOR (2027-01-01, New Jersey). The
+     worker's registry is Illinois counties, so a New Jersey card read "No county
+     assessor service is registered for this location" beside a statewide layer the
+     platform already asks for the studies. The page sets S.parcelDoor (POST
+     /api/parcel, public layers only, signed in). Illinois is asked as it was. */
+  var ILLINOIS = [36.96, -91.52, 42.52, -87.49];
+  function inIllinoisBox(lat, lon) { return lat >= ILLINOIS[0] && lat <= ILLINOIS[2] && lon >= ILLINOIS[1] && lon <= ILLINOIS[3]; }
+  S.parcelDoor = null;
+  function titled(x) { x = String(x || ""); return x && x === x.toUpperCase() ? x.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }) : x; }
+  /* the door's answer in this file's shape */
+  S.fromDoor = function (p) {
+    if (!p || p.ok !== true) return null;
+    var ring = [], i;
+    for (i = 0; i < (p.ring || []).length; i++) ring.push([p.ring[i][1], p.ring[i][0]]);
+    if (ring.length) ring.push(ring[0]);
+    return { county: titled(p.county), countyKey: p.source || "", pin: p.apn || "", addr: p.address || "", owner: p.owner || "", acres: p.acres || null, zoning: p.zoning || "",
+      town: titled(p.town).replace(/ Twp$/, " Township").replace(/ Boro$/, " Borough"), use: p.use || "", useClass: p.useClass || "", building: p.building || "", yearBuilt: p.yearBuilt || null, ownerNote: p.ownerNote || "",
+      fields: {}, note: p.nearest ? "The pin is on no lot; this is the nearest one, about " + p.nearestFt + " ft away. Check it by its parcel number." : "",
+      nearest: !!p.nearest, rings: ring.length ? [ring] : null, src: "door" };
+  };
+
   S.parcelAt = function (lat, lon, cb) {
+    if (S.parcelDoor && !inIllinoisBox(lat, lon)) {
+      S.parcelDoor(lat, lon, function (e, p) { cb(null, e ? null : S.fromDoor(p)); });
+      return;
+    }
     S.counties(function (err, reg) {
       var keys = [], k;
       for (k in reg) if (reg.hasOwnProperty(k)) keys.push(k);

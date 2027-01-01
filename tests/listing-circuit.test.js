@@ -723,3 +723,25 @@ test('the worker reads capacity first: a rotation with a first choice a tick, a 
   assert.match(src,/if \(which === 'read'\) return \{ ok: true, catalogue: said\('read', await cataloguePass\(minute, null, 'read'\)\) \};/,'the read lane never stands down');
   assert.match(src,/console\.log\('\[catalogue ' \+ lane \+ '\]', JSON\.stringify\(r\)\.slice\(0, 900\)\)/,'and each tick says in the log what it did');
 });
+
+/* ── A LOAD QUESTION AND THE BATTERY BESIDE IT (2027-01-01, New Jersey) ─────
+   One question carries both sides at ComEd; in New Jersey the generation side, and Rockland's charging side, are on
+   layers a load question does not read. */
+test('the battery is asked about beside a load only where the load question does not read its sides',function(){
+  var at=function(key,battery){return{coverage:'read',utility:{key:key},best:0,circuits:[{id:'F1',ledgerId:key+':1',loadKw:600}],battery:battery};};
+  ['pseg','jcpl','ace','reco'].forEach(function(k){assert.equal(LC.asksBattery(at(k,{genNotAsked:true})),true,k);});
+  assert.equal(LC.asksBattery(at('reco',null)),true,'Rockland: an EV headroom is not what a battery charges at');
+  ['comed','peco'].forEach(function(k){assert.equal(LC.asksBattery(at(k,null)),false,k+' read both at once');});
+  assert.equal(LC.asksBattery(at('ohio-edison',null)),false,'its battery map is not a load side');
+  assert.equal(LC.asksBattery({coverage:'none-here',utility:{key:'pseg'}}),false);assert.equal(LC.asksBattery(null),false);
+});
+test('the second answer is laid on the first only for the same utility and the same circuit',function(){
+  var b={sizedOn:'load',kw:600,publishedKw:600,genKw:0,genQueuedKw:2734,genQueue:'netted'},cc=function(id,led){return[{id:id,ledgerId:led,loadKw:600}];};
+  var first={coverage:'read',utility:{key:'pseg'},best:0,circuits:cc('','pseg:40.5,-74.3'),battery:{sizedOn:'load',kw:600,publishedKw:600,genNotAsked:true}};
+  var second={coverage:'read',utility:{key:'pseg'},best:0,circuits:cc('','pseg:40.5,-74.3'),battery:b};
+  assert.deepEqual(LC.withBattery(first,second).battery,b);assert.equal(first.battery.genNotAsked,true,'the first answer is not changed in place');
+  assert.equal(LC.withBattery(first,Object.assign({},second,{circuits:cc('','pseg:40.6,-74.3')})),first,'another point');
+  assert.equal(LC.withBattery(first,Object.assign({},second,{utility:{key:'jcpl'}})),first,'another utility');
+  assert.equal(LC.withBattery(first,Object.assign({},second,{battery:Object.assign({},b,{publishedKw:700})})),first,'figures that differ are never merged');
+  assert.equal(LC.withBattery(first,null),first);assert.equal(LC.withBattery(first,{battery:null}),first);
+});

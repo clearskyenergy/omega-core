@@ -162,6 +162,23 @@ test('pricing validates scalars and returns finite price, accuracy and financial
   assert.equal(r.body.rejectedInputs[0].field, 'soil'); assert.equal(r.body.ignoredInputs[0].field, 'rates');
   assert.ok(r.body.financial.stack.perYear > 0); assert.ok(r.body.financial.paybackYears >= 0);
 });
+/* 2027-01-01: every site was given Illinois's storage rebate and ComEd's VPP rate, wherever it stood */
+test('a site in New Jersey is never priced on Illinois\'s rebate or ComEd\'s programme', async function () {
+  var h = harness('price-site.js'), words = function (b) { return JSON.stringify(b.financial); };
+  var il = (await h.request({ kw: 1000, hours: 4, site: { id: 'a', address: '1 Test St, Joliet, IL 60431' } })).body, none = (await h.request({ kw: 1000, hours: 4 })).body;
+  assert.match(words(il), /ComEd storage rebate/); assert.match(words(il), /Rider SDVPP/); assert.equal(words(none).replace('"state":null', '"state":"IL"'), words(il), 'no state given: the scenario it always was');
+  for (var site of [{ id: 'b', address: '110 Test Ave, Edison, NJ 08837' }, { id: 'c', address: '110 Test Ave, Edison', state: 'NJ', utility: 'PSE&G' }]) {
+    var nj = (await h.request({ kw: 1000, hours: 4, site: site })).body, f = nj.financial;
+    assert.equal(f.state, 'NJ'); assert.ok(!/ComEd storage|Ameren|SDVPP|ComEd C&I|ComEd bills/.test(words(nj)), words(nj));
+    assert.ok(f.incentives.total > 0 && f.incentives.total < il.financial.incentives.total, 'the federal credit stands');
+    assert.deepEqual(f.stack.streams.map(function (x) { return x.id; }), ['pjm.capacity', 'demand']);
+    assert.match(f.stack.missing.join(' '), /New Jersey.s distributed storage programme/); assert.ok(f.netCostUsd > il.financial.netCostUsd); assert.match(f.basis, /No Illinois or ComEd programme/);
+    assert.equal(nj.total.base, il.total.base, 'the cost itself is the same model');
+  }
+  assert.match((await h.request({ kw: 1000, hours: 4, site: { state: 'NJ', utility: 'PSE&G' } })).body.financial.utility.opexNote, /PSE&G bills these/);
+  var az = (await h.request({ kw: 1000, hours: 4, site: { state: 'AZ' } })).body.financial;
+  assert.ok(!az.stack.streams.some(function (x) { return x.id === 'pjm.capacity'; }), 'PJM capacity is claimed only in PJM');
+});
 test('explicit supplier and installer selection stays on stored own keys', async function () {
   var h = harness('price-site.js', { docs: { 'toolData/example.com/tools/costestimator': { data: {
     sel: 'v', instSel: 'i', vendors: {}, installers: { i: { name: 'Fixture installer' } }

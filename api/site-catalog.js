@@ -165,6 +165,11 @@ async function readContext(db,org,set,b,caller,req,deps){
    the setbacks for the lot's own jurisdiction the lot is measured a second time at them. `scope: 'bess'` asks the
    judge for the battery's own study; every study carries the gates (bess-qualification.js). */
 var VICINITY_MS=42000;   /* the function has 60 s; the deck's pictures and the file come after */
+/* the utilities' maps for a view, as the map layer draws them (api/hosting-layer.js), on the side a battery is sized on */
+function liveLotMap(view,ms){
+  var H=require('./hosting-layer')._helpers;
+  return H.run(Object.assign({side:'load'},view),{fetchJson:function(u){return H.liveFetchJson(u,Math.min(ms,8000));},now:Date.now,db:function(){return null;}});
+}
 function liveVicinity(lat,lng,opts,deadline){
   /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Its fallback mirrors take 6 s each after the first, so the first is given what the part's budget leaves */
   var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
@@ -205,14 +210,43 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
     if((body&&Array.isArray(body.pipelines))||ms<400)return null;
     return quiet(function(){return (deps.gas||liveGas)(lat,lng,ms);}).then(function(g){return g.err?null:g.v||null;});
   });
+  /* THE CIRCUIT, AND THE BATTERY'S TWO SIDES OF IT (2027-01-01: "make sure that the sitefinder tool works as good in the
+     state of new jersey as it does for ComEd"). The load question reads both sides at ComEd. Where the utility keeps
+     the battery's figures on maps a load question does not read (listing-circuit.js asksBattery: PSE&G, JCP&L, Atlantic
+     City Electric, Rockland and others), the same door is asked the battery question at the same circuit, and its word
+     is laid on the first answer. A second question that fails leaves the study as the first one answered it. */
+  async function hostingFor(named){
+    var ask=deps.hosting||function(x,ms){return call(function(){return require('./hosting-capacity');},x,ms);};
+    var base={lat:lat,lng:lng,unit:{kw:75,kwh:0,name:'Compute load'},circuit:named};
+    var first=await ask(Object.assign({mode:'load'},base),G.TIMEOUT.hosting),b=first&&first.status===200&&first.body,LQ=require('./_lib/listing-circuit');
+    var ms=Math.min(15000,started+VICINITY_MS-Date.now());
+    if(!LQ.asksBattery(b)||ms<2000)return first;
+    var on=Array.isArray(b.circuits)&&b.circuits[b.best]||{};
+    var second=await quiet(function(){return ask(Object.assign({mode:'storage'},base,{unit:{kw:500,kwh:2000,name:'Battery'},circuit:String(on.id||named||'').slice(0,80)}),ms);});
+    return second.err||!second.v||second.v.status!==200?first:{status:200,body:LQ.withBattery(b,second.v.body)};
+  }
+  var hostP=quiet(function(){return hostingFor(card.circuit&&card.circuit.id!=null?String(card.circuit.id).slice(0,80):'');});
+  /* WHAT THE SAME MAP SHOWS ACROSS THE WHOLE LOT (lot-capacity.js), for a utility whose battery is sized on a load map that
+     can be read by view. ComEd's lot is read by its own size check. Read only after the door answered, so its gate stands. */
+  var lotCapP=Promise.all([hostP,ringP]).then(function(x){
+    var b=!x[0].err&&x[0].v&&x[0].v.status===200&&x[0].v.body,key=b&&b.coverage==='read'&&b.utility&&b.utility.key,ms=Math.min(9000,started+VICINITY_MS-Date.now());
+    var LQ=require('./_lib/listing-circuit'),LT=require('./_lib/lot-capacity'),ask=deps.lotMap||(deps.hosting?null:liveLotMap);
+    if(!key||!x[1]||!ask||ms<1500||!LQ.loadSized(key))return null;
+    return quiet(function(){return Promise.race([ask(LT.viewOf(x[1]),ms),new Promise(function(ok){setTimeout(function(){ok(null);},ms);})]);}).then(function(r){
+      var d=r.err?null:r.v,mine=[],cut=false;
+      if(!d||!Array.isArray(d.sources))return null;
+      d.sources.forEach(function(s,i){if(s.key===key&&s.side==='load'&&s.outcome==='ok'){mine.push(i);cut=cut||s.truncated===true;}});
+      return mine.length?LT.read((d.rows||[]).filter(function(w){return mine.indexOf(w.u)>=0;}),x[1],{utility:b.utility.display,truncated:cut}):null;
+    });
+  }).catch(function(){return null;});
   var rr=await Promise.all([
     atlasP,
-    quiet(function(){return (deps.hosting||function(x){return call(function(){return require('./hosting-capacity');},x,G.TIMEOUT.hosting);})({lat:lat,lng:lng,mode:'load',unit:{kw:75,kwh:0,name:'Compute load'},circuit:card.circuit&&card.circuit.id!=null?String(card.circuit.id).slice(0,80):''});}),
+    hostP,
     parcelP,
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
     quiet(function(){return (deps.vicinity||liveVicinity)(lat,lng,{ring:ringP,built:builtP},started+VICINITY_MS);}),
-    builtP,gasP]);
+    builtP,gasP,lotCapP]);
   var ring=ringOf(rr[2]),built=rr[6],vicinity=rr[5].err?null:rr[5].v||null,space=null,spaceStatute=null;
   if(ring){
     var SP=require('./_lib/portfolio/assess-space');
@@ -243,7 +277,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   if(!vicinity)s.errors.push({source:'around the lot',message:rr[5].err||'the public record around the lot was not read'});
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
-  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,circuits:h.ok?F.circuitsOf(rr[1].v&&rr[1].v.body):null,
+  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,circuits:h.ok?F.circuitsOf(rr[1].v&&rr[1].v.body):null,lotCapacity:h.ok?rr[8]:null,
     atlas:rr[0].err&&!rr[7]?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{},rr[7]?{gasBackup:rr[7]}:{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
   if(level!==1)return {study:study};

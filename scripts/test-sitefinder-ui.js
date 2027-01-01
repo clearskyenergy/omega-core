@@ -86,6 +86,7 @@ const standins = [
         const hit=/bunker hill/i.test(q)?{matchedAddress:'939 BUNKER HILL RD, ALBANY, IL, 61230',coordinates:{x:-90.22748,y:41.77198}}
           :/feeder rd/i.test(q)?{matchedAddress:'100 FEEDER RD, ROCKFORD, IL, 61101',coordinates:{x:-89.094,y:42.2711}}
           /* a point inside the area ComEd draws for F575 (the test's own; the real address is not geocoded here) */
+          :/jersey test ave/i.test(q)?{matchedAddress:'110 JERSEY TEST AVE, EDISON, NJ, 08837',coordinates:{x:-74.3532,y:40.5104}}
           :/w 16th st/i.test(q)?{matchedAddress:'484 W 16TH ST, CHICAGO HEIGHTS, IL, 60411',coordinates:{x:-87.647,y:41.5024}}
           :/\bIL\b/.test(q)?{matchedAddress:'3048 E 112TH ST, CHICAGO, IL, 60617',coordinates:{x:-87.5357,y:41.6924}}
           :/^3048 valley rd, NJ 07920$/i.test(q)?{matchedAddress:'3048 VALLEY RD, BASKING RIDGE, NJ, 07920',coordinates:{x:-74.5391,y:40.6925}}
@@ -268,7 +269,7 @@ const standins = [
     await page.goto('http://sitefinder.test/clearsky-sitefinder.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__siteTest);
     await page.evaluate(rows => {
-      window.OmegaListings.parcelAt = (lat, lon, cb) => cb(null, null);
+      window.__realParcelAt = window.OmegaListings.parcelAt; window.OmegaListings.parcelAt = (lat, lon, cb) => cb(null, null);
       window.__realProbePoint = window.OmegaComEdLayers.probePoint;   /* the page's own reader, for the case that lets ComEd answer */
       window.OmegaComEdLayers.probePoint = (lat, lon, cb) => cb(null, { rows: [], serviceFailed: true });
       window.OmegaSiteSaves.init('example.com', window._currentUser, function () {});
@@ -479,7 +480,7 @@ const standins = [
     assert.match(utilityCard,/VERIFIED AGAINST SOURCE/i);assert.match(utilityCard,/Circuit F12 confirmed by Test Power, address-resolved\./);
     assert.match(utilityCard,/CIRCUIT F12 · SUB A/i,'the circuit block names the circuit as its utility does');
     assert.match(utilityCard,/Hosting capacity\s*2,600 kW/);assert.match(utilityCard,/Other developers in queue\s*200 kW/);assert.match(utilityCard,/Left to sell\s*2,400 kW/);
-    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Hosting Capacity, battery\s*2600/);assert.match(utilityCard,/Estimated Net Generation Capacity\s*3100/);
+    assert.match(utilityCard,/TEST POWER[’']S PUBLISHED RECORD/i);assert.match(utilityCard,/Estimated Hosting Capacity, battery\s*2600/);assert.match(utilityCard,/Estimated Generation Capacity\s*3100/);
     /* 2026-12-23: a battery figure is never headed "net load capacity". That is the LOAD side (ComEd's EV_HC_kW), which Test Power does not publish. */
     assert.doesNotMatch(utilityCard,/Net Load Capacity\s*2,?600/i);
     assert.match(utilityCard,/Feeder DER in Queue\s*200/);assert.match(utilityCard,/Distance to the circuit \(ft\)\s*39/,'what the door lays in that place is how far the point is from the circuit, never a buffer');
@@ -778,7 +779,7 @@ const standins = [
     await page.waitForFunction(()=>/0 kW published/.test((document.querySelector('.card[data-id="site:40.69250,-74.53910"]')||{}).innerText||''));
     const zeroCard=(await page.locator('.card[data-id="site:40.69250,-74.53910"]').innerText()).replace(/\s+/g,' ');
     assert.match(zeroCard,/Verify capacity/); assert.match(zeroCard,/Test Power/); assert.doesNotMatch(zeroCard,/Not this one|No capacity/,'an unconfirmed zero is not a hard no');
-    assert.match((await page.locator('#dPill').innerText()).replace(/\s+/g,' '),/0 kW published on nearest transformer point · Verify/);
+    assert.match((await page.locator('#dPill').innerText()).replace(/\s+/g,' '),/0 kW published on the nearest transformer point · Verify/);
     /* The utility's map did not answer: the card says who was asked and offers to try again, never "reading" for ever. */
     natCase={stored:false,reading:{},fields:null,answer:{coverage:'unreachable',utility:{key:'a',display:'Alpha Power'},territory:{candidates:[{display:'Alpha Power'},{display:'Beta Electric'}],confident:false},
       circuits:[],best:null,note:'Alpha Power\'s hosting capacity service did not answer.'}};
@@ -893,6 +894,33 @@ const standins = [
     assert.match(viaDoor.drawer,/What ComEd publishes for the circuit at this point.*ComEd\u2019s own map prints the net generation and net load figures and colours the circuit by the smaller of the two; a battery here is sized on the net load figure\./);
     assert.doesNotMatch(viaDoor.drawer,/Every field ComEd returned/,'the lookup\'s own fields are not called ComEd\'s unmodified record');
     natCase=null; await page.locator('#dClose').click();
+    /* NEW JERSEY (2027-01-01): the same card, from PSE&G's own map through the real door, with the lot off the platform's
+       parcel door (the state's tax list) and a price that is never Illinois's */
+    {
+      const HC=require('../api/hosting-capacity')._helpers,LC=require('../api/_lib/listing-circuit'),at={lat:40.5104,lng:-74.3532};
+      const answer=await HC.run({lat:at.lat,lng:at.lng,mode:'storage'},{now:Date.now,log(){},db(){return null;},fetchJson:async u=>/Electricity_Rates_H3_Res5/.test(u)
+        ?{features:[{attributes:{NAME:'PUBLIC SERVICE ELEC & GAS CO',Utility_ID:'15477',TYPE:'INVESTOR OWNED',STATE:'NJ',HOLDING_CO:'PUBLIC SERVICE ENTERPRISE GROUP',Total_Customer_Count_2024:2300000,Shape__Area:6e9}}]}
+        :/outFields=voltage%2Ccapacity_remaining/.test(u)?{features:[{attributes:{voltage:'13',capacity_remaining:600},geometry:{x:at.lng,y:at.lat}}]}
+        :/TotalAvailabilitySymbol/.test(u)?{features:[{attributes:{VVT_VOLTAGE:'13',circuitavailability:0,stationavailability:0,TotalAvailabilitySymbol:0,PendingSolar:2734},geometry:{x:at.lng,y:at.lat}}]}:{features:[]}});
+      const rd=LC.reading(answer,new Date().toISOString()),laid=LC.applyTo({id:'',lat:at.lat,lon:at.lng},rd);
+      natCase={answer,reading:rd,stored:false,fields:{feederId:laid.feederId,sub:laid.sub,nameplate:laid.nameplate,queue:laid.queue,circuit:laid.circuit,utility:laid.utility,published:laid.published||null}};
+      const parcelAsks=[];
+      await page.route('**/api/parcel',async r=>{ parcelAsks.push(r.request().postDataJSON()); await r.fulfill({json:{ok:true,apn:'1205_1_1',owner:null,acres:9.81,zoning:null,county:'MIDDLESEX',source:'nj',address:'1 TEST AVE',town:'EDISON TWP',useClass:'4B',use:'Industrial',yearBuilt:1978,
+        ownerNote:'New Jersey\u2019s public parcel layer withholds the owner\u2019s name.',ring:[[40.5100,-74.3538],[40.5100,-74.3526],[40.5109,-74.3526],[40.5109,-74.3538]]}}); });
+      await page.evaluate(()=>{ window.__heldParcelAt=window.OmegaListings.parcelAt; window.OmegaListings.parcelAt=window.__realParcelAt; });
+      await page.fill('#q','110 Jersey Test Ave, Edison, NJ 08837'); await page.locator('#qGo').click();
+      await page.waitForFunction(()=>/PSE&G/.test((document.querySelector('#drawer')||{}).innerText||'')&&/1205_1_1/.test(document.querySelector('#drawer').innerText));
+      const nj=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
+      assert.match(nj,/Edison, NJ 08837 · Middlesex parcel/,'the lot is the state layer\'s, its county said as a name');
+      assert.match(nj,/600 kW of load capacity on the nearest service point/,'an unnamed point reads as one in a sentence');
+      assert.match(nj,/Generation capacity · discharging 0 kW Load capacity · charging · sizes the battery 600 kW/); assert.match(nj,/PSE&G queue on this feeder 2,734 kW · generation, already out of the generation figure/);
+      assert.match(nj,/Direct utility feed\. PSE&G’s own published figure/); assert.match(nj,/withholds the owner/,'who names the owner, where the state does not'); assert.match(nj,/1978/);
+      assert.doesNotMatch(nj,/outside ComEd|ComEd|Illinois|on nearest service point|\bnet load\b/i,'nothing of Illinois on a New Jersey card');
+      assert.match(nj,/Estimated Generation Capacity 0 Estimated Load Capacity 600 Estimated Hosting Capacity, both ways 0/,'its published record, in no word that is ComEd\'s own'); assert.match(nj,/names no circuit here: quote the address/);
+      assert.deepEqual(parcelAsks[0],{lat:at.lat,lng:at.lng,near:true,publicOnly:true},'the lot is asked of the public layers only');
+      await page.evaluate(()=>{ window.OmegaListings.parcelAt=window.__heldParcelAt; });
+      natCase=null; await page.locator('#dClose').click();
+    }
     /* Inside the box the page reads ComEd itself, through the same-origin proxy: its own reader, on the same record
        (ComEd's December 2026 names, with the old names the proxy hands back beside them). */
     comedCase=[H321]; const probesBefore=comedAsks.length, doorBefore=utilityAsks.length;

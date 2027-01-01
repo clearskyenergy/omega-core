@@ -177,6 +177,40 @@ function asksLoad(answer) {
   var a = answer || {}, u = a.utility || {};
   return LOAD_APART.indexOf(String(u.key || '')) >= 0 && (a.coverage === 'read' || a.coverage === 'none-here') && storable(a);
 }
+/* IS THE DOOR TO BE ASKED ABOUT THE BATTERY BESIDE A LOAD ANSWER? (2027-01-01,
+   New Jersey.) One load question carries both of a battery's sides at ComEd.
+   PSE&G, JCP&L and Atlantic City Electric publish the generation side on
+   layers a load question does not read, and Rockland publishes what a battery
+   charges at apart from its EV headroom, so a study that asked only about a
+   load said "the generation side was not read" in the whole state, where the
+   utilities publish it. True where the utility's battery is sized on the load
+   side and this answer does not carry both sides. Never for FirstEnergy Ohio
+   (LOAD_APART): its battery map is not a load side, so it adds nothing. */
+function asksBattery(answer) {
+  var a = answer || {}, key = String(a.utility && a.utility.key || '');
+  if (a.coverage !== 'read' || !loadSized(key) || LOAD_APART.indexOf(key) >= 0) return false;
+  var q = questionReads(key, 'load');   /* ComEd, PECO: the load question read both sides already */
+  return !(q.load && q.gen);
+}
+/* The circuit an answer stands on. An unnamed point (PSE&G, JCP&L) is the
+   ledger's own key for it: the utility and the place. */
+function standsOn(answer) {
+  var a = answer || {}, c = typeof a.best === 'number' && Array.isArray(a.circuits) ? a.circuits[a.best] : null;
+  return c ? { id: str(c.id || c.name, 80), ledger: str(c.ledgerId, 40), loadKw: kw(c.loadKw) } : null;
+}
+/* The load answer with the battery's own word laid on it, where the second
+   answer is the SAME utility's, for the SAME circuit, and carries the load side
+   a battery is sized on. Anything else leaves the first answer as it was: two
+   circuits are never read as one. */
+function withBattery(answer, second) {
+  var b = second && second.battery, x = standsOn(answer), y = standsOn(second);
+  if (!b || b.sizedOn !== 'load' || kw(b.kw) == null || !x || !y) return answer;
+  if (String(answer.utility && answer.utility.key || '') !== String(second.utility && second.utility.key || '')) return answer;
+  if (!x.ledger || x.ledger !== y.ledger || x.id !== y.id) return answer;
+  /* a battery already read at this circuit keeps its charge figure: the two questions read one layer, and where they differ nothing is merged */
+  if (answer.battery && kw(answer.battery.publishedKw) !== kw(b.publishedKw)) return answer;
+  return Object.assign({}, answer, { battery: b });
+}
 /* What the background pass writes for a listing whose utility's map did not
    answer: that it was asked, so the pass moves on to the next listing and
    comes back in RETRY_DAYS. It is never laid over the row: the listing
@@ -726,5 +760,5 @@ function storeOf(spec) {
 var READS = storeOf({ kind: KIND, prefix: 'sitefinderReads', valid: valid, max: MAX_PER_SHARD });
 var load = READS.load, saveMany = READS.saveMany, save = READS.save;
 
-module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, MAX_DOC_BYTES: MAX_DOC_BYTES, VERSION: VERSION, BULK: BULK, LOAD_SIZED: LOAD_SIZED, LOAD_WHOLE: LOAD_WHOLE, LOAD_APART: LOAD_APART, loadSized: loadSized, questionReads: questionReads, asksLoad: asksLoad, loadSide: loadSide, genSide: genSide, unsized: unsized, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
+module.exports = { KIND: KIND, SHARDS: SHARDS, MAX_PER_SHARD: MAX_PER_SHARD, MAX_DOC_BYTES: MAX_DOC_BYTES, VERSION: VERSION, BULK: BULK, LOAD_SIZED: LOAD_SIZED, LOAD_WHOLE: LOAD_WHOLE, LOAD_APART: LOAD_APART, loadSized: loadSized, questionReads: questionReads, asksLoad: asksLoad, asksBattery: asksBattery, withBattery: withBattery, loadSide: loadSide, genSide: genSide, unsized: unsized, REFRESH_DAYS: REFRESH_DAYS, RETRY_DAYS: RETRY_DAYS, missed: missed, bulkStates: bulkStates, signature: signature, REG: REG, due: due, saveMany: saveMany, docId: docId, shard: shard,
   storeOf: storeOf, pack: pack, unpack: unpack, storable: storable, reading: reading, verifyOf: verifyOf, verifyText: verifyText, comedShape: comedShape, valid: valid, fits: fits, applyTo: applyTo, overlay: overlay, load: load, save: save };

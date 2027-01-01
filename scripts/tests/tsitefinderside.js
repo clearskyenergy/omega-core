@@ -64,9 +64,10 @@ function build(names, params) {
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 function utilityName(r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; }
 function circuitName(r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ''); }
+function wireName(r) { var n = circuitName(r); return /^nearest /.test(n) ? 'the ' + n : n; }
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
 function fmt(n) { return n == null ? '\u2014' : Math.round(n).toLocaleString('en-US'); }
-var P = build(CARD, ['natOf', 'utilityName', 'circuitName', 'esc', 'fmt'])(natOf, utilityName, circuitName, esc, fmt);
+var P = build(CARD, ['natOf', 'utilityName', 'circuitName', 'wireName', 'esc', 'fmt'])(natOf, utilityName, circuitName, wireName, esc, fmt);
 function text(h) { return String(h).replace(/<[^>]+>/g, '').replace(/\u2019/g, "'"); }
 /* the ledger's own word for why a circuit has nothing left (none · queue · claims), as the page asks it */
 function stated(r) { r.cst = LEDGER.circuitStatus(r.circ); return r; }
@@ -464,7 +465,7 @@ assert.ok(/verifyMapLink\(r\)/.test(cut('decisionHtml')), 'with the utility\'s o
    either side is under review, with its utility's map and a pre-application report as the next step. */
 (function () {
   var names = ['batteryView', 'isComed', 'basisOf', 'loadSized', 'sideNames', 'bothName', 'natSide', 'sideStop', 'capStop', 'genSide', 'verifyList', 'softZero', 'decision', 'nextStep'];
-  var D = build(names, ['natOf', 'utilityName', 'circuitName', 'esc', 'fmt', 'phaseOf', '_estimates', 'fitBest'])(natOf, utilityName, circuitName, esc, fmt, function () { return { confirmed: true }; }, {}, function () { return null; });
+  var D = build(names, ['natOf', 'utilityName', 'circuitName', 'wireName', 'esc', 'fmt', 'phaseOf', '_estimates', 'fitBest'])(natOf, utilityName, circuitName, wireName, esc, fmt, function () { return { confirmed: true }; }, {}, function () { return null; });
   [f575, f575nat, h321, h321nat, pepco0].forEach(function (r) {
     var d = D.decision(r), wire = circuitName(r), who = utilityName(r), net = who === 'ComEd' ? 'net ' : '';
     assert.deepStrictEqual(d.blockers, [], 'nothing blocks it'); assert.equal(d.stop, null, 'and it is not a stop');

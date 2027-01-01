@@ -10,7 +10,7 @@
 
    It knows no utility, no service and no field: the server's registry does.
    It computes nothing: a row arrives with its kW. What is drawn is the
-   generation side as published, so it is context for the pins; a listing's
+   load side for a battery and the generation side for solar, as published, so it is context for the pins; a listing's
    own card carries the reading the national door judged.
 
    ES5 only. Depends on Leaflet and nothing else.
@@ -32,6 +32,9 @@
     if (opts.color) return opts.color(kw);
     return kw >= 1001 ? "#E8590C" : kw >= 501 ? "#F2B705" : "#C9CDD2";
   }
+  /* which side is drawn: the page's use (a battery or chargers on the load side, solar on the generation side), as
+     ComEd's own layer is coloured by LAY.useField */
+  function side() { return opts.side && opts.side() === "load" ? "load" : "gen"; }
   function clear() { if (group && map) { map.removeLayer(group); } group = null; }
   /* the view, widened to a hundredth of a degree, so a small pan asks nothing new */
   function viewNow() {
@@ -66,7 +69,7 @@
   function ask(v, cb) {
     var p = opts.token ? opts.token() : Promise.reject(new Error("signed out"));
     p.then(function (token) {
-      return fetch("/api/hosting-layer?s=" + v.s + "&w=" + v.w + "&n=" + v.n + "&e=" + v.e + "&z=" + v.z, { headers: { Authorization: "Bearer " + token } });
+      return fetch("/api/hosting-layer?s=" + v.s + "&w=" + v.w + "&n=" + v.n + "&e=" + v.e + "&z=" + v.z + "&side=" + v.side, { headers: { Authorization: "Bearer " + token } });
     }).then(function (res) {
       return res.json()["catch"](function () { return {}; }).then(function (d) {
         if (!res.ok) throw new Error(d.error || ("The hosting capacity layer returned " + res.status));
@@ -78,7 +81,7 @@
   function refresh(done) {
     if (!map || !on) { if (done) done(state); return; }
     if (busy) { again = true; if (done) done(state); return; }
-    var v = viewNow(), key = [v.s, v.w, v.n, v.e].join(",");
+    var v = viewNow(), key; v.side = side(); key = [v.s, v.w, v.n, v.e, v.side].join(",");
     if (v.z < 12) { clear(); state = { n: 0, zoom: true, sources: [], error: "", key: "" }; if (done) done(state); return; }
     if (key === state.key && group && !state.error) { if (done) done(state); return; }
     busy = true;
@@ -104,19 +107,20 @@
   /* What the legend says: who is drawn, whose map did not answer, and what
      the colours are. One line per fact, the utility named by the server. */
   M.note = function () {
-    var s = state, drawn = {}, order = [], loads = [], undrawn = [], failed = [], cut = false, i, x;
+    var s = state, drawn = {}, order = [], loads = [], only = [], undrawn = [], failed = [], cut = false, i, x;
     if (s.error) return s.error;
     for (i = 0; i < (s.sources || []).length; i++) {
       x = s.sources[i];
       if (x.outcome === "not drawn") { if (undrawn.indexOf(x.utility) < 0) undrawn.push(x.utility); continue; }
       if (x.outcome !== "ok") { if (failed.indexOf(x.utility) < 0) failed.push(x.utility); continue; }
       if (!x.count) continue;
-      if (!drawn[x.utility]) { drawn[x.utility] = 0; (x.side === "load" ? loads : order).push(x.utility); }
+      if (!drawn[x.utility]) { drawn[x.utility] = 0; (x.side !== "load" ? order : x.loadOnly === false ? loads : only).push(x.utility); }
       drawn[x.utility] += x.count; if (x.truncated) cut = true;
     }
     var out = [];
     if (order.length) out.push(order.join(", ") + ": generation hosting capacity as the utility publishes it. A site's own card carries its reading.");
-    if (loads.length) out.push(loads.join(", ") + ": load capacity as the utility publishes it (it publishes no generation figure). A site's own card carries its reading.");
+    if (loads.length) out.push(loads.join(", ") + ": load capacity as the utility publishes it, the side a battery is sized on. A site's own card carries its reading and the generation side.");
+    if (only.length) out.push(only.join(", ") + ": load capacity as the utility publishes it (it publishes no generation figure). A site's own card carries its reading.");
     if (undrawn.length) out.push(undrawn.join(", ") + ": its lines cannot be asked for by map view, so none are drawn here. A site's own card carries its range.");
     if (cut) out.push("More is published in this view than was drawn. Zoom in.");
     if (failed.length) out.push(failed.join(", ") + ": the utility's map did not answer just now.");

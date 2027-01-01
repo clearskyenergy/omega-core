@@ -364,6 +364,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (LAY && LAY.init) LAY.init(map);
     if (NAT) NAT.init(map, {
       color: LAY && LAY.bandColor ? LAY.bandColor : null,
+      side: function () { return "load"; },   /* the app sizes batteries: the side its cards read */
       token: function () { return ST.user ? ST.user.getIdToken() : Promise.reject(new Error("Sign in first.")); },
       onChange: natNote
     });
@@ -808,7 +809,7 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     if (!p || (nat && nat.basis && nat.basis !== "storage")) return null;
     function v(x) { x = parseFloat(x); return isNaN(x) ? null : x; }
     return { pv: v(p.PV_HC_kW), ev: v(p.EV_HC_kW), bess: v(p.BESS_HC), queue: v(p.Feeder_Q != null ? p.Feeder_Q : p.FDR_Q),
-             wire: (nat && (nat.id || nat.name)) || r.feederId || "the circuit" };
+             wire: nat && !nat.id && /^nearest /.test(nat.name || "") ? "the " + nat.name : (nat && (nat.id || nat.name)) || r.feederId || "the circuit" };
   }
   function sideStop(r) {
     var st = r && r.circ, s = sidesOf(r);

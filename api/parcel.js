@@ -2,7 +2,7 @@
    POST /api/parcel   —  the parcel under a point, as a ring the editor can draw
    © 2025–2026 ClearSky Energy Solutions LLC. Proprietary and Confidential.
 
-   Body:   { lat, lng, near? }                finite numbers, WGS84; near:true also
+   Body:   { lat, lng, near?, publicOnly? }   finite numbers, WGS84; near:true also
                                               accepts the nearest lot within 100 ft
                                               (nearest:true, nearestFt) when the point is on none
    200:    { ok:true, ring:[[lat,lng],...], apn, owner, acres, zoning, county,
@@ -232,7 +232,7 @@ function fromEsri(j, key, lat, lng) {
   if (!pick) return null;
   var attrs = pick.f.attributes || {}, ring = pick.ring;
   var fieldAcres = acresFromAttrs(attrs);
-  return {
+  return Object.assign({
     ok: true,
     ring: ring,
     apn: str(attrs[cfg.idField]),
@@ -241,7 +241,20 @@ function fromEsri(j, key, lat, lng) {
     zoning: cfg.zoning === false ? null : zoningFromAttrs(attrs),
     county: (cfg.countyField && str(attrs[cfg.countyField])) || cfg.label,
     source: key
-  };
+  }, aboutOf(cfg.about, attrs, cfg.owner));
+}
+/* What a layer's tax record says beside the outline, where the registry names the fields (New Jersey): the address, the
+   town, the tax class in words, the building and its year. Only what is there; a year of 0 is no year. */
+function aboutOf(ab, attrs, ownerField) {
+  var out = {}, v, y;
+  if (!ab) return out;
+  if (str(attrs[ab.address])) out.address = str(attrs[ab.address]).slice(0, 120);
+  if (str(attrs[ab.town])) out.town = str(attrs[ab.town]).slice(0, 80);
+  if ((v = str(attrs[ab.use]))) { out.useClass = v.slice(0, 20); if (ab.uses && ab.uses[v.toUpperCase()]) out.use = ab.uses[v.toUpperCase()]; }
+  if (str(attrs[ab.building])) out.building = str(attrs[ab.building]).slice(0, 80);
+  y = num(attrs[ab.built]); if (y > 1600 && y < 2100) out.yearBuilt = y;
+  if (ab.ownerNote && !(ownerField && str(attrs[ownerField]))) out.ownerNote = ab.ownerNote;
+  return out;
 }
 
 /* ── A STATE'S OWN WMS (omega-parcel-sources.js WMS_LOOKUPS) ─────────────
@@ -573,14 +586,17 @@ module.exports = A.handler(function (req) {
     if (!(lat >= -90 && lat <= 90) || !(lng >= -180 && lng <= 180))
       throw A.httpError(400, 'lat and lng are required as finite numbers (lat -90..90, lng -180..180)');
 
-    var key = cacheKey(lat, lng) + (b.near === true ? '_n' : '');     /* a nearest-lot answer is never served to a caller that did not ask for one */
+    /* publicOnly: a card being opened (Site Finder) asks the public layers and never the metered source, whatever the
+       plan carries. Kept under a key of its own, so its answer never stands in for a licensed one. */
+    var pub = b.publicOnly === true;
+    var key = cacheKey(lat, lng) + (b.near === true ? '_n' : '') + (pub ? '_p' : '');     /* a nearest-lot answer is never served to a caller that did not ask for one */
     return entitle(caller).then(function (ent) {
       return cached(key).then(function (hit) {
         if (hit) {
           console.log('[parcel]', caller.orgId, hit.source, 'at', lat.toFixed(4), lng.toFixed(4), 'from cache');
           return hit;
         }
-        return lookup(caller, ent, lat, lng, { near: b.near === true }).then(function (out) {
+        return lookup(caller, pub ? { regrid: false, publicOnly: true } : ent, lat, lng, { near: b.near === true }).then(function (out) {
           /* Awaited, because a serverless function may be frozen the moment
              it answers; remember() never rejects, so it cannot fail the answer. */
           if (!out.ok || NO_CACHE[out.source]) return out;       /* a view-only source's outline is never kept */
@@ -672,6 +688,7 @@ function lookup(caller, ent, lat, lng, opts) {
     /* whether the licensed source was asked, in a word: a point no public
        layer covers reads the same as a rural one otherwise, and nobody could
        tell a missing key or plan from a missing parcel. Never the key. */
+    if (ent.publicOnly) return out;
     out.licensed = !token ? 'not-configured' : !ent.regrid ? 'not-on-plan' : 'asked';
     return out;
   });

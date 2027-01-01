@@ -164,6 +164,26 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
     geometry: { rings: [[[-73.1723,41.1757],[-73.172,41.1757],[-73.172,41.1759],[-73.1723,41.1757]]] } }] }, 'ct');
   ok(ctHit && ctHit.apn === '601-3' && ctHit.owner === 'TEST OWNER' && ctHit.source === 'ct', 'Connecticut fields become the existing parcel contract');
 
+  /* New Jersey: the state's tax list beside the outline, and the owner it withholds (2027-01-01) */
+  ok(same(H.countiesAt(40.5104, -74.3532), ['nj']), 'Edison asks the New Jersey layer');
+  const NJ_HIT = a => ({ features: [{ attributes: Object.assign({ PAMS_PIN: '1205_1_1', OWNER_NAME: null, COUNTY: 'MIDDLESEX', PROP_LOC: '1 TEST AVE', MUN_NAME: 'EDISON TWP', PROP_CLASS: '4B', BLDG_DESC: '1SCB', YR_CONSTR: 1978 }, a),
+    geometry: { rings: [[[-74.3535,40.5100],[-74.3530,40.5100],[-74.3530,40.5106],[-74.3535,40.5100]]] } }] });
+  const njHit = H.fromEsri(NJ_HIT({}), 'nj');
+  ok(njHit && njHit.address === '1 TEST AVE' && njHit.town === 'EDISON TWP' && njHit.useClass === '4B' && njHit.use === 'Industrial' && njHit.yearBuilt === 1978 && njHit.owner === null && /withholds the owner/.test(njHit.ownerNote), 'the address, town, class, year, and who names the owner');
+  const njBare = H.fromEsri(NJ_HIT({ PROP_CLASS: 'ZZ', YR_CONSTR: 0, BLDG_DESC: ' ', OWNER_NAME: 'A OWNER' }), 'nj');
+  ok(njBare.useClass === 'ZZ' && !('use' in njBare) && !('yearBuilt' in njBare) && !('building' in njBare) && !('ownerNote' in njBare) && njBare.owner === 'A OWNER', 'a code not on the list is not named, a year of 0 is no year, and a published owner needs no note');
+  /* the card's own lookup goes through this door outside Illinois, and Illinois is asked as it was */
+  const LW = { window: {}, document: { createElement: () => ({}), head: { appendChild() {} } }, setTimeout: () => 0, clearTimeout() {} };
+  require('vm').runInNewContext(require('fs').readFileSync(path.join(__dirname, '..', '..', 'omega-listings-source.js'), 'utf8'), LW);
+  const SL = LW.window.OmegaListings, doorAsks = []; let got = 'unset';
+  SL.parcelDoor = (la, lo, cb) => { doorAsks.push(la); cb(null, Object.assign({}, njHit, { nearest: true, nearestFt: 42 })); };
+  SL.parcelAt(40.5104, -74.3532, (e, p) => { got = p; });
+  ok(doorAsks.length === 1 && got && got.src === 'door' && got.town === 'Edison Township' && got.county === 'Middlesex' && got.nearest === true && /on no lot/.test(got.note) && got.rings[0].length >= 4 && got.rings[0][0][0] < -74, 'a New Jersey card reads the lot through the door');
+  SL.parcelDoor = (la, lo, cb) => cb(new Error('down')); SL.parcelAt(40.5104, -74.3532, (e, p) => { got = p; });
+  ok(got === null, 'the door down: no lot, never an error thrown into the card');
+  SL.parcelDoor = (la) => { doorAsks.push(la); }; try { SL.parcelAt(41.8781, -87.6298, () => {}); } catch (e) { /* the worker script has no document here */ }
+  ok(doorAsks.length === 1, 'Chicago never goes through the door');
+
   /* ── 6 · a county answer → the contract ────────────────────────────── */
   console.log('a county answer becomes the contract');
   const c = H.fromEsri(COOK_HIT, 'cook');
@@ -226,6 +246,13 @@ const REGRID_HIT = { parcels: { type: 'FeatureCollection', features: [{
   ok(CALLS.length === 0 && same(out.tried, []), 'and nobody upstream was asked (REGRID_TOKEN is not set in this process)');
   ok(!('note' in out), 'no note when nothing was even tried');
   ok(out.licensed === 'not-configured', 'and the miss says the licensed source was not asked because it is not configured (a word, never the key)');
+
+  /* publicOnly (a Site Finder card being opened): the metered source is never asked, whatever the plan */
+  process.env.REGRID_TOKEN = 'test-token';
+  reset({ 'omega_orgs/concordenergyusa.com/billing/current': { tier: 'enterprise' } }); SCRIPT = [];
+  out = await post({ lat: 41.8445, lng: -90.1887, publicOnly: true });
+  ok(out && out.ok === false && CALLS.length === 0 && !('licensed' in out), 'an entitled workspace opening a card outside every public layer: nobody is asked, and nothing is said of a licence');
+  delete process.env.REGRID_TOKEN;
 
   /* ── 11 · a Cook point through the stubbed layer ───────────────────── */
   console.log('a Cook point');

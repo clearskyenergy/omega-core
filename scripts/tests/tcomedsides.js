@@ -75,6 +75,7 @@ function g(k, v) { return '<div class="lab">' + k + '</div><div class="val">' + 
 function natOf(r) { return r && r.circuit && r.circuit.national ? r.circuit : null; }
 function utilityName(r) { var n = natOf(r); return n ? (n.utility || 'The utility') : 'ComEd'; }
 function circuitName(r) { var n = natOf(r); return n && (n.id || n.name) ? (n.id || n.name) : (r.feederId || ''); }
+function wireName(r) { var n = circuitName(r); return /^nearest /.test(n) ? 'the ' + n : n; }
 function newLedger() { var b = { setTimeout: function () {}, console: console }; vm.runInNewContext(ledgerSrc, b); return b.OmegaLedger; }
 
 /* H321 as ComEd's December 2026 service answered on 2026-12-23, and as the same-origin proxy hands it to the page
@@ -244,12 +245,12 @@ var SIDES = cut('batteryView') + cut('isComed') + cut('sideNames') + cut('basisO
   cut('genQueueWords') + cut('loadQueueWords') + cut('capWords') + oneLine('bothName') + cut('bothWords') + cut('genCell') + cut('genQueueCell') + cut('loadQueueCell') +
   cut('sideStop') + cut('capStop') + oneLine('offComed') + cut('verifyMapLink') + '  var COMED_OWN_MAP = "https://experience.arcgis.com/experience/00681790435241dea4bc44922e57151c";\n' + cut('comedOwnUrl') + cut('comedNames') + cut('subLabel') + oneLine('subShort') + cut('feederLabel') +
   cut('genSide') + cut('natSideHtml');
-var make = new Function('LAY', 'L', 'g', 'esc', 'fmt', 'natOf', 'utilityName', 'circuitName', 'MARKET_TAG', 'isSample', 'verifyList', 'utilityNote', 'OFF_HEAD',
+var make = new Function('LAY', 'L', 'g', 'esc', 'fmt', 'natOf', 'utilityName', 'circuitName', 'wireName', 'MARKET_TAG', 'isSample', 'verifyList', 'utilityNote', 'OFF_HEAD',
   cut('comedRecordHtml') + cut('othersOf') + cut('othersHtml') + cut('productRowsHtml') + cut('meterHtml') + cut('distLabel') + cut('sameSides') + cut('siteTags') + cut('utilityChipHtml') + cut('tagChipsHtml') + SIDES + cut('viabilityAt') +
   '\nreturn { comedRecordHtml: comedRecordHtml, productRowsHtml: productRowsHtml, meterHtml: meterHtml, distLabel: distLabel, sameSides: sameSides, tagChipsHtml: tagChipsHtml, natSide: natSide, sideStop: sideStop, genSide: genSide,' +
   ' natSideHtml: natSideHtml, viabilityAt: viabilityAt, capStop: capStop, verifyMapLink: verifyMapLink, comedNames: comedNames, subLabel: subLabel, subShort: subShort, feederLabel: feederLabel, othersOf: othersOf, isComed: isComed, basisOf: basisOf, loadSized: loadSized, resizeRow: resizeRow, registerRow: registerRow, bothSides: bothSides, sideNames: sideNames };');
 var P = make({ COMED_LABELS: LB, COMED_ORDER: ORD, capacityOf: LAY.capacityOf, sizeOfRecord: LAY.sizeOfRecord, inTerritory: function () { return true; }, probePoint: function (lat, lon, cb) { cb(null, probe); } },
-  LEDGER, g, esc, fmt, natOf, utilityName, circuitName, { pjm: 'PJM' }, function () { return false; }, function () { return []; }, function () { return 'outside'; }, 'off');
+  LEDGER, g, esc, fmt, natOf, utilityName, circuitName, wireName, { pjm: 'PJM' }, function () { return false; }, function () { return []; }, function () { return 'outside'; }, 'off');
 
 /* the record block: ComEd's popup order; a field the proxy hands back under two names is one line */
 function lines(h) { var out = [], re = /<div class="lab">(.*?)<\/div><div class="val">(.*?)<\/div>/g, m; while ((m = re.exec(h))) out.push(text(m[1]) + ': ' + text(m[2])); return out; }
@@ -268,7 +269,11 @@ assert.match(text(laid), /What ComEd publishes for the circuit at this point, un
 /* another utility: its substation is a substation, and nothing speaks of ComEd or of sizing on the load side */
 var other = P.comedRecordHtml({ FEEDER: '14859', SS_N: 'Rockville', BESS_HC: 3130, PV_HC_kW: 10559, EV_HC_kW: 3130, BUFF_DIST: 16 }, 0, 'Pepco', true);
 assert.ok(lines(other).indexOf('Substation: Rockville') >= 0); assert.ok(!/ComEd/.test(text(other))); assert.ok(!/sized on the net load/.test(text(other)));
-assert.ok(lines(other).indexOf('Estimated Hosting Capacity, battery: 3130') >= 0, 'and its battery figure keeps that name: "map colour" is a fact about ComEd\'s map');
+/* 2027-01-01: with both sides published the smaller one is not the battery's figure (the battery is sized on the load side), and "net" is ComEd's word */
+assert.ok(lines(other).indexOf('Estimated Hosting Capacity, both ways: 3130') >= 0, 'the smaller of its two sides, and "map colour" is a fact about ComEd\'s map');
+assert.ok(lines(other).indexOf('Estimated Generation Capacity: 10559') >= 0 && lines(other).indexOf('Estimated Load Capacity: 3130') >= 0 && !/\bnet\b/i.test(text(other)), 'its two sides, in no word of ComEd\'s');
+assert.ok(lines(P.comedRecordHtml({ FEEDER: '7', BESS_HC: 900, PV_HC_kW: 900 }, 0, 'Dominion', true)).indexOf('Estimated Hosting Capacity, battery: 900') >= 0, 'one side published: that is the battery\'s figure');
+assert.match(text(P.comedRecordHtml({ FEEDER: '', BESS_HC: 0, PV_HC_kW: 0, EV_HC_kW: 600 }, 0, 'PSE&G', true)), /names no circuit here: quote the address when you call/);
 assert.ok(!/map colour/.test(text(other)));
 assert.ok(/comedRecordHtml\(r\.comed, r\.comedCovering, isComed\(r\) \? "ComEd" : utilityName\(r\), !!natOf\(r\), r\.comedOthers, r\.reach\)/.test(page), 'the block is told a ComEd row by the row itself, not by how the lookup spelled the name');
 assert.equal(P.distLabel({ circuit: { national: true } }), 'Distance to the circuit'); assert.equal(P.distLabel({ circuit: { status: 'attributed' } }), 'Buffer distance'); assert.equal(P.distLabel({}), 'Buffer distance');
@@ -406,11 +411,11 @@ assert.match(text(P.natSideHtml(pp)), /^No generation capacity, so no battery fi
    none. A circuit with no load capacity is amber and reads what generation still has; a circuit with nothing either
    way is amber "Verify" (2026-12-29: never struck out on a published figure alone); another utility's one-sided
    circuit is amber as it was. */
-var PIN = new Function('natOf', 'utilityName', 'circuitName', 'esc', 'fmt', 'SEEN', 'SET', 'softZero', 'window', 'L', 'LAY',
+var PIN = new Function('natOf', 'utilityName', 'circuitName', 'wireName', 'esc', 'fmt', 'SEEN', 'SET', 'softZero', 'window', 'L', 'LAY',
   SIDES + oneLine('pinLabel') + oneLine('sidePinLabel') + cut('markerHtml') +
   oneLine('listingHasKw') + oneLine('listingStation') + cut('listingTitle') + cut('listingTabIcon') +
   '\nreturn { markerHtml: markerHtml, listingTabIcon: listingTabIcon, sidePinLabel: sidePinLabel };')(
-  natOf, utilityName, circuitName, esc, fmt, {}, { use: 'bess' }, function () { return ''; }, { L: { divIcon: function (o) { return o; } } }, LEDGER, LAY);
+  natOf, utilityName, circuitName, wireName, esc, fmt, {}, { use: 'bess' }, function () { return ''; }, { L: { divIcon: function (o) { return o; } } }, LEDGER, LAY);
 function pinOf(html) { var m = /^<div class="([^"]*)" title="([^"]*)">(.*)<\/div>$/.exec(html); assert.ok(m, 'a pin: ' + html); return { cls: m[1].split(' '), title: m[2], text: text(m[3]) }; }
 var sitePin = pinOf(PIN.markerHtml(h, ''));
 assert.equal(sitePin.text, '2,810 kW', 'the pin reads the battery\'s figure: the net load capacity'); assert.deepEqual(sitePin.cls, ['mkb'], 'the plain teal figure: not amber, not struck out');
@@ -533,7 +538,7 @@ assert.deepEqual(chips({ tags: ['ComEd', 'PJM'] }), ['ComEd', 'PJM'], 'a listing
    "No generation capacity on H321". It is the battery's figure now, named as the load side. */
 var LOOK = newLedger();
 var PL = make({ COMED_LABELS: LB, COMED_ORDER: ORD, capacityOf: LAY.capacityOf, sizeOfRecord: LAY.sizeOfRecord, inTerritory: function () { return true; }, probePoint: function (lat, lon, cb) { cb(null, probe); } },
-  LOOK, g, esc, fmt, natOf, utilityName, circuitName, { pjm: 'PJM' }, function () { return false; }, function () { return []; }, function () { return 'outside'; }, 'off');
+  LOOK, g, esc, fmt, natOf, utilityName, circuitName, wireName, { pjm: 'PJM' }, function () { return false; }, function () { return []; }, function () { return 'outside'; }, 'off');
 function look(a) { probe = { rows: [interpret(a)], layerId: 75, addressResolved: true, grain: '' }; var v = null; PL.viabilityAt(41.9, -88.3, 'an address', function (x) { v = x; }); return v; }
 var v = look(proxied(H321));
 assert.equal(v.headline, '2,810 kW of net load capacity on this circuit');

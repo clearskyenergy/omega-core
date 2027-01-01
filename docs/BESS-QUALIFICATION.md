@@ -181,6 +181,31 @@ community places and other fire water have no backup. EIA's own copy of the
 pipeline layer no longer answers; Esri's hosted item says "Esri Master License
 Agreement": legal sign-off before relying on it commercially.
 
+## New Jersey's rules (2027-01-01)
+
+The gates knew Illinois. `STATE_RULES` / `rulesOf` in
+`api/_lib/bess-qualification.js` now hold what differs by state, and the
+reference table is filtered to the lot's own state (every row where the state
+is not known). In New Jersey:
+
+- **Zoning is the municipality's**, a township included; a county measure is
+  never said to apply to the lot by itself. P.L. 2026, c.84 (S3183, effective
+  2026-09-09) makes storage a permitted use in certain districts on 10 or more
+  acres: the check compares the lot's acres with it and leaves the district and
+  the rest of the act for a person to read.
+- **Interconnection is N.J.A.C. 14:8-5**: the pre-application report, the
+  levels, their fees and study days.
+- **The review** is the municipal site plan and the clocks of the Municipal
+  Land Use Law; the dig notice is New Jersey One Call. The PE-stamp line that
+  was Illinois's is printed only there.
+- **Stormwater, wetlands and flood figures** (N.J.A.C. 7:8, 7:7A, 7:13) came
+  from secondary reading and are marked "as reported". The statute, the
+  interconnection rule and the land use sections were read at the source on
+  2027-01-01.
+
+Any other state keeps the general words. None of this is legal advice, and no
+check can pass on it.
+
 ## OpenStreetMap
 
 Tommy, 2026-12-27, of https://www.openstreetmap.org/copyright: "Add this data
