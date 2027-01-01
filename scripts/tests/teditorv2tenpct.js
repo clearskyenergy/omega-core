@@ -321,7 +321,7 @@ eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a fil
         global.fetch = real;
         check(asked.every(function (u) { var z = /size=(\d+),(\d+)/.exec(u); return u.indexOf('World_Imagery') < 0 || (+z[1] <= 1000 && +z[2] <= 1000); }), 'the sharper service is never asked for more than it answers');
         var wide = asked.slice(0, 3).map(function (u) { return +/size=(\d+),/.exec(u)[1]; });
-        check(asked.slice(0, 3).every(function (u) { return u.indexOf('World_Imagery') >= 0; }) && wide[1] <= wide[0] && wide[2] < wide[0] && asked[3].indexOf('nationalmap.gov') >= 0, 'detail first, asked again coarser when it is refused, then the national photo: ' + wide.join(' '));
+        check(asked.slice(0, 3).every(function (u) { return u.indexOf('World_Imagery') >= 0; }) && wide[1] < wide[0] && wide[2] < wide[1] && asked[3].indexOf('nationalmap.gov') >= 0, 'detail first, asked again coarser when it is refused, then the national photo: ' + wide.join(' '));
         check(got[0] && got[0].credit.indexOf('Public domain') >= 0, 'the fallback is credited as what it is');
         check(got[1] && got[1].credit.indexOf('Esri') >= 0 && got[1].credit.indexOf('Public domain') < 0, 'and the detail photo is never called public domain');
         check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'a caller that wants no detail gets the national photo');
@@ -335,8 +335,18 @@ var tw = Sheets.pageText(Ten.build(turned, { size: 'arch-d', date: '2026-12-29' 
 check(tw.indexOf('BATTERY UNITS OVERALL') < 0, 'a turned group is given no overall dimension: its box is not its size');
 check(tw.indexOf('BESS-1') >= 0 && tw.indexOf('BESS-4') >= 0, 'and every turned unit still carries its tag');
 
-console.log('teditorv2tenpct: ' + n + ' checks passed');
+        small();
       }, 100, 80, false);
     }, 100, 80, true);
-  }, 100, 80, true);
+  }, 1000, 830, true);
+  /* a picture so small that coarser is the same size is not asked for again */
+  function small() {
+    var tries = [];
+    global.fetch = function (url) { tries.push(url); return Promise.reject(new Error('down')); };
+    A.fetchBox(full, v.site.box, function (err) {
+      global.fetch = real;
+      check(!!err && tries.length === 2 && tries[0].indexOf('World_Imagery') >= 0 && tries[1].indexOf('nationalmap.gov') >= 0, 'the same request is never sent twice: ' + tries.length);
+      console.log('teditorv2tenpct: ' + n + ' checks passed');
+    }, 100, 80, true);
+  }
 })();

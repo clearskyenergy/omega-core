@@ -142,7 +142,10 @@
      refusal is asked again at twice the feet a pixel, twice, before the
      national photo stands in. */
   function detailPhoto(box, feet, width) {
-    return detailAt(box, feet, width, FINEST_FT).catch(function () { return detailAt(box, feet, width, FINEST_FT * 2); }).catch(function () { return detailAt(box, feet, width, FINEST_FT * 4); });
+    var steps = [1, 2, 4].map(function (k) { return FINEST_FT * k; }).filter(function (ft, k, all) {
+      return !k || fitted(box, feet, width, ft).w < fitted(box, feet, width, all[k - 1]).w;   // the same size again is the same refusal
+    });
+    return steps.slice(1).reduce(function (p, ft) { return p.catch(function () { return detailAt(box, feet, width, ft); }); }, detailAt(box, feet, width, steps[0]));
   }
   function detailAt(box, feet, width, finest) {
     var size = fitted(box, feet, width, finest);
