@@ -3264,7 +3264,7 @@ route, is said; no empty pipeline is drawn in its place.
   installed app at a laptop window, 1440 x 830: the timeline, Connections
   and Messages ran on under the Ask bar and their words through each
   other). The left column is five panels, about 1,300 px, in 620: from
-  1281 px wide each column is its own scroller (Silver Orbit's own rule is
+  1101 px wide each column is its own scroller (Silver Orbit's own rule is
   left as it is), a panel keeps the height of what it holds, and the two
   that give way (the timeline, the conversation) keep a floor. A
   Connections NAME keeps its width and the reading wraps; it was the other
@@ -3276,9 +3276,15 @@ route, is said; no empty pipeline is drawn in its place.
   takes the foot of the hole and the name sits above it (it was under the
   Ask bar, drawn through the name). `tcMoney` writes its own dollar sign.
 
+- **One width decides the page: 1101 px** (2027-01-01, Thomas, of the
+  installed app reopened in a window about 1,220 px wide with the menu down
+  the whole of it). From there up the rail stands beside the screen and the
+  window holds the page; under it the rail is a strip and the page scrolls.
+  1101 to 1280 is the same page with narrower columns, never a layout of its
+  own; the check opens it at 1220 and 1101.
 - **The rail is five groups and the Command Center's left column is a deck**
   (2026-12-29, Tommy: "a nicer cleaner format easier to read ... a format on
-  how we access the tools ... and doesnt overlap on another"). From 1281 px
+  how we access the tools ... and doesnt overlap on another"). From 1101 px
   wide the screens sit under Today, Business, Agents, Products and System
   (`.navGroup`, a wrapper only: every reader still asks for `.navItem`). A
   group folds to its heading, which carries the sum of its screens' counts;

@@ -1626,7 +1626,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
   busyTwin.counts = { backlog: 3, drafts: 56, meetings: 91, queued: 25, people: 239 };
   busyTwin.features = [{ id: 'chat', label: 'Chat', enabled: true }, { id: 'voice', label: 'Voice', enabled: false }, { id: 'sms', label: 'Text', enabled: true, blocked: 'A2P in review' }, { id: 'build', label: 'Build', enabled: true }, { id: 'routines', label: 'Routines', enabled: true }];
   busyTwin.twilio = { from: '+13125550100' };
-  for (var cc of runs('command') ? [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1440, h: 830, mode: 'doom' }].filter(function (c) { return !ONE_MODE || c.mode === ONE_MODE; }) : []) {
+  for (var cc of runs('command') ? [{ w: 1440, h: 830, mode: 'quantum' }, { w: 1440, h: 830, mode: 'ironman' }, { w: 1440, h: 830, mode: 'silver' }, { w: 1366, h: 700, mode: 'quantum' }, { w: 1220, h: 735, mode: 'quantum' }, { w: 1101, h: 735, mode: 'silver' }, { w: 1440, h: 830, mode: 'doom' }].filter(function (c) { return !ONE_MODE || c.mode === ONE_MODE; }) : []) {
     var tag = cc.w + ' x ' + cc.h + ' ' + cc.mode;
     reset(); landReset();
     var cPage = await browser.newPage({ viewport: { width: cc.w, height: cc.h } }), cErrors = [], cB = { exec: execFresh(), studies: [STUDY_ON_FILE], running: [], asked: [], tenSites: {}, tenAsked: [] };
@@ -1656,6 +1656,13 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(f.pageTaller <= 0 && f.pageWider <= 0, tag + ': the page is no taller and no wider than its window', [f.pageTaller, f.pageWider]);
     ok(f.cols.length === 3 && f.cols.every(function (c) { return c.bottom <= f.barTop && (c.holds <= c.shows + 1 || c.scrolls); }), tag + ': every column ends above the Ask bar, and one that holds more than it shows scrolls inside itself', { bar: f.barTop, cols: f.cols });
     ok(!f.under.length, tag + ': no panel is drawn under or below the Ask bar', f.under);
+    /* the rail stands BESIDE the screen at every width down to 1101: between there and 1280 its buttons once stood one
+       to a line across the whole window and everything else began under them (Thomas, 2027-01-01) */
+    var side = await cPage.evaluate(function () { var r = document.querySelector('.rail').getBoundingClientRect(), m = document.querySelector('.main').getBoundingClientRect(), c = document.createElement('canvas').getContext('2d');
+      return { rail: Math.round(r.width), beside: r.right <= m.left + 1 && Math.abs(r.top - m.top) <= 1, tall: Math.round(r.bottom - innerHeight),
+        broken: [].filter.call(document.querySelectorAll('#overview .row .k'), function (k) { var st = getComputedStyle(k); c.font = st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily; return k.textContent.split(/\s+/).some(function (w) { return c.measureText(w).width > k.clientWidth + 1; }); }).map(function (k) { return k.textContent; }) }; });
+    ok(side.beside && side.rail === 196 && side.tall <= 0, tag + ': the rail stands beside the screen and inside the window', side);
+    ok(!side.broken.length, tag + ': no Overview name is broken inside a word', side.broken);
     /* THE DECK (Thomas, 2026-12-29: "nicer cleaner format easier to read ... doesnt overlap"): Overview stays, and
        Sales, Today, Status and Messages take turns under it. Each tab in turn: it alone is drawn, it ends above the
        bar, what it holds past its room scrolls inside it, and no text is on text. */
@@ -1759,7 +1766,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
      What the desks did, what only he can do with one button each, a card for each part of the business, and the
      desks as a map. Judged: every figure is the one its own screen's source holds, a click lands where the button
      says, a new entry in the log is said once, and with the Mac off each card says so and draws no zero. */
-  for (var hv of runs('home') ? [{ name: 'laptop', w: 1440, h: 830 }, { name: 'phone', w: 390, h: 844 }, { name: 'laptop, silver', w: 1366, h: 700, mode: 'silver' }, { name: 'laptop, Mac off', w: 1440, h: 830, off: true }] : []) {
+  for (var hv of runs('home') ? [{ name: 'laptop', w: 1440, h: 830 }, { name: 'phone', w: 390, h: 844 }, { name: 'laptop, silver', w: 1366, h: 700, mode: 'silver' }, { name: 'laptop window', w: 1220, h: 735 }, { name: 'laptop, Mac off', w: 1440, h: 830, off: true }] : []) {
     reset(); landReset();
     var hB = { exec: execFresh(), studies: [], running: [], asked: [], tenSites: {}, tenAsked: [] }, hTag = 'home, ' + hv.name, hErrors = [];
     var hR = ROAD.state({ tenant: { key: 'one', name: 'Ten Co', short: 'Ten', domain: 'ten.example' } }); hR.signed = function () { return 2; };

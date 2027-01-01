@@ -1205,7 +1205,7 @@ body.arranging .scroll{pointer-events:none}
    columns the widths the grid gave them whether or not one is scrolling.
    Nothing here holds a zoomed panel: that one is position:fixed, which a
    scrolling ancestor does not clip. */
-@media(min-width:1281px){
+@media(min-width:1101px){
   :root:not([data-mode="silver"]) .view[data-view="command"] .col{overflow-y:auto;overflow-x:hidden;
     scrollbar-gutter:stable;padding:0 7px 0 12px;margin:0 -12px}
   :root:not([data-mode="silver"]) .view[data-view="command"] .col::-webkit-scrollbar{width:5px}
@@ -1232,11 +1232,11 @@ body.arranging .scroll{pointer-events:none}
    laptop its foot (the crypto account) was cut off, and the empty note under it held a blank strip open. */
 #tcFrame{flex:1 1 auto;width:100%;min-height:0;border:0;background:#0c0b26}
 #tcDark:empty{display:none}
-@media(max-width:1280px){#tcFrame{min-height:560px}}
+@media(max-width:1100px){#tcFrame{min-height:560px}}
 .navHead{display:none}
 #nav .pill:empty{display:none}
 .deckTabs{display:none}
-@media(min-width:1281px){
+@media(min-width:1101px){
   /* The screens' row takes the spare height and the foot line only its own: two auto rows SHARE what is spare,
      so a short rail (its groups folded) left the foot line 74px tall and every screen ending above the window's foot. */
   #app{grid-template-rows:minmax(0,1fr) auto}
@@ -1485,11 +1485,12 @@ body.arranging .scroll{pointer-events:none}
 
    Three tiers, because screens fail in three different ways:
 
-     ≤1280   a laptop or landscape tablet — enough width, not enough for three
-             columns. Stack the columns, keep the rail.
-     ≤1100   no room for a 196px rail beside the content. The rail becomes a
-             strip of tabs you swipe, and the microphone — the reason this page
-             exists — moves into a talk bar that sticks to the bottom.
+     ≤1280   a laptop window that is not full screen. The same page, rail and
+             three columns, each a little narrower.
+     ≤1100   no room for a 196px rail beside the content. The columns stack,
+             the rail becomes a strip of tabs you swipe, and the microphone —
+             the reason this page exists — moves into a talk bar that sticks to
+             the bottom.
      ≤700    a phone in one hand. Touch targets, type sizes, and the fact that
              a panel with no height to scroll inside will unroll to 4,000px.
 
@@ -1498,8 +1499,24 @@ body.arranging .scroll{pointer-events:none}
 /* Hoisted out of an inline style so a breakpoint can reach it at all. */
 .platGrid{grid-template-columns:250px 1fr 350px}
 
-/* ── ≤1280 · STACK THE COLUMNS ───────────────────────────────────────────── */
-@media(max-width:1280px){
+/* ── 1101 to 1280 · A LAPTOP WINDOW THAT IS NOT FULL SCREEN ────────────────
+   The same page as a wide one, its columns a little narrower. This width used
+   to turn the rail into a wrapping strip while its buttons kept the whole
+   width of a column, so the screens stood one to a line down 1,084px and
+   everything else began under them (Thomas, 2027-01-01, of the installed app
+   reopened at about 1,220px). One rule now: a rail from 1101px, a strip below. */
+@media(min-width:1101px) and (max-width:1280px){
+  .platGrid{grid-template-columns:230px minmax(0,1fr) 270px}
+  :root:not([data-mode="silver"]) .view[data-view="command"] .cmdGrid{grid-template-columns:250px minmax(0,1fr) 300px}
+  /* a figure's reading goes under its name when the two do not fit side by side: squeezed, the name broke inside a word */
+  #app .view[data-view="command"] #overview .row{flex-wrap:wrap;gap:0 12px}
+  #app .view[data-view="command"] #overview .row .k{flex:1 1 auto}
+  #app .view[data-view="command"] #overview .row .v{white-space:normal;text-align:left}
+  #app .deckTabs button{padding:6px 3px;gap:3px}
+}
+
+/* ── ≤1100 · STACK THE COLUMNS ───────────────────────────────────────────── */
+@media(max-width:1100px){
   /* minmax(0,1fr), not 1fr: "1fr" is shorthand for minmax(AUTO,1fr), and an
      auto minimum sizes the track to its CONTENT — so one track holding
      something that scrolls sideways grows to the full scroll width and drags
@@ -1510,14 +1527,6 @@ body.arranging .scroll{pointer-events:none}
   #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-content:start}
   .rail{flex-direction:row;flex-wrap:wrap;border-right:none;padding-right:0;
         border-bottom:1px solid rgba(0,243,255,.14);padding-bottom:10px}
-  #nav{flex-direction:row;flex-wrap:wrap;flex:1}
-  .railFoot{border-top:none;padding-top:0;display:flex;gap:6px;align-items:center}
-  /* The rail is a horizontal strip here, so the voice row has the whole width
-     of it and must NOT wrap. Left wrapping on, the row becomes a flex item in
-     a row-direction parent, gets sized to its largest child rather than to the
-     sum of them, and the three buttons stack three deep inside a strip that is
-     one button tall. Wrapping is for the 196px rail above this breakpoint. */
-  .railFoot .vRow{flex-wrap:nowrap;margin-top:0}
   .cmdGrid{grid-template-columns:1fr}
   body{height:auto;min-height:100vh;overflow-y:auto}
   .panel{min-height:180px}
@@ -2162,7 +2171,7 @@ a.landBtn{display:inline-flex;align-items:center;text-decoration:none;box-sizing
 :root[data-mode="silver"] .coreHole{background:radial-gradient(ellipse at 50% 46%,#27272d55,transparent 65%),linear-gradient(135deg,#111113,#09090b 65%,#141416);border-color:#55555c;box-shadow:inset 0 1px 0 #ffffff19,inset 0 0 0 1px #ffffff03,0 15px 40px #0003}
 :root[data-mode="silver"] .ptabs{background:#111114;border-color:#36363c}
 :root[data-mode="silver"] .ptabs button.on{color:#fff;background:#ffffff0b;border-color:#777780}
-@media(min-width:1281px){:root[data-mode="silver"] .view[data-view="command"] .col{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#61616b transparent;padding-right:3px}:root[data-mode="silver"] .view[data-view="command"] .col>.panel{flex-shrink:0}:root[data-mode="silver"] .view[data-view="command"] [data-widget="schedule"]:not(.zoom){flex:0 0 180px!important}:root[data-mode="silver"] .view[data-view="command"] .cmdGrid{grid-template-columns:minmax(210px,.85fr) minmax(290px,1.2fr) minmax(260px,1fr);gap:16px}}
+@media(min-width:1101px){:root[data-mode="silver"] .view[data-view="command"] .col{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#61616b transparent;padding-right:3px}:root[data-mode="silver"] .view[data-view="command"] .col>.panel{flex-shrink:0}:root[data-mode="silver"] .view[data-view="command"] [data-widget="schedule"]:not(.zoom){flex:0 0 180px!important}:root[data-mode="silver"] .view[data-view="command"] .cmdGrid{grid-template-columns:minmax(210px,.85fr) minmax(290px,1.2fr) minmax(260px,1fr);gap:16px}}
 @media(max-width:700px){
  :root[data-mode="silver"] .view[data-view="command"] .coreHole{order:-1;height:220px;min-height:220px;flex:none;margin:4px 0 6px}
  .cleanIdentity{min-height:220px!important}.cleanOrbit{width:205px}.cleanWord{font-size:44px}.cleanTagline{font-size:9px;margin-top:14px}
@@ -2496,7 +2505,7 @@ a.landBtn{display:inline-flex;align-items:center;text-decoration:none;box-sizing
 
     <!-- The screens, in five groups. A group is a wrapper and nothing more:
          every reader of the rail asks for ".navItem", which a wrapper does not
-         change. A group folds only where the rail is a column (1281px and up);
+         change. A group folds only where the rail is a column (1101px and up);
          as a strip or in the More sheet the wrappers are display:contents and
          every screen shows. The screen you are on shows even in a folded group. -->
     <nav id="nav">
@@ -2624,7 +2633,7 @@ a.landBtn{display:inline-flex;align-items:center;text-decoration:none;box-sizing
             <div class="ptitle">Overview</div>
             <div id="overview"></div>
           </div>
-          <!-- ONE of the four panels below shows at a time on a wide screen (1281px
+          <!-- ONE of the four panels below shows at a time on a wide screen (1101px
                and up); this strip chooses which. Below that width the strip is not
                drawn and all four show, stacked, as they always did. -->
           <div class="deckTabs" data-deck="left" role="tablist" aria-label="Left column">
@@ -7501,7 +7510,7 @@ function showView(name){
      groups from the foot up, the one you are in last, until every heading is on screen. Only a choice you make
      is written down, so a taller window next time opens as you left it. Never on a click: the click's own rule
      keeps the group you just opened. */
-  function fit(){ if(!nav||!window.matchMedia||!window.matchMedia('(min-width:1281px)').matches) return;
+  function fit(){ if(!nav||!window.matchMedia||!window.matchMedia('(min-width:1101px)').matches) return;
     const on=nav.querySelector('.navItem.on'), mine=on&&on.closest('.navGroup');
     const open=groups.filter(x=>!shut.includes(x.dataset.group)).reverse().sort((a,b)=>(a===mine)-(b===mine));
     let folded=false;
