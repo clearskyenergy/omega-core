@@ -3095,7 +3095,7 @@ same data (mission.html › Sales, `npm run check:sales`).
 department ... identify all large parcels of land in the pjm territory that
 i can put bess on for this voltus contract and to find the owners and
 secure a lease agreement with them it needs to ahve land in areas by
-substations"). The desk is Cole Hartley, `land`, one of thirteen pods on
+substations"). The desk is Cole Hartley, `land`, one of fourteen pods on
 Mission Control's Office floor (`mission.html` `OFFICE_DESKS`); its job note
 is the jarvis repo's `agents/office/land.md`. ONE row a parcel moves through
 four scripts, each offline or read-only, none deployed (`scripts/` never
@@ -3498,6 +3498,21 @@ and address is read from the Mac, and the tests' are invented
   `landBooks`): the screen draws the book that is on screen, a task handed
   over from it goes to that desk's queue, and an answer that does not say it
   is the ComEd book (a brain from before it) is never drawn as one.
+- **The Utilities desk** (2027-01-01, Tommy: "create a utilities desk in
+  jarvis command center for the system and the team that runs these details
+  and is always looking for hosting end export data on the sites our customers
+  have in their spreadsheet"): Reese Calder, `utilities`, last in the CSO's
+  lane, no mailbox, one run a day about 4 AM Eastern in the cloud (the Mac
+  never runs it twice). The read is `scripts/utility-scrub.js` on
+  `scripts/_lib/utility-scrub.js` (pure, `scripts/tests/tutilityscrub.js`):
+  every intake site outside ComEd with no size, at the sheet's OWN parcel
+  numbers (`site-engines.js lotsAround`, `clearOn`), each side as its utility
+  publishes it. It PROPOSES a size only on a settled utility, a confirmed lot
+  and a line's own figure; a map square is a ceiling, a rival map over the
+  lot unsettles the utility, not published is blank. It writes one Google
+  Sheet, its own; Cole types the intake tracker; it contacts nobody. A
+  utility that closed its map is said so by `access` on its registry entry
+  (AEP Ohio, I&M), never worked around. `docs/SITE-INTAKE-WORKFLOW.md`.
 - **Cole's work on a site** (Tommy: "cole should be able to develop for the
   site a 10% drawing like we put into the system already for these projects
   as well as a sales ppt pitch deck to the site owner"; of the parcel's

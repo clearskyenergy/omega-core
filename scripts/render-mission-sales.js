@@ -25,7 +25,7 @@
    signup and the request in Needs you, logging a reply (the double holds
    it), and the settings refusing a gmail.com sender and saving a
    clearsky-usa.com one. Then the OFFICE view on the same book: the floor's
-   thirteen pods on ONE grid, a row a lane of the board, Sales lit off a run
+   fourteen pods on ONE grid, a row a lane of the board, Sales lit off a run
    minutes old, Billing amber off one three days old, the rest dark, and
    every name tag MEASURED clear of every other tag, pod and colleague
    (Thomas, 2026-12-22: "very organized and not overlaping"); the board's
@@ -202,7 +202,7 @@ function execFresh() {
     seats: [
     seat('coo', 'COO', 'Chief Operating Officer', 'Victor Lang', ['software', 'support', 'legal', 'projectdev'], '16:40', true, { finishedAt: new Date(Date.now() - 36e5).toISOString(), status: 'completed', summary: 'Brief sent' }),
     seat('cfo', 'CFO', 'Chief Financial Officer', 'Priya Raman', ['billing', 'incentive', 'underwriting'], '16:45', false, null),
-    seat('cso', 'CSO', 'Chief Strategy Officer', 'Iris Calloway', ['land', 'hostsales', 'devco'], '16:50', false, null),
+    seat('cso', 'CSO', 'Chief Strategy Officer', 'Iris Calloway', ['land', 'hostsales', 'devco', 'utilities'], '16:50', false, null),
     seat('cgo', 'CGO', 'Chief Growth Officer', 'Marcus Bell', ['sales', 'marketing', 'linkedin', 'offtake'], '16:55', false, null)] };
 }
 var STUDY_ON_FILE = { id: '2026-12-22-9-filed-st', at: new Date(Date.now() - 864e5).toISOString(), address: '9 Filed St, Joliet, IL', title: 'Feasibility 1', decision: 'go-conditional', words: 'Go to Feasibility 2, with conditions',
@@ -496,12 +496,13 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       };
     });
     ok(await page.isVisible('#officeFloor') && await page.getByRole('button',{name:'Office map',exact:true}).getAttribute('aria-pressed')==='true', 'the Office floor opens by default');
-    ok(await page.locator('#officeFloor .seatedColleague').count()===13, 'every department has a seated colleague regardless of run history');
+    ok(await page.locator('#officeFloor .seatedColleague').count()===14, 'every department has a seated colleague regardless of run history');
     ok(o.view === 'office', 'the Office view opens' + (vp.name === 'phone' ? ' from More' : ''), o.view);
-    ok(o.rooms.join(',') === 'software:never,sales:ran,support:never,land:never,marketing:never,legal:never,billing:late,hostsales:never,offtake:never,projectdev:never,underwriting:never,devco:never,admin:never', 'thirteen pods back to front: Sales lit, Billing amber, the rest dark', o.rooms);
+    ok(o.rooms.join(',') === 'software:never,sales:ran,support:never,land:never,marketing:never,legal:never,billing:late,hostsales:never,offtake:never,projectdev:never,underwriting:never,devco:never,admin:never,utilities:never', 'fourteen pods back to front: Sales lit, Billing amber, the rest dark', o.rooms);
     ok(await page.locator('#officeFloor g.room[data-desk="hostsales"]').getAttribute('aria-label').then(function (t) { return /Dana Whitlock · Site Sales · never ran/.test(t); }), 'Site Sales has its pod, in the CSO\'s lane beside Land');
     ok(await page.locator('#officeFloor g.room[data-desk="underwriting"]').getAttribute('aria-label').then(function (t) { return /Naomi Brandt · Underwriting · never ran/.test(t); }), 'Underwriting has its pod, in the CFO\'s lane beside Billing');
     ok(await page.locator('#officeFloor g.room[data-desk="land"]').getAttribute('aria-label').then(function (t) { return /Cole Hartley · Land · never ran/.test(t); }) && await page.locator('#officeDepartmentDock button[aria-label="Open Land · Cole Hartley"]').count() === 1, 'the Land desk has its room and its place in the dock');
+    ok(await page.locator('#officeFloor g.room[data-desk="utilities"]').getAttribute('aria-label').then(function (t) { return /Reese Calder · Utilities · never ran/.test(t); }), 'Utilities has its pod, the last in the CSO\'s lane');
     ok(await page.locator('#officeFloor g.room[data-desk="devco"]').getAttribute('aria-label').then(function (t) { return /Rhea Donovan · Dev Co · never ran/.test(t); }), 'Dev Co has its pod');
     /* ONE grid, nothing on top of anything (Thomas, over a floor whose name tags ran across each other:
        "make sure as well this is very organized and not overlaping"). Measured on the drawn boxes, in floor
@@ -557,7 +558,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
         twice: twice, astray: astray, unseated: floorDesks.filter(function (d) { return d !== 'admin' && !seen[d]; }),
         dock: [].map.call(document.querySelectorAll('#officeDepartmentDock button'), function (b) { return b.getAttribute('aria-label').replace(/^Open | · .*$/g, ''); }) };
     });
-    ok(fl.signs === 14 && fl.names.indexOf('Nora Hale / \u25cf Sales') >= 0 && fl.names.indexOf('Owen Takahashi / \u25cf Compute Project Dev') >= 0 && fl.names.indexOf('Dana Whitlock / \u25cf Site Sales · ComEd') >= 0 && fl.names.indexOf('Thomas Gilmer / CEO · your office') >= 0, 'a name tag a desk, and one for Thomas', fl.names);
+    ok(fl.signs === 15 && fl.names.indexOf('Reese Calder / \u25cf Utilities') >= 0 && fl.names.indexOf('Nora Hale / \u25cf Sales') >= 0 && fl.names.indexOf('Owen Takahashi / \u25cf Compute Project Dev') >= 0 && fl.names.indexOf('Dana Whitlock / \u25cf Site Sales · ComEd') >= 0 && fl.names.indexOf('Thomas Gilmer / CEO · your office') >= 0, 'a name tag a desk, and one for Thomas', fl.names);
     ok(!fl.bad.length, 'no name tag touches another tag, a pod, a colleague or the lane letters, and every name fits its tag', fl.bad.slice(0, 8));
     await page.waitForFunction(function () { var b = document.querySelector('#officeDepartmentDock button[data-desk="devco"] small'); return b && /Off$/.test(b.textContent); }, null, { timeout: 8000 }).catch(function () {});
     var dockSays = await page.evaluate(function () { var o = { lines: [] }; [].forEach.call(document.querySelectorAll('#officeDepartmentDock button[data-desk]'), function (b) { var s = b.querySelector('small'); o[b.dataset.desk] = s.textContent; o[b.dataset.desk + 'Title'] = b.title;
@@ -587,7 +588,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     ok(fl.sizes.length === 1, 'every pod is one size: one grid', fl.sizes);
     ok(fl.bands === 5 && fl.lanes.slice().sort().join(',') === 'CEO,CFO,CGO,COO,CSO', 'five lanes on the floor, each lettered', fl.lanes);
     ok(!fl.twice.length && !fl.unseated.length && !fl.astray.length, 'one seat a desk, and every desk sits in its own seat\'s lane', [fl.twice, fl.unseated, fl.astray]);
-    ok(fl.dock.join(',') === 'Software,Support,Legal,Compute Project Dev,Sales,Marketing,Compute Offtake,Land,Site Sales,Dev Co,Billing,Underwriting,Chief of Staff', 'the dock is in the floor\'s own order, a lane together', fl.dock);
+    ok(fl.dock.join(',') === 'Software,Support,Legal,Compute Project Dev,Sales,Marketing,Compute Offtake,Land,Site Sales,Dev Co,Utilities,Billing,Underwriting,Chief of Staff', 'the dock is in the floor\'s own order, a lane together', fl.dock);
     /* every panel carries two small controls in its top right corner (expand, minimise): the floor's counter keeps clear of them */
     var corner = await page.evaluate(function () {
       var p = document.querySelector('.floorPanel'), c = document.getElementById('floorRunCount').getBoundingClientRect(), sc = document.getElementById('officeFloor').parentElement;
@@ -606,7 +607,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
     /* the board: four seats, read from the runner */
     var bd = await page.evaluate(function () { return [].map.call(document.querySelectorAll('#officeBoard .seat'), function (c) { return c.textContent.replace(/\s+/g, ' ').trim(); }); });
     ok(bd.length === 4 && /^COO\s*Manage ›\s*Victor Lang\s*Delivery · AI officer\s*4 desks · last brief /.test(bd[0]) && /^CFO\s*Manage ›\s*Priya Raman\s*Money · AI officer\s*2 desks \+ Incentive scout · not switched on yet$/.test(bd[1])
-      && /^CSO\s*Manage ›\s*Iris Calloway\s*Sites · AI officer\s*3 desks · not switched on yet$/.test(bd[2]) && /^CGO\s*Manage ›\s*Marcus Bell\s*Revenue · AI officer\s*3 desks \+ LinkedIn post · not switched on yet$/.test(bd[3]),
+      && /^CSO\s*Manage ›\s*Iris Calloway\s*Sites · AI officer\s*4 desks · not switched on yet$/.test(bd[2]) && /^CGO\s*Manage ›\s*Marcus Bell\s*Revenue · AI officer\s*3 desks \+ LinkedIn post · not switched on yet$/.test(bd[3]),
       'the board is one slim strip: COO, CFO, CSO, CGO, each with its lane, who holds it, how many desks and where it stands', bd);
     ok(await page.locator('#officeBoard .seat[data-seat="cso"]').getAttribute('aria-label') === 'Manage the CSO seat · Chief Strategy Officer · Iris Calloway' && await page.locator('#officeBoard button').count() === 0, 'a seat\'s card is the one control for the seat, and names its title; no desk is listed twice');
     ok(await page.evaluate(function () { var b = document.getElementById('officeBoard'), kids = [].slice.call(b.children), r = kids.map(function (c) { return c.getBoundingClientRect(); });
@@ -614,7 +615,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       return kids.every(function (c) { return c.scrollWidth <= c.clientWidth + 1; }); }), 'the board\'s cards never overlap and nothing runs out of one');
     ok(o.papers === 1, 'one paper on the Sales desk for today\'s entry', o.papers);
     ok(/Sales: answered 1 demo request/.test(o.side) && /2 LATEST/.test(o.side) && /Cold email is blocked/.test(o.side) && /1 desk is overdue/.test(o.side) && !/No desk has logged/.test(o.side) && /1 desk has a plan for/.test(o.side), 'the overview: the runs, the needs, the plan waiting', o.side.slice(0, 700));
-    ok(new RegExp('1 of 13 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
+    ok(new RegExp('1 of 14 desks have a recent recorded run; 1 plan for ' + WEEK + ' waiting').test(o.note), 'the note counts the desks and the plan', o.note);
     ok(/1 approval is waiting on you: #BILLING-20261006-1 \(billing: credit of one month/.test(o.side) && !/SALES-20261004-1/.test(o.side) && /1 handoff between desks this week: support → theo #SUPPORT-20261006-1/.test(o.side), 'the protocol: the open approval named (the declined one not), the handoff counted', o.side.slice(0, 1200));
     ok(o.pill === '2', 'the pill counts the two actions: the plan to approve and the approval waiting', o.pill);
     if (vp.name === 'phone') ok(o.sw <= o.vw + 1, 'no sideways scroll on a phone (office)', [o.sw, o.vw]);
@@ -1784,7 +1785,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       ok(/Not read just now: .*the money book.*the runner on the Mac/.test(nd) && /in what could be read/.test(sum), hTag + ': what was not read is named under the list', nd.slice(-240));
       ok((await hText('.hmCard[data-card="land"]')).indexOf('The Mac is not answering') >= 0 && (await hText('.hmCard[data-card="messages"]')).indexOf('Texts are read on the Mac') >= 0 && /— unread texts/.test(op), hTag + ': the Landman and Messages cards say so too', op.slice(0, 300));
     } else {
-      ok(/8 of 13 desks on autopilot · Dev Co working now/.test(chip), hTag + ': the chip is the runner\u2019s own word: what is switched on and who is working', chip);
+      ok(/8 of 14 desks on autopilot · Dev Co working now/.test(chip), hTag + ': the chip is the runner\u2019s own word: what is switched on and who is working', chip);
       ok(/\$7,000/.test(kp) && /\$2,500 more projected, not counted/.test(kp) && /2 of 6/.test(kp) && /62 days left/.test(kp), hTag + ': committed income leaves out what is only projected; the goal is the Mac\u2019s count', kp);
       ok(await hPage.locator('#hmKpis .hmKpi').count() === 4 && /Agent work/.test(kp) && /Time to answer a demo/.test(kp), hTag + ': four figures, each with what it is', kp);
       ok(/things only you can do/.test(nd) && await hPage.locator('#hmNeeds .hmAsk').count() === 3, hTag + ': three cards, the rest one press away', nd.slice(0, 300));
@@ -1802,7 +1803,7 @@ function ok(cond, msg, detail) { if (cond) console.log('  ok  ' + msg); else fai
       ok(await hPage.locator('#hmOps .hmTeam button').count() === 13, hTag + ': every desk is on the agents card');
       for (var dv of ['sales', 'money', 'tasks', 'clients', 'messages', 'office', 'land']) { await hPage.click('#hmOps .hmCard[data-card="' + dv + '"] .op'); var at = await hOn(); if (at !== dv) fail(hTag + ': the ' + dv + ' card opens its screen', at); await hBack(); }
       console.log('  ok  ' + hTag + ': each card opens its own screen');
-      if (hv.w > 900) { ok(await hPage.locator('#hmFlow .desk').count() === 13 && /7 of 13|\d+ of 13/.test(await hText('#hmFlow')), hTag + ': the map draws every desk and how many ran on time'); await hPage.locator('#hmFlow .desk[data-desk="billing"]').focus(); await hPage.keyboard.press('Enter'); await hPage.waitForTimeout(200); ok(await hOn() === 'office', hTag + ': a desk on the map opens from the keyboard'); await hBack(); }
+      if (hv.w > 900) { ok(await hPage.locator('#hmFlow .desk').count() === 14 && /\d+ of 14/.test(await hText('#hmFlow')), hTag + ': the map draws every desk and how many ran on time'); await hPage.locator('#hmFlow .desk[data-desk="billing"]').focus(); await hPage.keyboard.press('Enter'); await hPage.waitForTimeout(200); ok(await hOn() === 'office', hTag + ': a desk on the map opens from the keyboard'); await hBack(); }
       else ok(/Coming in/.test(await hText('#hmFlow')) && !(await hPage.locator('#hmFlow svg.net').isVisible()), hTag + ': on a phone the map is two plain lists');
       if (hv.name === 'laptop') {
         /* news, once: an entry logged after the first read */

@@ -890,6 +890,12 @@ function stationWords(src, st, utility) {
     (utility || src.display) + '.';
 }
 
+/* LOCKED, 2027-01-01. This service now answers every outside read with 499 "Token Required". AEP moved its map on
+   2026-12-11 to a new item (PROD_HC_GRID_PUBLIC) that its own dashboard draws and that answers a direct read with 403,
+   so no Ohio or Michigan cell can be read here until AEP opens it or gives us access. Nothing was done to get round
+   that: a door that is shut is said to be shut. The layers stay below as verified, so the day it opens they are read
+   again, and the point is answered "unreachable" meanwhile (never "no capacity"). `access` is what a person is told. */
+var AEP_ACCESS = { since: '2026-12-11', readAt: '2027-01-01', words: 'AEP closed its map to outside reads in December 2026. Open AEP\'s own web page by hand, or ask AEP for the data or a pre-application report.' };
 var AEP_GRID = 'https://services.arcgis.com/ZnwBsu4Q8SvSAofV/arcgis/rest/services/PROD_MI_HC_GRID/FeatureServer';
 function aepLayers(st) {
   var where = "STATE_ABBR = '" + st + "'";
@@ -1217,7 +1223,7 @@ var ENTRIES = [
     status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'review', termsNote: AEP_TERMS,
     test: [40.0192, -82.8793], bbox: [38.4, -84.8, 41.6, -80.6], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [40, 75, 150], resolvedWithinM: null,
     publishes: { gen: true, load: true, storage: false }, units: 'kW', queue: 'context',
-    layers: aepLayers('OH'),
+    layers: aepLayers('OH'), access: AEP_ACCESS,
     viewerUrl: 'https://www.aepohio.com/company/about/hosting-capacity', viewerLabel: "AEP Ohio's hosting capacity map",
     note: 'A grid of hexagons: "the maximum hosting capacity available within the selected grid", for generation and for load, in kW, with the circuit, its substation and what limits it. AEP evaluates DER from 150 kW to 7,500 kW, so 7,500 kW is the top of the analysis and is read as "7,500 kW or more". The queue is the whole circuit\'s DER in queue, shown beside the cell\'s figure and not subtracted.' },
   { key: 'duke-ohio', display: 'Duke Energy Ohio', legal: 'Duke Energy Ohio, Inc.', eiaIds: ['3542'], holding: 'Duke Energy', states: ['OH'], type: 'IOU',
@@ -1278,7 +1284,7 @@ var ENTRIES = [
     status: 'verified', verifiedAt: PJM_VERIFIED_AT, terms: 'review', termsNote: AEP_TERMS,
     test: [42.1167, -86.4542], bbox: [41.7, -86.9, 42.4, -85.3], kind: 'arcgis', grain: 'grid-cell', geometry: 'polygon', radii: [40, 75, 150], resolvedWithinM: null,
     publishes: { gen: true, load: true, storage: false }, units: 'kW', queue: 'context',
-    layers: aepLayers('MI'),
+    layers: aepLayers('MI'), access: AEP_ACCESS,
     /* the states its map covers: outside them it is not asked (six empty
        queries a point, on every Indiana listing) and the answer says why */
     mapped: ['MI'],
