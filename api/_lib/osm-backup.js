@@ -111,4 +111,4 @@ function gas(lat, lng, radiusKm, ms, deps) {
   return deps.fetchJson(near(GAS, lat, lng, radiusKm * 1000, 'TYPEPIPE,Operator,Status'), { timeoutMs: ms }).then(features).then(function (l) { return { status: 'read', source: GAS_SOURCE, radiusKm: radiusKm, pipelines: gasOf(l, lat, lng, radiusKm) }; });
 }
 
-module.exports = { HYDRANTS: HYDRANTS, ROAD_SOURCE: ROAD_SOURCE, STATION_SOURCE: STATION_SOURCE, GAS_SOURCE: GAS_SOURCE, around: around, gas: gas, gasOf: gasOf, publisherAt: publisherAt, roadTags: roadTags };
+module.exports = { HYDRANTS: HYDRANTS, ROAD_SOURCE: ROAD_SOURCE, STATION_SOURCE: STATION_SOURCE, GAS_SOURCE: GAS_SOURCE, around: around, gas: gas, gasOf: gasOf, publisherAt: publisherAt, roadTags: roadTags, TIGER: TIGER, TIGER_ROADS: TIGER_ROADS, GAS: GAS, features: features };

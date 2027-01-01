@@ -68,19 +68,23 @@ function onLine(hosting, line) {
 }
 function slug(s) { return str(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'site'; }
 
+/* Where the site is: the coordinates given, or an address that resolves to the property itself. The ONE rule;
+   the Land desk's site package (scripts/site-package.js) locates by it too, and words its own refusal from `found`.
+   opts: { address, lat, lng } ; eng: { geocode } */
+async function locate(opts, eng) {
+  var address = str(opts.address), lat = opts.lat === '' || opts.lat == null ? NaN : Number(opts.lat), lng = opts.lng === '' || opts.lng == null ? NaN : Number(opts.lng);
+  if (isFinite(lat) && isFinite(lng)) return { lat: lat, lng: lng, basis: 'coordinates given' };
+  if (!address) throw Object.assign(new Error('Give an address, or --lat and --lng.'), { usage: true });
+  var g = await eng.geocode(address);
+  if (!g || g.precision !== 'exact')
+    throw Object.assign(new Error('That address resolved only to ' + (g && g.precision ? 'its ' + g.precision : 'no match') + (g && g.resolved ? ' (' + g.resolved + ')' : '') +
+      ', not to the property itself. A study there would be of another property. Give --lat and --lng from the county\'s parcel viewer.'), { notLocated: true, found: { precision: str(g && g.precision), resolved: str(g && g.resolved) } });
+  return { lat: g.lat, lng: g.lng, basis: 'address match (' + str(g.provider) + ')', resolved: str(g.resolved) };
+}
+
 /* opts: { address, lat, lng, level, scope, kw, kwh, brand, preparedFor, acres, out, now } ; eng: site-engines.make() or a stand-in */
 async function run(opts, eng) {
-  var address = str(opts.address), lat = opts.lat === '' || opts.lat == null ? NaN : Number(opts.lat), lng = opts.lng === '' || opts.lng == null ? NaN : Number(opts.lng);
-  var located = null;
-  if (isFinite(lat) && isFinite(lng)) located = { lat: lat, lng: lng, basis: 'coordinates given' };
-  else {
-    if (!address) throw Object.assign(new Error('Give an address, or --lat and --lng.'), { usage: true });
-    var g = await eng.geocode(address);
-    if (!g || g.precision !== 'exact')
-      throw Object.assign(new Error('That address resolved only to ' + (g && g.precision ? 'its ' + g.precision : 'no match') + (g && g.resolved ? ' (' + g.resolved + ')' : '') +
-        ', not to the property itself. A study there would be of another property. Give --lat and --lng from the county\'s parcel viewer.'), { notLocated: true });
-    located = { lat: g.lat, lng: g.lng, basis: 'address match (' + str(g.provider) + ')', resolved: str(g.resolved) };
-  }
+  var address = str(opts.address), located = await locate(opts, eng);
   /* the state and the ZIP are read off the address by the platform's own readers, never a second pattern here */
   var A = require(path.join(ROOT, 'api', '_lib', 'agent-sites')), BR = require(path.join(ROOT, 'api', '_lib', 'portfolio', 'site-bridge'));
   var card = { address: address || located.resolved || '', state: str(A.stateFromAddress(address)), zip: str(BR.zipFromAddress(address)) };
@@ -170,7 +174,7 @@ function memo(st, x) {
   return L.join('\n') + '\n';
 }
 
-module.exports = { run: run, memo: memo };
+module.exports = { run: run, memo: memo, locate: locate };
 
 if (require.main === module) {
   var argv = process.argv.slice(2);

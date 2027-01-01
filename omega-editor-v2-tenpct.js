@@ -85,6 +85,25 @@
     return best;
   }
 
+  /* a list of notes, as typed: an array, or a note a line */
+  function lines(v) {
+    var list = Array.isArray(v) ? v : txt(v).split(/\n+/), out = [], i;
+    for (i = 0; i < list.length; i++) if (txt(list[i])) out.push(upper(list[i]));
+    return out;
+  }
+  /* The point of interconnection is where one is PLACED. The drawing's own
+     anchor (the site point, or a lot corner) is not it and was once printed
+     as if it were. */
+  function poiAt(doc, anchor) {
+    var list = (doc && doc.entities) || [], i, ll;
+    if (!anchor) return null;
+    for (i = 0; i < list.length; i++) if (list[i] && list[i].type === 'equip' && list[i].key === 'poi') {
+      ll = G.ftToLatLng(+list[i].x || 0, +list[i].y || 0, anchor);
+      return { lat: Number(ll.lat.toFixed(6)), lng: Number(ll.lng.toFixed(6)) };
+    }
+    return null;
+  }
+
   function facts(doc, model) {
     var a = model.assumptions, t = tp(doc), el = (doc && doc.electrical) || {};
     var bess = [], pcs = [], i, e, kwh = 0, kw = 0, foot = 0, n = 0;
@@ -96,6 +115,10 @@
     for (i = 0; i < model.sources.length; i++) if (model.sources[i].role === 'ess') kw += model.sources[i].kw || 0;
     var list = (doc && doc.entities) || [];
     for (i = 0; i < list.length; i++) if (list[i] && list[i].type === 'equip') { foot += Math.abs((+list[i].w || 0) * (+list[i].h || 0)); n++; }
+    /* cabinets come whole, so a set of them can be able to do more than the size
+       on file: their controls hold them to it. Typed by the caller, only ever
+       lower than what is placed, and said in the site notes. */
+    if (+t.heldKw > 0 && +t.heldKw <= kw && +t.heldKwh > 0 && +t.heldKwh <= kwh) { kw = +t.heldKw; kwh = +t.heldKwh; }
     var sameKwh = bess.length > 0, sameKw = bess.length > 0, samePcs = pcs.length > 0;
     for (i = 1; i < bess.length; i++) { if (bess[i].kwh !== bess[0].kwh) sameKwh = false; if (bess[i].kw !== bess[0].kw) sameKw = false; }
     for (i = 1; i < pcs.length; i++) if (pcs[i].kw !== pcs[0].kw) samePcs = false;
@@ -124,7 +147,8 @@
       pcsKw: samePcs && pcs[0].kw > 0 ? pcs[0].kw : null,
       utility: txt(a.utility), voltage: a.voltage, voltageAssumed: !!a.voltageAssumed,
       phases: a.phases, phasesAssumed: !!a.phasesAssumed,
-      anchor: anchor,
+      anchor: anchor, poiAt: poiAt(doc, anchor),
+      siteNotes: lines(t.siteNotes), sizeTag: upper(t.sizeTag),
       lotAcres: lotSqFt > 0 ? trim(lotSqFt / 43560, 2) : '',
       footSqFt: foot > 0 ? trim(foot, 0) : '',
       nec: txt(el.necEdition || el.adoptedNec), ibc: txt(t.ibcEdition), ifc: txt(t.ifcEdition || el.ifcEdition), nfpa855: txt(t.nfpa855Edition),
@@ -135,7 +159,7 @@
       customer: K.customerName(doc),
       name: txt(doc && doc.name) || 'Untitled site', address: txt(doc && doc.address)
     };
-    f.title = f.mw && f.mwh ? (f.mw + ' MW / ' + f.mwh + ' MWh BESS') : upper(f.name);
+    f.title = f.mw && f.mwh ? (f.mw + ' MW / ' + f.mwh + ' MWh BESS' + (f.sizeTag ? ' - ' + f.sizeTag : '')) : (f.sizeTag || upper(f.name));
     f.poi = 'POI AT ' + f.voltage + ' V' + (f.voltageAssumed ? ' (ASSUMED)' : '');
     return f;
   }
@@ -217,7 +241,7 @@
       ['DISCHARGING DURATION', f.hours || 'Not calculated', 'Hr'],
       ['UTILITY', upper(f.utility) || NOT],
       ['POI VOLTAGE', trim(f.voltage / 1000, 3) + (f.voltageAssumed ? ' (ASSUMED)' : ''), 'kV'],
-      ['POI CO-ORDINATE', f.anchor ? ('LAT: ' + f.anchor.lat + ' / LONG: ' + f.anchor.lng) : NOT],
+      ['POI CO-ORDINATE', f.poiAt ? ('LAT: ' + f.poiAt.lat + ' / LONG: ' + f.poiAt.lng) : NOT],
       ['BESS MAKE', f.makes.length ? upper(f.makes.join(', ')) : 'Not on the drawing'],
       ['BESS MODEL', f.models.length ? upper(f.models.join(', ')) : 'Not on the drawing'],
       ['BESS UNIT QTY (BOL)', String(f.bessCount), '#'],
@@ -666,13 +690,13 @@
   }
 
   function planNotes(f) {
-    return [
+    return f.siteNotes.concat([
       'EQUIPMENT IS SHOWN WHERE IT IS PLACED ON THE DRAWING AND TO ITS PLAN SIZE. LOCATIONS ARE PRELIMINARY AND ARE CONFIRMED WITH THE HOST AND THE AUTHORITY HAVING JURISDICTION.',
       'INSTALL EQUIPMENT TO THE ADOPTED ELECTRICAL CODE, THE REQUIREMENTS OF ' + (upper(f.utility) || 'THE SERVING UTILITY') + ' AND THE MANUFACTURER\'S INSTRUCTIONS.',
       'UTILITY EQUIPMENT IS SHOWN FOR INFORMATION ONLY AND MAY BE CHANGED BY THE UTILITY.',
       'THE POINT OF INTERCONNECTION AND OWNERSHIP LIMITS ARE SUBJECT TO UTILITY REVIEW AND APPROVAL.',
       'PROPERTY LINES, SETBACKS AND EASEMENTS ARE SHOWN ONLY WHERE THEY ARE ON THE DRAWING. THE AERIAL PHOTO IS NOT A SURVEY. FIELD VERIFY BEFORE DESIGN PROCEEDS.'
-    ];
+    ]);
   }
 
   function sideColumn(pen, doc, model, f, opts) {
@@ -750,13 +774,13 @@
     var util = upper(f.utility) || 'THE SERVING UTILITY';
     var basis = [
       'THIS SET IS GENERATED FROM THE DRAWING AND THE PROJECT RECORD. NOTHING ON IT IS LOOKED UP OR ESTIMATED BY THE SHEET.',
-      f.bessCount ? (f.bessCount + ' BATTERY UNIT' + (f.bessCount === 1 ? ' IS' : 'S ARE') + ' PLACED ON THE DRAWING' + (f.mw ? ', TOTALLING ' + f.mw + ' MW' : '') + (f.mwh ? ' AND ' + f.mwh + ' MWh' : '') + '.') : 'NO BATTERY IS PLACED ON THE DRAWING.',
+      f.bessCount ? (f.bessCount + ' BATTERY UNIT' + (f.bessCount === 1 ? ' IS' : 'S ARE') + ' PLACED ON THE DRAWING' + (f.mw ? ', TOTALLING ' + f.mw + ' MW' : '') + (f.mwh ? ' AND ' + f.mwh + ' MWh' : '') + '.' + (f.kw < f.bessCount * (f.unitKw || 0) ? ' THEIR CONTROLS HOLD THEM TO THAT SIZE.' : '')) : 'NO BATTERY IS PLACED ON THE DRAWING.',
       'SERVICE VOLTAGE IS ' + f.voltage + ' V' + (f.voltageAssumed ? ', ASSUMED BECAUSE NONE IS ENTERED. FIELD VERIFY.' : ', AS ENTERED ON THE PROJECT.') + ' THE SERVICE IS ' + (f.phases === 1 ? 'SINGLE-PHASE' : 'THREE-PHASE') + (f.phasesAssumed ? ', ASSUMED.' : ', AS ENTERED.'),
       model.assumptions.pfAssumed ? 'POWER FACTOR ' + model.assumptions.pf + ' IS ASSUMED BECAUSE NONE IS ENTERED.' : 'POWER FACTOR ' + model.assumptions.pf + ' IS AS ENTERED.',
       'RATINGS, OVERCURRENT DEVICES AND CONDUCTORS ON EE 1.2 ARE THE SAME CALCULATION AS THE PERMIT SET. THEY ARE THE DESIGN BASIS, NOT A SEALED DESIGN.',
       'EXISTING SERVICE EQUIPMENT, METER LOCATIONS AND AVAILABLE FAULT CURRENT ARE NOT SURVEYED AND SHALL BE FIELD VERIFIED BEFORE 30% DESIGN.',
       'A VALUE PRINTED AS NOT ON THE PROJECT WAS NOT ENTERED. ENTER IT IN OUTPUTS AND ISSUE THE SET AGAIN.'
-    ];
+    ].concat(f.siteNotes);
     var cols = [
       [['GENERAL NOTES:', [
         'THE CONTRACTOR SHALL FURNISH, INSTALL, CONSTRUCT AND TEST ALL MATERIALS, TOOLS, EQUIPMENT, LABOR AND SUPERVISION NECESSARY TO PERFORM THE WORK INDICATED ON THE CONTRACT DRAWINGS.',
