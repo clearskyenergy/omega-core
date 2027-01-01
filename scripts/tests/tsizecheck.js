@@ -117,8 +117,34 @@ var DEC = { line: 'ff2', by: 'A Person', date: '2099-01-01', note: 'bring it to 
     ok(res.sites[1].stops.filter(function (s) { return s.code === 'document'; }).length === 2, 'the old size and a missing file are both stopped');
     ok(/STOP · B/.test(fs.readFileSync(path.join(out, 'size-check.md'), 'utf8')) && JSON.parse(fs.readFileSync(path.join(out, 'size-check.json'), 'utf8')).stopped === 2, 'both files are written (the two share one line and state twice what it takes)');
     res = await R.run([{ id: 'C', pins: P.concat('11-11-111-999-0000'), kw: 280 }, { id: 'D', address: '1 Test Rd', kw: 280 }, { id: 'E', pins: P, kw: 280, utility: 'Ameren Illinois' }, { id: 'F', pins: ["1' OR 1=1"], kw: 280 }], {}, eng);
-    eq(res.sites.map(function (s) { return codes(s).join(); }), ['not-read', 'not-read', 'not-read', 'not-read'], 'half a lot, a pin that is no property, another utility, a parcel number that is none');
+    eq(res.sites.map(function (s) { return codes(s).join(); }), ['not-read', 'not-read', 'no-reading', 'not-read'], 'half a lot, a pin that is no property, another utility with no reading, a parcel number that is none');
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
+
+  /* 7b every other utility is sized on a recorded reading by the same rule, and a gap is never a silent blank (Thomas, 2027-01-01) */
+  var RD = function (o) { return C.fromReading(Object.assign({ utility: 'Other Power', line: 'L9', load: 1000, generation: 400, queue: 0, ft: 0, source: 'its public map', date: '2099-01-01' }, o)); }, F16 = { cabinets: 16, note: 'measured' };
+  r = C.judge({ id: 'O1', kw: 1000, kwh: 4000, fit: F16 }, RD({}));
+  eq([r.status, r.proposed, r.utility], ['clear', true, 'Other Power'], 'sized on the utility\'s own figure, and proposed');
+  ok(/^PROPOSED: sized on Other Power's published figure for L9/.test(r.notes[0]) && !/ComEd/.test(JSON.stringify([r.notes, r.stops])), 'said so first, and ComEd is not named on another utility\'s site');
+  eq(codes(C.judge({ kw: 1100, fit: { cabinets: 20, note: 'm' } }, RD({}))), ['over'], 'never more than it publishes');
+  eq(C.judge({ kw: 500, kwh: 2000, fit: F16 }, RD({ load: '500-900' })).status, 'clear', 'a range is sized on its low end');
+  eq(codes(C.judge({ kw: 900, fit: F16 }, RD({ load: '500-900' }))), ['over'], 'and not on its high end');
+  eq(codes(C.judge({}, RD({ load: '0-900' }))), ['no-capacity'], 'a low end under one cabinet is no size');
+  ok(/never a No-Go/.test(C.judge({}, RD({ load: 0 })).stops[0].words), 'and never a No-Go');
+  eq(codes(C.judge({}, RD({ load: '' }))), ['no-load'], 'power out alone is no size');
+  eq(codes(C.judge({}, RD({ source: '' }))), ['reading-incomplete'], 'a figure with no source is no reading');
+  ok(C.judge({ kw: 1000, fit: F16 }, RD({ ft: 900 })).notes.some(function (w) { return /about 900 ft from the lot. Other Power must confirm it serves/.test(w); }), 'a line off the lot is said to be');
+  eq(codes(C.judge({ kw: 1000, fit: F16 }, RD({ ft: 2500 }))), ['no-line'], 'and one too far is not used');
+  var two = function (a, b) { return C.shared([C.judge({ id: 'P', kw: a }, RD({})), C.judge({ id: 'Q', kw: b }, RD({}))]).map(codes); };
+  eq(two(500, 437.5), [['under'], ['under']], 'a shared line with a whole cabinet left over is not used in full');
+  eq(two(500, 500), [[], []], 'split in full'); eq(two(500, 450), [[], []], 'split in whole cabinets, with less than one left');
+  eq(two(600, 500).map(function (x) { return x.indexOf('shared-over') >= 0; }), [true, true], 'never more than the line');
+  var TR = [['Site ID', 'Street Address', 'City', 'State', 'Zip', 'Parcel', 'Qualification Status', 'Utility', 'Meter Configuration', 'Planned Battery Power', 'Duration', 'Planned Battery Energy'],
+    ['T1', '1 A St', 'X', 'OH', '1', '', 'Under Review', 'Other Power', 'BTM', '', '', ''], ['T2', '2 A St', 'X', 'OH', '1', '', 'Under Review', 'Other Power', 'BTM', '1', '4', '4'], ['T3', '3 A St', 'X', 'OH', '1', '', 'No-Go', 'Other Power', 'BTM', '', '', '']];
+  var ft = C.fromTracker(TR, null, { T2: { line: 'L9', load: 1000, source: 's', date: 'd' } });
+  eq([ft.sites.map(function (x) { return x.id; }), ft.skipped.map(function (x) { return !!x.gap; })], [['T2'], [true, false]], 'a row with a reading is checked; one without is a gap; a closed one is neither');
+  var g2 = C.gaps([C.judge({ id: 'T4', address: '4 A St' }, RD({ load: '' })), C.judge({ id: 'T2', kw: 1000 }, RD({}))], ft.skipped);
+  eq(g2.map(function (x) { return x.id; }), ['T1', 'T4'], 'both are sent to the Utilities desk, a sized site is not');
+  ok(/^# URGENT/.test(C.gapsMarkdown(g2, 'now')) && C.gapsMarkdown([], 'now') === '', 'in an urgent request, and nothing when nothing is missing');
 
   /* 8 the Site Finder card says the same thing about the same line */
   var rows = [{ feeder: 'ZZ2', a: { EV_HC_kW: 1500 }, rings: NEAR.geometry.rings }, { feeder: 'ZZ1', a: { EV_HC_kW: 280 }, rings: ON.geometry.rings }], w = G.reach(rows, LOT, LAT, LON);

@@ -71,6 +71,7 @@ signature block and Exhibits A to D.
 | The door | `api/site-host-agreement.js` |
 | The renderer | `omega-sha-doc.js` |
 | The dialog in the editor | `omega-editor-v2-agreement.js` |
+| The Word file: one writer, two callers (the editor's Word button, a desk's script) | `api/_lib/sha-docx.js`, `scripts/site-host-word.js` |
 | The public signing page | `agreement.html` (`/agreement?id=&key=`) |
 
 - **No company is written into the form.** The developer's name, short
@@ -92,6 +93,10 @@ signature block and Exhibits A to D.
   fees, governing law and venue, the notice addresses; and the wording of
   any clause, each changed clause listed against the standard form and
   restorable.
+- **Word** (2027-01-01): the dialog's *Word* button downloads the agreement
+  as an editable .docx: the same document the preview shows, the plan drawn,
+  every blank highlighted and listed. It is a working draft; an edit made in
+  Word does not come back into the editor, and it carries no signature.
 - **Status**: draft → out for signature → executed, or declined, or voided.
   Sending is refused while a blank is left unless the sender says to send it
   as it is. Editing a sent agreement returns it to draft: the links stop

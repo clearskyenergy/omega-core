@@ -47,15 +47,17 @@
  */
 'use strict';
 var A = require('./_lib/admin'), S = require('./_lib/site-host-agreement');
+var DOCX = require('./_lib/sha-docx');
 var DECK = require('./_lib/deck-brand'), MAIL = require('./_lib/mail'), WL = require('./_lib/whitelabel'), KIT = require('./_lib/kit'), E = require('./_lib/embed');
 var PUBLIC_DOMAINS = require('./_lib/public-domains'), PA = require('./_lib/package-access');
 
 var CLOSED = ['pending', 'suspended', 'cancelled'], STALE_MS = 10 * 60 * 1000;
 var PER_AGREEMENT_DAY = 5, PER_ORG_DAY = 50, LIST_MAX = 300;
 var GONE = 'This link is no longer active. Ask the sender for a new one.';
-var TENANT_ACTIONS = ['preview', 'save', 'send', 'void', 'sign-developer'], PUBLIC_ACTIONS = ['sign', 'decline'];
+var TENANT_ACTIONS = ['preview', 'word', 'save', 'send', 'void', 'sign-developer'], PUBLIC_ACTIONS = ['sign', 'decline'];
 var FIELDS = {
   preview: ['action', 'projectId', 'id', 'fields', 'clauses', 'signers', 'includePlan'],
+  word: ['action', 'projectId', 'id', 'fields', 'clauses', 'signers', 'includePlan'],
   save: ['action', 'projectId', 'id', 'fields', 'clauses', 'signers', 'includePlan', 'updatedAt'],
   send: ['action', 'id', 'sendId', 'allowBlanks', 'deliver', 'message', 'updatedAt'],
   'void': ['action', 'id', 'reason'],
@@ -191,6 +193,20 @@ async function compose(db, caller, input, now, write) {
     return out;
   });
   return { ok: true, agreement: S.senderView(next), returnedToDraft: !!(existing && existing.status !== 'draft') };
+}
+
+/* the same agreement as a Word file, to edit and to have reviewed. Stores
+   nothing. A sent or signed agreement is written from what was SEALED, never
+   from the form as it stands, so the file is the document the links open. */
+async function word(db, caller, input, now) {
+  var view, rec = input.id ? await ownAgreement(db, caller, str(input.id, 40)) : null;
+  if (rec && rec.status !== 'draft') {
+    await standing(db, caller, rec.orgId, false);
+    await gate(caller, rec.orgId);
+    E.rateLimit('sha-compose:' + caller.uid, 240);
+    view = S.senderView(rec);
+  } else view = (await compose(db, caller, input, now, false)).preview;
+  return { ok: true, name: DOCX.nameOf(view), docx: (await DOCX.build(view)).toString('base64') };
 }
 
 /* ── mail ──────────────────────────────────────────────────────────── */
@@ -446,6 +462,7 @@ module.exports = A.handler(async function (req, res) {
   if (req.method === 'GET') return tenantGet(db, caller, input);
   switch (input.action) {
     case 'preview': return compose(db, caller, input, now, false);
+    case 'word': return word(db, caller, input, now);
     case 'save': return compose(db, caller, input, now, true);
     case 'send': return send(db, caller, input, now);
     case 'void': return cancel(db, caller, input, now);

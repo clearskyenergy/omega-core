@@ -132,11 +132,18 @@ function powerOf(screen, card) {
     basis: str(h && h.basis, 160), refreshed: str(h && h.refreshed, 40),
     note: !h && screen && screen.hosting && screen.hosting.note ? str(screen.hosting.note, 300) : '' };
 }
-function floodOf(water) {
-  var f = water && water.flood || null;
-  if (!f || f.status !== 'read') return { read: false, zone: '', hazard: null, note: f && f.note ? str(f.note, 200) : '' };
+/* The zone under the pin, and whether the flood area reaches any part of the lot (lot, site-water.js lotFlood): a pin in
+   zone X says nothing about the ground a battery would stand on. lotWords is said wherever the pin's zone is. */
+function floodOf(water, lot) {
+  var f = water && water.flood || null, l = lot && lot.status === 'read' ? lot : null, part = !!(l && l.sfha);
+  var zones = part ? (l.zones || []).map(function (z) { return str(z, 30); }).join(', ') : '';
+  var lotWords = part ? (l.whole ? 'The whole lot' : 'Part of the lot') + ' is in FEMA\'s special flood hazard area (zone ' + zones + ')'
+    : l ? 'No part of the lot is in FEMA\'s special flood hazard area' : 'Read at the address point only, not across the lot';
+  if (!f || f.status !== 'read') return { read: false, zone: '', hazard: null, lotHazard: l ? part : null, lotZones: zones, lotWords: lotWords, note: f && f.note ? str(f.note, 200) : '' };
   var zone = str(f.zone, 20);
-  return { read: true, zone: zone, hazard: f.sfha === true || SFHA.test(zone), note: str(f.words || f.note, 200) };
+  return { read: true, zone: zone, hazard: f.sfha === true || SFHA.test(zone), lotHazard: l ? part : null, lotZones: zones, lotWords: lotWords,
+    /* the map's own words are about the pin: beside a lot that floods in part they would say it does not */
+    note: part ? '' : str(f.words || f.note, 200) };
 }
 /* what the checklists take, from what was read; a thing not read is left out, and reads "unknown" there */
 function evidenceOf(inp, power, flood, atlas) {
@@ -144,7 +151,7 @@ function evidenceOf(inp, power, flood, atlas) {
   if (p) { ev.subMeasured = true; ev.subKm = p.distanceMi == null ? null : p.distanceMi * 1.609344; ev.subName = subName(p.substation); ev.subKv = p.kv; }
   if (s.utility && s.utility.name) { ev.utilityMeasured = true; ev.utility = s.utility.name; }
   if (s.market && s.market.iso) { ev.isoMeasured = true; ev.iso = s.market.label || s.market.iso; }
-  if (flood.read) { ev.floodMeasured = true; ev.floodZone = flood.zone; ev.inFlood = !!flood.hazard; }
+  if (flood.read || flood.lotHazard) { ev.floodMeasured = true; ev.inFlood = !!(flood.hazard || flood.lotHazard); ev.floodZone = flood.hazard || !flood.lotHazard ? flood.zone : flood.lotZones + ' on part of the lot'; }
   if (f) {
     if (f.route && f.route.mi != null) { ev.fiberMeasured = true; ev.fiberKm = f.route.mi * 1.609344; }
     if (num(f.routesIn25km) != null) ev.fiberScreen = { routes: num(f.routesIn25km), facilities: f.carrierHotel ? 1 : 0, radiusKm: 25 };
@@ -253,6 +260,7 @@ function decideBess(power, flood, zoning, card) {
       else if (power.genFreeKw < free) cond.push('The generation side has ' + kw(power.genFreeKw) + ' free, under the ' + kw(free) + ' the battery is judged on: discharging to the grid above that is the utility\'s answer.');
     }
     if (flood.read && flood.hazard) cond.push('The point is in FEMA flood zone ' + flood.zone + ': elevation or another site on the lot is needed.');
+    else if (flood.lotHazard) cond.push(flood.lotWords + ': the battery, its trench and its gear need ground out of it.');
     if (!flood.read) cond.push('The flood zone was not read: check FEMA\'s map before a layout.');
     if (zoning && zoning.bess && zoning.bess.status === 'risk') cond.push('A reported restriction on battery storage: ' + zoning.bess.note);
     cond.push('Service phase and the service size are not on file until a meter photo or a bill is in hand.');
@@ -279,6 +287,7 @@ function decideCompute(power, fiber, flood, zoning, space) {
     else if (fiber.verdict === 'likely' || fiber.verdict === 'plausible') cond.push('Fiber looks ' + fiber.verdict + ' from the public record' + (fiber.lateralMi != null ? ', with about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral to build' : '') + '. It is reported and mapped, never confirmed: a carrier\'s written quote confirms it.');
     else cond.push('The fiber outlook is uncertain from the public record: ask the carriers named below.');
     if (flood.read && flood.hazard) cond.push('The point is in FEMA flood zone ' + flood.zone + ': a compute unit needs ground out of it.');
+    else if (flood.lotHazard) cond.push(flood.lotWords + ': a compute unit needs ground out of it.');
     if (zoning && zoning.compute && zoning.compute.status === 'risk') cond.push('A reported restriction on data centres: ' + zoning.compute.note);
     var sp = spaceWords(space);
     cond.push(sp.fits === false ? 'Space: ' + sp.words : sp.fits === true ? 'Space: ' + sp.words + ' Parking, paving, easements and the zoning setback are not read.' : 'Space for the unit and its cooling on the lot is not judged in this study.');
@@ -478,7 +487,7 @@ function compose(inp) {
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
   var power = powerOf(screen, card), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw),
-    many = [circuitsWords(inp.circuits, power.point || screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), lotCap ? lotCap.words : ''].filter(Boolean).join(' '), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
+    many = [circuitsWords(inp.circuits, power.point || screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), lotCap ? lotCap.words : ''].filter(Boolean).join(' '), flood = floodOf(water, inp.lotFlood), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
   /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
   if (lotCap) { power.lotWords = lotCap.words; power.lotAsk = lotCap.ask; }
   var vic = inp.vicinity || null, vj = vic && vic.jurisdiction && vic.jurisdiction.status === 'read' ? vic.jurisdiction : null, B = inp.scope === 'bess' && level === 0;
@@ -577,7 +586,7 @@ function compose(inp) {
   var waterway = su.status === 'read' ? (str(su.name, 120) || 'an unnamed waterway') + (num(su.distanceM) != null ? ' · ' + (num(su.distanceM) < 400 ? Math.round(num(su.distanceM) * 3.28084) + ' ft' : (Math.round(num(su.distanceM) / 160.9344) / 10) + ' mi') : '') : '';
   sections.push({ key: 'water', title: 'Water and flood', rows: water ? [
     row('Water supplier', sy.status === 'read' ? sy.name + (sy.pwsid ? ' (' + sy.pwsid + ')' : '') : '', sy.status === 'read' ? '' : str(sy.note, 200)),
-    row('FEMA flood zone', flood.read ? flood.zone + (flood.hazard ? ' · special flood hazard area' : '') : '', flood.note),
+    row('FEMA flood zone', flood.read ? flood.zone + (flood.hazard ? ' · special flood hazard area' : '') + ' at the address point. ' + flood.lotWords + '.' : '', flood.note),
     row('Nearest waterway', waterway, su.status === 'read' ? '' : str(su.note, 200))]
     : [row('Water', '', 'The water record did not answer for this site.')],
     note: 'Public record (EPA, FEMA, USGS). The supplier confirms supply and a connection.' });
@@ -617,7 +626,7 @@ function compose(inp) {
       { label: 'Size', text: acres != null ? acres + ' acres on the parcel record' + (sw.measured ? '; about ' + Math.round(sw.clearSqFt).toLocaleString('en-US') + ' sq ft clear of the lot line and the buildings' : '') + ' (to confirm by an ALTA survey).' : 'The lot was not read.' },
       { label: 'Energy potential', text: powerLine + (p ? ' Nearest transmission substation: ' + subName(p.substation) + (p.kv != null ? ', ' + p.kv + ' kV' : '') + (p.distanceMi != null ? ', ' + p.distanceMi + ' mi' : '') + '.' : '') },
       { label: 'Natural gas', text: gasLine },
-      { label: 'Flood risk', text: flood.read ? 'FEMA zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area.' : ', outside the special flood hazard area.') : 'Not read: FEMA\'s map did not answer.' },
+      { label: 'Flood risk', text: flood.read ? 'FEMA zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area.' : ', outside the special flood hazard area,') + ' at the address point. ' + flood.lotWords + '.' : 'Not read: FEMA\'s map did not answer.' },
       { label: 'Environmental constraints', text: (vw ? (vw.wetlands.read ? 'National Wetlands Inventory: ' + vw.wetlands.said + '. ' : 'Wetlands were not read. ') + (vw.records.said ? vw.records.said + '. ' : '') + 'A desktop screen, not a delineation or a Phase I. ' : 'Wetlands and environmental conditions are not read in this study. ') + (waterway ? 'Nearest mapped waterway: ' + waterway + '. ' : '') + 'A Phase I ESA should be performed.' }]
       .concat(B ? [{ label: 'Jurisdiction', text: qual ? qual.jurisdiction.words + ' ' + qual.timeline.words : 'Not read.' }] : [{ label: 'Fiber', text: fiberLine }])
       .concat([{ label: 'Market', text: marketLine }]),
@@ -628,7 +637,7 @@ function compose(inp) {
   if (bess.sizedOn === 'load' && bess.decision !== 'unread' && bess.decision !== 'no-go' && power.genFreeKw != null && power.genFreeKw <= 0) C.push('No generation capacity is free on the circuit: the battery is judged on the load side, and export is the utility\'s answer.');
   if (!B && compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
   if (!B && together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
-  if (flood.read && !flood.hazard) S.push('Outside FEMA\'s special flood hazard area (zone ' + flood.zone + ').');
+  if (flood.read && !flood.hazard && !flood.lotHazard) S.push(flood.lotHazard === false ? 'No part of the lot is in FEMA\'s special flood hazard area.' : 'The address point is outside FEMA\'s special flood hazard area (zone ' + flood.zone + '); the rest of the lot was not read.');
   if (!B && fiber && (fiber.verdict === 'likely' || fiber.verdict === 'plausible')) S.push('Fiber looks ' + fiber.verdict + ' from the public record.');
   /* the battery's own study: what the gates read in the site's favour, and against it, each in the check's own words */
   if (B) ['space', 'hydrant', 'access'].forEach(function (k) { if (g1[k] && g1[k].status === 'pass' && g1[k].value) S.push(g1[k].label + ': ' + g1[k].value + '.'); });
@@ -644,6 +653,7 @@ function compose(inp) {
   if (power.storageKw == null && power.loadKw == null) C.push('The circuit\'s free capacity was not read: nothing can be decided until it is.');
   else C.push('Capacity is the utility\'s published figure, not a commitment, until a pre-application or study confirms it.');
   if (flood.read && flood.hazard) C.push('The point is in FEMA flood zone ' + flood.zone + '.');
+  if (flood.lotHazard) C.push(flood.lotWords + '.');
   if (B) { /* fiber is not a battery's gate */ }
   else if (!fiber) C.push('Fiber was not read; it is the hard gate for compute.');
   else if (fiber.verdict === 'unlikely') C.push('Fiber looks unlikely from the public record; it is the hard gate for compute.');
@@ -665,7 +675,7 @@ function compose(inp) {
     .concat(B ? [] : [row('Reported measures: data centres', zoning ? [zoning.compute.local && zoning.compute.local.value, zoning.compute.state && zoning.compute.state.value].filter(said).join(' · ') : '', zoning && zoning.compute.status === 'risk' ? zoning.compute.note : '')])
     .concat([
     row('Space on the lot', sw.measured ? (B ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words) : '', sw.measured ? 'Clear ground is the public record\'s: parking, paving, easements and the zoning setback are not read.' : sw.words),
-    row('Floodplain', flood.read ? 'Zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area' : ', outside the special flood hazard area') : '', flood.note),
+    row('Floodplain', flood.read ? 'Zone ' + flood.zone + (flood.hazard ? ', a special flood hazard area' : ', outside the special flood hazard area') + ', at the address point. ' + flood.lotWords + '.' : '', flood.note),
     /* a row the vicinity answers says what was read; without it each still says what a first study does not read */
     vw ? row('Wetlands', vw.wetlands.value, vw.wetlands.note) : row('Wetlands', '', 'Not read in a Feasibility ' + level + '. ' + (waterway ? 'Nearest mapped waterway: ' + waterway + '.' : '')),
     vw ? row('Topography', vw.terrain.value, vw.terrain.note) : row('Topography', '', 'Not read in a Feasibility ' + level + ': a site walk and a survey.'),
@@ -708,7 +718,7 @@ function compose(inp) {
   var dz = qual ? qual.design : null;
   var layout = B && dz && dz.fit != null ? ['Planning layout: room for ' + dz.fit + ' ' + dz.unit + (dz.fit === 1 ? '' : 's') + (dz.rect ? ' in the largest clear rectangle, about ' + dz.rect.wFt + ' × ' + dz.rect.dFt + ' ft' : '') + (dz.need != null ? '; the sizer\'s battery needs about ' + dz.need : '') + (dz.fitStatute != null && dz.statute ? '; ' + dz.fitStatute + ' at the setbacks of ' + dz.statute.cite : '') + '.', dz.words] : [];
   var testfit = {
-    constraints: [B && sw.measured ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words].concat(flood.read && flood.hazard ? ['The point is in FEMA flood zone ' + flood.zone + ': pads need ground out of it.'] : [])
+    constraints: [B && sw.measured ? spaceWords(Object.assign({}, space, { padFt: null })).words : sw.words].concat(flood.read && flood.hazard ? ['The point is in FEMA flood zone ' + flood.zone + ': pads need ground out of it.'] : flood.lotHazard ? [flood.lotWords + ': pads need ground out of it.'] : [])
       .concat(vw && vw.wetlands.read ? ['Wetlands: ' + vw.wetlands.said + ' (National Wetlands Inventory, not a delineation).', 'Easements, parking and the zoning setback are not read: the layout is confirmed on a survey.'] : ['Wetlands, easements, parking and the zoning setback are not read: the layout is confirmed on a survey.']),
     bess: [
       bess.decision === 'no-go' || bess.decision === 'unread' || bess.decision === 'verify' ? bess.reasons[0] : (battKw != null ? 'The sizer\'s battery: ' + kw(battKw) + (bess.size.kwh != null ? ' / ' + Math.round(bess.size.kwh).toLocaleString('en-US') + ' kWh' : '') + ', on ' + kw(bess.freeKw) + ' of free capacity.' : 'No battery is sized yet; the circuit carries up to ' + kw(bess.freeKw) + '. Set the size in the sizer on the site\'s card.'),

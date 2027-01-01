@@ -280,6 +280,7 @@
       el('button', { type: 'button', 'data-act': 'send', text: 'Send for signature', on: { click: function () { st.tab = 'send'; pane('form'); paintTab(); } } }),
       el('button', { type: 'button', 'data-act': 'sign', text: 'Sign as developer', on: { click: function () { st.tab = 'send'; pane('form'); paintTab(); var n = q('[data-sign-box]'); if (n && n.scrollIntoView) n.scrollIntoView(); } } }),
       el('button', { type: 'button', 'data-act': 'print', text: 'Print', on: { click: function () { if (st.view && root.OmegaShaDoc) root.OmegaShaDoc.print(st.view); } } }),
+      el('button', { type: 'button', 'data-act': 'word', text: 'Word', title: 'The agreement as a Word file, to edit and to send for legal review', on: { click: word } }),
       el('button', { type: 'button', 'data-act': 'download', text: 'Download', on: { click: download } })
     ]));
     pane('form');
@@ -303,6 +304,7 @@
     b = q('[data-act=send]'); b.disabled = lock || !!st.busy; b.textContent = s === 'out' ? 'Send again' : 'Send for signature';
     b = q('[data-act=sign]'); b.disabled = !!st.busy || !(s === 'out' && !st.dirty && st.agreement && !(st.agreement.signatures && st.agreement.signatures.developer));
     b = q('[data-act=print]'); b.disabled = !st.view;
+    b = q('[data-act=word]'); b.disabled = !st.view || !!st.busy;
     b = q('[data-act=download]'); b.disabled = !st.view;
   }
   function paintDoc() {
@@ -318,6 +320,21 @@
   function download() {
     if (!st.view || !root.OmegaShaDoc) return;
     st.ctx.download((st.ctx.fileBase ? st.ctx.fileBase() : 'site') + '-site-host-agreement.html', 'text/html;charset=utf-8', root.OmegaShaDoc.document(st.view));
+  }
+
+  /* the same agreement as a Word file, written by the server from what is on screen */
+  function word() {
+    var body = content();
+    body.action = 'word'; body.projectId = st.ctx.doc.remoteProjectId;
+    if (st.id) body.id = st.id;
+    return work('Writing the Word file\u2026', body, function (b) {
+      var bin = atob(b.docx), bytes = new Uint8Array(bin.length), i, a = doc().createElement('a'), url;
+      for (i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+      a.href = url; a.download = b.name; doc().body.appendChild(a); a.click(); doc().body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+      say('Word file saved to your downloads. Changes made in Word do not come back here.');
+    });
   }
 
   /* the preview: the server composes it; a late answer never replaces a newer one */

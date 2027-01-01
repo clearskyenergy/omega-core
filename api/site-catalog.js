@@ -246,7 +246,9 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'fiber'}),caller,req,deps);}),
     quiet(function(){return readContext(db,org,set,Object.assign({},ctx,{part:'water'}),caller,req,deps);}),
     quiet(function(){return (deps.vicinity||liveVicinity)(lat,lng,{ring:ringP,built:builtP},started+VICINITY_MS);}),
-    builtP,gasP,lotCapP]);
+    builtP,gasP,lotCapP,
+    /* the flood map over the whole lot, not only under the pin (site-water.js lotFlood) */
+    ringP.then(function(ring){return ring?quiet(function(){return (deps.lotFlood||function(x){return require('./_lib/site-water').lotFlood(x,{fetchJson:require('./hosting-capacity')._helpers.liveFetchJson});})(ring);}):null;})]);
   var ring=ringOf(rr[2]),built=rr[6],vicinity=rr[5].err?null:rr[5].v||null,space=null,spaceStatute=null;
   if(ring){
     var SP=require('./_lib/portfolio/assess-space');
@@ -277,7 +279,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   if(!vicinity)s.errors.push({source:'around the lot',message:rr[5].err||'the public record around the lot was not read'});
   var parcel=rr[2].err?{ok:false,reason:rr[2].err,at:now}:require('./_lib/portfolio/assess-door').parcelOf(rr[2].v,now,null);
   var zoningData=null;try{zoningData=require('../data/zoning/measures.json');}catch(e){zoningData=null;}
-  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,circuits:h.ok?F.circuitsOf(rr[1].v&&rr[1].v.body):null,lotCapacity:h.ok?rr[8]:null,
+  var study=F.compose({level:level,scope:b.scope==='bess'?'bess':'',now:now,screen:G.finish(s,{state:state,zip:zip}),water:wv,lotFlood:rr[9]&&!rr[9].err&&rr[9].v||null,parcel:parcel,zoningData:zoningData,ring:ring,space:space,spaceStatute:spaceStatute,vicinity:vicinity,circuits:h.ok?F.circuitsOf(rr[1].v&&rr[1].v.body):null,lotCapacity:h.ok?rr[8]:null,
     atlas:rr[0].err&&!rr[7]?null:Object.assign({radiusKm:25},rr[0].v&&rr[0].v.body||{},rr[7]?{gasBackup:rr[7]}:{}),
     card:Object.assign({},card,{lat:lat,lon:lng,state:state,zip:zip},row?{address:[row.addr,row.city,row.state,row.zip].filter(Boolean).join(', '),city:row.city}:{})});
   if(level!==1)return {study:study};
