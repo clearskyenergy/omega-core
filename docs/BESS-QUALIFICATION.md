@@ -237,10 +237,13 @@ that page on 2026-12-27:
 - OpenStreetMap is mapped by volunteers: what is not on the map may still be
   on the ground. A hydrant count of zero is said as "none mapped", and no
   check passes on an absence.
-- The map's servers are not ours. The study asks the public Overpass mirrors
+- The map's servers are not ours. The study asks the public Overpass servers
   through the Grid Atlas's one client, a query a site, and never
-  OpenStreetMap's editing API. A commercial volume wants a paid mirror or our
-  own; the licence terms want the company's own legal read before they are
+  OpenStreetMap's editing API. They are ONE list, `api/_lib/osm.js SERVERS`,
+  with each operator's terms as read 2027-01-02: the first asked allows
+  commercial use and asks for a donation; the second's policy is against use in
+  commercial apps, and it is asked only when the first does not answer. A
+  commercial volume wants a paid server or our own; the licence terms want the company's own legal read before they are
   relied on commercially.
 
 Other pages that already used OpenStreetMap (address search, the Grid Atlas's
@@ -310,10 +313,10 @@ see.
   2026-12-27 and is tested on a stand-in. The first connect on a real board is
   the real test; a column Monday refuses is reported with Monday's own words
   and the rest of the row is still written.
-- **The Overpass request was not run live from the build machine** (the
-  mirror was unreachable from there). The parser is tested on real
-  OpenStreetMap elements for three lots; the query's syntax is the
-  documented one and is the Grid Atlas client's.
+- **The Overpass request was run live on 2027-01-02** at New Jersey lots, on
+  the first server of the list. It refused about one request in four (429 or
+  504, "retry after 10 seconds"), and the second server answered none from the
+  build machine. A refusal is said as not read.
 - **The Census boundary-layer fallback** was not run live (the geocoder
   answered every time).
 - **Terrain is slow.** USGS's point service answered in 13 to 29 seconds a

@@ -48,8 +48,15 @@ function gate(v) { var g = {}, vv = BF.vicinity(); vv.around = v.around; vv.arou
   var st = function (at) { return F.compose({ scope: 'bess', now: BF.NOW || '2026-12-30T00:00:00Z', card: BF.card(), screen: BF.screen(), vicinity: BF.vicinity({ around: BF.failed('OpenStreetMap') }), atlas: at }); };
   var s1 = st({ radiusKm: 25, pipelines: null, gasBackup: G }), t1 = JSON.stringify([s1.infra, s1.summary]);
   ok('the study says the pipeline and names the federal record, uncredited to OpenStreetMap', /Near Co, 2 mi\./.test(t1) && /US Energy Information Administration/.test(t1) && /distance is approximate/.test(t1) && !/Mapped by OpenStreetMap/.test(t1) && s1.credits.length === 0, t1.match(/.{60}Near Co.{160}/));
-  var s2 = st({ radiusKm: 25, pipelines: [], gasBackup: G });
-  ok('a pipeline map that answered is never replaced', !/Near Co/.test(JSON.stringify(s2.infra)) && s2.credits.length === 1);
+  var own = [{ gas: true, distanceKm: 1, operator: 'Map Co' }], s2 = st({ radiusKm: 25, pipelines: own, gasBackup: G });
+  ok('a pipeline map that shows a line is never replaced', /Map Co/.test(JSON.stringify(s2.infra)) && !/Near Co/.test(JSON.stringify(s2.infra)) && s2.credits.length === 1);
+  /* 2027-01-02, New Jersey: OpenStreetMap's nothing stood over Transco 4.4 mi away */
+  var s3 = st({ radiusKm: 25, pipelines: [], gasBackup: G }), t3 = JSON.stringify(s3.infra);
+  ok('a map that shows none does not stand over the federal record\'s line', /Near Co, 2 mi\./.test(t3) && /US Energy Information Administration/.test(t3) && !/No gas pipeline is mapped/.test(t3) && s3.credits.length === 0);
+  var t4 = JSON.stringify(st({ radiusKm: 25, pipelines: [{ gas: false, hazardousLiquid: true, distanceKm: 0.4, operator: 'Oil Co' }], gasBackup: G }).infra);
+  ok('a liquids line is not a gas line: the federal record is still read', /Near Co/.test(t4) && !/Oil Co/.test(t4));
+  var s5 = st({ radiusKm: 25, pipelines: [], gasBackup: { status: 'read', source: G.source, pipelines: [] } });
+  ok('none on either map: both are named', /No gas pipeline is mapped within 15\.5 mi \(OpenStreetMap and the US Energy Information Administration/.test(JSON.stringify(s5.infra)) && s5.credits.length === 1);
   ok('neither answered: not read', /Not read: the pipeline map did not answer/.test(JSON.stringify(st({ radiusKm: 25, pipelines: null }).infra)));
   ok('every hydrant publisher carries its terms and a box', BK.HYDRANTS.every(function (h) { return h.by && h.terms && h.box.length === 4 && h.box[0] < h.box[2] && h.box[1] < h.box[3]; }));
   console.log('tosmbackup: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

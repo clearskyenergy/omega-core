@@ -469,7 +469,7 @@ function wordsOf(model, face) {
 /* ── the folder's package.json ─────────────────────────────────────── */
 function manifest(x) {
   return { ok: true, at: x.at, status: 'draft', approvals: APPROVALS.slice(), dir: x.dir, site: { id: x.site.id, name: x.site.name, address: x.site.address },
-    tenant: x.tenant || '', files: x.files, read: x.read, gaps: x.gaps };
+    tenant: x.tenant || '', placed: x.placed || undefined, files: x.files, read: x.read, gaps: x.gaps };
 }
 function folder(s, day) { return day + '-' + slug(s.name || s.address || s.id); }
 

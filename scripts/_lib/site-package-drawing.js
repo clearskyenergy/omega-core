@@ -176,6 +176,11 @@ function compose(plan, ground) {
   list.forEach(function (e, i) { e.id = 'e' + (i + 1); });
   return { entities: list, origin: F.origin, layout: layout };
 }
+/* the middle of the cabinets as drawn, [lon, lat]: what the study's photograph marks */
+function middleOf(made) {
+  var cs = made.layout.cabinets, mid = function (k) { return cs.reduce(function (t, c) { return t + c[k]; }, 0) / cs.length; };
+  return FIT.frame([[[made.origin.lng, made.origin.lat]]]).ll([mid('x'), mid('y')]).map(function (v) { return Math.round(v * 1e6) / 1e6; });
+}
 function fits(tried) { return tried.map(function (t) { return t.fit + ' fit at ' + t.clearFt + ' ft from the lot line and the buildings'; }).join(', '); }
 
 /* plan: scripts/_lib/site-package.js plan(); ground: see compose(); o: { date, log, photo(url) → Buffer | null, a stand-in for the two photo services }
@@ -276,7 +281,7 @@ async function draw(plan, ground, o) {
     var summary = {
       size: 'ARCH D', sheets: sheets.map(function (s) { return { number: s.number, title: s.title, wantsPhoto: s.wantsPhoto, photo: s.photo, flat: s.flat, credit: s.credit, text: s.text }; }),
       facts: f, units: got.units, lettering: got.lettering, lots: ground.lots.map(function (l) { return { apn: l.apn, source: l.source || '' }; }), lot: ground.lot || null, buildings: ground.said || { read: false, count: 0 }, hazards: ground.hazards || null, tag: plan.tag,
-      placed: L ? { cabinets: L.cabinets.length, lotFt: L.lotFt, buildingFt: L.buildingFt, given: !!L.given, turned: L.cabinets.some(function (c) { return Math.abs((c.rot || 0) % 90) > 0.01; }), tried: L.tried || [], clearFt: L.clearFt || null } : null,
+      placed: L ? { at: middleOf(made), cabinets: L.cabinets.length, lotFt: L.lotFt, buildingFt: L.buildingFt, given: !!L.given, turned: L.cabinets.some(function (c) { return Math.abs((c.rot || 0) % 90) > 0.01; }), tried: L.tried || [], clearFt: L.clearFt || null } : null,
       typed: { utility: !!plan.electrical.utility, apn: !!f.apn, parcelOwner: !!plan.tenPct.parcelOwner, developer: !!plan.tenPct.developer, address: !!plan.address, customer: !!plan.customer },
       photoOnSite: !!(pictures.site && pictures.site.photo), siteCredit: pictures.site && pictures.site.photo ? pictures.site.credit : '', siteSheet: pictures.site ? pictures.site.sheet : '', bessSheet: pictures.bess ? pictures.bess.sheet : '',
       marked: { site: !!(pictures.site && pictures.site.system), bess: !!(pictures.bess && pictures.bess.marks.length) }, errors: errors.slice()

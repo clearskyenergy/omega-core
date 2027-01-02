@@ -175,7 +175,17 @@ function questionReads(key, mode, spec) {
    is not kept is not worth a second lookup. */
 function asksLoad(answer) {
   var a = answer || {}, u = a.utility || {};
-  return LOAD_APART.indexOf(String(u.key || '')) >= 0 && (a.coverage === 'read' || a.coverage === 'none-here') && storable(a);
+  return (LOAD_APART.indexOf(String(u.key || '')) >= 0 && (a.coverage === 'read' || a.coverage === 'none-here') || genAlone(a)) && storable(a);
+}
+/* A GENERATION POINT WITH NO LOAD BESIDE IT (2027-01-02, a New Jersey address: a card offered a battery 5,827 kW, which
+   is what JCP&L says a transformer 45 m off can take from solar, while the nearest load figure, 290 m off, was 0). A
+   utility that publishes unnamed points, its two sides on layers of their own, can answer a battery question from a
+   place only the generation layer knows, and never look further for the load. Its load question, asked beside, does. A
+   NAMED circuit with a blank load was read on both layers already: that is its answer. `a`: the door's answer. */
+function loadLayerApart(key) { return loadSized(key) && LOAD_APART.indexOf(String(key)) < 0 && !questionReads(key, 'load').gen; }
+function genAlone(a) {
+  var c = typeof a.best === 'number' && Array.isArray(a.circuits) ? a.circuits[a.best] : null;
+  return !!(a.coverage === 'read' && c && !c.id && c.basis === 'gen' && c.sides && !c.sides.load && loadLayerApart(String(a.utility && a.utility.key || '')));
 }
 /* IS THE DOOR TO BE ASKED ABOUT THE BATTERY BESIDE A LOAD ANSWER? (2027-01-01,
    New Jersey.) One load question carries both of a battery's sides at ComEd.
@@ -200,12 +210,19 @@ function standsOn(answer) {
 }
 /* The load answer with the battery's own word laid on it, where the second
    answer is the SAME utility's, for the SAME circuit, and carries the load side
-   a battery is sized on. Anything else leaves the first answer as it was: two
-   circuits are never read as one. */
+   a battery is sized on. Anything else leaves the first answer's load as it was:
+   two circuits are never read as one. A second answer that stands on a place with
+   a generation side alone (2027-01-02: a blank load at Atlantic City Electric,
+   JCP&L's two sets of points) rides beside as `generation`, with the place it was
+   read at, so a figure the utility publishes is never called unread. */
 function withBattery(answer, second) {
   var b = second && second.battery, x = standsOn(answer), y = standsOn(second);
+  if (!second || String(answer.utility && answer.utility.key || '') !== String(second.utility && second.utility.key || '')) return answer;
+  if (second.source && second.source.stale === true) answer = Object.assign({}, answer, { source: Object.assign({}, answer.source, { stale: true }) });
+  if (!b && second.coverage === 'read' && second.generation && kw(second.generation.kw) != null) {
+    return Object.assign({}, answer, { generation: Object.assign({}, second.generation, { same: !!(x && y && x.id && x.id === y.id && !/^nearest /i.test(x.id)) }) });
+  }
   if (!b || b.sizedOn !== 'load' || kw(b.kw) == null || !x || !y) return answer;
-  if (String(answer.utility && answer.utility.key || '') !== String(second.utility && second.utility.key || '')) return answer;
   if (!x.ledger || x.ledger !== y.ledger || x.id !== y.id) return answer;
   /* a battery already read at this circuit keeps its charge figure: the two questions read one layer, and where they differ nothing is merged */
   if (answer.battery && kw(answer.battery.publishedKw) !== kw(b.publishedKw)) return answer;
@@ -377,7 +394,14 @@ function reading(answer, at, loadAnswer) {
   if (la && asksLoad(a) && lu && lu.key === out.utilityKey && storable(la) &&
       la.point && r4(la.point.lat) === out.lat && r4(la.point.lng) === out.lon) {
     var lc = circuitOf(la), lb = la.best != null && la.circuits ? la.circuits[la.best] : null;
-    if (lc && lc.basis === 'load') {
+    if (genAlone(a)) {
+      /* on the same ledger only (the address's own unnamed points): a feeder's load is never this one's */
+      if (lc && lc.basis === 'load' && out.circuit && lc.ledgerId === out.circuit.ledgerId) {
+        out.circuit.ls = (lb && lb.sides && sideOf(lb.sides.load)) || { kw: lc.publishedKw };
+        if (lc.distanceM != null) out.circuit.ls.d = lc.distanceM;
+      }
+      if (la.coverage === 'none-here' || la.coverage === 'read') out.lm = 1;
+    } else if (lc && lc.basis === 'load') {
       var side = (lb && lb.sides && sideOf(lb.sides.load)) || { kw: lc.publishedKw };
       if (!out.circuit) { out.circuit = lc; out.circuit.ls = side; out.coverage = 'read'; if (out.circuit.gs === undefined) out.circuit.gs = null; }
       else {
@@ -447,6 +471,8 @@ function unsized(rd) {
   var key = String((rd && rd.utilityKey) || ''), c = rd && rd.circuit;
   if (!loadSized(key)) return false;
   /* a figure with no load side on it: one that needs the side whole, or one whose load side did not answer */
+  /* a generation point alone, where the load question was never asked beside it (genAlone) */
+  if (c && !c.id && c.ls === null && c.basis === 'gen' && rd.coverage === 'read' && rd.lm !== 1 && loadLayerApart(key)) return true;
   if (c) return rd.coverage === 'read' && c.ls === undefined && c.basis !== 'load' && (c.un === 'load' || LOAD_WHOLE.indexOf(key) >= 0);
   return LOAD_APART.indexOf(key) >= 0 && rd.coverage === 'none-here' && rd.lm !== 1;
 }
@@ -582,6 +608,8 @@ function applyTo(row, rd) {
       base.loadQueuedKw = L.q; base.loadQueue = L.qm;
       base.gen = ap ? null : genSide(c, e && e.queue);
       base.both = bothWays(c, ap);
+      /* the load figure is from another point than the one the row stands on (genAlone): how far it is from the address */
+      if (!ap && rd.circuit.ls && rd.circuit.ls.d != null && (c.distanceM == null || Math.abs(rd.circuit.ls.d - c.distanceM) > 10)) base.loadAtM = rd.circuit.ls.d;
       /* the generation side's map did not answer for this card: not "none published" */
       if (c.un === 'gen') base.genUnanswered = true;
       /* its generation side is on a map of its own, which a battery's question does not read: not "none published"

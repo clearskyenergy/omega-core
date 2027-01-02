@@ -311,7 +311,9 @@ function col(title, value) { return { column: title, value: value }; }
    F573 said "queue not published" with 11,610 kW in ComEd's queue. A queue the question did not read is said as not
    read, never as not published. An answer with no such word reads as it always did. */
 function queueWords(h) {
-  var b = h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  var b = h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null, g = h.generation;
+  /* the generation side read at a place of its own (grid-screen.js generationOf): its queue is the one to say */
+  if (g && num(g.kw) != null && (!b || num(b.genKw) == null)) return num(g.queuedKw) != null ? 'DER queue ' + kw(g.queuedKw) + (g.queue === 'netted' ? ' (already netted)' : g.queue === 'context' ? ' (the feeder\'s, beside this figure)' : '') : 'DER queue not published';
   if (!b) return num(h.queuedKw) != null ? 'queue ' + kw(h.queuedKw) + (h.queueNetted ? ' (already netted)' : '') : 'queue not published';
   var out = [];
   if (num(b.genQueuedKw) != null) out.push('DER queue ' + kw(b.genQueuedKw) + (b.genQueue === 'netted' ? ' (already netted)' : b.genQueue === 'context' ? ' (the feeder\'s, beside this figure)' : ''));
@@ -330,11 +332,12 @@ function ckCapacity(c) {
   var ask = 'Verify it with ' + util + ': its own hosting-capacity map at the address, then a pre-application report' + (p.circuit ? ' on circuit ' + p.circuit : '') + '.';
   if (free == null) {
     st = 'unknown';
+    if (p.genKw != null) { bits.push('load figure not published'); bits.push(kw(p.genKw) + ' of generation capacity'); if (h && h.coverage === 'read') bits.push(queueWords(h)); }
     note = (p.note ? str(p.note, 300) + ' ' : h && h.verify ? str(h.verify, 300) + ' ' : 'No capacity figure was read from the utility\'s published map at this point. ') + 'A pre-application report from ' + util + ' answers it.';
   } else {
     bits.push(kw(free) + ' ' + side);
     /* judged on the load side: the generation side is said beside it, read or not */
-    if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' : 'generation side not read');
+    if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' + (p.genAt ? ' at another point' : '') : 'generation side not read');
     if (p.circuit) bits.push('circuit ' + p.circuit);
     if (p.substation) bits.push(p.substation);
     if (h && h.coverage === 'read') bits.push(queueWords(h));
@@ -342,7 +345,7 @@ function ckCapacity(c) {
     var of = onLoad ? ' of load capacity' : ' free';
     /* what the generation side means for a battery judged on the load side */
     var exp = !onLoad ? '' : p.genFreeKw == null ? ' The generation side was not read: what the battery may discharge to the grid is ' + util + '\'s answer.'
-      : p.genFreeKw <= 0 ? ' No generation capacity is free on the circuit' + (p.genKw > 0 ? ' (the queue takes what is published)' : '') + ', so this reads as a battery that does not export, or limits its export, up to the load capacity: export needs ' + util + '\'s study.'
+      : p.genFreeKw <= 0 ? ' No generation capacity is free on the circuit' + (p.genKw > 0 ? ' (the queue takes what is published)' : '') + (p.lotOut ? ' where the battery is judged' : '') + ', so this reads as a battery that does not export, or limits its export, up to the load capacity: export needs ' + util + '\'s study.'
       : p.genFreeKw < free ? ' The generation side has ' + kw(p.genFreeKw) + ' free: a battery that exports is held to that, one that does not to the load capacity.'
       : ' The generation side has ' + kw(p.genFreeKw) + ' free, so a battery that exports fits as well.';
     if (free < c.floorKw) {
@@ -352,8 +355,10 @@ function ckCapacity(c) {
     }
     else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + of + ' the circuit shows: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.' + exp; }
     else if (onLoad && (p.genFreeKw == null || p.genFreeKw <= 0)) { st = 'conditional'; note = 'Judged on the load side, what a battery can charge at: ' + kw(free) + ' (' + p.from + ').' + exp + ' Published, not a commitment: the pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    /* the lot under the address is not settled, and it shows less than the point judged on (feasibility.js onLot) */
+    else if (p.lotUnsure != null) { st = 'conditional'; note = 'From ' + p.from + '. ' + (p.lotAsk ? str(p.lotAsk, 400) : 'The nearest lot shows ' + kw(p.lotUnsure) + '.') + ' Published, not a commitment.'; }
     else { st = 'pass'; note = 'From ' + p.from + '.' + (onLoad ? ' Judged on the load side, what a battery can charge at.' + exp : '') + ' Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
-    if (p.lotWords) note += ' ' + str(p.lotWords, 500);
+    if (p.lotWords) note += ' ' + str(p.lotWords, 700);
     if (h && h.verify) note += ' ' + str(h.verify, 240);
     if (h && h.coverage === 'read' && h.addressResolved === false) note += ' The circuit was read for the block, not resolved at the address.';
   }
@@ -631,7 +636,7 @@ function finalGate(c) {
     check(1, 'nearmap', 'Nearmap site review', 'Done or not, findings', 'open', '', 'After the lease is signed: current high-resolution imagery read for what the public record misses (paving, parking, stored material, drainage).', 'The analyst', [col('FG: Nearmap review', 'Not started')]),
     check(2, 'zpd-report', 'Paid ZPD report', 'Ordered or received, findings', 'open', '', 'After the lease is signed: the paid zoning, permitting and design report for this jurisdiction, against the items listed in Gate 2.', 'The ZPD consultant', [col('FG: Paid ZPD report', 'Not started')]),
     check(3, 'estimate', 'Construction estimate', 'Amount', 'open', est ? str(est.value, 40) + ' (screening estimate on the site\'s card)' : '', est ? 'The figure on the card is a screening estimate, not the construction estimate: that comes from the EPC on the analyst\'s design.' : 'Nothing is priced on this site yet. The construction estimate comes from the EPC on the analyst\'s design.', 'The EPC', []),
-    check(4, 'proforma', 'Pro forma', 'Status, result', 'open', '', 'Run on the construction estimate, the lease as signed and the programme\'s contract terms, which are the contract\'s own and are not restated here.', 'Finance', [col('FG: Pro forma status', 'Not started')]),
+    check(4, 'proforma', 'Pro forma', 'Status, result', 'open', '', 'Run on the construction estimate, the lease as signed and the program\'s contract terms, which are the contract\'s own and are not restated here.', 'Finance', [col('FG: Pro forma status', 'Not started')]),
     check(5, 'utility-app', 'Apply to the utility and pay the first fee', 'Application date, fee paid, status', 'open', '', (comed ? 'ComEd: a pre-application report is $300; a Level 2 application is $100 plus $1 per kVA and is reviewed in 60 business days; a Level 4 review is 205 business days (as reported: confirm on ComEd\'s interconnection page). ' : rulesOf(c.jur.state) ? rulesOf(c.jur.state).utility + 'The form and the fee in force are on ' + (c.utility || 'the serving utility') + '\'s interconnection page. ' : 'The fee schedule and the review clock are ' + (c.utility || 'the serving utility') + '\'s: read its interconnection tariff. ') + (!c.jur.state || c.jur.state === 'IL' ? 'In Illinois the design documents carry a PE stamp, except Level 1 and Level 2 applications under 1 MW.' : 'Whether the design documents need an engineer\'s seal is on the utility\'s application checklist.'), c.utility || 'The serving utility', [col('FG: Utility app status', 'Not started')])];
   return { key: 'fg', title: BOARD.groups.fg, checks: list, tally: tally(list) };
 }
@@ -727,7 +732,7 @@ function crmOf(c, gates, verdict, zpd) {
   put('ComEd rebate eligible', c.utility ? (comed ? 'TBD' : 'N/A') : '');
   if (mk.inPjm === 'Yes') put('Voltus BYOC deal', 'Evaluating');
   /* a state that pays a battery itself (state-storage.js): could it pay this one? */
-  var paid = c.incentives; put('VPP', paid ? (paid.verdict === 'not-eligible' ? 'No' : 'Evaluating') : c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
+  var paid = c.incentives; put('VPP', paid ? (paid.verdict === 'not-eligible' && !paid.overLine ? 'No' : 'Evaluating') : c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
   put('Next step', verdict.next.slice(0, 3).map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'));
   gates.forEach(function (g) { g.checks.forEach(function (k) { k.crm.forEach(function (x) { put(x.column, x.value); }); }); });
   var g1 = gates[0], digest = g1.checks.filter(function (k) { return k.n <= 7 || k.n === 12 || k.n === 14; }).map(function (k) { return k.n + '. ' + k.label + ': ' + (k.value || G1_LABEL[k.status]) + '.'; });

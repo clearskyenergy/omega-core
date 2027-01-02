@@ -413,27 +413,14 @@ const SUB_SOURCES = (process.env.GRID_ATLAS_SUB_SOURCES
 const PLANT_SOURCES = (process.env.GRID_ATLAS_PLANT_SOURCES
   || 'https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Power_Plants_in_the_US/FeatureServer/0')
   .split(',').map(s => s.trim()).filter(Boolean);
-/* ── MIRROR ORDER IS NOT ARBITRARY, IT IS MEASURED ──────────────────────
-   Tested against one bbox in Frio County, TX on 2026-09-07:
-     kumi.systems     16 elements from a laptop, HTTP 429 from Vercel
-     overpass-api.de  has the data; refused us 406 until the client
-                      identified itself, then needed more than 6 s
-     overpass.osm.ch   0 elements — a well-formed, WRONG, empty 200
-
-   osm.ch answering an authoritative-looking zero is what made this layer
-   silently report "no substations" for real sites, so it must never be
-   reached while a mirror with data is still answering.
-
-   ORDER IS FROM THE FUNCTION'S OWN EGRESS, NOT FROM A LAPTOP. kumi has the
-   data and is fastest by hand, and is rate-limited to nothing from shared
-   cloud addresses — testing mirrors locally is how it ended up first. The
-   first entry gets 20 s and the rest get 6 s, so this list decides which
-   mirror can afford to be slow; overpass-api.de answers but needs the time. */
-const OVERPASS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.osm.ch/api/interpreter'
-];
+/* ── WHICH SERVERS, AND IN WHAT ORDER ───────────────────────────────────
+   The list is api/_lib/osm.js SERVERS, with each operator's terms and why two
+   others came off it: one held Switzerland alone, and its empty 200 is what
+   made this layer report "no substations", then "no gas pipeline", for real
+   sites. The first entry gets the caller's budget and the rest get 6 s, so
+   the order decides which server can afford to be slow. */
+const OSM = require('./_lib/osm');
+const OVERPASS = OSM.SERVERS;
 
 function withTimeout(ms) {
   const c = new AbortController();
@@ -512,11 +499,12 @@ function num(v) { const n = Number(v); return isFinite(n) && n > 0 ? n : null; }
    AN EMPTY ANSWER IS NOT ACCEPTED FROM THE FIRST MIRROR THAT GIVES ONE.
    Zero is a legitimate result in open country, so it is returned — but only
    after every mirror has been asked, because a mirror that answers 200 with
-   nothing is the exact shape of this bug.
+   nothing is the exact shape of this bug. A 200 that carries the server's own
+   remark that it gave up (OSM.gaveUp) is a refusal, whatever it sent.
 
    THE MIRROR WITH THE DATA IS ASKED A SECOND TIME WHEN IT REFUSED (2026-12-30:
    6100 S King Dr's study read no hydrant, road or pipeline on two days running).
-   overpass-api.de drops or 429s a request when its slots are full and answers
+   A server drops or refuses a request when its slots are full and answers
    the same query seconds later. The second ask spends only what the caller's
    own budget has left after the first, so the worst case is what it was; a
    mirror that ANSWERED, empty or not, and one that used its whole budget, is
@@ -544,10 +532,7 @@ async function overpass(query, ms) {
          client it cannot identify. Node's fetch sends no User-Agent, and
          the OSM foundation's usage policy asks every automated client to
          identify itself and give a contact. So this is both the fix and the
-         thing we were supposed to be doing anyway.
-
-         kumi.systems returns 429 to this function's egress IPs, which is a
-         shared-cloud-address problem no header will solve. */
+         thing we were supposed to be doing anyway. */
       const j = await getJson(url, {
         method: 'POST',
         headers: {
@@ -557,6 +542,7 @@ async function overpass(query, ms) {
         },
         body: 'data=' + encodeURIComponent(query)
       }, budget);
+      if (OSM.gaveUp(j)) throw new Error('gave up: ' + String(j.remark).slice(0, 80));
       if (j && Array.isArray(j.elements)) {
         trace(url, j.elements.length ? 'ok(' + j.elements.length + ')' : 'empty');
         if (j.elements.length) return j.elements;
@@ -757,6 +743,11 @@ async function fetchBundle(lat, lng, radiusKm) {
     + `nwr["power"="plant"](${bbox});`
     + `);out geom tags;`
     + `(nwr["power"="line"](${bbox}););out center tags;`, 26000);
+  /* A box 50 km across with no substation, no plant, no power line and no
+     pipeline is not a place in this country: it is a server that did not
+     have the answer. "None mapped" is said only off a map that showed
+     something (2027-01-02). */
+  if (!els.length) throw new Error('an empty map, not believed');
   const out = { subs: [], pipes: [], lines: [], plants: [] };
   for (const el of els) {
     const t = el.tags || {};

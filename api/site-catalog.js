@@ -166,16 +166,17 @@ async function readContext(db,org,set,b,caller,req,deps){
    judge for the battery's own study; every study carries the gates (bess-qualification.js). */
 var VICINITY_MS=42000;   /* the function has 60 s; the deck's pictures and the file come after */
 /* the utilities' maps for a view, as the map layer draws them (api/hosting-layer.js), on the side a battery is sized on */
-function liveLotMap(view,ms){
+function liveLotMap(view,ms,side){
   var H=require('./hosting-layer')._helpers;
-  return H.run(Object.assign({side:'load'},view),{fetchJson:function(u){return H.liveFetchJson(u,Math.min(ms,8000));},now:Date.now,db:function(){return null;}});
+  return H.run(Object.assign({side:side==='gen'?'gen':'load'},view),{fetchJson:function(u){return H.liveFetchJson(u,Math.min(ms,8000));},now:Date.now,db:function(){return null;}});
 }
 function liveVicinity(lat,lng,opts,deadline){
-  /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Its fallback mirrors take 6 s each after the first, so the first is given what the part's budget leaves */
-  var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
-  return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
+  /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Each server after the first takes up to 6 s, so the first is given what the part's budget leaves */
+  var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups(),later=(require('./_lib/osm').SERVERS.length-1)*6000;
+  return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-later));},deadline:deadline});
 }
-/* the gas pipelines when the Grid Atlas's map of them did not answer: the federal record, named as itself (osm-backup.js) */
+/* the gas pipelines when the Grid Atlas's map of them did not answer, or shows none (2027-01-02: OpenStreetMap's "none" stood over
+   Transco 4.4 mi away): the federal record, named as itself (osm-backup.js) */
 function liveGas(lat,lng,ms){return require('./_lib/osm-backup').gas(lat,lng,25,ms,{fetchJson:require('./hosting-capacity')._helpers.liveFetchJson});}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
@@ -207,7 +208,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var atlasP=quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});});
   var gasP=atlasP.then(function(x){
     var body=!x.err&&x.v&&x.v.body,ms=Math.min(8000,started+VICINITY_MS-Date.now());
-    if((body&&Array.isArray(body.pipelines))||ms<400)return null;
+    if((body&&Array.isArray(body.pipelines)&&body.pipelines.some(function(p){return p&&p.gas===true;}))||ms<400)return null;
     return quiet(function(){return (deps.gas||liveGas)(lat,lng,ms);}).then(function(g){return g.err?null:g.v||null;});
   });
   /* THE CIRCUIT, AND THE BATTERY'S TWO SIDES OF IT (2027-01-01: "make sure that the sitefinder tool works as good in the
@@ -232,11 +233,14 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
     var b=!x[0].err&&x[0].v&&x[0].v.status===200&&x[0].v.body,key=b&&b.coverage==='read'&&b.utility&&b.utility.key,ms=Math.min(9000,started+VICINITY_MS-Date.now());
     var LQ=require('./_lib/listing-circuit'),LT=require('./_lib/lot-capacity'),ask=deps.lotMap||(deps.hosting?null:liveLotMap);
     if(!key||!x[1]||!ask||ms<1500||!LQ.loadSized(key))return null;
-    return quiet(function(){return Promise.race([ask(LT.viewOf(x[1]),ms),new Promise(function(ok){setTimeout(function(){ok(null);},ms);})]);}).then(function(r){
-      var d=r.err?null:r.v,mine=[],cut=false;
+    var side=function(s){return quiet(function(){return Promise.race([ask(LT.viewOf(x[1]),ms,s),new Promise(function(ok){setTimeout(function(){ok(null);},ms);})]);});};
+    /* the generation side of the same view as well: a service at another voltage may carry no load figure (lot-capacity.js outOf) */
+    return Promise.all([side('load'),side('gen')]).then(function(both){
+      var r=both[0],g=both[1].err?null:both[1].v,d=r.err?null:r.v,mine=[],cut=false,out=null;
+      if(g&&Array.isArray(g.sources))out=(g.rows||[]).filter(function(w){var s=g.sources[w.u];return s&&s.key===key&&s.side==='gen'&&s.outcome==='ok';});
       if(!d||!Array.isArray(d.sources))return null;
       d.sources.forEach(function(s,i){if(s.key===key&&s.side==='load'&&s.outcome==='ok'){mine.push(i);cut=cut||s.truncated===true;}});
-      return mine.length?LT.read((d.rows||[]).filter(function(w){return mine.indexOf(w.u)>=0;}),x[1],{utility:b.utility.display,truncated:cut}):null;
+      return mine.length?LT.read((d.rows||[]).filter(function(w){return mine.indexOf(w.u)>=0;}),x[1],{utility:b.utility.display,truncated:cut,out:out}):null;
     });
   }).catch(function(){return null;});
   var rr=await Promise.all([

@@ -1690,6 +1690,7 @@
              both: srv && n.both && typeof n.both.kw === "number" ? n.both : null,
              genApart: !!(srv && !g && n.genApart), genUnanswered: !!(srv && n.genUnanswered),
              loadQ: lq, loadRule: lrule, loadQueued: !!(srv && ev > 0 && lrule === "subtract" && lq != null && lq >= ev),
+             loadAtM: srv && typeof n.loadAtM === "number" ? n.loadAtM : null,
              pending: !!(n && !sized && n.loadPending) };
   }
   /* THE WORDS FOR A QUEUE, A RESTRICTION AND A BATTERY MAP beside a load-side figure, one wording for every block
@@ -1956,11 +1957,13 @@
     var s = natSide(r); if (!s) return "";
     var u = esc(utilityName(r)), wire = esc(wireName(r) || "this circuit");
     if (s.sized) {
-      var w = sideNames(r), lead = '<b>Sized on ' + esc(w.load) + '.</b> ';
+      /* the load figure stands at another point than the generation figure (listing-circuit.js genAlone): said first */
+      var far = s.loadAtM != null ? 'Its load figure is from the nearest point that publishes one, about ' + fmt(Math.round(s.loadAtM * 3.28084 / 10) * 10) + ' ft from the address. ' : '';
+      var w = sideNames(r), lead = '<b>Sized on ' + esc(w.load) + '.</b> ' + far;
       /* beside the figure, each in its utility's own rule: the generation queue, a queue of load, a restriction on
          new generation, a battery figure of the utility's own (genQueueWords and the three after it) */
       var qs = genQueueWords(r, s), lqs = loadQueueWords(r, s), caps = capWords(r, s), boths = bothWords(r, s);
-      if (!(s.ev > 0)) return '<p class="note warnb"><b>No ' + esc(w.load) + ', so no battery figure.</b> ' + u + ' publishes ' +
+      if (!(s.ev > 0)) return '<p class="note warnb"><b>No ' + esc(w.load) + ', so no battery figure.</b> ' + far + u + ' publishes ' +
         (s.pv != null ? fmt(s.pv) + ' kW of ' + esc(w.gen) + ' and ' : '') + '0 kW of ' + esc(w.load) + ' on ' + wire +
         '. A battery is sized on the load side, and as published there is nothing here to charge from: verify with ' + u + ' before a battery is ruled out.' +
         (s.pv > 0 ? ' Solar alone still has the ' + fmt(s.pv) + ' kW.' : '') + boths + '</p>';
@@ -9010,7 +9013,7 @@
     var fit = slide('Indicative Site Test Fit', '', '<div class="two" style="--cols:1fr 520px"><div>' + lt([['Constraints', ul(tf.constraints)], ['Battery basis of design', ul(tf.bess)]].concat(tf.compute && tf.compute.length ? [['Compute basis of design', ul(tf.compute)]] : []).concat([['Totals', ul(tf.totals)]]), 150) + '<div class="pk">Disclaimer: ' + esc(tf.disclaimer) + '</div></div>' +
       '<div>' + map(maps.site, '') + (maps.site ? '<p class="cap">About ' + fmt(maps.site.widthFt) + ' ft across.' + (maps.site.lot ? ' Lot line from the parcel record.' : ' The lot line was not read.') + '</p>' : '') + '</div></div>');
     /* what the state pays a battery, in the server's words (state-storage.js); no page where the state has no record */
-    var inc = st.incentives, pays = !inc ? '' : slide(inc.title, 'Read ' + inc.readWords + '. Programmes change: confirm each before it is relied on', '<div class="rec ' + (inc.verdict === 'eligible' ? 'go' : 'verify') + '" style="margin:0 0 10px">' + esc(inc.headline) + '</div>' +
+    var inc = st.incentives, pays = !inc ? '' : slide(inc.title, 'Read ' + inc.readWords + '. Programs change: confirm each before it is relied on', '<div class="rec ' + (inc.verdict === 'eligible' ? 'go' : 'verify') + '" style="margin:0 0 10px">' + esc(inc.headline) + '</div>' +
       (inc.next.length ? '<div class="two" style="--cols:1fr 1fr"><div class="col"><div class="hb g">What to do next</div>' + ul(inc.next) + '</div><div class="col"><div class="hb">How the payment works</div>' + ul(inc.conditions) + '</div></div>' : '') +
       '<table class="gt"><tr><th>Programme</th><th>Where it stands</th><th>What it pays, and who</th><th>Source</th></tr>' + inc.programs.map(function (x) {
         return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.status) + '</td><td><b>' + esc(x.pays) + '.</b>' + (x.words !== inc.headline ? ' ' + esc(x.words) : '') + '</td><td>' + esc(x.ref) + '</td></tr>'; }).join('') + '</table>', { flow: true });

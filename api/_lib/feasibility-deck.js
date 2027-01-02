@@ -47,8 +47,8 @@ var PLAN = [
   { key: 'permits', label: 'Permits: zoning or use approval, building, electrical, fire', from: 14, to: 34, track: 'permit' },
   { key: 'ntp', label: 'Notice to proceed and procurement', from: 36, to: 52, track: 'site' },
   { key: 'build', label: 'Construction and commissioning', from: 48, to: 62, track: 'site' },
-  { key: 'rfsBess', label: 'Battery energised and enrolled in the program: first kW ready for service', from: 60, to: 64, track: 'power' },
-  { key: 'rfsCompute', label: 'Compute unit delivered and energised: last kW ready for service', from: 62, to: 76, track: 'power', compute: true }];
+  { key: 'rfsBess', label: 'Battery energized and enrolled in the program: first kW ready for service', from: 60, to: 64, track: 'power' },
+  { key: 'rfsCompute', label: 'Compute unit delivered and energized: last kW ready for service', from: 62, to: 76, track: 'power', compute: true }];
 /* This study's screening thresholds for a data-centre typology: the load at the meter a site must carry. */
 var TYPOLOGY = [
   { key: 'hyperscale', label: 'Hyperscale campus', needKw: 50000, who: 'Hyperscalers building their own campuses' },
@@ -169,12 +169,19 @@ function designOf(st) {
   else if (key === 'compute') { d.computeItKw = c.unitItKw; d.computeMeterKw = c.meterKw; }
   return d;
 }
-function batteryWords(d) { return d.batteryKw == null ? null : (d.batterySized ? kw(d.batteryKw) + (d.batteryKwh != null ? ' / ' + n0(d.batteryKwh) + ' kWh (the sizer\'s battery)' : ' (the sizer\'s battery)') : 'up to ' + kw(d.batteryKw) + ' (not sized yet: the circuit\'s room)'); }
+function batteryWords(d) { return d.batteryKw == null ? null : (d.batterySized ? kw(d.batteryKw) + (d.batteryKwh != null ? ' / ' + n0(d.batteryKwh) + ' kWh, as sized' : ', as sized') : 'up to ' + kw(d.batteryKw) + ' (not sized yet: the circuit\'s room)'); }
+/* what the map shows for sending power back, beside the battery's own kW: never that it exports what the circuit has no room for */
+function backWords(F, batt) {
+  var g = F.genKw;
+  if (F.sizedOn !== 'load') return 'What it can send back is the utility\'s answer';
+  if (F.lotOut && !(g >= batt)) return 'No room to send power back where it is judged; ' + kw(F.lotOut.kw) + (F.lotOut.kv ? ' at ' + F.lotOut.kv + ' kV' : ' at another service point') + ' on the lot, if the site is served there';
+  return g == null ? 'The room to send power back was not read' : g <= 0 ? 'The map shows no room to send power back, so it serves the building' : g >= batt ? 'The map shows room to send the same kW back' : 'The map shows room to send back ' + kw(g) + ' of it';
+}
 /* the load ramp a utility application would carry, on the design above */
 function rampOf(st, d) {
   var free = st.facts.loadKw, steps = [], cum = 0;
-  if (d.batteryKw != null) { cum += d.batteryKw; steps.push({ phase: 'Phase 1', what: 'Battery energised and enrolled in the ' + st.program.name + ' program', addKw: d.batteryKw, cumKw: cum, rfs: 'rfsBess', note: 'Charging load; the same kW exports on the storage side' }); }
-  if (d.computeMeterKw != null) { cum += d.computeMeterKw; steps.push({ phase: 'Phase ' + (steps.length + 1), what: 'Compute unit energised: ' + n0(d.computeItKw) + ' kW of IT', addKw: d.computeMeterKw, cumKw: cum, rfs: 'rfsCompute', note: 'At the meter, PUE ' + st.floors.pue }); }
+  if (d.batteryKw != null) { cum += d.batteryKw; steps.push({ phase: 'Phase 1', what: 'Battery energized and enrolled in the ' + st.program.name + ' program', addKw: d.batteryKw, cumKw: cum, rfs: 'rfsBess', note: 'Charging load. ' + backWords(st.facts, d.batteryKw) }); }
+  if (d.computeMeterKw != null) { cum += d.computeMeterKw; steps.push({ phase: 'Phase ' + (steps.length + 1), what: 'Compute unit energized: ' + n0(d.computeItKw) + ' kW of IT', addKw: d.computeMeterKw, cumKw: cum, rfs: 'rfsCompute', note: 'At the meter, PUE ' + st.floors.pue }); }
   steps.forEach(function (s) { s.share = free ? Math.round(s.cumKw / free * 100) : null; var p = PLAN.filter(function (x) { return x.key === s.rfs; })[0]; s.weeks = p ? 'Weeks ' + p.from + ' to ' + p.to : ''; });
   return { freeKw: free, steps: steps, totalKw: cum };
 }
@@ -243,12 +250,18 @@ function slides(st, opts) {
   s = light(ctx, 'Concept Master Plan: Indicative Test Fit');
   var tf = st.testfit;
   labelTable(s, 0.36, 1.16, 6.45, 1.35, [{ label: 'Constraints', paras: bullets(tf.constraints) }, { label: 'Battery basis of design', paras: bullets(tf.bess) }, { label: 'Compute basis of design', paras: bullets(tf.compute) }, { label: 'Totals', paras: bullets(tf.totals) }], { size: 9.5, maxH: 4.85, minRow: 0.4 });
-  note(s, 0.36, 6.12, 6.45, tf.disclaimer + ' The blocks on the photograph are drawn to scale and are not placed: move them to where the pads go.', true);
+  note(s, 0.36, 6.12, 6.45, tf.disclaimer + (maps.site && maps.site.battery ? ' The battery is marked where the 10% drawing stands it.' + (D.computeItKw != null ? ' The compute pad is drawn to scale and is not placed.' : '') : ' The blocks on the photograph are drawn to scale and are not placed: move them to where the pads go.'), true);
   var mw = 6.02, mb = mapPanel(s, 6.95, 1.16, mw, maps.site, imgs.site, { caption: maps.site ? 'About ' + n0(maps.site.widthFt) + ' ft across. Lot line from the parcel record' : '' });
   if (maps.site) {
     var ftIn = mw / maps.site.widthFt, bx = 6.95 + 0.2, by = 1.16 + 0.2;   /* inches of slide per foot of ground */
     if (D.computeItKw != null) { s.els.push({ t: 'rect', x: bx, y: by, w: Math.max(0.12, 60 * ftIn), h: Math.max(0.1, 50 * ftIn), fill: C.blue, alpha: 0.55, line: C.white, lineW: 1, name: 'Compute pad 60 x 50 ft (to scale, move me)' }); s.els.push({ t: 'text', x: bx + Math.max(0.12, 60 * ftIn) + 0.05, y: by - 0.02, w: 2.5, h: 0.24, fill: C.blue, inset: 0.05, valign: 'middle', paras: [{ text: 'Compute pad, 60 × 50 ft upper bound', size: 8, b: true, color: C.white }] }); by += Math.max(0.1, 50 * ftIn) + 0.16; }
-    if (D.batteryKw != null) { s.els.push({ t: 'rect', x: bx, y: by, w: Math.max(0.1, 20 * ftIn), h: Math.max(0.06, 8 * ftIn), fill: C.amber, alpha: 0.75, line: C.white, lineW: 1, name: 'Battery container 20 x 8 ft reference (to scale, move me)' }); s.els.push({ t: 'text', x: bx + Math.max(0.1, 20 * ftIn) + 0.05, y: by - 0.07, w: 3.75, h: 0.24, fill: C.amber, inset: 0.05, valign: 'middle', paras: [{ text: 'Battery, 20 × 8 ft reference container; confirm on the submittal', size: 8, b: true, color: C.white }] }); }
+    if (D.batteryKw != null && maps.site.battery) {
+      /* where the drawing stands it: a mark the eye can find, and what stands there */
+      var at = maps.site.battery, mh = mw * maps.site.h / maps.site.w, qx = 6.95 + at.at[0] * mw, qy = 1.16 + at.at[1] * mh, said = 'Battery: ' + (at.cabinets ? at.cabinets + ' cabinet' + (at.cabinets === 1 ? '' : 's') + ', ' : '') + 'as on the 10% drawing', qw = 0.35 + said.length * 0.066, lx = qx + 0.14 + qw > 6.95 + mw ? qx - 0.14 - qw : qx + 0.14;
+      s.els.push({ t: 'rect', x: qx - 0.07, y: qy - 0.07, w: 0.14, h: 0.14, fill: C.amber, line: C.white, lineW: 1.25, name: 'Battery, where the drawing stands it' });
+      s.els.push({ t: 'text', x: lx, y: qy - 0.12, w: qw, h: 0.24, fill: C.amber, inset: 0.05, valign: 'middle', paras: [{ text: said, size: 8, b: true, color: C.white }], name: 'Battery label' });
+    }
+    else if (D.batteryKw != null) { s.els.push({ t: 'rect', x: bx, y: by, w: Math.max(0.1, 20 * ftIn), h: Math.max(0.06, 8 * ftIn), fill: C.amber, alpha: 0.75, line: C.white, lineW: 1, name: 'Battery container 20 x 8 ft reference (to scale, move me)' }); s.els.push({ t: 'text', x: bx + Math.max(0.1, 20 * ftIn) + 0.05, y: by - 0.07, w: 3.75, h: 0.24, fill: C.amber, inset: 0.05, valign: 'middle', paras: [{ text: 'Battery, 20 × 8 ft reference container; confirm on the submittal', size: 8, b: true, color: C.white }] }); }
   }
 
   /* 10. use case evaluation */
@@ -285,7 +298,7 @@ function slides(st, opts) {
   s.els.push({ t: 'table', x: 0.36, y: 1.16, colW: [2.9, 7.11, 2.6], rows: rows, size: 8.5, border: C.bg, rowH: 0.28 });
 
   /* ── STRATEGY ── */
-  dark(ctx, [{ text: 'Development and Energy Strategy', size: 30 }, { text: 'What is possible, who buys it, how it is monetised, and the off-ramps', size: 13, b: false, color: 'C9CCD1' }]);
+  dark(ctx, [{ text: 'Development and Energy Strategy', size: 30 }, { text: 'What is possible, who buys it, how it is monetized, and the off-ramps', size: 13, b: false, color: 'C9CCD1' }]);
 
   /* 14. what is possible */
   s = light(ctx, 'What Is Possible: Basis of Design');
@@ -303,7 +316,7 @@ function slides(st, opts) {
   var battKw = F.batteryKw != null ? F.batteryKw : F.storageKw;
   var why = (F.utility ? 'On ' + F.utility + '\'s system' : 'On the serving utility\'s system') + (F.market ? ' in ' + F.market : '') + (battKw != null ? ', with ' + kw(battKw) + (F.sizedOn === 'load' ? ' of published load capacity' : ' of published room') : '') + '.';
   [['Battery', 'The ' + st.program.name + ' program', 'The battery is enrolled as the program\'s asset. ' + why, 'The contract is the program\'s own; its terms are not restated here'],
-    ['Battery', 'The site host', 'A battery behind the host\'s meter under the site host agreement: rent for the pad, and resilience where the design allows.', TODO + ': the host\'s answer to the draft agreement'],
+    ['Battery', 'The site host', 'A battery behind the host\'s meter under the site host agreement: ' + (st.incentives && st.incentives.ownBill ? 'savings on the host\'s own peak charges, ' : '') + 'rent for the pad, and resilience where the design allows.', TODO + ': the host\'s answer to the draft agreement'],
     ['Compute', best ? best.who : 'No typology fits the published capacity', c.unitItKw ? 'Power that is already built: ' + n0(c.unitItKw) + ' kW of IT without a new substation' + (F.fiber && F.fiber.verdict === 'likely' ? ', with fiber likely.' : ', subject to fiber.') : c.words + '.', TODO + ': named offtakers and a letter of interest'],
     ['The developed site', 'An owner-operator or infrastructure investor', 'A site that is controlled, permitted and has the utility\'s approval can be sold at notice to proceed instead of built.', TODO + ': the exit case']].forEach(function (r0) {
     var r = [{ text: r0[0], b: true, fill: C.tint }, { text: r0[1], b: true, fill: C.white }, { text: r0[2], fill: C.white }, { text: r0[3], fill: C.white, color: C.mute }]; r.h = Math.max(0.5, P.textHeight(r0[2], 4.9, 9.5) + 0.16); rows.push(r);
@@ -311,7 +324,7 @@ function slides(st, opts) {
   s.els.push({ t: 'table', x: 0.36, y: 1.16, colW: [1.7, 3.0, 5.1, 2.81], rows: rows, size: 9.5, border: C.bg, rowH: 0.32 });
 
   /* 16. monetisation and off-ramps */
-  s = light(ctx, 'Monetisation Model and Off-ramps');
+  s = light(ctx, 'Monetization Model and Off-ramps');
   y = heading(s, 0.36, 1.2, 6.2, 'The model this study recommends');
   block(s, 0.36, y, 6.2, [
     (held ? held + ' Then: ' : '') + (D.key === 'compute' ? 'A compute-only site: the battery, the primary case, is a no-go on this lot.' : D.key === 'none' ? 'No model is recommended: ' + st.recommendation.text : 'Own and operate the battery on the host\'s pad under the site host agreement, enrolled in the ' + st.program.name + ' program. Its revenue is the program\'s; its tax benefits are the tax model\'s (a step on the site\'s pipeline).'),
@@ -330,7 +343,7 @@ function slides(st, opts) {
   /* 16b. what the state pays a battery (state-storage.js's own words; New Jersey, 2027-01-01). Only where the state has a record. The published
      rate and what decides it, never a figure for the site: this deck states no revenue. */
   if (st.incentives) {
-    s = light(ctx, st.incentives.title, 'Read ' + st.incentives.readWords + '. Programmes change: confirm each before it is relied on');
+    s = light(ctx, st.incentives.title, 'Read ' + st.incentives.readWords + '. Programs change: confirm each before it is relied on');
     labelTable(s, 0.36, 1.16, 12.61, 3.1, [{ label: 'This battery', tint: C.gtint, paras: [{ text: st.incentives.brief, b: true }] }].concat(st.incentives.programs.map(function (x) {
       return { label: x.name, paras: [{ text: x.status + '. ' + x.pays + '.', b: true }].concat(x.id === st.incentives.programs[0].id ? st.incentives.conditions.slice(0, 2).map(function (c) { return { text: c }; }) : [{ text: x.words }]).concat([{ text: 'Source: ' + x.ref, color: C.mute }]) };
     })).concat(st.incentives.next.length ? [{ label: 'What to do next', paras: bullets(st.incentives.next) }] : []), { size: 9.5, maxH: 5.8, minRow: 0.4 });
@@ -368,7 +381,7 @@ function slides(st, opts) {
 
   /* 20. load ramp */
   s = light(ctx, 'Power Story: Preliminary Load Ramp', 'For the utility application; planning dates');
-  rows = [['Phase', 'What is energised', 'Load added', 'Cumulative', 'Of the published free load', 'Ready for service (planning)'].map(function (h) { return { text: h, b: true, fill: C.blue, color: C.white }; })];
+  rows = [['Phase', 'What is energized', 'Load added', 'Cumulative', 'Of the published free load', 'Ready for service (planning)'].map(function (h) { return { text: h, b: true, fill: C.blue, color: C.white }; })];
   ramp.steps.forEach(function (r0) { var r = [{ text: r0.phase, b: true, fill: C.tint }, { paras: [{ text: r0.what, b: true }, { text: r0.note, color: C.mute }], fill: C.white }, { text: kw(r0.addKw), fill: C.white }, { text: kw(r0.cumKw), b: true, fill: C.white }, { text: r0.share != null ? r0.share + '%' : 'Not read', fill: C.white, color: r0.share != null && r0.share > 100 ? C.red : C.ink }, { text: r0.weeks + ' from a go decision', fill: C.white }]; r.h = 0.52; rows.push(r); });
   if (!ramp.steps.length) { var r1 = [{ text: 'No load ramp', b: true, fill: C.tint }, { text: 'No case is carried forward: ' + st.recommendation.text, fill: C.white }, '', '', '', '']; r1.h = 0.52; rows.push(r1); }
   var last = [{ text: 'Later', b: true, fill: C.tint }, { paras: [{ text: 'Expansion on a larger service', b: true }, { text: 'Only after the utility\'s study; not quantified here', color: C.mute }], fill: C.white }, { text: TODO, fill: C.white, color: C.mute }, '', '', { text: 'The utility\'s date', fill: C.white, color: C.mute }]; last.h = 0.52; rows.push(last);
@@ -397,7 +410,7 @@ function slides(st, opts) {
   var ahjRow = st.review.filter(function (r) { return r.label === 'AHJ(s)'; })[0], ahj = sec(st, 'ahj'), prm = (F.permits || []).slice(0, 5).map(function (o) { return o.label + ': ' + o.need; });
   labelTable(s, 0.36, 1.16, 12.61, 2.3, [
     { label: 'Authorities', paras: [{ text: ahjRow.value }, { text: ahjRow.note, color: C.mute }] },
-    { label: 'Zoning today', paras: [{ text: (F.zoning || 'Not read') + '. Whether a battery or a compute unit is a permitted use there is the planning department\'s written answer.' }] },
+    { label: 'Zoning today', paras: [{ text: (F.zoning || 'Not read') + '. Whether a battery or a compute unit is a permitted use there is the planning department\'s written answer.' + (F.stateUse ? ' ' + F.stateUse + '.' : '') }] },
     { label: 'Reported measures', paras: bullets(ahj.rows.filter(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }).map(function (r) { var nt = r.note && r.note.length > 170 ? r.note.slice(0, 168).replace(/\s+\S*$/, '') + '…' : r.note; return r.label.replace('Reported l', 'L').replace('Reported s', 'S') + ': ' + r.value + (nt ? '. ' + nt : ''); }).slice(0, 4).concat(ahj.rows.some(function (r) { return /^Reported/.test(r.label) && r.value !== 'Not read'; }) ? [] : ['The zoning and legislation tracker holds nothing read for this place.'])) },
     { label: 'Sequence', paras: ['1. Zoning verification letter from the planning department (use, setbacks, screening).', '2. If the use is not by right: a special or conditional use, or a variance, with its hearing.', '3. Fire: the battery\'s code review with the fire marshal, on the maker\'s test data.', '4. Building and electrical permits on the stamped drawings.', '5. The utility\'s interconnection approval, in parallel from step 1.', '6. Inspections, the utility\'s witness test and permission to operate.'] },
     { label: 'Still to produce', paras: prm.length ? bullets(prm) : bullets(['The checklists in the appendix list every open item.']) }], { size: 9, maxH: 5.8, minRow: 0.4 });

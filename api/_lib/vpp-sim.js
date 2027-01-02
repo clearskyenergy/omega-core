@@ -672,9 +672,9 @@ var PROGRAMS = [
      battery exports, which needs the utility's permission (the record's own rule). Scored on the lowest hour of a
      three-hour event (minHours), and cannot be held beside PJM or a demand response programme (the group). */
   { id: NJ1.id, name: 'Garden State Energy Storage Program, Block 1 (New Jersey)', markets: ['PJM'], states: ['NJ'], group: 'pjm-cap',
-    segments: SEGMENTS, kind: 'capacity', perKwYear: NJ1.usdPerKwYear, minHours: NJ1.eventHours, underPeakKw: NJ1.hostPeakKw, note: 'Enrolment is not open yet.',
+    segments: SEGMENTS, kind: 'capacity', perKwYear: NJ1.usdPerKwYear, minHours: NJ1.eventHours, underPeakKw: NJ1.hostPeakKw, note: 'Enrollment is not open yet.',
     bank: { paidBy: 'the electric distribution company (PSE&G, JCP&L, Atlantic City Electric or Rockland Electric)', vehicle: 'Block 1 enrolment through a DER provider; not open yet (utility filings are due February 12, 2027)', tenor: 'ten years, paid yearly on performance' },
-    ref: 'Up to $200 per kW a year for ten years for a new battery behind the meter of a customer under 500 kW of peak load share, paid on the lowest hour of each event. Enrolment is not open yet, and customers of a municipal or cooperative utility cannot enrol. ' + NJ1.ref },
+    ref: 'Up to $200 per kW a year for ten years for a new battery behind the meter of a customer under 500 kW of peak load share, paid on the lowest hour of each event. Enrollment is not open yet, and customers of a municipal or cooperative utility cannot enroll. ' + NJ1.ref },
 
   { id: 'ny.dlm', name: 'Utility DLM (Con Edison CSRP + DLRP)', markets: ['NYISO'], group: 'ny-dlm',
     segments: SEGMENTS, kind: 'capacity', perKwYear: 30, perKwYearNyc: 120, minHours: 4,

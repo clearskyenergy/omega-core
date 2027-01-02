@@ -75,8 +75,12 @@ function engines(o) { return require('./_lib/site-engines').make({ licensed: o.l
    → { lots: [{ apn, ring, source }], buildings: [ring], holesFrom, avoid: [ring], hazards: { source, osm, read, on: [{ kind, word, halfFt, names }] }, lot: { acres, nearest, nearestFt, byNumber, missing, left }, said: { read, count, given } } */
 var LOT_FT = [600, 1500, 3000];
 function holds(outer, r) { return r.every(function (p) { var k = false, i, j; for (i = 0, j = outer.length - 1; i < outer.length; j = i++) if ((outer[i][1] > p[1]) !== (outer[j][1] > p[1]) && p[0] < (outer[j][0] - outer[i][0]) * (p[1] - outer[i][1]) / (outer[j][1] - outer[i][1]) + outer[i][0]) k = !k; return k; }); }
-/* each outline its own number: the sheets add up a property's lots by their numbers, so two outlines never share one */
-function numbered(rings, ids, source) { return rings.map(function (r, k) { return { apn: rings.length === ids.length ? ids[k] : rings.length === 1 ? ids.join(', ') : (ids.length === 1 ? ids[0] + ', part ' : 'Lot ') + (k + 1), ring: r, source: source }; }); }
+/* each outline its own number: the sheets add up a property's lots by their numbers, so two outlines never share one.
+   at: the lot each outline belongs to, where the finder said (a lot drawn in two pieces is that number, part 1 and part 2) */
+function numbered(rings, ids, source, at) {
+  if (at && at.length === rings.length) return rings.map(function (r, k) { var same = at.filter(function (x) { return x === at[k]; }).length, part = at.slice(0, k + 1).filter(function (x) { return x === at[k]; }).length; return { apn: at[k] + (same > 1 ? ', part ' + part : ''), ring: r, source: source }; });
+  return rings.map(function (r, k) { return { apn: rings.length === ids.length ? ids[k] : rings.length === 1 ? ids.join(', ') : (ids.length === 1 ? ids[0] + ', part ' : 'Lot ') + (k + 1), ring: r, source: source }; });
+}
 async function ground(s, eng, o) {
   var lots = [], lot = { byNumber: false, missing: [], left: [] }, named = U.lotNames(s.apn), at = null, got = null, i;
   if (s.lots.length) lots = numbered(s.lots, s.apn.split(/\s*[,;]\s*/).filter(Boolean), 'the outlines on the site file');
@@ -86,7 +90,7 @@ async function ground(s, eng, o) {
     for (i = 0; named.length && i < LOT_FT.length; i++) { got = U.lotOf(s.apn, await e.lotsAround(s.lat, s.lon, LOT_FT[i]), { lat: s.lat, lng: s.lon }, at); if (got.ok && !got.missing.length) break; }
     if (got && got.ok) {
       lot = { byNumber: true, missing: got.missing, left: got.left };
-      lots = numbered(got.rings, got.ids, 'the county\'s parcel map, by number');
+      lots = numbered(got.rings, got.ids, 'the county\'s parcel map, by number', got.ringIds);
     } else if (at && (!at.nearest || o.near === true)) {
       lot = { byNumber: false, missing: named.length ? [s.apn] : [], left: [], acres: Number(at.acres) > 0 ? Number(at.acres) : null, nearest: !!at.nearest, nearestFt: Number(at.nearestFt) > 0 ? Math.round(Number(at.nearestFt)) : null };
       lots = [{ apn: SP.str(at.apn), ring: at.ring.map(function (p) { return [p[1], p[0]]; }), source: 'the parcel record at the point' + (SP.str(at.county) ? ' (' + SP.str(at.county) + ')' : '') }];
@@ -96,6 +100,8 @@ async function ground(s, eng, o) {
   /* a ring inside another is a hole in the lot, not a second lot */
   var holes = lots.filter(function (l) { return lots.some(function (x) { return x !== l && holds(x.ring, l.ring); }); });
   lots = lots.filter(function (l) { return holes.indexOf(l) < 0; });
+  /* a lot with a hole in it is one piece, not "part 1" */
+  lots.forEach(function (l) { var m = /^(.*), part \d+$/.exec(l.apn); if (m && lots.filter(function (x) { return x.apn.indexOf(m[1] + ', part ') === 0; }).length === 1) l.apn = m[1]; });
   var blds = [], said = { read: true, count: 0, given: false };
   if (s.buildings) { blds = s.buildings.slice(); said = { read: true, count: blds.length, given: true }; }
   else {
@@ -205,7 +211,7 @@ async function run(o, deps) {
       files.push({ kind: f.kind, name: f.name, bytes: fs.statSync(path.join(dir, f.name)).size });
       gaps.push(f.name + ' is from an earlier run' + (before.at ? ' (' + String(before.at).slice(0, 10) + ')' : '') + ': this run did not rewrite it.');
     });
-    var man = SP.manifest({ at: at, dir: dir, site: s, tenant: t ? t.key : '', files: files, read: read, gaps: gaps });
+    var man = SP.manifest({ at: at, dir: dir, site: s, tenant: t ? t.key : '', files: files, read: read, gaps: gaps, placed: dr && dr.summary && dr.summary.placed && dr.summary.placed.at ? { at: dr.summary.placed.at, cabinets: dr.summary.placed.cabinets, sheet: dr.summary.siteSheet || '' } : null });
     /* the manifest lists itself, at its own size */
     var self = { kind: 'manifest', name: SP.NAMES.manifest, bytes: 0 }, text = '', pass;
     man.files = files.concat([self]);

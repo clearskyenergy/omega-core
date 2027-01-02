@@ -97,14 +97,42 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var ring = [[40.5000, -74.3010], [40.5000, -74.3000], [40.5010, -74.3000], [40.5010, -74.3010]], views = [];
   function njEngines(asks, fail) { return engines({ hosting: njDoor(asks, fail), caller: { uid: 'nj-' + asks.length + (fail ? 'f' : ''), orgId: 'clearsky-usa.com', staff: true },
     parcel: function () { return Promise.resolve({ status: 200, body: { ok: true, apn: '1205_1_1', acres: 2, source: 'nj', county: 'MIDDLESEX', ring: ring } }); },
-    lotMap: function (v) { views.push(v); return Promise.resolve({ sources: [{ key: 'pseg', side: 'load', outcome: 'ok', utility: 'PSE&G' }, { key: 'jcpl', side: 'load', outcome: 'ok', utility: 'JCP&L' }],
+    lotMap: function (v, ms, side) { views.push(side); if (side === 'gen') return Promise.resolve({ sources: [{ key: 'pseg', side: 'gen', outcome: 'ok', utility: 'PSE&G' }], rows: [{ t: 'p', c: [40.5005, -74.3005], kw: 250, kv: 13, u: 0 }, { t: 'p', c: [40.5004, -74.3003], kw: 12000, kv: 26, u: 0 }] }); return Promise.resolve({ sources: [{ key: 'pseg', side: 'load', outcome: 'ok', utility: 'PSE&G' }, { key: 'jcpl', side: 'load', outcome: 'ok', utility: 'JCP&L' }],
       rows: [{ t: 'p', c: [40.5005, -74.3005], kw: 600, u: 0 }, { t: 'p', c: [40.5008, -74.3004], kw: 1030, u: 0 }, { t: 'p', c: [40.5006, -74.3006], kw: 9999, u: 1 }] }); } }); }
   var a1 = [], rn = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', out: out, now: '2027-01-01T00:00:00Z' }, njEngines(a1)), sn = fs.readFileSync(path.join(rn.dir, 'study.json'), 'utf8');
   ok(a1.map(function (b) { return b.mode; }).join() === 'load,storage' && a1[0].lat === a1[1].lat, 'a load question, then the battery\'s at the same point');
   ok(JSON.parse(sn).facts.genKw === 250 && /DER queue 2,734 kW/.test(sn) && !/generation side was not read/.test(sn), 'the generation side New Jersey publishes is in the study');
-  ok(views.length === 1 && /2 service points, from 600 to 1,030 kW/.test(sn) && /1,030 kW against 600 kW/.test(sn) && !/9,999/.test(sn), 'the rest of the lot is read on its own utility\'s map, and another utility\'s never stands in');
+  ok(views.join() === 'load,gen' && /2 service points, from 600 to 1,030 kW/.test(sn) && /1,030 kW against 600 kW/.test(sn) && !/9,999/.test(sn), 'the rest of the lot is read on its own utility\'s map, and another utility\'s never stands in');
+  ok(/Find the service voltage first: the rate on the electric bill says it\. PSE&G also shows a service point on the lot at 26 kV, with 12,000 kW of room for power sent back and no load figure/.test(sn) && JSON.parse(sn).facts.genKw === 250, 'a service at another voltage on the lot is asked about first, and never becomes the figure');
   var a2 = [], rf = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', out: out, now: '2027-01-02T00:00:00Z' }, njEngines(a2, true)), sf = fs.readFileSync(path.join(rf.dir, 'study.json'), 'utf8');
   ok(a2.length === 2 && JSON.parse(sf).facts.batteryKw === 600 && /generation side (of the circuit )?was not read/.test(sf), 'the second answer fails: the first stands, and the side is said as not read');
+
+  /* 5c the size first, for every other utility (2027-01-02): the Utilities desk's reader is asked about the lot */
+  var U = require('../_lib/utility-scrub'), lotAsked = null, told = function (o) { return function (x) { lotAsked = x; return Promise.resolve(Object.assign({ title: 'PSE&G at this lot: a size can be proposed', status: 'proposed', stops: [], options: [], notes: ['PROPOSED, not confirmed: 1,030 kW / 4,120 kWh.', 'BIGGER OPTION: 2,900 kW, about 351 ft from the lot.'], lines: [], sizedOn: { line: '', point: true, onLot: true, ft: 0, at: { lat: 40.5008, lng: -74.3004 } } }, o)); }; };
+  before = fs.readdirSync(out).length; refused = null;
+  try { await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 2000, kwh: 8000, pins: ['Block 12', 'Lot 3'], meter: 'BTM', out: out, now: '2027-01-03T00:00:00Z', checkLot: told({ status: 'stop', stops: [{ code: 'over-the-lot', words: '2,000 kW is more than the 1,030 kW PSE&G publishes at the lot.' }] }) }, njEngines([])); } catch (err) { refused = err; }
+  ok(refused && refused.sizeStopped && /not cleared, so no study was made\. 2,000 kW is more than the 1,030 kW PSE&G publishes at the lot\. BIGGER OPTION: 2,900 kW/.test(refused.message) && fs.readdirSync(out).length === before, 'a New Jersey size over the lot\'s figure is refused as an Illinois one is, and nothing is written');
+  ok(lotAsked.lot === 'Block 12, Lot 3' && lotAsked.kw === 2000 && lotAsked.meter === 'BTM' && lotAsked.geo.precision === 'exact', 'the reader is asked at the located point, by the parcel number as it was typed');
+  var a3 = [], rs = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 600, kwh: 2400, out: out, now: '2027-01-04T00:00:00Z', checkLot: told({}) }, Object.assign(njEngines(a3), { caller: { uid: 'nj-sized', orgId: 'clearsky-usa.com', staff: true } })), ss = fs.readFileSync(path.join(rs.dir, 'study.json'), 'utf8');
+  ok(a3.length === 2 && a3.every(function (b) { return b.lat === 40.5008 && b.lng === -74.3004; }) && /judged on the published point with the most load capacity on the lot, which the battery is sized on/.test(ss), 'and the study is judged on the point the size stands on');
+  ok(/^# PSE&G at this lot: a size can be proposed/.test(rs.memo) && rs.sizeCheck.status === 'proposed' && !/ComEd/.test(rs.memo), 'the memo opens with what the utility publishes, in its own name');
+
+  /* 5d what a person knows of the hookup reaches the study: New Jersey's storage payment turns on the side of the meter and the host's peak */
+  var hook = function (day, x) { return FR.run(Object.assign({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 600, kwh: 2400, out: out, now: day + 'T00:00:00Z', checkLot: told({}) }, x), Object.assign(njEngines([]), { caller: { uid: 'nj-hook-' + day, orgId: 'clearsky-usa.com', staff: true } })); };
+  var h0 = await hook('2027-01-05', {}), h1 = await hook('2027-01-06', { meter: 'btm', hostPeak: '3000' }), h2 = await hook('2027-01-07', { meter: 'BTM', hostPeak: '450' });
+  ok(/Still needed: which side of the meter the battery connects on; the host's peak load share/.test(h0.memo), 'with neither given, the study still asks for both');
+  ok(/host's peak of 3,000 kW is over the line/.test(h1.memo) && !/Still needed: which side of the meter/.test(h1.memo), 'a host over the line: the payment is not this battery\'s, and the study says so');
+  ok(/fits Block 1|fits this battery/.test(h2.memo) && !/Still needed: which side of the meter/.test(h2.memo), 'a host under it: the battery fits the block');
+  var badPeak = null; try { await hook('2027-01-08', { hostPeak: '3 MW' }); } catch (err) { badPeak = err; }
+  ok(badPeak && badPeak.usage && /number of kW/.test(badPeak.message), 'a peak that is not a number of kW is refused, never read as blank');
+
+  /* 5e the site package's own folder says where the battery stands, and the study marks that spot */
+  var pk = path.join(out, 'pack'), pkg = function (x) { fs.mkdirSync(pk, { recursive: true }); fs.writeFileSync(path.join(pk, 'package.json'), JSON.stringify(x)); }, no = async function (day) { try { await hook(day, { drawing: pk }); return null; } catch (err) { return err; } };
+  pkg({ placed: { at: [-74.3003, 40.5006], cabinets: 7, sheet: 'EE 1.0 SITE LAYOUT' } });
+  var hd = JSON.parse(fs.readFileSync(path.join((await hook('2027-01-09', { drawing: pk })).dir, 'study.json'), 'utf8'));
+  ok(hd.maps.site.battery && hd.maps.site.battery.cabinets === 7 && hd.maps.site.battery.at[0] > 0 && hd.maps.site.battery.at[0] < 1, 'the battery is marked where the drawing stands it');
+  pkg({ placed: { at: [-74.4, 40.6], cabinets: 7 } }); var far = await no('2027-01-10'); pkg({}); var none = await no('2027-01-11');
+  ok(far && far.usage && /another site's drawing/.test(far.message) && none && none.usage && /stands no battery on the lot/.test(none.message), 'another site\'s drawing, or one with no battery, is refused');
 
   /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');

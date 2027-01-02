@@ -459,6 +459,12 @@ function count(parts, re) { return Object.keys(parts).filter(function (k) { retu
   var twoFile = file('two.json', Object.assign({}, SITE, { apn: '01-02-003, 01-02-004, 01-02-777' }));
   await CLI.run({ site: twoFile, only: 'drawing', home: home, out: path.join(tmp, 'two'), now: NOW }, { engines: county({ lots: TWO }), draw: drawing() }); g8 = grounds[grounds.length - 1];
   eq([g8.lots.map(function (l) { return l.apn; }), g8.lot.missing.length], [['01-02-003', '01-02-004'], 1], 'a property on two lots is drawn on both, and the number the county does not have is kept as missing');
+  /* 2027-01-02: one lot with a hole in it, and a lot in two pieces, were called "Lot 1" and "Lot 2" */
+  var hole = [[-88.2506, 41.4998], [-88.2504, 41.4998], [-88.2504, 41.5002], [-88.2506, 41.5002], [-88.2506, 41.4998]];
+  await CLI.run({ site: file('hole.json', Object.assign({}, SITE, { apn: 'Block 12 Lot 3' })), only: 'drawing', home: home, out: path.join(tmp, 'hole'), now: NOW }, { engines: county({ lots: [{ id: '0711_12_3', source: 'nj', rings: [sq(-88.2510, -88.2500), hole] }] }), draw: drawing() });
+  eq(grounds[grounds.length - 1].lots.map(function (l) { return l.apn; }), ['0711_12_3'], 'a lot with a hole is one lot, under its own number');
+  await CLI.run({ site: file('parts.json', Object.assign({}, SITE, { apn: 'Block 12 Lots 3, 4' })), only: 'drawing', home: home, out: path.join(tmp, 'parts'), now: NOW }, { engines: county({ lots: [{ id: '0711_12_3', source: 'nj', rings: [sq(-88.2510, -88.2500), sq(-88.2530, -88.2520)] }, { id: '0711_12_4', source: 'nj', rings: [sq(-88.2500, -88.2490)] }] }), draw: drawing() });
+  eq(grounds[grounds.length - 1].lots.map(function (l) { return l.apn; }), ['0711_12_3, part 1', '0711_12_3, part 2', '0711_12_4'], 'pieces keep the number of the lot they belong to');
   var noLotFile = file('nolot.json', SITE), eL = null, near = { ok: true, apn: 'NB-1', nearest: true, nearestFt: 40, ring: [[41.4995, -88.2510], [41.4995, -88.2490], [41.5005, -88.2490], [41.5005, -88.2510]] }, wasL = seen.length;
   try { await CLI.run({ site: noLotFile, only: 'drawing', home: home, out: path.join(tmp, 'nolot'), now: NOW }, { engines: county({ at: near }), draw: drawing() }); } catch (e) { eL = e; }
   ok(eL && eL.refused && /^The lot was not found, so nothing was drawn: the point is on no lot, and the nearest one \(NB-1, 40 ft away\) may be a neighbour's\. /.test(eL.message) && seen.length === wasL && !fs.existsSync(path.join(tmp, 'nolot')), 'the nearest lot is never taken for the site\u2019s by itself: ' + (eL && eL.message));

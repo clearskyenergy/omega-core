@@ -935,7 +935,7 @@ const standins = [
       assert.equal(njPrices[0].site.state,'NJ'); assert.equal(njPrices[0].site.meter,''); assert.equal(njPrices[0].site.hostPeakKw,null);
       await page.selectOption('#spMeter','BTM'); await page.waitForFunction(()=>/Still needed: the host/.test((document.querySelector('#statePays')||{}).innerText||''));
       await page.fill('#spPeak','320'); await page.locator('#spPeak').press('Tab'); await priced('eligible');
-      assert.match(await pays(),/This battery fits Block 1: about \$[\d,]+ a year for 10 years\. Enrolment is not open yet\. That counts 320 of its 600 kW/); assert.match(await pays(),/Not law/); assert.match(await pays(),/Awarded out/);
+      assert.match(await pays(),/This battery fits Block 1: about \$[\d,]+ a year for 10 years\. Enrollment is not open yet\. That counts 320 of its 600 kW/); assert.match(await pays(),/Not law/); assert.match(await pays(),/Awarded out/);
       const last=njPrices[njPrices.length-1]; assert.equal(last.site.meter,'BTM'); assert.equal(last.site.hostPeakKw,320); assert.equal(last.site.utility,'PSE&G');
       const njP=(await page.locator('#drawer').innerText()).replace(/\s+/g,' ');
       assert.match(njP,/Garden State storage payment \(Block 1\)/,'the value stack counts it'); assert.match(njP,/cannot also be paid by PJM/); assert.doesNotMatch(njP,/Illinois|ComEd/);

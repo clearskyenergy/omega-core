@@ -534,7 +534,7 @@ function read(lat, lng, opts, deps) {
     part('soils', 'The soil survey', function (ms) { return (deps.postJson || livePostJson)(SDA, { query: soilsQuery(lat, lng), format: 'JSON+COLUMNNAME' }, { timeoutMs: ms }).then(soilsOf); }),
     part('terrain', 'The elevation service', function (ms, fr) {
       var pts = terrainPoints(fr), f = need('fetchJson');
-      return Promise.all(pts.map(function (p) { return f(terrainUrl(p), { timeoutMs: ms }).then(elevationOf, function () { return null; }); })).then(function (v) { return terrainOf(v, pts, fr); });
+      return Promise.all(pts.map(function (p) { return again(function (give) { return f(terrainUrl(p), { timeoutMs: give }).then(elevationOf).then(function (ft) { if (ft == null) throw new Error('no elevation'); return ft; }); }, ms).catch(function () { return null; }); })).then(function (v) { return terrainOf(v, pts, fr); });
     }, frame0),
     part('records', 'EPA\'s facility registry', function (ms) {
       var f = need('fetchJson');

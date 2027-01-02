@@ -33,6 +33,15 @@
    person sized it on power in alone, pending ComEd's export approval.
    With no --kw the memo carries every line on and near the lot.
 
+   OUTSIDE ILLINOIS THE SAME QUESTION IS ASKED (2027-01-02, Thomas: "take an
+   address from Jersey and do the entire report run like we do for" an Illinois
+   one). The Utilities desk's own reader (scripts/utility-scrub.js) reads the
+   lot on the serving utility's map: a --kw over what is published AT THE LOT
+   is refused in the same way, a size a person decided is given with --by and
+   --note, and what could not be read is said at the top of the memo and stops
+   nothing. --pins takes the lot as the county writes it ("Block 12, Lot 3").
+   The study is then judged on the line, or the point, that size stands on.
+
    It reads public services over the network, stores nothing in Firestore and
    writes three files in a folder of its own:
      study.json      every reading, as the page would hold it
@@ -41,7 +50,7 @@
      Feasibility 1 - <address>.pptx   (level 1; editable slides)
 
      node scripts/feasibility-run.js --address "1000 Channahon Rd, Joliet, IL 60436" --brand "<whose study it is>"
-          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
+          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--host-peak 850] [--drawing <the site package's folder>] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
 'use strict';
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -66,6 +75,14 @@ function onLine(hosting, line) {
     return { status: there.status, body: Object.assign({}, t, { circuits: here.concat([t.circuits[t.best]]), best: here.length, asked: Object.assign({}, t.asked, { sized: sized }) }) };
   };
 }
+/* the same, for a utility that publishes points and names none: the door is asked where the point is */
+function atThePoint(hosting, line, what) {
+  return async function (body) {
+    var r = await hosting(Object.assign({}, body, { lat: line.at.lat, lng: line.at.lng, circuit: '' })), b = r && r.body;
+    if (b && b.coverage === 'read') b.asked = { circuit: what, used: true, sized: { onLot: line.onLot === true, ft: line.ft, atPoint: false, point: true } };
+    return r;
+  };
+}
 function slug(s) { return str(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'site'; }
 
 /* Where the site is: the coordinates given, or an address that resolves to the property itself. The ONE rule;
@@ -82,6 +99,17 @@ async function locate(opts, eng) {
   return { lat: g.lat, lng: g.lng, basis: 'address match (' + str(g.provider) + ')', resolved: str(g.resolved) };
 }
 
+/* Where the drawing in a site package's folder stands the battery. A folder with none, or one of another site, is refused: a mark on the wrong lot is worse than no mark. */
+function standing(dir, located) {
+  var man = null, p, ft;
+  try { man = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch (e) { throw Object.assign(new Error('--drawing is the folder scripts/site-package.js made: no package.json could be read there.'), { usage: true }); }
+  p = man && man.placed;
+  if (!p || !Array.isArray(p.at) || !isFinite(p.at[0]) || !isFinite(p.at[1])) throw Object.assign(new Error('That drawing stands no battery on the lot, or was made before the folder said where. Run scripts/site-package.js again.'), { usage: true });
+  ft = Math.sqrt(Math.pow((p.at[0] - located.lng) * Math.cos(located.lat * Math.PI / 180), 2) + Math.pow(p.at[1] - located.lat, 2)) * 364567;
+  if (ft > 5280) throw Object.assign(new Error('The battery on that drawing stands ' + Math.round(ft / 528) / 10 + ' miles from this site. It is another site\'s drawing.'), { usage: true });
+  return { lat: Number(p.at[1]), lon: Number(p.at[0]), cabinets: p.cabinets, sheet: p.sheet || '' };
+}
+
 /* opts: { address, lat, lng, level, scope, kw, kwh, brand, preparedFor, acres, out, now } ; eng: site-engines.make() or a stand-in */
 async function run(opts, eng) {
   var address = str(opts.address), located = await locate(opts, eng);
@@ -92,6 +120,15 @@ async function run(opts, eng) {
   /* the battery a person planned for the site, as the page's sizer would hand it over */
   var kw = Number(opts.kw), kwh = Number(opts.kwh);
   if (opts.kw != null && opts.kw !== '' && kw > 0) card.size = { kw: kw, kwh: opts.kwh != null && opts.kwh !== '' && kwh > 0 ? kwh : null };
+  /* what a person knows of the hookup, as Site Finder's card hands it over: a state's storage payment turns on both, and neither is in any public record */
+  var side = str(opts.meter).toUpperCase(), peak = Number(opts.hostPeak);
+  if (side === 'BTM' || side === 'FTM') card.meter = side;
+  if (opts.hostPeak != null && opts.hostPeak !== '') {
+    if (!(peak > 0) || !isFinite(peak)) throw Object.assign(new Error('The host\'s peak load is a number of kW: --host-peak 850.'), { usage: true });
+    card.hostPeakKw = peak;
+  }
+  /* the folder scripts/site-package.js made for this site: its drawing says where the battery stands, and the deck's photograph marks that spot */
+  if (str(opts.drawing)) card.drawn = standing(str(opts.drawing), located);
   var H = require(path.join(ROOT, 'api', 'site-catalog'))._helpers, scope = str(opts.scope) === 'bess' ? 'bess' : '', level = Number(opts.level) === 0 || (scope && (opts.level == null || opts.level === '')) ? 0 : 1;
   if (scope && level !== 0) throw Object.assign(new Error('The battery\'s own study is a Feasibility 0: use --scope bess with --level 0.'), { usage: true });
   /* the size against the utility's map, before a file is written: opts.checkSize is scripts/site-size-check.js's own reader */
@@ -104,9 +141,15 @@ async function run(opts, eng) {
     if (check && check.status === 'stop' && card.size)
       throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).join(' ')), { sizeStopped: true });
   }
+  /* everybody else's utility, by the Utilities desk's reader: opts.checkLot answers as asCheck does (scripts/_lib/utility-scrub.js) */
+  if (opts.checkLot && card.state && card.state !== 'IL') {
+    check = await opts.checkLot({ address: address, geo: { lat: located.lat, lng: located.lng, precision: 'exact', provider: located.basis }, lot: (opts.pins || []).join(', '), meter: opts.meter || '', kw: card.size ? card.size.kw : null, decision: opts.decision || null });
+    if (check && check.status === 'stop' && card.size)
+      throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).concat(check.notes.filter(function (s) { return /^BIGGER OPTION/.test(s); })).join(' ')), { sizeStopped: true });
+  }
   var line = check && check.sizedOn || null;
-  if (line) card.circuit = { id: line.line };
-  var deps = { atlas: eng.atlas, hosting: line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
+  if (line && line.line) card.circuit = { id: line.line };
+  var deps = { atlas: eng.atlas, hosting: line && line.point ? atThePoint(eng.hosting, line, 'the published point with the most load capacity ' + (line.onLot ? 'on the lot' : 'at the lot')) : line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
   if (eng.vicinity) deps.vicinity = eng.vicinity;
   if (eng.lotMap) deps.lotMap = eng.lotMap;
   if (opts.image) deps.image = opts.image; if (opts.structures) deps.structures = opts.structures;
@@ -133,7 +176,7 @@ async function run(opts, eng) {
 function csv(rows) { return rows.map(function (r) { return r.map(function (v) { var s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }).join('\r\n') + '\r\n'; }
 
 function sizeWords(c) {
-  return '# ComEd lines at this lot: ' + (c.status === 'clear' ? 'clear' : 'STOP, a person decides before a size is used') + '\n\n' +
+  return '# ' + (c.title || 'ComEd lines at this lot: ' + (c.status === 'clear' ? 'clear' : 'STOP, a person decides before a size is used')) + '\n\n' +
     c.stops.map(function (s) { return '- **' + s.words + '**'; }).concat(require('./_lib/size-check').optionWords(c).map(function (s) { return '- **' + s + '**'; }),c.notes.map(function (s) { return '- ' + s; })).join('\n') + '\n\n';
 }
 
@@ -183,8 +226,9 @@ if (require.main === module) {
   run({ address: arg(argv, '--address', ''), lat: arg(argv, '--lat', ''), lng: arg(argv, '--lng', ''), level: arg(argv, '--level', arg(argv, '--scope', '') === 'bess' ? '0' : '1'), scope: arg(argv, '--scope', ''),
     kw: arg(argv, '--kw', ''), kwh: arg(argv, '--kwh', ''), brand: arg(argv, '--brand', ''),
     checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
-    meter: arg(argv, '--meter', ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
-    preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
+    checkLot: function (site) { var U = require('./_lib/utility-scrub'); return require('./utility-scrub').readSite(site, eng, { now: new Date().toISOString() }).then(function (read) { return U.asCheck(U.judge(Object.assign({ id: 'this site', utility: '', notes: '' }, site), read), site); }); },
+    meter: arg(argv, '--meter', ''), hostPeak: arg(argv, '--host-peak', argv.indexOf('--host-peak') >= 0 ? 'missing' : ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') || arg(argv, '--by', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
+    drawing: arg(argv, '--drawing', ''), preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');
       console.log(JSON.stringify({ ok: true, dir: r.dir, deck: r.deck, slides: r.slides, decision: r.decision, words: r.words, cases: r.cases, scope: r.scope, gate: r.gate, row: r.row, sizeCheck: r.sizeCheck })); process.exit(0);

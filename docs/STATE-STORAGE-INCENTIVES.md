@@ -12,6 +12,7 @@ else carries one of its figures, and a state with no record there gets `null`.
 | Programme | Where it stands | Who it is for | What it pays |
 |---|---|---|---|
 | Garden State Energy Storage Program, Block 1 (the Board calls it PowerUp NJ) | Approved 12 November 2026, **not open yet** | A battery behind the meter of a customer under 500 kW of peak load share, in PSE&G, JCP&L, Atlantic City Electric or Rockland territory | Up to $200 per kW a year for 10 years (new), $100 (existing), on performance |
+| The same order's virtual power plant program (the VPP Interim Program) | Approved 12 November 2026, **not open yet**; each utility files its rate and its customers by 12 February 2027 | A whole site that drops load when called, 1 October 2027 to 30 September 2029. Larger businesses may take part. A battery joins only as part of a site an aggregator enrolls, and not while it is in Block 1 | The Board asked for pay in line with the storage payment, $100 to $200 per kW; no rate is filed |
 | The same programme, Phase 1 | Awarded out: 1,165 MW against a 1,000 MW target | 5 MW or more on PJM's transmission system | Fixed yearly payments for 15 years, by bid |
 | Assembly bill A1072 | **Not law.** Passed the Assembly 30 June 2026; in a Senate committee since 28 September 2026 | Would add front-of-the-meter and larger customers | Nothing today |
 | Garden State C-PACE | Open | Commercial property in a municipality that opted in; the battery must store renewable energy or serve EV chargers | A loan repaid through an assessment |
@@ -21,6 +22,13 @@ else carries one of its figures, and a state with no record there gets `null`.
 Each row in the file carries its document and the date it was read. The 500 kW
 line comes from the supply auction: Block 1 takes customers eligible for
 BGS-RSCP, and customers at or over 500 kW are not.
+
+**Why larger hosts are left out.** The limit is on the customer's load, not on
+the battery. Board staff's reason is that large commercial and industrial
+customers already pay peak-based charges on their bills, so a battery that runs
+at the peak hours pays them without a program. The judge says that
+(`overLine`, `ownBill`), sends the reader to the bills and interval data, and
+prices nothing for it.
 
 ## The rules
 

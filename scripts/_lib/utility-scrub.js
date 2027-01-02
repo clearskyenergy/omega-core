@@ -79,10 +79,39 @@ function lotNames(text) {
   str(text).split(/[;•|]|\.\s|,(?=\s*[A-Za-z])/).forEach(function (part) {
     /* the word rules out the numbers that stand after it, in its own clause */
     var clause = part.split(/\b(?:retired|exclud\w*|not owned|unrelated|separate|screen|related to|doc(?:ument)?\b|deed|recorded|sf\b.*)/i)[0], m, re = /[0-9A-Z][0-9A-Z.\-\/_()]*[0-9A-Z)]/gi;
-    while ((m = re.exec(clause))) { var k = key(m[0]); if (/^\d{1,4}$/.test(k) || k.length < 7 || (k.match(/\d/g) || []).length < 5) continue; add(m[0]); }
+    while ((m = re.exec(clause))) { var k = key(m[0]); if (/^\d{1,4}$|^b\d+l\d+$/.test(k) || k.length < 7 || (k.match(/\d/g) || []).length < 5) continue; add(m[0]); }
   });
-  var nj = /block\s+([\d.]+)[^•;]*?\blots?\s+([\d., and&]+)/i.exec(str(text));
-  if (nj) (nj[2].match(/\d+(?:\.\d+)?/g) || []).forEach(function (l) { add('block' + nj[1] + 'lot' + l); });
+  blockLots(text).forEach(function (b) { add('block' + b.block + 'lot' + b.lot); });
+  return out;
+}
+/* BLOCK AND LOT, HOWEVER A PERSON TYPES IT (2027-01-02: "Block: 101, Lot: 18", "Blk 101 Lot 18", "B 101 L 18", "Lot 18,
+   Block 101" and "Block/Lot 101/18" all read as no parcel number at all, and the site was then said to name none).
+   → [{ block, lot }], every lot a block names; "lots 1-3" is three lots. */
+function blockLots(text) {
+  var out = [], had = {}, block = '', mode = '', waiting = [], lots = 0;
+  /* a measurement beside the number is not another lot: "Lot 18, 1.2 ac", "Lot 18, 25,000 SF" */
+  var t = str(text).replace(/\d[\d,]*(?:\.\d+)?\s*(?:\+\/-\s*)?(?:ac(?:res?)?|sf|sq\.?\s*f(?:ee)?t|sq|ft|feet|kwh?|mwh?|%)(?![a-z])/gi, ' ')
+    .replace(/\b(?:block|blk)\s*(?:\/|&|and)\s*lot[\s:#]*(\d+(?:\.\d+)?)\s*[\/\\_-]\s*(\d+(?:\.\d+)?)/gi, ' block $1 lot $2 ');
+  if (!/\b(?:block|blk)/i.test(t)) t = t.replace(/(^|[\s,;(])b\.?\s*(\d+(?:\.\d+)?)[\s,\/-]*l\.?\s*(\d+(?:\.\d+)?)(?![\w.])/gi, '$1 block $2 lot $3 ');
+  var put = function (b, l) { var k = b + '|' + l; if (b && !had[k]) { had[k] = true; out.push({ block: b, lot: l }); } };
+  var words = t.replace(/\(s\)/gi, 's').match(/\d+(?:\.\d+)?(?![\w.]*[a-z])|[a-z][a-z']*|\d\w*|[-\u2013&,;\u2022]/gi) || [], i, w, next, k;
+  var isNo = function (x) { return /^\d+(?:\.\d+)?$/.test(x || ''); }, joins = function (x) { return x == null || /^(?:[-\u2013&,;\u2022]|and|to|through|in|of|lots?|lt|blocks?|blk|tax|qual\w*)$/i.test(x); };
+  for (i = 0; i < words.length; i++) {
+    w = words[i]; next = words[i + 1];
+    if (/^(?:blocks?|blk)$/i.test(w)) { mode = 'block'; continue; }
+    if (/^(?:lots?|lt)$/i.test(w)) { mode = 'lot'; lots = 0; continue; }
+    if (/^(?:no|number|s|and|&|,|tax)$/i.test(w)) continue;
+    if (/^[;\u2022]$/.test(w)) { mode = ''; continue; }
+    if (isNo(w) && mode === 'block') { block = w; mode = ''; waiting.forEach(function (l) { put(block, l); }); waiting = []; continue; }
+    /* the first number after "lot" is a lot; the ones after it are, unless a word follows ("Lot 18, 600 N Main St") */
+    if (isNo(w) && mode === 'lot' && (!lots || joins(next))) {
+      var upTo = /^(?:-|\u2013|to|through)$/i.test(next || '') && isNo(words[i + 2]) ? Number(words[i + 2]) : null, list = [w];
+      if (upTo != null && upTo > Number(w) && upTo - Number(w) <= 40) { for (k = Number(w) + 1; k <= upTo; k++) list.push(String(k)); i += 2; }
+      lots++; list.forEach(function (l) { if (block) put(block, l); else waiting.push(l); });
+      continue;
+    }
+    mode = '';
+  }
   return out;
 }
 function idMatches(id, want) {
@@ -113,27 +142,29 @@ function lotOf(text, near, point, at) {
   if (!found.length) return { ok: false, ids: [], rings: [], missing: missing, left: [], why: near && near.failed && near.failed.length && !(near.lots || []).length ? 'the county parcel layer did not answer today' : 'none of the parcel numbers on the sheet is in the public parcel layer near this address' };
   /* the lots that make one property with the one nearest the address; a named lot across town is not the site */
   found.sort(function (a, b) { return a.ft - b.ft; });
+  /* every New Jersey town numbers its own blocks, so Block 101 Lot 18 is a lot in each: the town is the one the nearest match is in */
+  if (want.some(function (w) { return /^block\d+lot\d+$/.test(w); }) && /^\d{4}_/.test(str(found[0].id))) { var town = str(found[0].id).slice(0, 5); found = found.filter(function (f) { return !/^\d{4}_/.test(str(f.id)) || str(f.id).slice(0, 5) === town; }); }
   if (found[0].ft > LOT_REACH_FT) return { ok: false, ids: [], rings: [], missing: missing, left: found.map(function (f) { return f.id; }), why: 'the parcel the sheet names is about ' + n(Math.round(found[0].ft)) + ' ft from the address' };
   var group = [found[0]], rest = found.slice(1), grew = true;
   while (grew) { grew = false; rest = rest.filter(function (f) { if (group.some(function (g) { return ringsGap(g.rings, f.rings) <= JOIN_FT; })) { group.push(f); grew = true; return false; } return true; }); }
-  return { ok: true, by: 'number', ids: group.map(function (f) { return f.id; }), rings: [].concat.apply([], group.map(function (f) { return f.rings; })), missing: missing, left: rest.map(function (f) { return f.id; }) };
+  return { ok: true, by: 'number', ids: group.map(function (f) { return f.id; }), rings: [].concat.apply([], group.map(function (f) { return f.rings; })), ringIds: [].concat.apply([], group.map(function (f) { return f.rings.map(function () { return f.id; }); })), missing: missing, left: rest.map(function (f) { return f.id; }) };
 }
 
 /* ── the utilities' maps, at the lot ─────────────────────────────────────── */
 function kindOf(r) { return r.t === 'g' ? 'cell' : r.t === 'l' ? 'line' : 'point'; }
 function pointOf(r) { var p = r.t === 'p' ? r.c : (r.c && r.c[0] && (r.t === 'g' ? r.c[0][0] : r.c[0][0])); return p ? [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5] : null; }
 /* map: hosting-layer's { sources, rows } for the lot's own view → { byUtility: { key: { utility, answered, truncated, grain, at[], near[] } } } */
-function atLot(map, lot) {
-  var by = {};
+function atLot(map, lot, side) {
+  var by = {}, want = side || 'load';
   (map && map.sources || []).forEach(function (s, i) {
-    if (s.side && s.side !== 'load') return;
+    if (s.side && s.side !== want) return;
     var u = by[s.key] = by[s.key] || { key: s.key, utility: s.utility, answered: false, failed: false, truncated: false, grain: s.grain, at: [], near: [] };
     if (s.outcome !== 'ok') { u.failed = true; return; }
     u.answered = true; u.truncated = u.truncated || s.truncated === true;
     (map.rows || []).forEach(function (r) {
       if (r.u !== i) return;
       var kw = num(r.kw), shape = LT.shapeOf(r); if (kw == null || !shape.length) return;
-      var ft = GAP.gapFt(lot, shape), row = { kw: kw, hi: num(r.hi), id: str(r.id), sub: str(r.sub), ft: Math.round(ft), kind: kindOf(r), p: pointOf(r) };
+      var ft = GAP.gapFt(lot, shape), row = { kw: kw, hi: num(r.hi), id: str(r.id), sub: str(r.sub), ft: Math.round(ft), kind: kindOf(r), p: pointOf(r), kv: num(r.kv) };
       if (row.kind === 'cell' ? ft === 0 : ft <= BAND_FT) u.at.push(row); else if (ft <= LT.NEAR_FT) u.near.push(row);
     });
   });
@@ -181,13 +212,17 @@ function judge(site, read) {
     if (o.settled) need('Power IN and power OUT', who, who + ' publishes no hosting-capacity map for this address. Its pre-application report is the way to the figure.');
     else need('Power IN and power OUT', 'whichever utility the bill names', (o.utility || 'The likely utility') + ' publishes no map.' + (maps.length ? ' ' + maps.join(' and ') + ' does, so the bill decides whether there is a figure to read.' : ' The pre-application report is the way to the figure.'));
   } else if (!load && !top) {
-    if (o.outKw != null) { o.status = 'genonly'; need('Power IN (net load capacity)', who, who + ' publishes power OUT only, and a battery is sized on power IN. Ask in the pre-application report.'); }
+    /* a utility with a load map that leaves this circuit blank is not one that publishes no load */
+    if (o.outKw != null) { o.status = 'genonly'; need('Power IN (net load capacity)', who, (read.loadMap ? who + '\'s load map has no figure for ' + (c && c.id ? 'circuit ' + c.id : 'this place') + '; it shows power OUT only here' : who + ' publishes power OUT only') + ', and a battery is sized on power IN. Ask in the pre-application report.'); }
     else { o.status = 'far'; need('Power IN and power OUT', who, who + '\'s map has no figure at this address. Ask in the pre-application report.'); }
   } else {
     var on = o.lotOk ? top : null;
-    if (on) { o.fromLot = true; o.inKw = on.kw; o.inHi = on.hi != null && on.hi > on.kw ? on.hi : null; o.line = on.id || (on.kind === 'point' ? 'unnamed service point' : on.kind === 'cell' ? 'map square' : 'unnamed line'); o.feet = on.ft; o.lineKind = on.kind; if (on.sub && !o.substation) o.substation = on.sub; o.lineKey = o.utilityKey + ':' + (on.id || (on.p || []).join(',')); }
+    if (on) { o.fromLot = true; o.lineAt = on.p; o.inKw = on.kw; o.inHi = on.hi != null && on.hi > on.kw ? on.hi : null; o.line = on.id || (on.kind === 'point' ? 'unnamed service point' : on.kind === 'cell' ? 'map square' : 'unnamed line'); o.feet = on.ft; o.lineKind = on.kind; if (on.sub && !o.substation) o.substation = on.sub; o.lineKey = o.utilityKey + ':' + (on.id || (on.p || []).join(',')); }
     else if (load) { o.inKw = load.kw; o.inHi = load.band && load.band.maxKw > load.kw ? load.band.maxKw : null; o.line = c.id || c.cell || c.name || ''; o.feet = c.distanceM == null ? null : Math.round(c.distanceM * 3.28084); o.lineKind = /cell/.test(h.source && h.source.grain || '') ? 'cell' : 'line'; if (o.lineKind === 'line') o.line = c.id || ''; o.lineKey = o.utilityKey + ':' + (c.id || c.cell || o.line); }
     if (on && near && near.kw >= on.kw + CABINET_KW) o.notes.unshift('BIGGER OPTION: ' + (near.id ? near.id + ', ' : '') + n(near.kw) + ' kW, about ' + n(near.ft) + ' ft from the lot. Using it needs ' + who + ' to approve it and extend it.');
+    /* a service at another voltage on the same lot, with room for power out and no load figure: which one the bill is for comes first (lot-capacity.js) */
+    var outs = read.mapOut && read.mapOut[o.utilityKey], big = on && outs && outs.at.filter(function (x) { return x.ft === 0 && x.kind === 'point' && x.kw > (o.outKw || 0) && !mine.at.some(function (l) { return String(l.p) === String(x.p); }); })[0];
+    if (big) { o.notes.unshift('ANOTHER SERVICE ON THE LOT' + (big.kv ? ', ' + big.kv + ' kV' : '') + ': ' + n(big.kw) + ' kW of power OUT and no power IN figure. The size here is for the ' + (on.kv ? on.kv + ' kV' : 'other') + ' service.'); need('The service voltage', 'the owner (the rate on one electric bill)', 'If the building is served ' + (big.kv ? 'at ' + big.kv + ' kV' : 'from the other service point') + ', the size and the power OUT both change: ask ' + who + ' for both figures there.'); }
     if (mine && mine.truncated) o.notes.push(who + ' cut its answer short, so a line may be missing.');
     if (on && on.kind !== 'cell' && o.outKw != null && !c.addressResolved && c.id && on.id && c.id !== on.id) o.notes.push('The power OUT is for ' + c.id + ', the nearest line; the power IN is for ' + on.id + '.');
     if (!o.lotOk) o.status = 'lot';
@@ -205,9 +240,25 @@ function judge(site, read) {
   if (o.status === 'unread' || !o.status) o.status = o.status || 'unread';
   if (!/front|\bf[to]m\b/i.test(site.meter)) need('The building\'s own load', 'the owner (12 months of bills, interval data if there is any)', 'Behind the meter, the bills decide what the battery earns.');
   else if (o.propose) { var left = o.outKw == null ? null : Math.max(0, o.outKw - (o.queueKw || 0)); if (left == null || left < CABINET_KW) { o.status = 'ceiling'; o.propose = null; need('Power OUT for a front-of-meter battery', who, 'A front-of-meter battery sells to the grid, and no room to export is published at the lot.'); } else if (left < o.propose.kw) { o.propose = { kw: left, kwh: left * HOURS, cabinets: Math.ceil(left / CABINET_KW - 1e-9) }; } }
-  o.rests = o.inKw == null ? '' : who + '\'s published map' + (h.source && h.source.refreshed ? ', its data of ' + h.source.refreshed : '') + (o.lineKind === 'cell' ? ', a map square' : o.line ? ', ' + o.line : '') + (o.feet == null ? '' : o.feet < 10 ? ', at the lot' : ', about ' + n(o.feet) + ' ft ' + (o.fromLot ? 'from the lot' : 'from the address')) + '. Published estimate, not an approval.';
+  o.rests = o.inKw == null ? '' : who + '\'s published map' + (h.source && (load && load.refreshed || h.source.refreshed) ? ', its data of ' + (load && load.refreshed || h.source.refreshed) : '') + (o.lineKind === 'cell' ? ', a map square' : o.line ? ', ' + o.line : '') + (o.feet == null ? '' : o.feet < 10 ? ', at the lot' : ', about ' + n(o.feet) + ' ft ' + (o.fromLot ? 'from the lot' : 'from the address')) + '. Published estimate, not an approval.';
   if (h.station && h.station.note) o.notes.push(h.station.note);
   return o;
+}
+/* THE SAME QUESTION A COMED SIZE IS ASKED BEFORE A STUDY IS MADE (site-size-check.js), for everybody else: does the size
+   somebody typed stand on what the utility publishes at the lot? o: judge's answer; want: { kw, decision }.
+   Stopped only on a figure read AT THE LOT that the size is over (a person's recorded decision stands over it); what
+   could not be read is said and stops nothing, because it is not evidence against the size. Never `clear`: outside ComEd
+   a size is PROPOSED until the utility answers. → the shape feasibility-run.js reads. */
+function asCheck(o, want) {
+  var w = want || {}, kw = num(w.kw), d = w.decision && str(w.decision.by) && str(w.decision.note) ? w.decision : null, who = o.utility || 'The utility', stops = [], notes = [];
+  var top = o.propose ? o.propose.kw : o.fromLot && o.settled && o.lotOk ? o.inKw : null, ftm = /front|\bf[to]m\b/i.test(str(w.meter));
+  if (kw != null && top != null && kw > top && !d) stops.push({ code: 'over-the-lot', words: n(kw) + ' kW is more than the ' + n(top) + ' kW ' + who + ' publishes at the lot' + (ftm && o.outKw != null && top < o.inKw ? ' for a battery that charges and exports' : '') + (o.lineKind === 'cell' ? ' (the most in its map square)' : '') + '.' });
+  if (ftm && !o.propose && o.fromLot && (o.outKw == null || Math.max(0, o.outKw - (o.queueKw || 0)) < CABINET_KW) && !d) stops.push({ code: 'no-export', words: 'A front-of-meter battery sells to the grid, and ' + who + ' publishes no room to export at the lot.' });
+  if (d) notes.push('The size was decided by ' + str(d.by) + (str(d.date) ? ' on ' + str(d.date) : '') + ': ' + str(d.note));
+  if (o.propose) notes.push('PROPOSED, not confirmed: ' + n(o.propose.kw) + ' kW / ' + n(o.propose.kwh) + ' kWh. ' + o.rests); else notes.push((STATUS[o.status] || o.status) + '.' + (o.rests ? ' ' + o.rests : ''));
+  o.notes.forEach(function (x) { notes.push(x); }); o.missing.forEach(function (m) { notes.push('Missing: ' + m.what + ' (' + m.who + '). ' + m.how); });
+  var on = o.propose && o.lineAt && o.lineKind !== 'cell' ? { line: o.lineKind === 'line' ? o.line : '', point: o.lineKind === 'point', onLot: o.feet === 0, ft: o.feet, at: { lat: o.lineAt[0], lng: o.lineAt[1] } } : null;
+  return { title: who + ' at this lot: ' + (stops.length ? 'STOP, a person decides before a size is used' : o.propose ? 'a size can be proposed' : 'no size can be proposed yet'), status: stops.length ? 'stop' : o.propose ? 'proposed' : 'open', stops: stops, options: [], notes: notes, lines: [], sizedOn: on && (on.point || on.line) ? on : null, reading: o };
 }
 function cap(s) { s = str(s); return s.charAt(0).toUpperCase() + s.slice(1); }
 function sameUtility(said, u, cands) {
@@ -306,4 +357,4 @@ function markdown(rows, left, at, typed) {
   if (left && left.length) t.push('', 'Left out: ' + left.map(function (l) { return l.id + ' (' + l.why + ')'; }).join('; ') + '.');
   return t.join('\n') + '\n';
 }
-module.exports = { placeOf: placeOf, sheetOf: sheetOf, BAND_FT: BAND_FT, CABINET_KW: CABINET_KW, STATUS: STATUS, COLUMNS: COLUMNS, fromSheet: fromSheet, pick: pick, lotNames: lotNames, idMatches: idMatches, lotOf: lotOf, atLot: atLot, judge: judge, shared: shared, rowOf: rowOf, merge: merge, fills: fills, asks: asks, markdown: markdown };
+module.exports = { placeOf: placeOf, sheetOf: sheetOf, BAND_FT: BAND_FT, CABINET_KW: CABINET_KW, STATUS: STATUS, COLUMNS: COLUMNS, fromSheet: fromSheet, pick: pick, lotNames: lotNames, blockLots: blockLots, asCheck: asCheck, idMatches: idMatches, lotOf: lotOf, atLot: atLot, judge: judge, shared: shared, rowOf: rowOf, merge: merge, fills: fills, asks: asks, markdown: markdown };

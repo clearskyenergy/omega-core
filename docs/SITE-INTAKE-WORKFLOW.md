@@ -40,7 +40,13 @@ node scripts/site-size-check.js --pins <a,b,c> --meter FTM --kw 1000 --kwh 4000 
 node scripts/feasibility-run.js --address "<address>" --pins <a,b,c> --meter FTM --kw 1000 --kwh 4000
 ```
 
-The first ends with code 2 when any site is stopped. `feasibility-run.js` runs the same check itself for Illinois sites and writes nothing when the stated size is stopped. The study is then judged on the line the check chose, even where the study's own point on the lot shows another line, and its next step names that line. The decisions file is the company's and never goes in this repository.
+What a person knows of the hookup goes with it: `--meter BTM --host-peak 850`
+(New Jersey's storage payment turns on both). `--drawing <folder>` takes the
+folder `scripts/site-package.js` made for the site, and the deck's photograph
+then marks the battery where the drawing stands it; another site's drawing is
+refused.
+
+The first ends with code 2 when any site is stopped. `feasibility-run.js` runs the same check itself for Illinois sites and writes nothing when the stated size is stopped. Outside Illinois it asks the Utilities desk's reader instead (*Sites outside ComEd*, below): a stated size over what the utility publishes at the lot writes nothing, a person's decision is given with `--by` and `--note`, and `--pins` takes the lot as the county writes it (`--pins "Block 12, Lot 3"`). The study is then judged on the line the check chose, even where the study's own point on the lot shows another line, and its next step names that line. The decisions file is the company's and never goes in this repository.
 
 Site Finder says the same thing on the card: when the circuit it names does not reach the lot, it says how far away it is and what the lot's own line takes (`omega-lot-gap.js`, the one distance measure).
 
@@ -69,4 +75,4 @@ The desk's Location column says where the property is, ahead of any address look
 - It does not know the building's load. Behind the meter, a line with no export pays only on that load, so the bills decide the return.
 - ComEd publishes each circuit as a strip about 150 ft either side of the wire. The distance is worked out from that strip and is approximate.
 - It does not measure the room on the lot, setbacks or a flood zone. A person or the drawing does, and the count is recorded.
-- It reads Cook County parcel numbers. Elsewhere it finds the lot from the address or coordinates.
+- The Illinois check reads Cook County parcel numbers. Elsewhere in Illinois it finds the lot from the address or coordinates. Outside Illinois the lot is found by the numbers given, a New Jersey Block and Lot included, and without them only a lot the address stands on counts; the nearest lot never does, and the memo says the lot is not confirmed.

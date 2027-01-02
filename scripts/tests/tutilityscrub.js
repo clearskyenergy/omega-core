@@ -25,6 +25,11 @@ eq(S.csvRows('a,b\n\nc,d\n', true).length, 3, 'csvRows keeps a blank row when as
 eq(U.lotNames('County 010-242691, 010-242692 • 20.09 ac'), ['010242691', '010242692']);
 eq(U.lotNames('Active state parcel 71-09-18-256-013.000-026; retired parcel 71-09-18-426-001.000-026'), ['710918256013000026'], 'a retired number is not the lot');
 ok('block and lots', U.lotNames('Block 30.04, project lots 1, 2 and 7').join() === 'block3004lot1,block3004lot2,block3004lot7');
+/* however a person types it (2027-01-02) */
+['Block: 12, Lot: 3', 'Block: 12 Lot: 3', 'Blk 12 Lot 3', 'Blk. 12, Lot 3', 'B 12 L 3', 'B12 L3', 'B12/L3', 'Block #12 Lot #3', 'Lot 3, Block 12', 'Lot 3 Block 12', 'Block(s) 12 Lot(s) 3', 'Block/Lot: 12/3', 'BLOCK 12 LOT 3', 'Tax Block 12, Tax Lot 3', 'Block No. 12 Lot No. 3', 'Block 12\nLot 3',
+  'Block 12 Lot 3, 1.2 ac', 'Block 12 Lot 3, 25,000 SF', 'Block 12 Lot 3, 600 N Main St', 'Block 12, Lot 3, Anytown Township, NJ 07000'].forEach(function (t) { eq(U.lotNames(t), ['block12lot3'], t); });
+eq(U.lotNames('Block 12, Lots 1-3; Block 14 Lots 5 & 6.01'), ['block12lot1', 'block12lot2', 'block12lot3', 'block14lot5', 'block14lot601'], 'ranges, and more than one block');
+eq([U.lotNames('about one acre'), U.lotNames('Level B 12 Loading'), U.lotNames('Lot 3')], [[], [], []], 'a lot with no block is not a parcel number');
 ok('a state id ends in the county\'s', U.idMatches('39165-16203760060', '16203760060') && !U.idMatches('39165-16203760061', '16203760060'));
 ok('New Jersey writes town_block_lot', U.idMatches('0711_30.04_7', 'block3004lot7') && !U.idMatches('0711_30.04_17', 'block3004lot7'));
 function box(x, y, w) { w = w || 0.001; return [[[x, y], [x + w, y], [x + w, y + w], [x, y + w], [x, y]]]; }
@@ -33,6 +38,11 @@ var near = { lots: [{ id: '123-456789', source: 'a', rings: box(-75.001, 40) }, 
 var lot = U.lotOf('123-456789, 123-456790, 123-777777, 123-999999', near, P, null);
 eq(lot.ids, ['123-456789', '123-456790'], 'the touching lots are one property, drawn by one source');
 eq([lot.left, lot.missing], [['123-777777'], ['123999999']], 'a far one is left out and a missing one is named');
+/* two towns each have a Block 12 Lot 3: the one at the address is the site, the one over the line is not */
+var towns = U.lotOf('Block 12 Lot 3', { lots: [{ id: '0711_12_3', source: 'nj', rings: box(-75.001, 40) }, { id: '0712_12_3', source: 'nj', rings: box(-74.99995, 40) }], failed: [] }, P, null);
+eq([towns.ids, towns.left], [['0711_12_3'], []], 'a block and lot is one town\'s');
+var pair = U.lotOf('Block 12 Lots 3, 4', { lots: [{ id: '0711_12_3', source: 'nj', rings: box(-75.001, 40).concat(box(-75.0021, 40)) }, { id: '0711_12_4', source: 'nj', rings: box(-74.9999, 40) }], failed: [] }, P, null);
+eq(pair.ringIds, ['0711_12_3', '0711_12_3', '0711_12_4'], 'each outline keeps the number it belongs to');
 ok('the nearest lot is never used', U.lotOf('', null, P, { ok: true, nearest: true, apn: 'X1', ring: [[40, -75], [40, -75.1], [40.1, -75]] }).ok === false && /neighbour/.test(U.lotOf('', null, P, { nearest: true, apn: 'X1', ring: [] }).why));
 ok('a lot the sheet does not name never stands in for the one it does', U.lotOf('123-555555', near, P, { ok: true, apn: '123-456789', ring: [[40, -75], [40, -75.1], [40.1, -75]] }).ok === false);
 ok('the point\'s own lot is used when the sheet names none', U.lotOf('about one acre', null, P, { ok: true, apn: 'Z', ring: [[40, -75.001], [40, -75], [40.001, -75]] }).by === 'point');
@@ -62,6 +72,17 @@ eq([cell.status, cell.propose, cell.inHi], ['ceiling', null, 2700], 'a map squar
 ok('and its range is written as one', U.rowOf(cell)[7] === '900-2700 (published range)');
 eq(U.judge(site(), read({ lot: { ok: false, ids: [], missing: [], left: [], why: 'x' }, map: null })).status, 'lot', 'no lot, no size');
 eq(U.judge(site(), read({ lot: { ok: false, ids: [], missing: [], left: [], why: 'x' }, map: null })).propose, null);
+/* a utility with a load map that leaves the circuit blank is not one that publishes no load */
+var bare = { lot: one, map: U.atLot(map([]), one.rings), host: host({ circuits: [{ id: 'NJ01', distanceM: 7, sides: { load: null, gen: { kw: 2849, queuedKw: 2431 } } }] }) };
+ok('a blank load figure is said as blank', /load map has no figure for circuit NJ01; it shows power OUT only here/.test(U.judge(site(), read(Object.assign({ loadMap: true }, bare))).missing[0].how) && /publishes power OUT only/.test(U.judge(site(), read(bare)).missing[0].how));
+/* the question a study asks before it is made (feasibility-run.js) */
+var c0 = U.asCheck(j, { kw: 1500 }), c1 = U.asCheck(j, { kw: 1600 }), c2 = U.asCheck(j, { kw: 1600, decision: { by: 'A Person', date: '2027-01-02', note: 'the utility said so' } });
+eq([c0.status, c1.status, c2.status], ['proposed', 'stop', 'proposed'], 'over what is published at the lot stops, unless a person decided it');
+ok('in words, with the decision kept', /^1,600 kW is more than the 1,500 kW PSE&G publishes at the lot\.$/.test(c1.stops[0].words) && /decided by A Person on 2027-01-02: the utility said so/.test(c2.notes[0]) && /a size can be proposed/.test(c0.title));
+ok('and the study is told where that figure is', c0.sizedOn && c0.sizedOn.point === true && Math.abs(c0.sizedOn.at.lat - 40.001) < 0.001 && !c0.sizedOn.line, c0.sizedOn);
+var c3 = U.asCheck(U.judge(site(), read({ lot: { ok: false, ids: [], missing: [], left: [], why: 'x' }, map: null })), { kw: 9000 });
+eq([c3.status, c3.stops.length, c3.sizedOn], ['open', 0, null], 'what could not be read stops nothing and sizes nothing');
+eq(U.asCheck(U.judge(site({ meter: 'FTM' }), read({ host: host({ circuits: [{ sides: { load: { kw: 900 }, gen: null } }] }) })), { kw: 500, meter: 'FTM' }).stops.map(function (x) { return x.code; }), ['no-export'], 'front of the meter with no export published');
 var far = U.judge(site(), read({ map: U.atLot(map([]), one.rings), host: host({ circuits: [{ id: 'F1', distanceM: 300, sides: { load: { kw: 2765 }, gen: null } }] }) }));
 eq([far.status, far.propose], ['far', null], 'a line that does not reach the lot never sizes it');
 ok('and its distance is from the address, not the lot', /from the address/.test(far.rests) && /from the address/.test(U.rowOf(far)[11]));
@@ -96,6 +117,9 @@ ok('a site that left the list stays, marked', sh.table[2][2] === 'OFF THE LIST' 
 eq(sh.writes.map(function (w) { return w.range; }), ['A3:X3', 'A4:X4', 'V2:W4'], 'only the rows that changed, and when each was read');
 eq(U.sheetOf(nw, old2, [], true).table[2], old2[2], 'a run of a few sites marks nobody gone'); eq(U.sheetOf(nw, null).writes[0].range, 'A1:X3');
 eq(U.COLUMNS.length, 24);
+var outMap = U.atLot({ sources: [{ key: 'pseg', utility: 'PSE&G', outcome: 'ok', side: 'gen', grain: 'service-point' }], rows: [{ u: 0, t: 'p', kw: 0, kv: 13, c: [40.0005, -75.0005] }, { u: 0, t: 'p', kw: 12000, kv: 26, c: [40.0006, -75.0006] }] }, one.rings, 'gen');
+var two = U.judge(site(), Object.assign(read(), { mapOut: outMap }));
+ok('a 26 kV service on the lot with no power IN figure is said first, and the size stays the one that is published', two.propose && two.propose.kw === j.propose.kw && /^ANOTHER SERVICE ON THE LOT, 26 kV: 12,000 kW of power OUT and no power IN figure/.test(two.notes[0]) && two.missing.some(function (x) { return x.what === 'The service voltage' && /rate on one electric bill/.test(x.who); }) && !/ANOTHER SERVICE/.test(j.notes.join(' ')));
 var f = U.fills(site(), j); eq(f.cells, { utility: 'PSE&G', substation: 'Hilltop', miles: 0.4, out: 2, in: 1.5 }, 'MW into blank cells'); eq(f.row, 4);
 eq(U.fills(site({ utility: 'PSE&G', substation: 'x', miles: '1', out: '1', in: '1' }), j), null, 'a filled cell is never offered');
 ok('a figure that is not at a confirmed lot is never offered', !U.fills(site(), far).cells.in && !U.fills(site(), rival).cells.in && /expected/.test(U.fills(site(), rival).cells.utility));
