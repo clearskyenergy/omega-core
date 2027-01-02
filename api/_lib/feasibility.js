@@ -101,6 +101,8 @@ function circuitsOf(body) {
 function circuitsWords(cc, circuit, utility) {
   if (!cc) return '';
   var out = [], who = utility || 'the utility', z = cc.asked && cc.asked.used && cc.asked.sized || null;
+  /* a utility that publishes points and names none of them: the point the size stands on, by what it is */
+  if (z && z.point) return 'This study is judged on ' + cc.asked.circuit + ', which the battery is sized on. Which one serves the site is ' + who + '\'s answer.';
   /* the line a size check chose off the whole lot (scripts/feasibility-run.js), which this one point may not show */
   if (z) return 'This study is judged on ' + (circuit || cc.asked.circuit) + ', the line the battery is sized on' +
     (z.onLot === false ? '. It is not on the lot: it is about ' + z.ft + ' ft away, and ' + who + ' must agree to extend it.' : z.atPoint === false ? ', which crosses another part of the lot than the study point.' : '.') + ' Which circuit serves the site is ' + who + '\'s answer.';
@@ -121,16 +123,42 @@ function powerOf(screen, card) {
   var sizedOn = (h ? num(h.loadKw) != null && (apart || LC.questionReads(screen.utility && screen.utility.key, 'load').load) : onCard && (num(c.loadKw) != null || num(c.freeKw) != null)) ? 'load' : '';
   if (load == null && num(c.freeKw) != null) load = num(c.freeKw);
   var gen = bt ? num(bt.genKw) : (h ? num(h.genKw) : num(c.genKw)), queued = bt ? num(bt.genQueuedKw) : (h ? num(h.queuedKw) : num(c.queuedKw));
+  /* a generation side the utility publishes at a place with no load figure (grid-screen.js generationOf): taken only where
+     the load side's own reading carries none, and the place is said (genAt) where it is not the same circuit */
+  var hh = screen && screen.hosting || null, side = hh && hh.generation && (bt ? num(bt.genKw) == null : gen == null) ? hh.generation : null, genAt = '';
+  if (side) {
+    gen = num(side.kw); queued = num(side.queuedKw);
+    if (side.same !== true) genAt = 'read at ' + (side.circuit && !/^nearest /i.test(side.circuit) ? side.circuit : 'another point') + (num(side.distanceM) != null ? ', about ' + feetOf(side.distanceM) + ' from the study point' : '') + (h && num(h.distanceM) != null ? '; the load figure is from ' + (num(h.distanceM) > 0 ? 'a point about ' + feetOf(h.distanceM) + ' from it' : 'the study point') : '');
+  }
   /* what is left on the generation side: the door's figure (its queue by its utility's rule, a restriction on new DER
      where one binds), else the published figure less the queue, unless the utility already took it off */
-  var genFree = bt ? num(bt.exportKw) : (gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0)));
+  var genFree = side ? num(side.leftKw) : bt ? num(bt.exportKw) : (gen == null ? null : Math.max(0, gen - (h && h.queueNetted === true ? 0 : queued || 0)));
   /* a utility that publishes points and no circuit name (PSE&G, JCP&L): the point is said as one, never as a circuit to ask for by name */
   var nm = named(h ? h.circuit : c.id, h ? h.circuitAlias : c.alias, 80), point = /^nearest /i.test(nm) ? nm : '';
-  return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? (apart ? num(bt.kw) : load) : stor != null ? stor : load, from: h ? 'the utility\'s published map, read for this study' : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
+  return { loadKw: load, storageKw: stor, genKw: gen, genFreeKw: genFree, queuedKw: queued, sizedOn: sizedOn, batteryKw: sizedOn ? (apart ? num(bt.kw) : load) : stor != null ? stor : load, genAt: genAt, from: h ? 'the utility\'s published map, read for this study' + (h.older === true ? ': its current service did not answer, so an OLDER copy was read, to be read again' : '') : (num(c.freeKw) != null || num(c.loadKw) != null) ? 'the circuit reading on the site\'s card' : null,
     circuit: point ? '' : nm, point: point, substation: h ? (h.substationName ? named(h.substationName, h.substation, 120) : str(h.substation, 120)) : (c.substation ? named(c.substation, c.substationAlias, 120) : c.substationAlias ? 'alias ' + str(c.substationAlias, 40) : ''),
     batteryProfile: str(h ? h.batteryProfile : c.batteryProfile, 8), utility: str(screen && screen.utility && screen.utility.name || card && card.utility, 120),
     basis: str(h && h.basis, 160), refreshed: str(h && h.refreshed, 40),
-    note: !h && screen && screen.hosting && screen.hosting.note ? str(screen.hosting.note, 300) : '' };
+    note: !h && hh && hh.note ? str(hh.note, 300) : load == null && hh && hh.blank ? blankWords(hh, gen, genFree, queued, screen.utility && screen.utility.name) : '' };
+}
+function feetOf(m) { return (Math.round(num(m) * 3.28084 / 10) * 10 || 10).toLocaleString('en-US') + ' ft'; }
+/* a circuit the utility maps with its load figure left blank: what it does and does not publish there */
+function blankWords(hh, gen, free, queued, who) {
+  return str(who || 'The utility', 120) + ' maps circuit ' + str(hh.blank, 80) + ' here and leaves its load figure blank, which is not a zero.' +
+    (gen != null ? ' It does publish ' + kw(gen) + ' of generation capacity' + (queued > 0 ? ', with ' + kw(queued) + ' of generation in its queue' : '') + (free != null && free !== gen ? ', ' + kw(free) + ' left' : '') + ': that is what a battery could send out, not what it could charge at.' : '');
+}
+/* THE LOT'S OWN FIGURE, WHERE IT IS LOWER (2027-01-02, a New Jersey sweep: a study passed a battery on 4,214 kW at a point
+   140 ft off while the lot's own point showed 0). The nearest point to a pin is not always on the lot. Where the same map was
+   read across the lot (lot-capacity.js) and its best figure there is lower, the study is judged on the lot's, and says what
+   the other one was. Where the lot shows MORE, the study keeps its figure and asks (lot-capacity.js words). Where the lot is
+   only the nearest one to an address that lands in the street, it may be a neighbour's: its figure replaces nothing, and the
+   difference is a condition (lotUnsure). */
+function onLot(power, lot, parcel) {
+  var top = lot && lot.on && lot.on.count > 0 && lot.truncated !== true ? num(lot.on.maxKw) : null;
+  if (power.sizedOn !== 'load' || top == null || power.batteryKw == null || top >= power.batteryKw) return power;
+  var was = power.batteryKw;
+  if (parcel && parcel.nearest) return Object.assign({}, power, { lotUnsure: top });
+  return Object.assign({}, power, { batteryKw: top, loadKw: power.loadKw === was ? top : power.loadKw, offLotKw: was });
 }
 function floodOf(water) {
   var f = water && water.flood || null;
@@ -222,8 +250,9 @@ function capWords(power, fresh) {
 /* What the generation side has, in one sentence, for a battery judged on the load side. */
 function genWords(power) {
   if (power.genKw == null) return 'The generation side was not read.';
-  if (power.genKw === 0) return 'The utility publishes no generation capacity on this circuit.';
-  return 'The generation side shows ' + kw(power.genKw) + (power.queuedKw > 0 ? ', with ' + kw(power.queuedKw) + ' of generation in the utility\'s queue' : '') + '.';
+  var at = power.genAt ? ' (' + power.genAt + ')' : '';
+  if (power.genKw === 0) return 'The utility publishes no generation capacity on this circuit' + at + '.';
+  return 'The generation side shows ' + kw(power.genKw) + (power.queuedKw > 0 ? ', with ' + kw(power.queuedKw) + ' of generation in the utility\'s queue' : '') + at + '.';
 }
 function decideBess(power, flood, zoning, card) {
   var why = [], cond = [], d, onLoad = power.sizedOn === 'load';
@@ -373,11 +402,13 @@ function atlasOf(a) {
   if (!a || typeof a !== 'object') return null;
   var lines = (Array.isArray(a.lines) ? a.lines : []).filter(function (l) { return l && num(l.voltageKv) != null && num(l.voltageKv) > 0 && num(l.distanceKm) != null; })
     .sort(function (x, y) { return x.distanceKm - y.distanceKm; }).slice(0, 3).map(function (l) { return { kv: num(l.voltageKv), mi: mi(l.distanceKm), owner: str(l.name, 80) }; });
-  /* the federal pipeline map stands in only where OpenStreetMap's did not answer (osm-backup.js), and is named */
-  var bk = !Array.isArray(a.pipelines) && a.gasBackup && a.gasBackup.status === 'read' ? a.gasBackup : null;
-  var gas = (Array.isArray(a.pipelines) ? a.pipelines : bk ? bk.pipelines : []).filter(function (p) { return p && p.gas === true && num(p.distanceKm) != null; })
+  /* the federal pipeline map stands in where OpenStreetMap's did not answer or shows no gas line (osm-backup.js), and is
+     named. "None mapped" is a finding, so it is never said off one volunteer map while the other shows a line. */
+  var mapped = Array.isArray(a.pipelines), isGas = function (p) { return p && p.gas === true && num(p.distanceKm) != null; }, own = mapped ? a.pipelines.filter(isGas) : [];
+  var bk = !own.length && a.gasBackup && a.gasBackup.status === 'read' ? a.gasBackup : null, fed = bk ? (bk.pipelines || []).filter(isGas) : [];
+  var gas = (own.length ? own : fed)
     .sort(function (x, y) { return x.distanceKm - y.distanceKm; }).slice(0, 3).map(function (p) { return { mi: mi(p.distanceKm), diameterIn: num(p.diameterIn), operator: str(p.operator, 80), gathering: p.gathering === true }; });
-  return { lines: lines, gas: gas, gasRead: Array.isArray(a.pipelines) || !!bk, gasFrom: bk ? str(bk.source, 120) : '', linesRead: Array.isArray(a.lines), radiusMi: mi(num(a.radiusKm) != null ? a.radiusKm : 25) };
+  return { lines: lines, gas: gas, gasRead: mapped || !!bk, gasFrom: bk && (fed.length || !mapped) ? str(bk.source, 120) : '', gasNone: mapped && bk && !fed.length ? 'OpenStreetMap and ' + str(bk.source, 120) : '', linesRead: Array.isArray(a.lines), radiusMi: mi(num(a.radiusKm) != null ? a.radiusKm : 25) };
 }
 /* ── THE AERIALS (pure): one Web-Mercator frame around a point, so a pin, the lot's outline and a to-scale
    block land on the picture by one linear rule. The picture is Esri World Imagery's export, credited where
@@ -477,7 +508,7 @@ function compose(inp) {
   inp = inp || {};
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
-  var power = powerOf(screen, card), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw),
+  var power = onLot(powerOf(screen, card), inp.lotCapacity, inp.parcel), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw, power.offLotKw, power.lotUnsure != null),
     many = [circuitsWords(inp.circuits, power.point || screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), lotCap ? lotCap.words : ''].filter(Boolean).join(' '), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
   /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
   if (lotCap) { power.lotWords = lotCap.words; power.lotAsk = lotCap.ask; }
@@ -601,7 +632,7 @@ function compose(inp) {
   var utilName = u && u.name ? u.name : str(card.utility, 120);
   var fiberLine = fiber ? (OUTLOOK[fiber.verdict] || 'Uncertain') + (fiber.carriersRead && (fiber.carriers || []).length ? '; ' + fiber.carriers.slice(0, 4).join(', ') + ' report' + (fiber.carriers.length === 1 ? 's' : '') + ' fiber here' : '') + (fiber.lateralMi != null ? '; about ' + (Math.round(fiber.lateralMi * 10) / 10) + ' mi of lateral' : '') + '. Reported and mapped, not confirmed.' : 'Not read: the fiber check did not answer.';
   var gasBy = atlas && atlas.gasFrom ? 'From ' + atlas.gasFrom + ': transmission lines drawn at national scale, so the distance is approximate.' : 'Mapped by OpenStreetMap contributors, not an operator\'s record.';
-  var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. ' + gasBy : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (' + (atlas.gasFrom || 'OpenStreetMap') + '). That is not evidence none exists: the local gas utility answers for distribution mains.';
+  var gasLine = !atlas || !atlas.gasRead ? 'Not read: the pipeline map did not answer.' : atlas.gas.length ? 'Nearest mapped gas pipeline ' + atlas.gas[0].mi + ' mi away' + (atlas.gas[0].diameterIn ? ', ' + atlas.gas[0].diameterIn + ' in' : '') + (atlas.gas[0].operator ? ' (' + atlas.gas[0].operator + ')' : '') + '. ' + gasBy : 'No gas pipeline is mapped within ' + atlas.radiusMi + ' mi (' + (atlas.gasNone || atlas.gasFrom || 'OpenStreetMap') + '). That is not evidence none exists: the local gas utility answers for distribution mains.';
   var powerLine = (utilName ? utilName + '. ' : '') + (capWords(power).length ? 'The circuit' + (power.circuit ? ' ' + power.circuit : '') + ' shows ' + capWords(power).join(' and ') + ' (' + power.from + ').' + (many ? ' ' + many : '') : 'The circuit\'s free capacity was not read.');
   var marketLine = m ? (m.words && str(m.words, 240).indexOf(m.label || m.iso) === 0 ? str(m.words, 240) : (m.label || m.iso) + (m.words ? ': ' + str(m.words, 240) : '')) : 'The wholesale market was not resolved.';
   var zoneRisk = [];

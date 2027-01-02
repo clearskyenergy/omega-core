@@ -114,6 +114,14 @@ assert.equal(P.storageVerdictHtml(two), '<div class="dcnFit dcnFit-ok" data-fit=
 assert.ok(!/\bnet\b/i.test(said(two)), '"net" is ComEd\'s own word: no other utility\'s card says it');
 assert.equal(P.capStop(two), null);
 
+/* THE LOAD FIGURE STANDS AT ANOTHER POINT (2027-01-02, JCP&L: a transformer 45 m off publishes generation alone, the nearest
+   load figure is 290 m off; listing-circuit.js genAlone). The card says how far before it says what, and offers no
+   battery on the generation figure. */
+var apart = JSON.parse(JSON.stringify(two)); apart.circuit.loadAtM = 290;
+assert.match(text(P.natSideHtml(apart)), /^Sized on load capacity\. Its load figure is from the nearest point that publishes one, about 950 ft from the address\. Pepco publishes 3,130 kW of load capacity/);
+assert.doesNotMatch(text(P.natSideHtml(two)), /nearest point that publishes one/, 'nothing said where both sides stand at one place');
+assert.match(fs.readFileSync(path.join(ROOT, 'portals/sitefinder-app/index.html'), 'utf8'), /typeof r\.circuit\.loadAtM === "number" \? " The load figure is from the nearest point that publishes one, about "/, 'the phone says it too');
+
 /* THE LOAD SIDE IS ZERO (Delmarva DE0143, read live 2026-12-10: generation 3,893 kW, load 0 kW). Under review, amber,
    with what the other side still has and the utility's own map to check it on. It read "Not for a battery — no load
    capacity on DE0143, so it cannot charge": a verdict off a published estimate. */

@@ -155,6 +155,13 @@ function batteryOf(b) {
   if (x.genNotAsked === true && out.exportKw == null) out.genNotAsked = true;
   return out;
 }
+/* A GENERATION SIDE READ AT A PLACE WITH NO LOAD FIGURE (2027-01-02), as the door gives it (listing-circuit.js
+   withBattery): kept with the place, so a study can say it. Null everywhere else, a portfolio screen included. */
+function generationOf(b) {
+  var g = b && b.generation;
+  if (!g || typeof g !== 'object' || num(g.kw) == null) return null;
+  return { kw: num(g.kw), leftKw: num(g.leftKw), queuedKw: num(g.queuedKw), queue: str(g.queue, 12) || null, capKw: num(g.capKw), circuit: str(g.circuit, 80), distanceM: num(g.distanceM), same: g.same === true };
+}
 function bestOf(b) {
   if (b.best && typeof b.best === 'object') return b.best;
   var i = typeof b.best === 'number' ? b.best : null, cc = Array.isArray(b.circuits) ? b.circuits : [];
@@ -189,14 +196,16 @@ function fromHosting(r) {
          which on ComEd is the Substation ALIAS (S0589); the name ComEd's map leads with (TDC457) rides beside it,
          so no reader has to call the alias the substation. Null where the utility publishes none. */
       circuitAlias: c.alias ? str(c.alias, 40) : null, substationName: c.substationName ? str(c.substationName, 40) : null, batteryProfile: c.batteryProfile ? str(c.batteryProfile, 8) : null,
-      battery: batteryOf(b),
+      battery: batteryOf(b), generation: generationOf(b), older: src.stale === true,
       /* the utility's own feed, but a figure is not a will-serve letter; where
          the territory maps name more than one utility here the bill settles it */
       verify: confident ? null : 'More than one utility is mapped at this point' + (others.length ? ' (' + others.join(', ') + ')' : '') + ': confirm the serving utility with a bill.' };
   } else {
-    var who = u && (u.display || u.key) ? str(u.display || u.key, 120) : null;
-    hosting = { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300), direct: false, confident: confident, others: others, link: link,
-      verify: 'Verify with ' + (who || 'the utility') + ': no hosting capacity figure was read from the utility’s own feed at this point.' };
+    var who = u && (u.display || u.key) ? str(u.display || u.key, 120) : null, gs = generationOf(b);
+    /* the utility maps a circuit here and leaves its load figure blank: that is said, with what it does publish */
+    var bare = b.coverage === 'read' && c && !/^nearest /i.test(str(c.id || c.name, 80)) ? str(c.id || c.name, 80) : '';
+    hosting = { coverage: str(b.coverage, 40) || 'unknown', note: str(b.note, 300), direct: false, confident: confident, others: others, link: link, generation: gs, older: src.stale === true, blank: bare || null,
+      verify: bare ? 'Verify with ' + (who || 'the utility') + ': its map shows circuit ' + bare + ' here and leaves the load figure blank.' : 'Verify with ' + (who || 'the utility') + ': no hosting capacity figure was read from the utility’s own feed at this point.' };
   }
   return { ok: true,
     utility: u && (u.display || u.key) ? { name: str(u.display || u.key, 120), key: str(u.key, 40), eiaId: str(u.eiaId, 12), basis: 'territory' } : null,

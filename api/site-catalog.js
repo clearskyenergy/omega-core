@@ -171,11 +171,12 @@ function liveLotMap(view,ms){
   return H.run(Object.assign({side:'load'},view),{fetchJson:function(u){return H.liveFetchJson(u,Math.min(ms,8000));},now:Date.now,db:function(){return null;}});
 }
 function liveVicinity(lat,lng,opts,deadline){
-  /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Its fallback mirrors take 6 s each after the first, so the first is given what the part's budget leaves */
-  var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups();
-  return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-12000));},deadline:deadline});
+  /* the hosting door's GET and the Grid Atlas's ONE Overpass client. Each server after the first takes up to 6 s, so the first is given what the part's budget leaves */
+  var fetchJson=require('./hosting-capacity')._helpers.liveFetchJson,L=require('./grid-atlas')._lookups(),later=(require('./_lib/osm').SERVERS.length-1)*6000;
+  return require('./_lib/site-vicinity').read(lat,lng,opts,{fetchJson:fetchJson,overpass:function(q,ms){return L.overpass(q,Math.max(3000,ms-later));},deadline:deadline});
 }
-/* the gas pipelines when the Grid Atlas's map of them did not answer: the federal record, named as itself (osm-backup.js) */
+/* the gas pipelines when the Grid Atlas's map of them did not answer, or shows none (2027-01-02: OpenStreetMap's "none" stood over
+   Transco 4.4 mi away): the federal record, named as itself (osm-backup.js) */
 function liveGas(lat,lng,ms){return require('./_lib/osm-backup').gas(lat,lng,25,ms,{fetchJson:require('./hosting-capacity')._helpers.liveFetchJson});}
 async function readFeasibility(db,org,set,b,caller,req,deps){
   deps=deps||{};
@@ -207,7 +208,7 @@ async function readFeasibility(db,org,set,b,caller,req,deps){
   var atlasP=quiet(function(){return (deps.atlas||function(x){return call(function(){return require('./grid-atlas');},x,G.TIMEOUT.grid);})({lat:lat,lng:lng,radiusKm:25});});
   var gasP=atlasP.then(function(x){
     var body=!x.err&&x.v&&x.v.body,ms=Math.min(8000,started+VICINITY_MS-Date.now());
-    if((body&&Array.isArray(body.pipelines))||ms<400)return null;
+    if((body&&Array.isArray(body.pipelines)&&body.pipelines.some(function(p){return p&&p.gas===true;}))||ms<400)return null;
     return quiet(function(){return (deps.gas||liveGas)(lat,lng,ms);}).then(function(g){return g.err?null:g.v||null;});
   });
   /* THE CIRCUIT, AND THE BATTERY'S TWO SIDES OF IT (2027-01-01: "make sure that the sitefinder tool works as good in the

@@ -919,7 +919,9 @@ textarea.small{width:100%;min-height:56px;font:14px/1.4 inherit;padding:8px;bord
     /* a circuit our own claims hold has nothing to size on, whatever its utility publishes */
     if (v && !(r.circ.sellable > 0) && (r.circ.oversubscribed || (r.cst && r.cst.why === "claims"))) v = null;
     if (!v) return "";
-    return '<p class="note" id="storageVerdict" data-fit="' + v.key + '" style="margin:8px 0 0' + (v.amber ? ";color:#A36514" : "") + '"><b>Storage verdict: ' + esc(v.head) + '.</b> ' + esc(v.line) + "</p>";
+    /* the load figure stands at another point than the generation figure (listing-circuit.js genAlone) */
+    var at = r.circuit && typeof r.circuit.loadAtM === "number" ? " The load figure is from the nearest point that publishes one, about " + fmt(Math.round(r.circuit.loadAtM * 3.28084 / 10) * 10) + " ft from the address." : "";
+    return '<p class="note" id="storageVerdict" data-fit="' + v.key + '" style="margin:8px 0 0' + (v.amber ? ";color:#A36514" : "") + '"><b>Storage verdict: ' + esc(v.head) + '.</b> ' + esc(v.line + at) + "</p>";
   }
   function siteCard(r) {
     var stop = capStop(r);

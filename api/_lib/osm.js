@@ -31,10 +31,11 @@
         volunteers: what is not on the map may still be on the ground.
      5. THE SERVERS ARE NOT OURS. The Foundation offers no free API or tiles
         for other people's products. The platform reads through the public
-        Overpass mirrors, with the identifying header their policy asks for
-        and one query a study, asked once more only where the server
-        refused it (api/grid-atlas.js `overpass`, the ONE client),
-        never through OpenStreetMap's own editing API.
+        Overpass servers (SERVERS below, the ONE list for every server-side
+        reader), with the identifying header their policy asks for and one
+        query a study, asked once more only where the server refused it
+        (api/grid-atlas.js `overpass`, the ONE client), never through
+        OpenStreetMap's own editing API.
 
    Every page, deck and thread that prints an OpenStreetMap fact takes its
    words from here. A second copy of this line is how one of them goes stale.
@@ -46,6 +47,24 @@
 'use strict';
 
 var URL = 'https://www.openstreetmap.org/copyright';
+/* THE SERVERS ASKED, IN ORDER (2027-01-02, a New Jersey sweep: seven studies in a row said "no gas pipeline is mapped
+   within 15.5 mi", one of them with Transco 4.4 mi off). Each is asked only for the country's data, so a server
+   belongs here only if it holds the whole planet AND its operator's terms, read on the day given, allow this use.
+
+     overpass.private.coffee   the whole planet. Terms read 2027-01-02: free, no rate limit, "including commercial use",
+                               a meaningful User-Agent, and a donation asked of commercial users. Its operator ran
+                               overpass.kumi.systems, which now answers every request 429 and is off this list.
+     overpass-api.de           the whole planet, run for the OpenStreetMap community. Its policy, read 2027-01-02, says
+                               use in commercial apps "is against the usage policy in pretty much all cases". It was the
+                               first asked until this date. It is second now, asked only when the first did not answer,
+                               and taking it off altogether is the company's decision.
+
+   Off the list: overpass.osm.ch holds SWITZERLAND. It answered every American address with a well-formed nothing, and
+   that nothing was read as "none mapped". overpass.openstreetmap.fr is reserved for people editing the map. */
+var SERVERS = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+/* Overpass says a query it gave up on with a 200, whatever it had found by then (often nothing) and a remark. That is a
+   failure, never an answer. */
+function gaveUp(answer) { return /error|timed out|out of memory/i.test(String(answer && answer.remark || '')); }
 var CREDIT = {
   key: 'osm',
   name: 'OpenStreetMap',
@@ -75,4 +94,4 @@ function sentence(list) {
 /* the line for a key a caller names ('osm'), or '' for anything else: a browser names a credit, it never writes one */
 function lineFor(key) { return key === CREDIT.key ? CREDIT.line : ''; }
 
-module.exports = { CREDIT: CREDIT, URL: URL, credit: credit, lineFor: lineFor };
+module.exports = { CREDIT: CREDIT, URL: URL, SERVERS: SERVERS, gaveUp: gaveUp, credit: credit, lineFor: lineFor };

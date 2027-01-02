@@ -20,6 +20,7 @@
        the person's own environment: it is metered), fiber by the keyless road
        when no FCC key is set. A part that does not answer says so. */
 'use strict';
+var HAZARD_PAUSE_MS = 11000;
 var path = require('path');
 var LOCAL = require('./local-caller');
 var api = function (p) { return require(path.join(LOCAL.ROOT, 'api', p)); };
@@ -118,7 +119,11 @@ function make(opts) {
         });
       };
       /* an empty map is not believed, as everywhere the platform asks it: a lot with nothing round it is not in a city */
-      return atlas._lookups().overpass(Z.query(box), 25000).then(function (els) { return els && els.length ? { source: 'OpenStreetMap', osm: true, read: { roads: true, water: true, pipelines: true }, list: Z.features(els) } : records(); }, records);
+      /* THE DRAWING STOPS WITHOUT THIS MAP, AND NOBODY IS WAITING AT A SCREEN FOR IT (2027-01-02: two New Jersey drawings in
+         three stopped on a server that answered the same question ten seconds later). Refused, it is asked twice more, with
+         the pause the server itself asks for. */
+      var patient = function (left) { return atlas._lookups().overpass(Z.query(box), 25000).catch(function (e) { if (!left) throw e; return new Promise(function (ok) { setTimeout(ok, HAZARD_PAUSE_MS); }).then(function () { return patient(left - 1); }); }); };
+      return patient(2).then(function (els) { return els && els.length ? { source: 'OpenStreetMap', osm: true, read: { roads: true, water: true, pipelines: true }, list: Z.features(els) } : records(); }, records);
     },
     /* the clear ground inside one outline ([lat, lng]), by the same measure as `space` */
     clearOn: function (ring) {

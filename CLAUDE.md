@@ -2776,6 +2776,27 @@ or ComEd's VPP rate on another state's site. What differs by state in the three
 gates is ONE table, `bess-qualification.js STATE_RULES` (IL, NJ), and a study
 prints its own state's law alone. `docs/HOSTING-PJM.md` eleventh pass.
 
+**An address in New Jersey goes through the whole report run** (2027-01-02,
+Thomas: "a full audit and sweep on New Jersey ... take an address from Jersey
+and do the entire report run"). `feasibility-run.js` asks the size first in
+every state: Illinois by `site-size-check.js`, everywhere else by the Utilities
+desk's own reader (`utility-scrub.js asCheck`). A `--kw` over what is published
+AT THE LOT writes nothing, and the study is judged at the point the size stands
+on. `lotNames` reads a parcel as a New Jersey county writes it ("Block 12, Lot
+3"). **The map servers are ONE list**, `api/_lib/osm.js SERVERS`, whole planet
+only (one on the old list held Switzerland, so every American address came back
+"none mapped"); a 200 that says it gave up, or an empty map, is a failure and
+never "none", and a gas line OpenStreetMap does not show is asked of the
+federal record. **A side read at another place says so**: a generation figure
+beside a blank load is `generation`, with its distance; a card stood on a
+generation point alone asks the load question beside it (`listing-circuit.js
+genAlone`, `circuit.loadAtM`) and never offers a battery the generation figure;
+a stand-in map read because the current one failed is called an OLDER copy.
+The lot's own lower figure replaces a nearer point's off the lot
+(`feasibility.js onLot`); where the lot itself is only the nearest one,
+nothing is replaced and the check is a condition (`lotUnsure`).
+`docs/HOSTING-PJM.md` twelfth pass.
+
 **What New Jersey pays a battery is judged site by site** (2027-01-01, Thomas:
 "focused on the Garden State ... Energy Program and new jersey state
 incentives for their bess"). `api/_lib/state-storage.js` (pure) is the ONE

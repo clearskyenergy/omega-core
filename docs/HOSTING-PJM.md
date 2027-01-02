@@ -1693,6 +1693,57 @@ site (`docs/STATE-STORAGE-INCENTIVES.md`).
 `tfeasibilityrun.js`, `tparcel.js`, `tbessqualification.js` and the New Jersey
 card in `scripts/test-sitefinder-ui.js` hold it.
 
+## Twelfth pass (2027-01-02): a New Jersey address through the whole run
+
+Thomas: "I want you to do a full audit and sweep on New Jersey ... the ability
+to take an address from Jersey and do the entire report run". Real addresses in
+the four utilities' territories were put through the size reading, both
+studies, the 10% drawing and the owner deck, live.
+
+**What was wrong, and what it does now**
+
+- **Every study said "no gas pipeline is mapped within 15.5 mi".** One of the
+  map servers asked holds Switzerland alone and answered every American address
+  with a well-formed nothing. `api/_lib/osm.js SERVERS` is now the ONE list,
+  whole-planet servers only. A server that gave up says so with a 200 and a
+  remark (`gaveUp`), and an entirely empty map is not believed. Where
+  OpenStreetMap shows no gas line the federal record is asked before "none".
+- **No size was checked before a study outside Illinois.** `feasibility-run.js`
+  now asks the Utilities desk's reader first. A size over what is published at
+  the lot is refused, with the bigger figure near it said as a BIGGER OPTION;
+  `--by` and `--note` record a person's decision. What could not be read is
+  said at the top of the memo and stops nothing.
+- **The study was judged at the address, not where the size stands.** PSE&G
+  and JCP&L publish unnamed points, so the door is asked at the point itself.
+- **Parcel numbers as New Jersey writes them were not understood**: "Block 12,
+  Lot 3", "B 12 L 3 & 4", "12/3", ranges. `utility-scrub.js blockLots` reads
+  them and leaves measurements alone.
+- **A blank load read as "not published".** Atlantic City Electric can map the
+  circuit and leave its load figure blank; the study, the gate and the screen
+  now say that, with the generation it does publish and its queue.
+- **A card could offer a battery the generation figure.** JCP&L's two sides are
+  on layers of their own. Where the nearest point published generation alone,
+  a card read 5,827 kW for a battery while the nearest load figure, about 950 ft
+  away, was 0. The load question is asked beside it (`genAlone`), the card is
+  sized on that, and says how far the figure is from the address. Readings
+  already kept that way are asked again by the pass (`unsized`).
+- **An older copy was read silently.** When a utility's current service does not
+  answer and a stand-in does, the study says the figure is an older copy, to be
+  read again.
+- **The drawing was refused when the hazard map was busy.** It is now asked up
+  to three times, with a pause. Lot labels follow the parcel's own numbers.
+
+**What it still does not do**: the lot is the public layer's. Where an address
+has no lot under it, the size reading uses none, and the study describes the
+nearest one and says it may be a neighbour's: the county's Block and Lot
+settles it (`--pins`). The underwriting
+rates on file are Illinois's. Front of the meter in New Jersey is judged on the
+lower of the two sides, as everywhere.
+
+`scripts/tests/toverpass.js`, `tosmbackup.js`, `tfeasibility.js`,
+`tfeasibilityrun.js`, `tutilityscrub.js`, `tsitepackage.js`,
+`tsitefinderside.js` and `tests/listing-circuit.test.js` hold it.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services

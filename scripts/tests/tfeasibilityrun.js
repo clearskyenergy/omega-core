@@ -106,6 +106,16 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var a2 = [], rf = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', out: out, now: '2027-01-02T00:00:00Z' }, njEngines(a2, true)), sf = fs.readFileSync(path.join(rf.dir, 'study.json'), 'utf8');
   ok(a2.length === 2 && JSON.parse(sf).facts.batteryKw === 600 && /generation side (of the circuit )?was not read/.test(sf), 'the second answer fails: the first stands, and the side is said as not read');
 
+  /* 5c the size first, for every other utility (2027-01-02): the Utilities desk's reader is asked about the lot */
+  var U = require('../_lib/utility-scrub'), lotAsked = null, told = function (o) { return function (x) { lotAsked = x; return Promise.resolve(Object.assign({ title: 'PSE&G at this lot: a size can be proposed', status: 'proposed', stops: [], options: [], notes: ['PROPOSED, not confirmed: 1,030 kW / 4,120 kWh.', 'BIGGER OPTION: 2,900 kW, about 351 ft from the lot.'], lines: [], sizedOn: { line: '', point: true, onLot: true, ft: 0, at: { lat: 40.5008, lng: -74.3004 } } }, o)); }; };
+  before = fs.readdirSync(out).length; refused = null;
+  try { await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 2000, kwh: 8000, pins: ['Block 12', 'Lot 3'], meter: 'BTM', out: out, now: '2027-01-03T00:00:00Z', checkLot: told({ status: 'stop', stops: [{ code: 'over-the-lot', words: '2,000 kW is more than the 1,030 kW PSE&G publishes at the lot.' }] }) }, njEngines([])); } catch (err) { refused = err; }
+  ok(refused && refused.sizeStopped && /not cleared, so no study was made\. 2,000 kW is more than the 1,030 kW PSE&G publishes at the lot\. BIGGER OPTION: 2,900 kW/.test(refused.message) && fs.readdirSync(out).length === before, 'a New Jersey size over the lot\'s figure is refused as an Illinois one is, and nothing is written');
+  ok(lotAsked.lot === 'Block 12, Lot 3' && lotAsked.kw === 2000 && lotAsked.meter === 'BTM' && lotAsked.geo.precision === 'exact', 'the reader is asked at the located point, by the parcel number as it was typed');
+  var a3 = [], rs = await FR.run({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 600, kwh: 2400, out: out, now: '2027-01-04T00:00:00Z', checkLot: told({}) }, Object.assign(njEngines(a3), { caller: { uid: 'nj-sized', orgId: 'clearsky-usa.com', staff: true } })), ss = fs.readFileSync(path.join(rs.dir, 'study.json'), 'utf8');
+  ok(a3.length === 2 && a3.every(function (b) { return b.lat === 40.5008 && b.lng === -74.3004; }) && /judged on the published point with the most load capacity on the lot, which the battery is sized on/.test(ss), 'and the study is judged on the point the size stands on');
+  ok(/^# PSE&G at this lot: a size can be proposed/.test(rs.memo) && rs.sizeCheck.status === 'proposed' && !/ComEd/.test(rs.memo), 'the memo opens with what the utility publishes, in its own name');
+
   /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');

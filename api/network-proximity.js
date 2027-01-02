@@ -263,11 +263,7 @@ function carriersFor(lat, lon) {
            basis: 'carriers that publish a network map covering this region — a call list, not a statement that any of them is on this corridor' };
 }
 
-var OVERPASS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.osm.ch/api/interpreter'
-];
+var OSM = require('./_lib/osm'), OVERPASS = OSM.SERVERS;   /* the ONE list of servers, with their terms */
 var UA = 'ClearSky-OMEGA NetworkProximity/1.0 (+https://clearskyomega.com; dev@clearsky-usa.com)';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -497,6 +493,7 @@ function osmTelecom(lat, lon) {
     var url = OVERPASS[i++], budget = first ? 22000 : 6000; first = false;
     return getJson(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q) }, budget)
       .then(function (j) {
+        if (OSM.gaveUp(j)) { trace.push(url.split('/')[2] + ':gave up'); return attempt(); }
         var els = (j && j.elements) || [];
         trace.push(url.split('/')[2] + ':' + (els.length ? 'ok(' + els.length + ')' : 'empty'));
         return els.length ? els : attempt();
@@ -505,9 +502,7 @@ function osmTelecom(lat, lon) {
   return attempt().then(function (els) {
     /* THE CONFIDENT ZERO. Measured in production 2026-09-17: overpass-api.de
        504, kumi.systems timeout, osm.ch "empty" — and the panel printed
-       "osm empty" as if the area had been checked. osm.ch is the mirror
-       grid-atlas.js documents as answering a well-formed, WRONG, empty 200.
-       An empty answer is only believed from the PRIMARY mirror; an empty
+       "osm empty" as if the area had been checked. An empty answer is only believed from the PRIMARY mirror; an empty
        from a fallback after the primary failed is reported as a failure,
        because that is what it is. */
     if (els === null) {

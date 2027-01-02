@@ -33,6 +33,15 @@
    person sized it on power in alone, pending ComEd's export approval.
    With no --kw the memo carries every line on and near the lot.
 
+   OUTSIDE ILLINOIS THE SAME QUESTION IS ASKED (2027-01-02, Thomas: "take an
+   address from Jersey and do the entire report run like we do for" an Illinois
+   one). The Utilities desk's own reader (scripts/utility-scrub.js) reads the
+   lot on the serving utility's map: a --kw over what is published AT THE LOT
+   is refused in the same way, a size a person decided is given with --by and
+   --note, and what could not be read is said at the top of the memo and stops
+   nothing. --pins takes the lot as the county writes it ("Block 12, Lot 3").
+   The study is then judged on the line, or the point, that size stands on.
+
    It reads public services over the network, stores nothing in Firestore and
    writes three files in a folder of its own:
      study.json      every reading, as the page would hold it
@@ -64,6 +73,14 @@ function onLine(hosting, line) {
     sized.atPoint = false;
     var here = (b.circuits || []).slice();
     return { status: there.status, body: Object.assign({}, t, { circuits: here.concat([t.circuits[t.best]]), best: here.length, asked: Object.assign({}, t.asked, { sized: sized }) }) };
+  };
+}
+/* the same, for a utility that publishes points and names none: the door is asked where the point is */
+function atThePoint(hosting, line, what) {
+  return async function (body) {
+    var r = await hosting(Object.assign({}, body, { lat: line.at.lat, lng: line.at.lng, circuit: '' })), b = r && r.body;
+    if (b && b.coverage === 'read') b.asked = { circuit: what, used: true, sized: { onLot: line.onLot === true, ft: line.ft, atPoint: false, point: true } };
+    return r;
   };
 }
 function slug(s) { return str(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'site'; }
@@ -104,9 +121,15 @@ async function run(opts, eng) {
     if (check && check.status === 'stop' && card.size)
       throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).join(' ')), { sizeStopped: true });
   }
+  /* everybody else's utility, by the Utilities desk's reader: opts.checkLot answers as asCheck does (scripts/_lib/utility-scrub.js) */
+  if (opts.checkLot && card.state && card.state !== 'IL') {
+    check = await opts.checkLot({ address: address, geo: { lat: located.lat, lng: located.lng, precision: 'exact', provider: located.basis }, lot: (opts.pins || []).join(', '), meter: opts.meter || '', kw: card.size ? card.size.kw : null, decision: opts.decision || null });
+    if (check && check.status === 'stop' && card.size)
+      throw Object.assign(new Error('The size was not cleared, so no study was made. ' + check.stops.map(function (s) { return s.words; }).concat(check.notes.filter(function (s) { return /^BIGGER OPTION/.test(s); })).join(' ')), { sizeStopped: true });
+  }
   var line = check && check.sizedOn || null;
-  if (line) card.circuit = { id: line.line };
-  var deps = { atlas: eng.atlas, hosting: line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
+  if (line && line.line) card.circuit = { id: line.line };
+  var deps = { atlas: eng.atlas, hosting: line && line.point ? atThePoint(eng.hosting, line, 'the published point with the most load capacity ' + (line.onLot ? 'on the lot' : 'at the lot')) : line ? onLine(eng.hosting, line) : eng.hosting, parcel: eng.parcel, network: eng.network, water: eng.water };
   if (eng.vicinity) deps.vicinity = eng.vicinity;
   if (eng.lotMap) deps.lotMap = eng.lotMap;
   if (opts.image) deps.image = opts.image; if (opts.structures) deps.structures = opts.structures;
@@ -133,7 +156,7 @@ async function run(opts, eng) {
 function csv(rows) { return rows.map(function (r) { return r.map(function (v) { var s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }).join('\r\n') + '\r\n'; }
 
 function sizeWords(c) {
-  return '# ComEd lines at this lot: ' + (c.status === 'clear' ? 'clear' : 'STOP, a person decides before a size is used') + '\n\n' +
+  return '# ' + (c.title || 'ComEd lines at this lot: ' + (c.status === 'clear' ? 'clear' : 'STOP, a person decides before a size is used')) + '\n\n' +
     c.stops.map(function (s) { return '- **' + s.words + '**'; }).concat(require('./_lib/size-check').optionWords(c).map(function (s) { return '- **' + s + '**'; }),c.notes.map(function (s) { return '- ' + s; })).join('\n') + '\n\n';
 }
 
@@ -183,7 +206,8 @@ if (require.main === module) {
   run({ address: arg(argv, '--address', ''), lat: arg(argv, '--lat', ''), lng: arg(argv, '--lng', ''), level: arg(argv, '--level', arg(argv, '--scope', '') === 'bess' ? '0' : '1'), scope: arg(argv, '--scope', ''),
     kw: arg(argv, '--kw', ''), kwh: arg(argv, '--kwh', ''), brand: arg(argv, '--brand', ''),
     checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
-    meter: arg(argv, '--meter', ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
+    checkLot: function (site) { var U = require('./_lib/utility-scrub'); return require('./utility-scrub').readSite(site, eng, { now: new Date().toISOString() }).then(function (read) { return U.asCheck(U.judge(Object.assign({ id: 'this site', utility: '', notes: '' }, site), read), site); }); },
+    meter: arg(argv, '--meter', ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') || arg(argv, '--by', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
     preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');

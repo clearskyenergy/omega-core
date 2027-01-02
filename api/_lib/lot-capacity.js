@@ -60,13 +60,20 @@ function read(rows, ring, o) {
     on: { count: on.length, minKw: on.length ? Math.min.apply(null, kws) : null, maxKw: top ? top.kw : null, id: top ? top.id : '' },
     near: near && (!top || near.kw > top.kw) ? { kw: near.kw, id: near.id, ft: Math.round(near.ft) } : null };
 }
-/* { words, ask } for the figure the study is judged on; null where the lot's own map was not read */
-function words(lot, judgedKw) {
+/* { words, ask } for the figure the study is judged on; null where the lot's own map was not read. offLotKw: the higher
+   figure of the nearest point, which the study set aside for the lot's own; unsure: the lot is only the nearest one to the
+   address and shows less, so nothing was set aside (feasibility.js onLot) */
+function words(lot, judgedKw, offLotKw, unsure) {
   if (!lot || !lot.on) return null;
   var who = lot.utility || 'the utility', out = [], ask = '', c = lot.on, top = c.maxKw, name = function (x) { return x.id ? x.id + ', ' : ''; };
   if (c.count) out.push('On the lot itself ' + who + ' publishes ' + n(c.count) + ' ' + lot.what + (c.count === 1 ? '' : 's') + ', ' + (c.minKw === top ? n(top) + ' kW of load capacity' + (c.count === 1 ? '' : ' each') : 'from ' + n(c.minKw) + ' to ' + n(top) + ' kW of load capacity') + '.');
   else out.push('None of ' + who + '\'s published ' + lot.what + 's is on the lot itself.');
   if (judgedKw != null && c.count && top > judgedKw) ask = 'Another ' + lot.what + ' on the lot shows more than this study is judged on: ' + name(c) + n(top) + ' kW against ' + n(judgedKw) + ' kW. Ask ' + who + ' which one would serve the battery.';
+  if (offLotKw != null && c.count) {
+    out.push('The ' + lot.what + ' nearest the address shows ' + n(offLotKw) + ' kW and is not on the lot, so this study is judged on the lot\'s own.');
+    ask = 'The ' + lot.what + ' nearest the address shows ' + n(offLotKw) + ' kW and is not on the lot, which shows ' + n(judgedKw) + ' kW: ask ' + who + ' whether the site can be served from it, and what extending to it costs.';
+  }
+  if (unsure && c.count && judgedKw != null) ask = 'The address lands in the street. The nearest lot, which may be a neighbour\'s, shows ' + n(top) + ' kW, and this study is judged on a ' + lot.what + ' near the address at ' + n(judgedKw) + ' kW: confirm the parcel number, then ask ' + who + ' which one would serve it.';
   if (lot.near && (judgedKw == null || lot.near.kw > judgedKw)) {
     out.push('Within ' + n(lot.withinFt) + ' ft of the lot line the most it publishes is ' + n(lot.near.kw) + ' kW' + (lot.near.id ? ' (' + lot.near.id + ')' : '') + ', ' + feet(lot.near.ft) + ' away in a straight line.');
     if (!ask) ask = 'The most load capacity near the lot is ' + n(lot.near.kw) + ' kW, ' + feet(lot.near.ft) + ' off it: ask ' + who + ' whether the site can be served from there, and what extending to it costs.';

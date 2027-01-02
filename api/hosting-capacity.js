@@ -623,6 +623,15 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
       else if (wire.r.partial && entry.publishes && (entry.publishes.gen || entry.publishes.storage)) battery.genUnanswered = true;
     }
   }
+  /* THE GENERATION SIDE WHERE THE CIRCUIT CARRIES NO LOAD FIGURE (2027-01-02, New Jersey). Atlantic City Electric leaves the
+     load blank on some circuits, and JCP&L publishes its generation points and its load points apart, so a battery question
+     there can stand on a place with one side only. That side, by the engine's own rule, with the place it was read at: a
+     reader that asked about a load lays it beside (listing-circuit.js withBattery), never in place of the load side. */
+  var generation = null;
+  if (wire && !battery && c && c.sides && reads.gen && LC.loadSized(entry.key)) {
+    var og = GV.genSide(c.sides.gen);
+    if (og) generation = { kw: og.kw, leftKw: og.leftKw, queuedKw: og.queuedKw, queue: og.queue || null, capKw: og.capBinds ? og.capKw : null, circuit: c.id || c.name || '', distanceM: c.distanceM == null ? null : c.distanceM };
+  }
   /* a one-sided figure because the other side's layer did not answer (not
      because the utility does not publish it): the verdict says so too */
   if (body && wire && wire.r.partial && sideWords(entry, { mode: mode, basis: c.basis, partial: true }).partial) body.sideUnanswered = true;
@@ -669,13 +678,13 @@ function compose(input, mode, terr, probes, tried, lat, lng) {
     return o;
   });
   var source = src ? { key: src.key, label: src.label, grain: src.grain, addressResolved: src.addressResolved, distanceM: src.distanceM,
-    refreshed: src.refreshed, units: src.units, layer: src.layer, afterFailure: src.afterFailure === true } : null;
+    refreshed: src.refreshed, units: src.units, layer: src.layer, afterFailure: src.afterFailure === true, stale: src.stale === true } : null;
   return {
     version: VERSION, point: { lat: lat, lng: lng },
     territory: { candidates: candidates, confident: confident, caution: terr.caution || null, source: terr.source, approximate: !!terr.approximate,
                  partial: !!terr.partial, evidence: wire ? 'hosting-layer' : (terr.candidates.length ? 'territory' : null) },
     utility: util, coverage: coverage, mode: mode, source: source,
-    circuits: circuits, best: best, body: body, verdict: verdict, battery: battery, asked: asked,
+    circuits: circuits, best: best, body: body, verdict: verdict, battery: battery, generation: generation, asked: asked,
     note: note, verify: verify, tried: tried
   };
 }

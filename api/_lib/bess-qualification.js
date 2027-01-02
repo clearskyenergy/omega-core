@@ -311,7 +311,9 @@ function col(title, value) { return { column: title, value: value }; }
    F573 said "queue not published" with 11,610 kW in ComEd's queue. A queue the question did not read is said as not
    read, never as not published. An answer with no such word reads as it always did. */
 function queueWords(h) {
-  var b = h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null;
+  var b = h.battery && typeof h.battery === 'object' && h.battery.sizedOn === 'load' ? h.battery : null, g = h.generation;
+  /* the generation side read at a place of its own (grid-screen.js generationOf): its queue is the one to say */
+  if (g && num(g.kw) != null && (!b || num(b.genKw) == null)) return num(g.queuedKw) != null ? 'DER queue ' + kw(g.queuedKw) + (g.queue === 'netted' ? ' (already netted)' : g.queue === 'context' ? ' (the feeder\'s, beside this figure)' : '') : 'DER queue not published';
   if (!b) return num(h.queuedKw) != null ? 'queue ' + kw(h.queuedKw) + (h.queueNetted ? ' (already netted)' : '') : 'queue not published';
   var out = [];
   if (num(b.genQueuedKw) != null) out.push('DER queue ' + kw(b.genQueuedKw) + (b.genQueue === 'netted' ? ' (already netted)' : b.genQueue === 'context' ? ' (the feeder\'s, beside this figure)' : ''));
@@ -330,11 +332,12 @@ function ckCapacity(c) {
   var ask = 'Verify it with ' + util + ': its own hosting-capacity map at the address, then a pre-application report' + (p.circuit ? ' on circuit ' + p.circuit : '') + '.';
   if (free == null) {
     st = 'unknown';
+    if (p.genKw != null) { bits.push('load figure not published'); bits.push(kw(p.genKw) + ' of generation capacity'); if (h && h.coverage === 'read') bits.push(queueWords(h)); }
     note = (p.note ? str(p.note, 300) + ' ' : h && h.verify ? str(h.verify, 300) + ' ' : 'No capacity figure was read from the utility\'s published map at this point. ') + 'A pre-application report from ' + util + ' answers it.';
   } else {
     bits.push(kw(free) + ' ' + side);
     /* judged on the load side: the generation side is said beside it, read or not */
-    if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' : 'generation side not read');
+    if (onLoad) bits.push(p.genKw != null ? kw(p.genKw) + ' of generation capacity' + (p.genAt ? ' at another point' : '') : 'generation side not read');
     if (p.circuit) bits.push('circuit ' + p.circuit);
     if (p.substation) bits.push(p.substation);
     if (h && h.coverage === 'read') bits.push(queueWords(h));
@@ -352,6 +355,8 @@ function ckCapacity(c) {
     }
     else if (c.sizeKw != null && c.sizeKw > free) { st = 'conditional'; note = 'The planned battery (' + kw(c.sizeKw) + ') is more than the ' + kw(free) + of + ' the circuit shows: size it to the circuit, or ask the utility what an upgrade costs. Published, not a commitment.' + exp; }
     else if (onLoad && (p.genFreeKw == null || p.genFreeKw <= 0)) { st = 'conditional'; note = 'Judged on the load side, what a battery can charge at: ' + kw(free) + ' (' + p.from + ').' + exp + ' Published, not a commitment: the pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
+    /* the lot under the address is not settled, and it shows less than the point judged on (feasibility.js onLot) */
+    else if (p.lotUnsure != null) { st = 'conditional'; note = 'From ' + p.from + '. ' + (p.lotAsk ? str(p.lotAsk, 400) : 'The nearest lot shows ' + kw(p.lotUnsure) + '.') + ' Published, not a commitment.'; }
     else { st = 'pass'; note = 'From ' + p.from + '.' + (onLoad ? ' Judged on the load side, what a battery can charge at.' + exp : '') + ' Published, not a commitment: the utility\'s pre-application report confirms the figure, the queue ahead and the upgrade, if any.'; }
     if (p.lotWords) note += ' ' + str(p.lotWords, 500);
     if (h && h.verify) note += ' ' + str(h.verify, 240);

@@ -232,6 +232,19 @@ test('a side whose map did not answer is never "none published", and a stand-in 
   var empty=lay(legacy(false));assert.equal(empty.rd.circuit.un,undefined);assert.equal(empty.rd.circuit.ls,null);assert.equal(empty.row.circuit.loadPending,undefined);assert.equal(LC.unsized(empty.rd),false);
 });
 
+test('a generation point alone is never a battery\'s size: the load question is asked beside it, and its distance is kept (JCP&L, 2027-01-02)',function(){
+  function gen(c){return sided('jcpl','JCP&L',Object.assign({id:'',name:'nearest transformer point',ledgerId:'jcpl:@40.000,-74.000',publishedKw:5827,queuedKw:null,basis:'gen',genKw:5827,distanceM:45,sides:{load:null,gen:gside(5827),own:false}},c||{}),{source:{addressResolved:false,grain:'transformer-point',distanceM:45}});}
+  function load(c){return sided('jcpl','JCP&L',Object.assign({id:'',name:'nearest transformer point',ledgerId:'jcpl:@40.000,-74.000',publishedKw:0,queuedKw:null,basis:'load',loadKw:0,distanceM:290,sides:{load:side(0),gen:null,own:false}},c||{}),{mode:'load',source:{addressResolved:false,grain:'transformer-point',distanceM:(c&&c.distanceM)||290}});}
+  assert.equal(LC.asksLoad(gen()),true);assert.equal(LC.asksLoad(gen({id:'F1'})),false,'a named circuit with a blank load was read on both layers');
+  assert.equal(LC.asksLoad(gen({basis:'storage',loadKw:1,sides:{load:side(1),gen:gside(5827),own:false}})),false,'both sides read: nothing to ask');
+  var x=lay(gen(),load());
+  assert.equal(x.row.nameplate,0,'it was 5,827');assert.equal(x.row.circuit.sized,'load');assert.equal(x.row.circuit.loadAtM,290);assert.equal(x.row.circuit.gen.kw,5827,'the generation side is kept beside it');assert.equal(LC.unsized(x.rd),false);assert.equal(LC.valid(x.rd),true);
+  var near=lay(gen(),load({distanceM:47,publishedKw:900,loadKw:900,sides:{load:side(900),gen:null,own:false}}));assert.equal(near.row.nameplate,900);assert.equal(near.row.circuit.loadAtM,undefined,'the same place');
+  var never=lay(gen());assert.equal(LC.unsized(never.rd),true,'not asked, or its map did not answer: asked again');assert.equal(never.row.circuit.loadPending,true,'and the card says so');
+  var none=lay(gen(),load({publishedKw:null,loadKw:null,basis:null,sides:{load:null,gen:null,own:false}}));assert.equal(LC.unsized(none.rd),false,'asked, and there is none');assert.equal(none.row.circuit.sized,'');
+  assert.equal(lay(gen(),load({ledgerId:'jcpl:other'})).row.circuit.sized,'','another place\'s load is never this one\'s');
+});
+
 test('FirstEnergy Ohio publishes the load side on a map of its own: the door is asked its load question beside, and the row stands on the load map\'s circuit',function(){
   var P={lat:41.0814,lng:-81.519};
   function batt(c){return sided('ohio-edison','Ohio Edison',c===null?null:Object.assign({id:'AETNA # COLLEGE',ledgerId:'ohio-edison:AETNA # COLLEGE',substation:'AETNA',publishedKw:160,queuedKw:610,basis:'storage',storageKw:160,distanceM:0,refreshed:'2026-12-18',
@@ -744,4 +757,13 @@ test('the second answer is laid on the first only for the same utility and the s
   assert.equal(LC.withBattery(first,Object.assign({},second,{utility:{key:'jcpl'}})),first,'another utility');
   assert.equal(LC.withBattery(first,Object.assign({},second,{battery:Object.assign({},b,{publishedKw:700})})),first,'figures that differ are never merged');
   assert.equal(LC.withBattery(first,null),first);assert.equal(LC.withBattery(first,{battery:null}),first);
+});
+test('a second answer with a generation side alone rides beside, with where it stands, and never as the load',function(){
+  var g={kw:2849,leftKw:418,queuedKw:2431,queue:'subtract',circuit:'NJ0001',distanceM:7},one=function(id){return[{id:id,ledgerId:'ace:'+id}];};
+  var first={coverage:'read',utility:{key:'ace'},best:0,circuits:one('NJ0001'),battery:null,source:{key:'ace'}},second={coverage:'read',utility:{key:'ace'},best:0,circuits:one('NJ0001'),battery:null,generation:g,source:{key:'ace',stale:true}};
+  var out=LC.withBattery(first,second);
+  assert.deepEqual(out.generation,Object.assign({same:true},g));assert.equal(out.battery,null);assert.equal(out.source.stale,true,'an older copy is marked on the answer it joins');assert.equal(first.generation,undefined);
+  assert.equal(LC.withBattery(first,Object.assign({},second,{circuits:one('NJ0002')})).generation.same,false);
+  assert.equal(LC.withBattery(first,Object.assign({},second,{utility:{key:'pseg'}})),first,'another utility');
+  assert.equal(LC.withBattery(first,Object.assign({},second,{coverage:'unreachable'})).generation,undefined);
 });
