@@ -50,7 +50,7 @@
      Feasibility 1 - <address>.pptx   (level 1; editable slides)
 
      node scripts/feasibility-run.js --address "1000 Channahon Rd, Joliet, IL 60436" --brand "<whose study it is>"
-          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
+          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--host-peak 850] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
 'use strict';
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -109,6 +109,13 @@ async function run(opts, eng) {
   /* the battery a person planned for the site, as the page's sizer would hand it over */
   var kw = Number(opts.kw), kwh = Number(opts.kwh);
   if (opts.kw != null && opts.kw !== '' && kw > 0) card.size = { kw: kw, kwh: opts.kwh != null && opts.kwh !== '' && kwh > 0 ? kwh : null };
+  /* what a person knows of the hookup, as Site Finder's card hands it over: a state's storage payment turns on both, and neither is in any public record */
+  var side = str(opts.meter).toUpperCase(), peak = Number(opts.hostPeak);
+  if (side === 'BTM' || side === 'FTM') card.meter = side;
+  if (opts.hostPeak != null && opts.hostPeak !== '') {
+    if (!(peak > 0) || !isFinite(peak)) throw Object.assign(new Error('The host\'s peak load is a number of kW: --host-peak 850.'), { usage: true });
+    card.hostPeakKw = peak;
+  }
   var H = require(path.join(ROOT, 'api', 'site-catalog'))._helpers, scope = str(opts.scope) === 'bess' ? 'bess' : '', level = Number(opts.level) === 0 || (scope && (opts.level == null || opts.level === '')) ? 0 : 1;
   if (scope && level !== 0) throw Object.assign(new Error('The battery\'s own study is a Feasibility 0: use --scope bess with --level 0.'), { usage: true });
   /* the size against the utility's map, before a file is written: opts.checkSize is scripts/site-size-check.js's own reader */
@@ -207,7 +214,7 @@ if (require.main === module) {
     kw: arg(argv, '--kw', ''), kwh: arg(argv, '--kwh', ''), brand: arg(argv, '--brand', ''),
     checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
     checkLot: function (site) { var U = require('./_lib/utility-scrub'); return require('./utility-scrub').readSite(site, eng, { now: new Date().toISOString() }).then(function (read) { return U.asCheck(U.judge(Object.assign({ id: 'this site', utility: '', notes: '' }, site), read), site); }); },
-    meter: arg(argv, '--meter', ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') || arg(argv, '--by', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
+    meter: arg(argv, '--meter', ''), hostPeak: arg(argv, '--host-peak', argv.indexOf('--host-peak') >= 0 ? 'missing' : ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') || arg(argv, '--by', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
     preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');

@@ -116,6 +116,15 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   ok(a3.length === 2 && a3.every(function (b) { return b.lat === 40.5008 && b.lng === -74.3004; }) && /judged on the published point with the most load capacity on the lot, which the battery is sized on/.test(ss), 'and the study is judged on the point the size stands on');
   ok(/^# PSE&G at this lot: a size can be proposed/.test(rs.memo) && rs.sizeCheck.status === 'proposed' && !/ComEd/.test(rs.memo), 'the memo opens with what the utility publishes, in its own name');
 
+  /* 5d what a person knows of the hookup reaches the study: New Jersey's storage payment turns on the side of the meter and the host's peak */
+  var hook = function (day, x) { return FR.run(Object.assign({ address: '1 Test Ave, Edison, NJ 08837', lat: 40.5005, lng: -74.3005, level: 0, scope: 'bess', kw: 600, kwh: 2400, out: out, now: day + 'T00:00:00Z', checkLot: told({}) }, x), Object.assign(njEngines([]), { caller: { uid: 'nj-hook-' + day, orgId: 'clearsky-usa.com', staff: true } })); };
+  var h0 = await hook('2027-01-05', {}), h1 = await hook('2027-01-06', { meter: 'btm', hostPeak: '3000' }), h2 = await hook('2027-01-07', { meter: 'BTM', hostPeak: '450' });
+  ok(/Still needed: which side of the meter the battery connects on; the host's peak load share/.test(h0.memo), 'with neither given, the study still asks for both');
+  ok(/host's peak of 3,000 kW is over the line/.test(h1.memo) && !/Still needed: which side of the meter/.test(h1.memo), 'a host over the line: the payment is not this battery\'s, and the study says so');
+  ok(/fits Block 1|fits this battery/.test(h2.memo) && !/Still needed: which side of the meter/.test(h2.memo), 'a host under it: the battery fits the block');
+  var badPeak = null; try { await hook('2027-01-08', { hostPeak: '3 MW' }); } catch (err) { badPeak = err; }
+  ok(badPeak && badPeak.usage && /number of kW/.test(badPeak.message), 'a peak that is not a number of kW is refused, never read as blank');
+
   /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');
