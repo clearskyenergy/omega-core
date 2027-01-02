@@ -187,6 +187,7 @@ function row(src, feature, view) {
   if (band && band.maxKw == null) o.more = true;            /* "7,500 kW or more": the top of the utility's analysis */
   if (p.id || p.cell) o.id = String(p.id || p.cell).slice(0, 60);
   if (p.sub) o.sub = String(p.sub).slice(0, 60);
+  if (g.t === 'p' && !o.id && p.kv != null) o.kv = p.kv;    /* a point with no name: its voltage is what tells two on one lot apart */
   if (q != null) o.q = Math.round(q);
   return o;
 }

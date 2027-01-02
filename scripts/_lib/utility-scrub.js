@@ -154,17 +154,17 @@ function lotOf(text, near, point, at) {
 function kindOf(r) { return r.t === 'g' ? 'cell' : r.t === 'l' ? 'line' : 'point'; }
 function pointOf(r) { var p = r.t === 'p' ? r.c : (r.c && r.c[0] && (r.t === 'g' ? r.c[0][0] : r.c[0][0])); return p ? [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5] : null; }
 /* map: hosting-layer's { sources, rows } for the lot's own view → { byUtility: { key: { utility, answered, truncated, grain, at[], near[] } } } */
-function atLot(map, lot) {
-  var by = {};
+function atLot(map, lot, side) {
+  var by = {}, want = side || 'load';
   (map && map.sources || []).forEach(function (s, i) {
-    if (s.side && s.side !== 'load') return;
+    if (s.side && s.side !== want) return;
     var u = by[s.key] = by[s.key] || { key: s.key, utility: s.utility, answered: false, failed: false, truncated: false, grain: s.grain, at: [], near: [] };
     if (s.outcome !== 'ok') { u.failed = true; return; }
     u.answered = true; u.truncated = u.truncated || s.truncated === true;
     (map.rows || []).forEach(function (r) {
       if (r.u !== i) return;
       var kw = num(r.kw), shape = LT.shapeOf(r); if (kw == null || !shape.length) return;
-      var ft = GAP.gapFt(lot, shape), row = { kw: kw, hi: num(r.hi), id: str(r.id), sub: str(r.sub), ft: Math.round(ft), kind: kindOf(r), p: pointOf(r) };
+      var ft = GAP.gapFt(lot, shape), row = { kw: kw, hi: num(r.hi), id: str(r.id), sub: str(r.sub), ft: Math.round(ft), kind: kindOf(r), p: pointOf(r), kv: num(r.kv) };
       if (row.kind === 'cell' ? ft === 0 : ft <= BAND_FT) u.at.push(row); else if (ft <= LT.NEAR_FT) u.near.push(row);
     });
   });
@@ -220,6 +220,9 @@ function judge(site, read) {
     if (on) { o.fromLot = true; o.lineAt = on.p; o.inKw = on.kw; o.inHi = on.hi != null && on.hi > on.kw ? on.hi : null; o.line = on.id || (on.kind === 'point' ? 'unnamed service point' : on.kind === 'cell' ? 'map square' : 'unnamed line'); o.feet = on.ft; o.lineKind = on.kind; if (on.sub && !o.substation) o.substation = on.sub; o.lineKey = o.utilityKey + ':' + (on.id || (on.p || []).join(',')); }
     else if (load) { o.inKw = load.kw; o.inHi = load.band && load.band.maxKw > load.kw ? load.band.maxKw : null; o.line = c.id || c.cell || c.name || ''; o.feet = c.distanceM == null ? null : Math.round(c.distanceM * 3.28084); o.lineKind = /cell/.test(h.source && h.source.grain || '') ? 'cell' : 'line'; if (o.lineKind === 'line') o.line = c.id || ''; o.lineKey = o.utilityKey + ':' + (c.id || c.cell || o.line); }
     if (on && near && near.kw >= on.kw + CABINET_KW) o.notes.unshift('BIGGER OPTION: ' + (near.id ? near.id + ', ' : '') + n(near.kw) + ' kW, about ' + n(near.ft) + ' ft from the lot. Using it needs ' + who + ' to approve it and extend it.');
+    /* a service at another voltage on the same lot, with room for power out and no load figure: which one the bill is for comes first (lot-capacity.js) */
+    var outs = read.mapOut && read.mapOut[o.utilityKey], big = on && outs && outs.at.filter(function (x) { return x.ft === 0 && x.kind === 'point' && x.kw > (o.outKw || 0) && !mine.at.some(function (l) { return String(l.p) === String(x.p); }); })[0];
+    if (big) { o.notes.unshift('ANOTHER SERVICE ON THE LOT' + (big.kv ? ', ' + big.kv + ' kV' : '') + ': ' + n(big.kw) + ' kW of power OUT and no power IN figure. The size here is for the ' + (on.kv ? on.kv + ' kV' : 'other') + ' service.'); need('The service voltage', 'the owner (the rate on one electric bill)', 'If the building is served ' + (big.kv ? 'at ' + big.kv + ' kV' : 'from the other service point') + ', the size and the power OUT both change: ask ' + who + ' for both figures there.'); }
     if (mine && mine.truncated) o.notes.push(who + ' cut its answer short, so a line may be missing.');
     if (on && on.kind !== 'cell' && o.outKw != null && !c.addressResolved && c.id && on.id && c.id !== on.id) o.notes.push('The power OUT is for ' + c.id + ', the nearest line; the power IN is for ' + on.id + '.');
     if (!o.lotOk) o.status = 'lot';

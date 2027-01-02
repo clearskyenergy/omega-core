@@ -47,8 +47,9 @@ async function readSite(site, eng, opts) {
     if (out.lot.ok && !out.lot.missing.length) break;
   }
   if (out.lot.ok) {
-    var rings = out.lot.rings.map(function (r) { return r.map(function (p) { return [p[1], p[0]]; }); }), map = await quiet(function () { return eng.lotMap(LT.viewOf([].concat.apply([], rings)), 20000); }, 25000);
-    out.map = map ? U.atLot(map, out.lot.rings) : null;
+    var rings = out.lot.rings.map(function (r) { return r.map(function (p) { return [p[1], p[0]]; }); }), view = LT.viewOf([].concat.apply([], rings));
+    var maps = await Promise.all(['load', 'gen'].map(function (s) { return quiet(function () { return eng.lotMap(view, 20000, s); }, 25000); }));
+    out.map = maps[0] ? U.atLot(maps[0], out.lot.rings) : null; out.mapOut = maps[1] ? U.atLot(maps[1], out.lot.rings, 'gen') : null;
     var m = await Promise.all(rings.slice(0, 8).map(function (r) { return quiet(function () { return eng.clearOn(r); }, 20000); }));
     /* part of a property measured is not its clear ground */
     if (rings.length <= 8 && m.every(function (x) { return x && x.ok && x.clear && x.buildings && x.buildings.read; })) out.clear = { sqFt: m.reduce(function (s, x) { return s + x.clear.sqFt; }, 0) };

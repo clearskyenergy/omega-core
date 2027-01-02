@@ -251,7 +251,7 @@ function capWords(power, fresh) {
 function genWords(power) {
   if (power.genKw == null) return 'The generation side was not read.';
   var at = power.genAt ? ' (' + power.genAt + ')' : '';
-  if (power.genKw === 0) return 'The utility publishes no generation capacity on this circuit' + at + '.';
+  if (power.genKw === 0) return 'The utility publishes no generation capacity ' + (power.lotOut ? 'where the battery is judged' : 'on this circuit') + at + '.' + (power.lotOut ? ' It does show ' + kw(power.lotOut.kw) + (power.lotOut.kv ? ' at ' + power.lotOut.kv + ' kV' : ' at another service point') + ' on the same lot, with no load figure.' : '');
   return 'The generation side shows ' + kw(power.genKw) + (power.queuedKw > 0 ? ', with ' + kw(power.queuedKw) + ' of generation in the utility\'s queue' : '') + at + '.';
 }
 function decideBess(power, flood, zoning, card) {
@@ -267,6 +267,7 @@ function decideBess(power, flood, zoning, card) {
     why.push(verifyWords(power));
     cond.push('Check the circuit' + (power.circuit ? ' (' + power.circuit + ')' : '') + ' on ' + (power.utility || 'the utility') + '\'s own hosting-capacity map at the address.');
     cond.push('Ask ' + (power.utility || 'the utility') + ' for a pre-application report: it gives the figure, the queue ahead and the upgrade, if any.');
+    if (power.lotService) cond.unshift(power.lotService);
     if (power.lotAsk) cond.push(power.lotAsk);
     cond.push('Until that answer is in hand the site is neither ruled in nor ruled out on capacity.');
   }
@@ -274,11 +275,12 @@ function decideBess(power, flood, zoning, card) {
   if (pick && num(pick.kw) != null) why.push('The battery sized for this site is ' + kw(num(pick.kw)) + (num(pick.kwh) != null ? ' / ' + Math.round(num(pick.kwh)).toLocaleString('en-US') + ' kWh' : '') + '.');
   if (d === 'go') {
     cond.push('Capacity is the utility\'s published figure, not a commitment: confirm it with a pre-application or the utility\'s own study.');
+    if (power.lotService) cond.unshift(power.lotService);
     if (power.lotAsk) cond.push(power.lotAsk);
     /* judged on the load side: what the battery may send back is the utility's answer wherever the generation side has less than the battery's size */
     if (onLoad) {
       if (power.genFreeKw == null) cond.push('The generation side of the circuit was not read: ask the utility what the battery may discharge to the grid.');
-      else if (power.genFreeKw <= 0) cond.push('No generation capacity is free on this circuit' + (power.genKw > 0 ? ' (the utility\'s queue takes what is published)' : '') + ': ask the utility what discharging to the grid would take before a design relies on export.');
+      else if (power.genFreeKw <= 0) cond.push('No generation capacity is free ' + (power.lotOut ? 'where the battery is judged' : 'on this circuit') + (power.genKw > 0 ? ' (the utility\'s queue takes what is published)' : '') + ': ask the utility what discharging to the grid would take before a design relies on export.');
       else if (power.genFreeKw < free) cond.push('The generation side has ' + kw(power.genFreeKw) + ' free, under the ' + kw(free) + ' the battery is judged on: discharging to the grid above that is the utility\'s answer.');
     }
     if (flood.read && flood.hazard) cond.push('The point is in FEMA flood zone ' + flood.zone + ': elevation or another site on the lot is needed.');
@@ -517,10 +519,10 @@ function compose(inp) {
   inp = inp || {};
   var level = inp.level === 1 ? 1 : 0, W = wordsFor(level);
   var card = inp.card || {}, screen = inp.screen || null, water = inp.water || null, parcel = inp.parcel || null, now = inp.now || new Date().toISOString();
-  var power = onLot(powerOf(screen, card), inp.lotCapacity, inp.parcel), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw, power.offLotKw, power.lotUnsure != null),
+  var power = onLot(powerOf(screen, card), inp.lotCapacity, inp.parcel), lotCap = LOTCAP.words(inp.lotCapacity, power.batteryKw, power.offLotKw, power.lotUnsure != null, power.genFreeKw),
     many = [circuitsWords(inp.circuits, power.point || screen && screen.hosting && str(screen.hosting.circuit, 80), power.utility), lotCap ? lotCap.words : ''].filter(Boolean).join(' '), flood = floodOf(water), fiber = screen && screen.fiber || null, atlas = atlasOf(inp.atlas), space = inp.space || null, sw = spaceWords(space);
   /* the county the point is in, by its FIPS, is the Census's answer (site-vicinity.js); the tracker's local measures are matched by it */
-  if (lotCap) { power.lotWords = lotCap.words; power.lotAsk = lotCap.ask; }
+  if (lotCap) { power.lotWords = lotCap.words; power.lotAsk = lotCap.ask; power.lotService = lotCap.service; power.lotOut = lotCap.out; }
   var vic = inp.vicinity || null, vj = vic && vic.jurisdiction && vic.jurisdiction.status === 'read' ? vic.jurisdiction : null, B = inp.scope === 'bess' && level === 0;
   var where = { state: str(card.state || (vj && vj.state), 2).toUpperCase(), county: countyAs(str(parcel && parcel.county || (vj && vj.county && vj.county.name) || card.county, 80)), countyFips: str(card.countyFips || (vj && vj.county && vj.county.fips), 5), city: str(card.city, 80) };
   var zoning = null; try { zoning = zoningOf(inp.zoningData || null, where, now); } catch (e) { zoning = null; }
@@ -665,7 +667,7 @@ function compose(inp) {
   var S = summary.strengths, C = summary.challenges;
   if (bess.noFit) C.push(gate.reasons[0]);
   if (isOn(bess) || bess.noFit) S.push('The circuit clears the battery\'s floor: ' + kw(bess.freeKw) + (bess.sizedOn === 'load' ? ' of load capacity' : '') + ' free on the utility\'s published figure.');
-  if (bess.sizedOn === 'load' && bess.decision !== 'unread' && bess.decision !== 'no-go' && power.genFreeKw != null && power.genFreeKw <= 0) C.push('No generation capacity is free on the circuit: the battery is judged on the load side, and export is the utility\'s answer.');
+  if (bess.sizedOn === 'load' && bess.decision !== 'unread' && bess.decision !== 'no-go' && power.genFreeKw != null && power.genFreeKw <= 0) C.push('No generation capacity is free ' + (power.lotOut ? 'where the battery is judged' : 'on the circuit') + ': the battery is judged on the load side, and export is the utility\'s answer.');
   if (!B && compute.unitItKw) S.push('The load side carries a compute unit of ' + compute.unitItKw.toLocaleString('en-US') + ' kW of IT (about ' + kw(compute.meterKw) + ' at the meter).');
   if (!B && together.unitItKw) S.push('Both fit the one circuit: a battery of ' + (together.batterySized ? '' : 'up to ') + kw(together.batteryKw) + ' with ' + together.unitItKw.toLocaleString('en-US') + ' kW of IT beside it.');
   if (flood.read && !flood.hazard) S.push('Outside FEMA\'s special flood hazard area (zone ' + flood.zone + ').');
@@ -779,7 +781,7 @@ function compose(inp) {
     site: { address: str(card.address, 300), city: where.city || (jq && jq.type !== 'unincorporated' ? jq.ahj : ''), county: where.county, state: where.state, zip: str(card.zip, 12), lat: lat, lon: lon, type: str(card.type, 60) },
     maps: mapsOf(lat, lon, inp.ring, inp.atlas, p, card.drawn), program: PROGRAM, decisions: B ? [bess] : [bess, compute, together], recommendation: rec, summary: summary, review: review, infra: infra, testfit: testfit, regional: regional, incentives: incentives || undefined,
     gaps: gapsOf({ fiberOpen: !fiber || fiber.verdict !== 'confirmed', floodRead: flood.read, parcelRead: !!pr, waterRead: sy.status === 'read', incentives: incentives, vic: vw, bessOnly: B, ahj: jq ? jq.ahj : '' }),
-    facts: { stateUse: stateUse ? stateUse.words + ' (' + stateUse.cite + ')' : '', utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, genKw: power.genKw, batteryKw: power.batteryKw, sizedOn: power.sizedOn, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
+    facts: { stateUse: stateUse ? stateUse.words + ' (' + stateUse.cite + ')' : '', utility: utilName, storageKw: power.storageKw, loadKw: power.loadKw, genKw: power.genKw, batteryKw: power.batteryKw, sizedOn: power.sizedOn, lotOut: power.lotOut || null, circuit: power.circuit, capacityFrom: power.from || '', market: m ? m.label || m.iso : '', acres: acres, zoning: pr && pr.zoning || '', gas: atlas ? atlas.gas : null, gasRead: !!(atlas && atlas.gasRead), lines: atlas ? atlas.lines : [], substation: p || null, fiber: fiber ? { verdict: fiber.verdict, carriers: (fiber.carriers || []).slice(0, 8), lateralMi: fiber.lateralMi != null ? fiber.lateralMi : null } : null, flood: flood, spaceFits: sw.fits, permits: permits.slice(0, 14) },
     sections: sections, notRead: notRead, floors: FLOOR,
     /* WHAT A SOURCE'S LICENCE ASKS TO BE PRINTED WITH ITS FACTS (osm.js). What was read around the lot carries its own
        list; the Grid Atlas's pipelines are OpenStreetMap's as well. A map that did not answer left no fact here and is

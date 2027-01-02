@@ -117,6 +117,9 @@ ok('a site that left the list stays, marked', sh.table[2][2] === 'OFF THE LIST' 
 eq(sh.writes.map(function (w) { return w.range; }), ['A3:X3', 'A4:X4', 'V2:W4'], 'only the rows that changed, and when each was read');
 eq(U.sheetOf(nw, old2, [], true).table[2], old2[2], 'a run of a few sites marks nobody gone'); eq(U.sheetOf(nw, null).writes[0].range, 'A1:X3');
 eq(U.COLUMNS.length, 24);
+var outMap = U.atLot({ sources: [{ key: 'pseg', utility: 'PSE&G', outcome: 'ok', side: 'gen', grain: 'service-point' }], rows: [{ u: 0, t: 'p', kw: 0, kv: 13, c: [40.0005, -75.0005] }, { u: 0, t: 'p', kw: 12000, kv: 26, c: [40.0006, -75.0006] }] }, one.rings, 'gen');
+var two = U.judge(site(), Object.assign(read(), { mapOut: outMap }));
+ok('a 26 kV service on the lot with no power IN figure is said first, and the size stays the one that is published', two.propose && two.propose.kw === j.propose.kw && /^ANOTHER SERVICE ON THE LOT, 26 kV: 12,000 kW of power OUT and no power IN figure/.test(two.notes[0]) && two.missing.some(function (x) { return x.what === 'The service voltage' && /rate on one electric bill/.test(x.who); }) && !/ANOTHER SERVICE/.test(j.notes.join(' ')));
 var f = U.fills(site(), j); eq(f.cells, { utility: 'PSE&G', substation: 'Hilltop', miles: 0.4, out: 2, in: 1.5 }, 'MW into blank cells'); eq(f.row, 4);
 eq(U.fills(site({ utility: 'PSE&G', substation: 'x', miles: '1', out: '1', in: '1' }), j), null, 'a filled cell is never offered');
 ok('a figure that is not at a confirmed lot is never offered', !U.fills(site(), far).cells.in && !U.fills(site(), rival).cells.in && /expected/.test(U.fills(site(), rival).cells.utility));

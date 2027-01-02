@@ -1744,6 +1744,22 @@ lower of the two sides, as everywhere.
 `tfeasibilityrun.js`, `tutilityscrub.js`, `tsitepackage.js`,
 `tsitefinderside.js` and `tests/listing-circuit.test.js` hold it.
 
+**The other service on the lot** (found while checking a large plant's study
+against PSE&G's own map). PSE&G publishes primary service points (layer 0) as
+well as secondary ones, and a large customer's can sit on its lot at 26 kV with
+12,000 kW of generation capacity and a blank `capacity_remaining`. The lot was
+read on the load side alone, where a blank is rightly no figure, so the study
+judged the battery on the 13 kV points and said the site had no room to send
+power back. `lot-capacity.js` now reads the same view's generation side too
+(`o.out` → `lot.out`): a point on the lot with more room than the study is
+judged on, and no load figure, is said with its voltage, and the first condition
+is "Find the service voltage first: the rate on the electric bill says it". The
+size stays the published load figure; the other service is never turned into a
+size. `hosting-layer.js` keeps an unnamed point's `kv`, and the Utilities desk
+(`utility-scrub.js`) says ANOTHER SERVICE ON THE LOT and lists the service
+voltage as missing. Held by `tfeasibility.js`, `tfeasibilityrun.js`,
+`tutilityscrub.js` and `tests/hosting-layer.test.js`.
+
 ## Terms
 
 PHI publishes these services publicly with no stated terms on the services

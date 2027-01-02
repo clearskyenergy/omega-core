@@ -130,10 +130,10 @@ function make(opts) {
       var SP = api('_lib/portfolio/assess-space');
       return api('_lib/portfolio/structures').around(ring, 1, opts.fetch).then(null, function (e) { return { ok: false, reason: String(e && e.message || e).slice(0, 120) }; }).then(function (b) { return SP.measure(ring, b, {}); });
     },
-    /* the utilities' maps for a view, on the side a battery is sized on: what the study reads across the whole lot */
-    lotMap: function (view, ms) {
+    /* the utilities' maps for a view: what the study reads across the whole lot. The side a battery is sized on, or `side` 'gen' for power sent back */
+    lotMap: function (view, ms, side) {
       var L = api('hosting-layer')._helpers;
-      return L.run(Object.assign({ side: 'load' }, view), { fetchJson: function (u) { return L.liveFetchJson(u, Math.min(ms || 9000, 8000)); }, now: Date.now, db: function () { return null; } });
+      return L.run(Object.assign({ side: side === 'gen' ? 'gen' : 'load' }, view), { fetchJson: function (u) { return L.liveFetchJson(u, Math.min(ms || 9000, 8000)); }, now: Date.now, db: function () { return null; } });
     },
     network: function (body) { return G.invoke(api('network-proximity'), req(body), G.TIMEOUT.network); },
     water: function (lat, lng) { return api('_lib/site-water').read(lat, lng, { fetchJson: H.liveFetchJson }); },

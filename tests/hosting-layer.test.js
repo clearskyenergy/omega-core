@@ -156,7 +156,7 @@ test('the load side, for a battery: New Jersey is drawn by the figure its cards 
   assert.ok(HL.plan([37.5, -77.5, 37.6, -77.4], null, 'load').every(function (x) { return x.side === 'gen' || x.key !== 'dominion'; }));
   var G = { type: 'Point', coordinates: [-74.36, 40.51] }, view = [40.5, -74.4, 40.6, -74.3];
   var ps = HL.plan(edison, null, 'load')[0], one = HL.shape(ps, { features: [{ geometry: G, properties: { voltage: '13', capacity_remaining: 600 } }] }, view).rows[0];
-  assert.equal(one.kw, 600); assert.equal(HL.describe(ps, 'ok', 1, false).loadOnly, false);
+  assert.equal(one.kw, 600); assert.equal(one.kv, 13, 'an unnamed point keeps its voltage: it is what tells two on one lot apart'); assert.equal(HL.describe(ps, 'ok', 1, false).loadOnly, false);
   /* Rockland: what a battery charges at, never its EV headroom */
   var re = HL.plan(saddle, null, 'load').filter(function (x) { return x.key === 'reco'; })[0];
   assert.match(re.url, /SC_SECTION/); assert.ok(!/EV_HEADROOM/.test(re.url));

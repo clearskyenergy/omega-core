@@ -174,6 +174,7 @@ function batteryWords(d) { return d.batteryKw == null ? null : (d.batterySized ?
 function backWords(F, batt) {
   var g = F.genKw;
   if (F.sizedOn !== 'load') return 'What it can send back is the utility\'s answer';
+  if (F.lotOut && !(g >= batt)) return 'No room to send power back where it is judged; ' + kw(F.lotOut.kw) + (F.lotOut.kv ? ' at ' + F.lotOut.kv + ' kV' : ' at another service point') + ' on the lot, if the site is served there';
   return g == null ? 'The room to send power back was not read' : g <= 0 ? 'The map shows no room to send power back, so it serves the building' : g >= batt ? 'The map shows room to send the same kW back' : 'The map shows room to send back ' + kw(g) + ' of it';
 }
 /* the load ramp a utility application would carry, on the design above */
