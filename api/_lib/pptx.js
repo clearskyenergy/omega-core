@@ -11,7 +11,8 @@
 
    PURE apart from the zip: build(deck) → Promise<Buffer>.
      deck  = { title, author, slides: [slide] }
-     slide = { bg: 'RRGGBB', els: [el], notes }
+     slide = { bg: 'RRGGBB', els: [el], notes }      notes: the slide's speaker notes, a string or a list
+                                                      of lines (2026-12-29). A deck with none carries no notes part.
      el    = { t: 'text',  x, y, w, h, paras: [para], fill, line, valign, inset, name }
              { t: 'rect',  x, y, w, h, fill, line, lineW, alpha }
              { t: 'table', x, y, w, colW: [in], rows: [[cell]], rowH }
@@ -106,10 +107,28 @@ function themeXml() {
 }
 function relsXml(list) { return HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + list.map(function (r, i) { return '<Relationship Id="' + (r.id || 'rId' + (i + 1)) + '" Type="' + (r.full || REL + '/' + r.type) + '" Target="' + r.target + '"/>'; }).join('') + '</Relationships>'; }
 
+/* speaker notes: a notes page per slide that has any, on one plain notes master (its own theme part, as PowerPoint writes it) */
+function notesLines(n) { return (Array.isArray(n) ? n : n == null || n === '' ? [] : String(n).split('\n')).map(function (x) { return String(x == null ? '' : x); }); }
+function notesPh(id, name, type, idx, xf, body) {
+  return '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + name + '"/><p:cNvSpPr><a:spLocks noGrp="1"' + (type === 'sldImg' ? ' noRot="1" noChangeAspect="1"' : '') + '/></p:cNvSpPr><p:nvPr><p:ph type="' + type + '"' + (idx ? ' idx="' + idx + '"' : '') + '/></p:nvPr></p:nvSpPr>' +
+    '<p:spPr>' + (xf ? '<a:xfrm><a:off x="' + xf[0] + '" y="' + xf[1] + '"/><a:ext cx="' + xf[2] + '" cy="' + xf[3] + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' : '') + '</p:spPr>' + (body || '') + '</p:sp>';
+}
+function notesXml(lines) {
+  var paras = lines.map(function (l) { return '<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>' + esc(l) + '</a:t></a:r></a:p>'; }).join('');
+  return HEAD + '<p:notes ' + NS + '><p:cSld><p:spTree>' + TREE0 + notesPh(2, 'Slide Image Placeholder 1', 'sldImg') + notesPh(3, 'Notes Placeholder 2', 'body', 1, null, '<p:txBody><a:bodyPr/><a:lstStyle/>' + paras + '</p:txBody>') + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>';
+}
+function notesMasterXml() {
+  return HEAD + '<p:notesMaster ' + NS + '><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>' + TREE0 +
+    notesPh(2, 'Slide Image Placeholder 1', 'sldImg', 2, [685800, 1143000, 5486400, 3086100]) +
+    notesPh(3, 'Notes Placeholder 2', 'body', 3, [685800, 4400550, 5486400, 3600450], '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>') +
+    '</p:spTree></p:cSld>' + CLRMAP + '<p:notesStyle><a:lvl1pPr marL="0" algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:defRPr sz="1200" kern="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="' + FONT + '"/><a:cs typeface="' + FONT + '"/></a:defRPr></a:lvl1pPr></p:notesStyle></p:notesMaster>';
+}
+
 function build(deck) {
   var JSZip = require('../../vendor/screening-jszip.min.js');
   var zip = new JSZip(), slides = (deck && deck.slides) || [], media = [], exts = {};
   if (!slides.length) return Promise.reject(new Error('A deck needs at least one slide'));
+  var noted = slides.map(function (s) { return notesLines(s && s.notes); }), anyNotes = noted.some(function (n) { return n.length > 0; });
   slides.forEach(function (s, i) {
     var n = i + 1, id = 1, rels = [{ type: 'slideLayout', target: '../slideLayouts/slideLayout1.xml' }];
     var R = { image: function (el) {
@@ -118,6 +137,11 @@ function build(deck) {
       rels.push({ type: 'image', target: '../media/image' + (k + 1) + '.' + ext }); return 'rId' + rels.length;
     } };
     var body = (s.els || []).map(function (el) { id++; return elXml(el, id, R); }).join('');
+    if (noted[i].length) {      /* after the pictures, so their relationship ids stand as they were */
+      rels.push({ type: 'notesSlide', target: '../notesSlides/notesSlide' + n + '.xml' });
+      zip.file('ppt/notesSlides/notesSlide' + n + '.xml', notesXml(noted[i]));
+      zip.file('ppt/notesSlides/_rels/notesSlide' + n + '.xml.rels', relsXml([{ type: 'notesMaster', target: '../notesMasters/notesMaster1.xml' }, { type: 'slide', target: '../slides/slide' + n + '.xml' }]));
+    }
     zip.file('ppt/slides/slide' + n + '.xml', HEAD + '<p:sld ' + NS + '><p:cSld><p:bg><p:bgPr>' + fillXml(s.bg || 'FAFAFA') + '<a:effectLst/></p:bgPr></p:bg><p:spTree>' + TREE0 + body + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');
     zip.file('ppt/slides/_rels/slide' + n + '.xml.rels', relsXml(rels));
   });
@@ -128,15 +152,24 @@ function build(deck) {
     '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>' +
     '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' +
     slides.map(function (s, i) { return '<Override PartName="/ppt/slides/slide' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'; }).join('') +
+    (anyNotes ? '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' +
+      noted.map(function (l, i) { return l.length ? '<Override PartName="/ppt/notesSlides/notesSlide' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>' : ''; }).join('') : '') +
     '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>';
   zip.file('[Content_Types].xml', ct);
   zip.file('_rels/.rels', relsXml([{ type: 'officeDocument', target: 'ppt/presentation.xml' }, { full: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' }, { type: 'extended-properties', target: 'docProps/app.xml' }]));
   var when = new Date(deck.at || Date.now()).toISOString().replace(/\.\d+Z$/, 'Z');
   zip.file('docProps/core.xml', HEAD + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + esc(deck.title) + '</dc:title><dc:creator>' + esc(deck.author) + '</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + when + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + when + '</dcterms:modified></cp:coreProperties>');
   zip.file('docProps/app.xml', HEAD + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Office PowerPoint</Application><Slides>' + slides.length + '</Slides></Properties>');
-  zip.file('ppt/presentation.xml', HEAD + '<p:presentation ' + NS + ' saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>' +
+  /* the notes master's relationship is the last one, so every id a deck without notes carries is unchanged */
+  zip.file('ppt/presentation.xml', HEAD + '<p:presentation ' + NS + ' saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>' +
+    (anyNotes ? '<p:notesMasterIdLst><p:notesMasterId r:id="rId' + (slides.length + 3) + '"/></p:notesMasterIdLst>' : '') + '<p:sldIdLst>' +
     slides.map(function (s, i) { return '<p:sldId id="' + (256 + i) + '" r:id="rId' + (i + 3) + '"/>'; }).join('') + '</p:sldIdLst><p:sldSz cx="' + emu(W_IN) + '" cy="' + emu(H_IN) + '"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>');
-  zip.file('ppt/_rels/presentation.xml.rels', relsXml([{ type: 'slideMaster', target: 'slideMasters/slideMaster1.xml' }, { type: 'theme', target: 'theme/theme1.xml' }].concat(slides.map(function (s, i) { return { type: 'slide', target: 'slides/slide' + (i + 1) + '.xml' }; }))));
+  zip.file('ppt/_rels/presentation.xml.rels', relsXml([{ type: 'slideMaster', target: 'slideMasters/slideMaster1.xml' }, { type: 'theme', target: 'theme/theme1.xml' }].concat(slides.map(function (s, i) { return { type: 'slide', target: 'slides/slide' + (i + 1) + '.xml' }; }), anyNotes ? [{ type: 'notesMaster', target: 'notesMasters/notesMaster1.xml' }] : [])));
+  if (anyNotes) {
+    zip.file('ppt/notesMasters/notesMaster1.xml', notesMasterXml());
+    zip.file('ppt/notesMasters/_rels/notesMaster1.xml.rels', relsXml([{ type: 'theme', target: '../theme/theme2.xml' }]));
+    zip.file('ppt/theme/theme2.xml', themeXml());
+  }
   zip.file('ppt/theme/theme1.xml', themeXml());
   zip.file('ppt/slideMasters/slideMaster1.xml', HEAD + '<p:sldMaster ' + NS + '><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>' + TREE0 + '</p:spTree></p:cSld>' + CLRMAP + '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>');
   zip.file('ppt/slideMasters/_rels/slideMaster1.xml.rels', relsXml([{ type: 'slideLayout', target: '../slideLayouts/slideLayout1.xml' }, { type: 'theme', target: '../theme/theme1.xml' }]));

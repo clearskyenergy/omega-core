@@ -3565,11 +3565,27 @@ and address is read from the Mac, and the tests' are invented
   parcel sends what the book knows of it and never the contract's per-site
   maximum as its battery. Everything made is a DRAFT on the Mac: nothing is
   sent to an owner from the page, and a first letter stays an approval.
-  **The drawing and the deck are not switched on**: `scripts/site-package.js`
-  is not in this repository yet (its sheets still print labels over each
-  other on the editor's current exporter), so the Mac answers
-  `/land/packages` with `ready: false` and why, and the page offers the
-  feasibility report alone and says so.
+  **The drawing is made without the editor page** (2027-01-01, Tommy: "the
+  dominoes can't make it … get this built and done"): `scripts/site-package.js`
+  puts the site on the editor's own document and runs the editor's own sheet
+  modules (`site-package-drawing.js`), so no sheet is laid out twice. The lots
+  are the ones the parcel numbers on file name (a neighbour's nearest lot is
+  refused without `--near`); the battery is the size on file in whole cabinets,
+  held by its controls to that size and tagged PROPOSED SIZE until
+  `confirmed`; **a site with no size is drawn as it stands, tagged NO BATTERY
+  SIZED, never at a default**. `cabinet-fit.js` (pure) counts what fits at 10,
+  5 and 3 ft clear and lays it out; `--only fit` gives that count to the size
+  check and writes nothing. `lot-hazards.js` keeps it off mapped roads, water,
+  pipelines and overhead lines (OpenStreetMap, credited); when that map does
+  not answer no spot is chosen by rule (the government's records alone once
+  put a battery in a pond): run it again, or give the spot (`at`) after
+  looking. Parking, trees, slopes and easements are not read, so a person
+  looks at sheets EE 1.0 and 1.1 before the set is used. The sharper photo
+  service refuses a request finer than its imagery at that place, so it is
+  asked again coarser before the national photo stands in (the editor's
+  sheets too). A point of
+  interconnection is printed only where one is placed.
+  `scripts/tests/tcabinetfit.js`, `tsitepackage.js`.
 - **A company's intake form in Landman** (Tommy: filter Landman
   between what is on one company's intake form and another company's sites): a company may keep the sites it takes in on a
   Google Sheet. Which sheet is a file on the Mac (`inputs/land/intake.json`,

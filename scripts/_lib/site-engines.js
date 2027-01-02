@@ -103,6 +103,23 @@ function make(opts) {
         return { lots: [].concat.apply([], all.map(function (a) { return a.lots; })), cut: all.some(function (a) { return a.cut; }), failed: all.filter(function (a) { return a.failed; }).map(function (a) { return a.source; }) };
       });
     },
+    /* the building outlines on a lot ([lat, lng]) and within `ft` of it: what the site package draws and keeps clear of */
+    footprints: function (ring, ft) { return api('_lib/portfolio/structures').around(ring, ft || 40, opts.fetch); },
+    /* the roads, water, pipelines and overhead lines round the lot: OpenStreetMap, else the government's own records.
+       → { source, osm, read: { roads, water, pipelines }, list: lot-hazards.js features } */
+    hazards: function (lots) {
+      var Z = require('./lot-hazards'), BK = api('_lib/osm-backup'), box = Z.boxOf(lots);
+      var records = function () {
+        var env = '/query?f=json&geometry=' + [box.w, box.s, box.e, box.n].map(function (v) { return v.toFixed(6); }).join('%2C') + '&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outFields=*';
+        var get = function (u) { return Promise.resolve().then(function () { return fetchJson(u + env, { timeoutMs: 15000 }); }).then(BK.features).catch(function () { return null; }); };
+        var NHD = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer';
+        return Promise.all([Promise.all(BK.TIGER_ROADS.map(function (i) { return get(BK.TIGER + '/' + i); })).then(function (a) { return a.every(Boolean) ? [].concat.apply([], a) : null; }), get(NHD + '/12'), get(NHD + '/6'), get(BK.GAS)]).then(function (r) {
+          return { source: 'the Census Bureau\'s roads, the USGS water map and the EIA\'s gas transmission lines', osm: false, read: { roads: !!r[0], water: !!(r[1] && r[2]), pipelines: !!r[3] }, list: Z.backup({ roads: r[0], water: r[1], streams: r[2], gas: r[3] }, BK.roadTags) };
+        });
+      };
+      /* an empty map is not believed, as everywhere the platform asks it: a lot with nothing round it is not in a city */
+      return atlas._lookups().overpass(Z.query(box), 25000).then(function (els) { return els && els.length ? { source: 'OpenStreetMap', osm: true, read: { roads: true, water: true, pipelines: true }, list: Z.features(els) } : records(); }, records);
+    },
     /* the clear ground inside one outline ([lat, lng]), by the same measure as `space` */
     clearOn: function (ring) {
       var SP = api('_lib/portfolio/assess-space');

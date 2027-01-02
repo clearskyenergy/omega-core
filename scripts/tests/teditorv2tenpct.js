@@ -13,6 +13,8 @@ var D = require('../../omega-editor-v2-doc.js');
 var E = require('../../omega-editor-v2-electrical.js');
 var Sheets = require('../../omega-editor-v2-sheets.js');
 var Ten = require('../../omega-editor-v2-tenpct.js');
+var G = require('../../omega-editor-v2-geom.js');
+var Sld = require('../../omega-editor-v2-sld.js');
 
 var n = 0;
 function check(cond, msg) { assert.ok(cond, msg); n++; }
@@ -85,9 +87,27 @@ var full = site({ name: 'Sample storage site', address: '100 Sample Road, Spring
   cabinets({ mfr: 'MakerCo', model: 'M-250' }));
 var fb = Ten.build(full, { size: 'arch-d', date: '2026-12-29' });
 var fw = textOf(fb);
-['DEVELOPER CO', 'PREPARER LLC', 'EPC INC', 'SAMPLE UTILITY', 'MAKERCO', 'M-250', '100000001, 100000002', 'J-100', 'STATION X', '34.6', '-14.1', '107', 'OWNER LLC', '00-00-000-000-0000', 'CITY OF SPRINGFIELD', 'LAT: 39.8 / LONG: -89.65', 'CUSTOMER: HOST LLC'].forEach(function (w) {
+['DEVELOPER CO', 'PREPARER LLC', 'EPC INC', 'SAMPLE UTILITY', 'MAKERCO', 'M-250', '100000001, 100000002', 'J-100', 'STATION X', '34.6', '-14.1', '107', 'OWNER LLC', '00-00-000-000-0000', 'CITY OF SPRINGFIELD', 'CUSTOMER: HOST LLC'].forEach(function (w) {
   check(fw.indexOf(w) >= 0, 'what was entered is printed: ' + w);
 });
+/* the connection point is where the POI stands on the drawing, 112 ft east and 120 ft north of the site point, never the site point itself */
+var poi = G.ftToLatLng(112, 120, full.anchor);
+check(fw.indexOf('LAT: ' + Number(poi.lat.toFixed(6)) + ' / LONG: ' + Number(poi.lng.toFixed(6))) >= 0 && fw.indexOf('LAT: 39.8 / LONG: -89.65') < 0, 'the co-ordinate printed for the POI is the POI\'s');
+var noPoi = textOf(Ten.build(site({ name: 'P', address: '1 Test Road' }, null, null, cabinets().filter(function (e) { return e.key !== 'poi'; })), { size: 'arch-d', date: '2026-12-29' }));
+check(!/LAT: [\d.-]+ \/ LONG/.test(noPoi), 'and with no POI placed none is printed');
+/* a battery its controls hold below what the cabinets can do, tagged and noted */
+var held = Ten.build(site({ name: 'H', address: '1 Test Road' }, null, { tenPct: { heldKw: 900, heldKwh: 3600, sizeTag: 'Proposed size', siteNotes: ['Held by the controls.'] } }, cabinets()), { size: 'arch-d', date: '2026-12-29' });
+eq([held.facts.kw, held.facts.kwh, held.facts.title].join('|'), '900|3600|0.9 MW / 3.6 MWh BESS - PROPOSED SIZE', 'the size is what the controls hold it to, and the title is tagged');
+var hw = textOf(held).replace(/\s+/g, ' ');
+check(hw.indexOf('HELD BY THE CONTROLS.') >= 0 && hw.indexOf('THEIR CONTROLS HOLD THEM TO THAT SIZE') >= 0, 'and the sheets say so');
+eq(Ten.build(site({ name: 'H', address: 'x' }, null, { tenPct: { heldKw: 9000, heldKwh: 36000 } }, cabinets()), { size: 'arch-d', date: '2026-12-29' }).facts.kw, 937.5, 'it is never more than what is placed');
+/* many cabinets on one bus: stacked rows, every one drawn once, nothing over anything */
+var rows = Array.apply(null, Array(65)).map(function (x, i) { return { items: [{ kind: 'breaker', label: '100 A', sub: '3 AWG Cu' }, { kind: 'inverter', label: 'BESS-' + (i + 1), sub: '480 V' }], spec: '3 AWG Cu' }; });
+var lay = Sld.layout({ spine: [{ kind: 'utility', label: 'Utility', sub: 'Source' }], bus: { label: '480 V 3-ph' }, branches: rows }, 27, 22);
+eq(lay.symbols.filter(function (s) { return /^BESS-/.test(s.label); }).length, 65, 'every branch is drawn, once');
+check(lay.w <= 27.01 && lay.h <= 22.01 && lay.scale >= 0.9, 'in the room there is, at a size that reads: ' + lay.scale);
+eq(Sld.labelHits(lay).length, 0, 'and no lettering on lettering or on a symbol');
+check(lay.labels.filter(function (l) { return l.text === 'SAME BUS, CONTINUED FROM THE ROW ABOVE'; }).length >= 2, 'each row below says it is the same bus');
 check(fw.indexOf('POI AT 480 V (ASSUMED)') < 0 && fw.indexOf('POI AT 480 V') >= 0, 'an entered voltage is not called assumed');
 check(fw.indexOf('THE 2020 EDITION OF THE NATIONAL ELECTRICAL CODE') >= 0, 'the notes cite the entered edition');
 check(fw.indexOf('0.9375 MW / 3.75 MWh BESS') >= 0, 'the title is on the sheets');
@@ -300,7 +320,8 @@ eq(Sheets.toPptx({ pages: [] }).length > 500, true, 'an empty set is still a fil
       A.fetchBox(full, v.vicinity.box, function (err3, img3) {
         global.fetch = real;
         check(asked.every(function (u) { var z = /size=(\d+),(\d+)/.exec(u); return u.indexOf('World_Imagery') < 0 || (+z[1] <= 1000 && +z[2] <= 1000); }), 'the sharper service is never asked for more than it answers');
-        check(asked[0].indexOf('World_Imagery') >= 0 && asked[1].indexOf('nationalmap.gov') >= 0, 'detail first, then the national photo when it does not answer');
+        var wide = asked.slice(0, 3).map(function (u) { return +/size=(\d+),/.exec(u)[1]; });
+        check(asked.slice(0, 3).every(function (u) { return u.indexOf('World_Imagery') >= 0; }) && wide[1] < wide[0] && wide[2] < wide[1] && asked[3].indexOf('nationalmap.gov') >= 0, 'detail first, asked again coarser when it is refused, then the national photo: ' + wide.join(' '));
         check(got[0] && got[0].credit.indexOf('Public domain') >= 0, 'the fallback is credited as what it is');
         check(got[1] && got[1].credit.indexOf('Esri') >= 0 && got[1].credit.indexOf('Public domain') < 0, 'and the detail photo is never called public domain');
         check(asked[asked.length - 1].indexOf('nationalmap.gov') >= 0 && img3.credit.indexOf('Public domain') >= 0, 'a caller that wants no detail gets the national photo');
@@ -314,8 +335,18 @@ var tw = Sheets.pageText(Ten.build(turned, { size: 'arch-d', date: '2026-12-29' 
 check(tw.indexOf('BATTERY UNITS OVERALL') < 0, 'a turned group is given no overall dimension: its box is not its size');
 check(tw.indexOf('BESS-1') >= 0 && tw.indexOf('BESS-4') >= 0, 'and every turned unit still carries its tag');
 
-console.log('teditorv2tenpct: ' + n + ' checks passed');
+        small();
       }, 100, 80, false);
     }, 100, 80, true);
-  }, 100, 80, true);
+  }, 1000, 830, true);
+  /* a picture so small that coarser is the same size is not asked for again */
+  function small() {
+    var tries = [];
+    global.fetch = function (url) { tries.push(url); return Promise.reject(new Error('down')); };
+    A.fetchBox(full, v.site.box, function (err) {
+      global.fetch = real;
+      check(!!err && tries.length === 2 && tries[0].indexOf('World_Imagery') >= 0 && tries[1].indexOf('nationalmap.gov') >= 0, 'the same request is never sent twice: ' + tries.length);
+      console.log('teditorv2tenpct: ' + n + ' checks passed');
+    }, 100, 80, true);
+  }
 })();

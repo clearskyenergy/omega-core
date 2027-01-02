@@ -22,7 +22,7 @@
     return { hw: 0.42, hh: 0.20 };
   }
 
-  function layout(model, maxW, maxH) {
+  function oneRow(model, maxW, maxH) {
     model = model || { spine: [], branches: [], bus: { label: '' } };
     var pt = 8;
     var pitch = 0.78;
@@ -110,7 +110,8 @@
     if (busRight < busLeft) { var swap = busLeft; busLeft = busRight; busRight = swap; }
     wires.push({ x1: busLeft, y1: busY, x2: busRight, y2: busY, bus: true });
     /* Below the transformer body. A centered callout at the bus used to sit on the symbol. */
-    addLabel((busLeft + busRight) / 2, busY - 0.06 * scale, (model.bus && model.bus.label) || '', pt, 'middle');
+    /* and beside the line that comes down to the bus, never under it */
+    addLabel(spineX + 0.08 * scale, busY - 0.06 * scale, (model.bus && model.bus.label) || '', pt, 'start');
     if (model.interconnect && model.interconnect !== 'none' && model.interconnect !== 'unknown') {
       var method = model.interconnect === 'supply' ? '705.11 supply side' : (model.interconnect === '120' ? '705.12(B)(2) opposite ends' : '705.12(B)(1)');
       addLabel((busLeft + busRight) / 2, busY + 0.18 * scale, method, pt - 1, 'middle');
@@ -135,7 +136,8 @@
     }
 
     if (model.ground !== false) {
-      var gx = busRight + 0.35 * scale;
+      /* clear of the last branch's own lettering */
+      var gx = busRight + (branches.length > 1 ? 0.95 : 0.35) * scale;
       var gsym = addSymbol('ground', gx, busY + 0.34 * scale, '', 'G');
       wires.push({ x1: busRight, y1: busY, x2: gx, y2: busY });
       wires.push({ x1: gx, y1: busY, x2: gx, y2: gsym.y - gsym.hh });
@@ -174,6 +176,49 @@
       wires: wires,
       labels: labels
     };
+  }
+
+  /* Many branches on one bus: drawn side by side they shrink until nobody can
+     read them, so past ROW_MAX the SAME bus is drawn in stacked rows joined by a
+     riser at the left, each saying it continues. Nothing electrical changes:
+     every branch is still on the one bus, in its own order. */
+  var ROW_MAX = 24;
+  function layout(model, maxW, maxH) {
+    var all = (model && model.branches) || [];
+    if (all.length <= ROW_MAX) return oneRow(model, maxW, maxH);
+    var n = Math.ceil(all.length / ROW_MAX), per = Math.ceil(all.length / n), left = 0.5, gap = 0.45, best = null;
+    /* more rows while they still fit the height and letter larger */
+    for (; n <= 8; n++) {
+      per = Math.ceil(all.length / n);
+      var got = stacked(model, all, n, per, maxW > 0 ? maxW - left - 0.5 : 0, maxH, left, gap);
+      if (!best || got.scale > best.scale + 0.001) best = got; else break;
+    }
+    return best;
+  }
+  function stacked(model, all, n, per, maxW, maxH, left, gap) {
+    var parts = [], r, scale = 1, lay, i;
+    for (r = 0; r < n; r++) {
+      parts.push({ spine: r ? [] : model.spine, bus: r ? { label: '' } : model.bus, interconnect: r ? 'none' : model.interconnect, branches: all.slice(r * per, (r + 1) * per), ground: r === n - 1 ? model.ground : false });
+      if (!parts[r].branches.length) { parts.pop(); n = r; break; }
+    }
+    /* one scale for every row, the one the widest row and the whole height need */
+    var h = 0, rows = parts.map(function (p) { lay = oneRow(p, 0, 0); h += lay.h; if (maxW > 0 && lay.w > maxW) scale = Math.min(scale, maxW / lay.w); return lay; });
+    if (maxH > 0 && h * scale + gap * (n - 1) > maxH) scale = Math.min(scale, (maxH - gap * (n - 1)) / h);
+    if (!(scale > 0)) scale = 0.1;
+    var out = { symbols: [], wires: [], labels: [], w: 0, h: 0, scale: scale }, y = 0, before = null, riser = 0.12;
+    rows.forEach(function (one, k) {
+      var bus = null;
+      one.symbols.forEach(function (s) { s.x = s.x * scale + left; s.y = s.y * scale + y; s.hw *= scale; s.hh *= scale; out.symbols.push(s); });
+      one.labels.forEach(function (t) { t.x = t.x * scale + left; t.y = t.y * scale + y; t.w *= scale; t.h *= scale; out.labels.push(t); });
+      one.wires.forEach(function (w) { w.x1 = w.x1 * scale + left; w.x2 = w.x2 * scale + left; w.y1 = w.y1 * scale + y; w.y2 = w.y2 * scale + y; if (w.bus) bus = w; out.wires.push(w); });
+      out.wires.push({ x1: riser, y1: bus.y1, x2: Math.min(bus.x1, bus.x2), y2: bus.y1, bus: true });
+      if (before != null) out.wires.push({ x1: riser, y1: before, x2: riser, y2: bus.y1, bus: true });
+      if (k) { var words = 'SAME BUS, CONTINUED FROM THE ROW ABOVE', th = 8 / 72 * 1.15 * scale; out.labels.push({ x: riser + 0.08, y: bus.y1 - 0.05 - th, w: textWidth(words, 8) * scale, h: th, text: words }); }
+      before = bus.y1; y += one.h * scale + (k < n - 1 ? gap : 0);
+      out.w = Math.max(out.w, one.w * scale + left);
+    });
+    out.h = y;
+    return out;
   }
 
   function boxesOverlap(a, b) {

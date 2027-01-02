@@ -119,8 +119,8 @@
   function canPaint() {
     return typeof document !== 'undefined' && document.createElement && typeof createImageBitmap === 'function' && typeof Blob === 'function';
   }
-  function fitted(box, feet, width) {
-    var w = Math.max(16, Math.min(width, Math.floor((feet.maxX - feet.minX) / FINEST_FT)));
+  function fitted(box, feet, width, finest) {
+    var w = Math.max(16, Math.min(width, Math.floor((feet.maxX - feet.minX) / (finest || FINEST_FT))));
     if (!canPaint()) w = Math.min(w, PIECE);
     var h = heightFor(box, w) || w;
     if (!canPaint() && h > PIECE) { w = Math.max(16, Math.floor(w * PIECE / h)); h = Math.min(PIECE, heightFor(box, w) || PIECE); }
@@ -137,8 +137,18 @@
     }
     return out;
   }
+  /* How fine the sharper imagery goes differs by place, and a request finer than
+     it has there is refused outright (HTTP 500), not answered coarser. So a
+     refusal is asked again at twice the feet a pixel, twice, before the
+     national photo stands in. */
   function detailPhoto(box, feet, width) {
-    var size = fitted(box, feet, width);
+    var steps = [1, 2, 4].map(function (k) { return FINEST_FT * k; }).filter(function (ft, k, all) {
+      return !k || fitted(box, feet, width, ft).w < fitted(box, feet, width, all[k - 1]).w;   // the same size again is the same refusal
+    });
+    return steps.slice(1).reduce(function (p, ft) { return p.catch(function () { return detailAt(box, feet, width, ft); }); }, detailAt(box, feet, width, steps[0]));
+  }
+  function detailAt(box, feet, width, finest) {
+    var size = fitted(box, feet, width, finest);
     if (!canPaint()) {
       return jpegOf(exportUrl(box, size.w, size.h, DETAIL)).then(function (bytes) { return { jpeg: bytesToB64(bytes), width: size.w, height: size.h }; });
     }
