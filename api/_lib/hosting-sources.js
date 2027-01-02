@@ -1876,7 +1876,10 @@ function merge(group) {
   [['gen', 'genBand'], ['load', 'loadBand']].forEach(function (pair) {
     out[pair[0]] = null; out[pair[1]] = null;
     for (var i = 0; i < sorted.length; i++) if (has(sorted[i], pair[0]) || has(sorted[i], pair[1])) {
-      out[pair[0]] = has(sorted[i], pair[0]) ? sorted[i][pair[0]] : null; out[pair[1]] = has(sorted[i], pair[1]) ? sorted[i][pair[1]] : null; return;
+      out[pair[0]] = has(sorted[i], pair[0]) ? sorted[i][pair[0]] : null; out[pair[1]] = has(sorted[i], pair[1]) ? sorted[i][pair[1]] : null;
+      /* a load map with a date of its own (PSE&G's two maps are of different days): the load figure keeps it */
+      if (pair[0] === 'load' && sorted[i].refreshed && sorted[i].refreshed !== out.refreshed) out.loadRefreshed = sorted[i].refreshed;
+      return;
     }
   });
   sorted.forEach(function (p) {
@@ -1957,12 +1960,14 @@ function judgeable(m, mode) {
 function sidesOf(m, j, genPublished, qmode) {
   function queue(q) { return q == null ? { queuedKw: null, queue: null } : { queuedKw: round(q), queue: qmode }; }
   var lq = queue(m.loadQueue), gq = queue(m.genQueue);
-  return {
+  var sides = {
     load: j.loadKw == null ? null : { kw: round(j.loadKw), band: j.loadBand, queuedKw: lq.queuedKw, queue: lq.queue },
     gen: genPublished == null ? null : { kw: round(genPublished), band: j.genBand, queuedKw: gq.queuedKw, queue: gq.queue,
       capKw: m.capKw == null ? null : round(m.capKw), capNote: m.capKw == null ? null : (m.capNote || null) },
     own: !!j.own
   };
+  if (sides.load && m.loadRefreshed) sides.load.refreshed = m.loadRefreshed;
+  return sides;
 }
 function normalize(entry, spec, featuresByLayer, ctx) {
   ctx = ctx || {};

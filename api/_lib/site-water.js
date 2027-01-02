@@ -46,7 +46,7 @@ function pick(a, names) { var i, k; for (i = 0; i < names.length; i++) for (k in
 /* "CITY OF ROCKVILLE" → "City of Rockville": EPA's register is in capitals. */
 function title(s) {
   s = str(s, 120); if (!s || s !== s.toUpperCase()) return s;
-  return s.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }).replace(/\b(Of|And|The|For)\b/g, function (w, x, i) { return i ? w.toLowerCase() : w; });
+  return s.toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }).replace(/^(Nj|Ny|Pa) /, function (w) { return w.toUpperCase(); }).replace(/\b(Of|And|The|For)\b/g, function (w, x, i) { return i ? w.toLowerCase() : w; });
 }
 function https(u) { u = str(u, 300); return /^https:\/\/echo\.epa\.gov\/[^\s"'<>]+$/i.test(u) ? u : ''; }
 

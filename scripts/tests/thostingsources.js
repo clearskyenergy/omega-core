@@ -393,6 +393,8 @@ var ps = norm('pseg', [[0, [F({ VVT_VOLTAGE: '13kV', circuittype: null, circuita
   [1, [F({ voltage: '13kV', capacity_remaining: 1270, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 14)), F({ voltage: '13kV', capacity_remaining: null, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 3))]]]);
 eq(ps.length, 1, 'a nearer service point with no figure is skipped, never read as 0'); eq(ps[0].id, ''); eq(ps[0].name, 'nearest service point');
 eq(ps[0].genKw, 4573, 'New Brunswick: 4,572.5 kW available'); eq(ps[0].loadKw, 1270, '1,270 kW of load, in kW as published (the old service was MW)'); eq(ps[0].storageKw, 1270);
+/* PSE&G's load map and its generation map are of different days: a battery is sized on the load figure, and the date beside it is that map's */
+eq(ps[0].refreshed, '2026-11-30'); eq(ps[0].sides.load.refreshed, '2026-11-25', 'the load figure keeps the date of its own map');
 eq(ps[0].queuedKw, 54); eq(ps[0].queueNetted, true, 'PSE&G nets its pending generation'); eq(ps[0].upstream.substationKw, 11439); eq(ps[0].kv, 13); eq(ps[0].refreshed, '2026-11-30');
 var psExp = norm('pseg', [[0, [F({ VVT_VOLTAGE: '13kV', circuittype: 'Network', circuitavailability: 97.18, stationavailability: 16629.03, TotalAvailabilitySymbol: 97.18, PendingSolar: 4024.99, Data_AsOf: 1796026329000 }, pt(LAT, LNG, 10))]],
   [1, [F({ voltage: '13kV', capacity_remaining: -120, Data_AsOf: 1795616999000 }, pt(LAT, LNG, 10))]]], { mode: 'export' });

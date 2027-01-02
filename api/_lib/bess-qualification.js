@@ -732,7 +732,7 @@ function crmOf(c, gates, verdict, zpd) {
   put('ComEd rebate eligible', c.utility ? (comed ? 'TBD' : 'N/A') : '');
   if (mk.inPjm === 'Yes') put('Voltus BYOC deal', 'Evaluating');
   /* a state that pays a battery itself (state-storage.js): could it pay this one? */
-  var paid = c.incentives; put('VPP', paid ? (paid.verdict === 'not-eligible' ? 'No' : 'Evaluating') : c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
+  var paid = c.incentives; put('VPP', paid ? (paid.verdict === 'not-eligible' && !paid.overLine ? 'No' : 'Evaluating') : c.utility ? (comed ? 'Evaluating' : 'N/A') : '');
   put('Next step', verdict.next.slice(0, 3).map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n'));
   gates.forEach(function (g) { g.checks.forEach(function (k) { k.crm.forEach(function (x) { put(x.column, x.value); }); }); });
   var g1 = gates[0], digest = g1.checks.filter(function (k) { return k.n <= 7 || k.n === 12 || k.n === 14; }).map(function (k) { return k.n + '. ' + k.label + ': ' + (k.value || G1_LABEL[k.status]) + '.'; });

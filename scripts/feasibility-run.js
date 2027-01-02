@@ -50,7 +50,7 @@
      Feasibility 1 - <address>.pptx   (level 1; editable slides)
 
      node scripts/feasibility-run.js --address "1000 Channahon Rd, Joliet, IL 60436" --brand "<whose study it is>"
-          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--host-peak 850] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
+          [--lat 41.48 --lng -88.14] [--level 0|1] [--scope bess] [--kw 2000 --kwh 8000] [--pins 11-11-111-001-0000,...] [--meter FTM|BTM] [--host-peak 850] [--drawing <the site package's folder>] [--line <feeder> --by "<who>" --date 2026-12-30 --note "<why>" --basis net-load] [--prepared-for "<who>"] [--acres 4.2] [--out work/devco] [--licensed] */
 'use strict';
 var fs = require('fs'), path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -99,6 +99,17 @@ async function locate(opts, eng) {
   return { lat: g.lat, lng: g.lng, basis: 'address match (' + str(g.provider) + ')', resolved: str(g.resolved) };
 }
 
+/* Where the drawing in a site package's folder stands the battery. A folder with none, or one of another site, is refused: a mark on the wrong lot is worse than no mark. */
+function standing(dir, located) {
+  var man = null, p, ft;
+  try { man = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch (e) { throw Object.assign(new Error('--drawing is the folder scripts/site-package.js made: no package.json could be read there.'), { usage: true }); }
+  p = man && man.placed;
+  if (!p || !Array.isArray(p.at) || !isFinite(p.at[0]) || !isFinite(p.at[1])) throw Object.assign(new Error('That drawing stands no battery on the lot, or was made before the folder said where. Run scripts/site-package.js again.'), { usage: true });
+  ft = Math.sqrt(Math.pow((p.at[0] - located.lng) * Math.cos(located.lat * Math.PI / 180), 2) + Math.pow(p.at[1] - located.lat, 2)) * 364567;
+  if (ft > 5280) throw Object.assign(new Error('The battery on that drawing stands ' + Math.round(ft / 528) / 10 + ' miles from this site. It is another site\'s drawing.'), { usage: true });
+  return { lat: Number(p.at[1]), lon: Number(p.at[0]), cabinets: p.cabinets, sheet: p.sheet || '' };
+}
+
 /* opts: { address, lat, lng, level, scope, kw, kwh, brand, preparedFor, acres, out, now } ; eng: site-engines.make() or a stand-in */
 async function run(opts, eng) {
   var address = str(opts.address), located = await locate(opts, eng);
@@ -116,6 +127,8 @@ async function run(opts, eng) {
     if (!(peak > 0) || !isFinite(peak)) throw Object.assign(new Error('The host\'s peak load is a number of kW: --host-peak 850.'), { usage: true });
     card.hostPeakKw = peak;
   }
+  /* the folder scripts/site-package.js made for this site: its drawing says where the battery stands, and the deck's photograph marks that spot */
+  if (str(opts.drawing)) card.drawn = standing(str(opts.drawing), located);
   var H = require(path.join(ROOT, 'api', 'site-catalog'))._helpers, scope = str(opts.scope) === 'bess' ? 'bess' : '', level = Number(opts.level) === 0 || (scope && (opts.level == null || opts.level === '')) ? 0 : 1;
   if (scope && level !== 0) throw Object.assign(new Error('The battery\'s own study is a Feasibility 0: use --scope bess with --level 0.'), { usage: true });
   /* the size against the utility's map, before a file is written: opts.checkSize is scripts/site-size-check.js's own reader */
@@ -215,7 +228,7 @@ if (require.main === module) {
     checkSize: function (site) { var Z = require('./site-size-check'); return Z.run([site], {}).then(function (r) { return r.sites[0]; }); },
     checkLot: function (site) { var U = require('./_lib/utility-scrub'); return require('./utility-scrub').readSite(site, eng, { now: new Date().toISOString() }).then(function (read) { return U.asCheck(U.judge(Object.assign({ id: 'this site', utility: '', notes: '' }, site), read), site); }); },
     meter: arg(argv, '--meter', ''), hostPeak: arg(argv, '--host-peak', argv.indexOf('--host-peak') >= 0 ? 'missing' : ''), pins: arg(argv, '--pins', '').split(',').map(str).filter(Boolean), decision: arg(argv, '--line', '') || arg(argv, '--by', '') ? { line: arg(argv, '--line', ''), by: arg(argv, '--by', ''), date: arg(argv, '--date', ''), note: arg(argv, '--note', ''), basis: arg(argv, '--basis', '') } : null,
-    preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
+    drawing: arg(argv, '--drawing', ''), preparedFor: arg(argv, '--prepared-for', ''), acres: arg(argv, '--acres', ''), out: arg(argv, '--out', '') }, eng)
     .then(function (r) {
       eng.close(); process.stdout.write(r.memo + '\n');
       console.log(JSON.stringify({ ok: true, dir: r.dir, deck: r.deck, slides: r.slides, decision: r.decision, words: r.words, cases: r.cases, scope: r.scope, gate: r.gate, row: r.row, sizeCheck: r.sizeCheck })); process.exit(0);

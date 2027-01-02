@@ -220,6 +220,10 @@ waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }
   ok('read: and no credit is carried for a map that left no fact', v.credits.length === 0);
 }));
 function busy(times) { var c = client(), f = c.fetchJson, n = 0; c.pauseMs = 0; c.asked = function () { return n; }; c.fetchJson = function (u, o) { if (/wetlandsmapservice/.test(u) && ++n <= times) return n === 1 ? Promise.reject(new Error('not JSON')) : Promise.resolve({ error: { message: 'unavailable' } }); return f(u, o); }; return c; }
+/* the elevation service answers some points and drops others from one minute to the next: a dropped point is asked again */
+function drops(times) { var c = client(), f = c.fetchJson, seen = {}; c.pauseMs = 0; c.fetchJson = function (u, o) { if (/epqs/.test(u)) { seen[u] = (seen[u] || 0) + 1; if (seen[u] <= times) return Promise.reject(new Error('HTTP 504')); } return f(u, o); }; return c; }
+waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, drops(1)).then(function (v) { ok('read: an elevation point that is dropped once is asked again', v.terrain.status === 'read' && v.terrain.points === 5, v.terrain); }));
+waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, drops(9)).then(function (v) { ok('read: and one that never answers is "not read"', v.terrain.status === 'failed' && /0 of 5/.test(v.terrain.note), v.terrain); }));
 var busy2 = busy(2), busy9 = busy(9), busyLate = busy(9);
 waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, busy2).then(function (v) { ok('read: a wetlands service that refused twice is asked a third time', busy2.asked() === 3 && /^(read|none)$/.test(v.wetlands.status), v.wetlands); }));
 waits.push(V.read(K.lat, K.lng, { ring: K.ring, built: Promise.resolve(S.fema) }, busy9).then(function (v) { ok('read: and one that keeps refusing is "not read" after three, never "none"', busy9.asked() === 3 && v.wetlands.status === 'failed' && /did not answer/.test(v.wetlands.note), v.wetlands); }));

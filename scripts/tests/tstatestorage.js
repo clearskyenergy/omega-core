@@ -23,11 +23,16 @@ ok('no other state has a record: null, never a guess', ['IL', 'PA', 'NY', '', nu
 /* 2. the judge */
 var yes = J({ meter: 'BTM', hostPeakKw: 320 });
 ok('behind the meter of a host under 500 kW, in an investor-owned territory: counted', yes.verdict === 'eligible' && yes.counted && yes.amount.usd === 18000 && yes.amount.maxUsd === 20000 && yes.amount.years === 10, yes.amount);
-ok('and never said to be open', /Enrolment is not open yet/.test(yes.headline) && /February 12, 2027/.test(yes.next.join(' ')) && yes.programs[0].status === 'Approved, not open yet');
+ok('and never said to be open', /Enrollment is not open yet/.test(yes.headline) && /February 12, 2027/.test(yes.next.join(' ')) && yes.programs[0].status === 'Approved, not open yet');
 ok('one fact missing: said with the amount, named, not counted', [J({}), J({ meter: 'BTM' }), J({ hostPeakKw: 320 }), J({ meter: 'BTM', hostPeakKw: 320, utility: '' })].every(function (j) { return j.verdict === 'depends' && !j.counted && j.needs.length && S.stream(j) === null; }));
 ok('front of the meter: no', J({ meter: 'FTM' }).verdict === 'not-eligible' && J({ meter: 'FOM' }).verdict === 'not-eligible' && J({ meter: 'FTM' }).amount === null);
 ok('500 kW is over the line, 499 is not', J({ meter: 'BTM', hostPeakKw: 500 }).verdict === 'not-eligible' && J({ meter: 'BTM', hostPeakKw: 499 }).verdict === 'eligible');
 ok('a host over the line is out whichever side is chosen', J({ hostPeakKw: 900 }).verdict === 'not-eligible');
+var big = J({ meter: 'BTM', hostPeakKw: 3000 }), vpp = function (j) { return j.programs.filter(function (p) { return p.id === 'nj.powerup.vpp'; })[0]; };
+ok('a host over the line is told why, what it has instead, and what to get', /most can already save by running a battery at the peak hours/.test(big.headline) && big.overLine && /saves on its own bill/.test(big.ownBill) && /interval data for every meter/.test(big.next[0]) && /PSE&G's filing, due February 12, 2027/.test(big.next[1]), big.next);
+ok('and that is never counted or priced for the site', big.amount === null && !big.counted && S.stream(big) === null && !/\$/.test(big.ownBill + big.next.join(' ')));
+ok('a host under it is told nothing of the kind', !yes.overLine && yes.ownBill === '' && /peak load share on it must be under 500 kW/.test(yes.next[0]));
+ok('the order\'s other program is named for a larger host, and is not open in front of the meter or off the four utilities', vpp(big).fits === 'depends' && vpp(big).status === 'Approved, not open yet' && /Larger businesses may take part/.test(vpp(big).words) && vpp(J({ meter: 'FTM' })).fits === 'no' && vpp(J({ utility: 'Borough of Madison' })).fits === 'no');
 ok('municipal and cooperative utilities are not in it', ['Vineland Municipal Electric Utility', 'Sussex Rural Electric Cooperative', 'Borough of Madison'].every(function (u) { return J({ utility: u, meter: 'BTM', hostPeakKw: 100 }).verdict === 'not-eligible'; }));
 ok('the four utilities are known by any name the platform gives them', ['PSE&G', 'PUBLIC SERVICE ELEC & GAS CO', 'JCP&L', 'Jersey Central Power & Light', 'Atlantic City Electric', 'Rockland Electric'].every(function (u) { return S.utilityOf(u); }) && S.utilityOf('', 'jcpl').name === 'JCP&L');
 ok('a two-hour battery is paid on the lowest hour of a three-hour event', J({ meter: 'BTM', hostPeakKw: 320, kwh: 200 }).amount.maxUsd === 12000 && /60% of its kW/.test(J({ meter: 'BTM', hostPeakKw: 320, kwh: 200 }).conditions[0]));
@@ -35,7 +40,7 @@ var ov = J({ meter: 'BTM', hostPeakKw: 320, kw: 600, kwh: 2400 });
 ok('a battery bigger than its host is paid on the host\'s peak until export is allowed, and says so', ov.amount.usd === 57600 && /counts 320 of its 600 kW/.test(ov.headline) && /320 kW \(the host's own peak\)/.test(S.stream(ov).how), ov.headline);
 ok('a zero or a word is no peak', J({ meter: 'BTM', hostPeakKw: 0 }).verdict === 'depends' && J({ meter: 'BTM', hostPeakKw: 'big' }).verdict === 'depends');
 ok('a bill that has not passed is named as not law and pays nothing', yes.programs.some(function (p) { return p.id === 'nj.a1072' && p.status === 'Not law' && p.pays === 'Nothing today'; }));
-ok('every programme has its document', yes.programs.length === 6 && yes.programs.every(function (p) { return /^https:\/\//.test(p.url) && /read January 1, 2027/.test(p.ref) && p.words && p.pays; }));
+ok('every programme has its document', yes.programs.length === 7 && yes.programs.every(function (p) { return /^https:\/\//.test(p.url) && /read January 1, 2027/.test(p.ref) && p.words && p.pays; }));
 
 /* 3. the stack: one of the two for the same service, and never another state's output changed */
 var base = { kw: 100, hours: 4, demandLoPerKwMonth: 8, demandHiPerKwMonth: 14 }, st = V.stack(Object.assign({}, base, { program: S.stream(yes), demandKw: 40 }));

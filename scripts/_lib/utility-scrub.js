@@ -237,7 +237,7 @@ function judge(site, read) {
   if (o.status === 'unread' || !o.status) o.status = o.status || 'unread';
   if (!/front|\bf[to]m\b/i.test(site.meter)) need('The building\'s own load', 'the owner (12 months of bills, interval data if there is any)', 'Behind the meter, the bills decide what the battery earns.');
   else if (o.propose) { var left = o.outKw == null ? null : Math.max(0, o.outKw - (o.queueKw || 0)); if (left == null || left < CABINET_KW) { o.status = 'ceiling'; o.propose = null; need('Power OUT for a front-of-meter battery', who, 'A front-of-meter battery sells to the grid, and no room to export is published at the lot.'); } else if (left < o.propose.kw) { o.propose = { kw: left, kwh: left * HOURS, cabinets: Math.ceil(left / CABINET_KW - 1e-9) }; } }
-  o.rests = o.inKw == null ? '' : who + '\'s published map' + (h.source && h.source.refreshed ? ', its data of ' + h.source.refreshed : '') + (o.lineKind === 'cell' ? ', a map square' : o.line ? ', ' + o.line : '') + (o.feet == null ? '' : o.feet < 10 ? ', at the lot' : ', about ' + n(o.feet) + ' ft ' + (o.fromLot ? 'from the lot' : 'from the address')) + '. Published estimate, not an approval.';
+  o.rests = o.inKw == null ? '' : who + '\'s published map' + (h.source && (load && load.refreshed || h.source.refreshed) ? ', its data of ' + (load && load.refreshed || h.source.refreshed) : '') + (o.lineKind === 'cell' ? ', a map square' : o.line ? ', ' + o.line : '') + (o.feet == null ? '' : o.feet < 10 ? ', at the lot' : ', about ' + n(o.feet) + ' ft ' + (o.fromLot ? 'from the lot' : 'from the address')) + '. Published estimate, not an approval.';
   if (h.station && h.station.note) o.notes.push(h.station.note);
   return o;
 }

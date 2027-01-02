@@ -125,6 +125,14 @@ var noImage = function () { return Promise.reject(new Error('offline')); };
   var badPeak = null; try { await hook('2027-01-08', { hostPeak: '3 MW' }); } catch (err) { badPeak = err; }
   ok(badPeak && badPeak.usage && /number of kW/.test(badPeak.message), 'a peak that is not a number of kW is refused, never read as blank');
 
+  /* 5e the site package's own folder says where the battery stands, and the study marks that spot */
+  var pk = path.join(out, 'pack'), pkg = function (x) { fs.mkdirSync(pk, { recursive: true }); fs.writeFileSync(path.join(pk, 'package.json'), JSON.stringify(x)); }, no = async function (day) { try { await hook(day, { drawing: pk }); return null; } catch (err) { return err; } };
+  pkg({ placed: { at: [-74.3003, 40.5006], cabinets: 7, sheet: 'EE 1.0 SITE LAYOUT' } });
+  var hd = JSON.parse(fs.readFileSync(path.join((await hook('2027-01-09', { drawing: pk })).dir, 'study.json'), 'utf8'));
+  ok(hd.maps.site.battery && hd.maps.site.battery.cabinets === 7 && hd.maps.site.battery.at[0] > 0 && hd.maps.site.battery.at[0] < 1, 'the battery is marked where the drawing stands it');
+  pkg({ placed: { at: [-74.4, 40.6], cabinets: 7 } }); var far = await no('2027-01-10'); pkg({}); var none = await no('2027-01-11');
+  ok(far && far.usage && /another site's drawing/.test(far.message) && none && none.usage && /stands no battery on the lot/.test(none.message), 'another site\'s drawing, or one with no battery, is refused');
+
   /* 6 this file judges nothing and names nobody */
   var src = fs.readFileSync(path.join(__dirname, '..', 'feasibility-run.js'), 'utf8');
   ok(!/https?:\/\//.test(src) && !/FLOOR|freeKw\s*[<>]|no-go'/.test(src), 'no service address and no threshold of its own');

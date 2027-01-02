@@ -211,7 +211,7 @@ async function run(o, deps) {
       files.push({ kind: f.kind, name: f.name, bytes: fs.statSync(path.join(dir, f.name)).size });
       gaps.push(f.name + ' is from an earlier run' + (before.at ? ' (' + String(before.at).slice(0, 10) + ')' : '') + ': this run did not rewrite it.');
     });
-    var man = SP.manifest({ at: at, dir: dir, site: s, tenant: t ? t.key : '', files: files, read: read, gaps: gaps });
+    var man = SP.manifest({ at: at, dir: dir, site: s, tenant: t ? t.key : '', files: files, read: read, gaps: gaps, placed: dr && dr.summary && dr.summary.placed && dr.summary.placed.at ? { at: dr.summary.placed.at, cabinets: dr.summary.placed.cabinets, sheet: dr.summary.siteSheet || '' } : null });
     /* the manifest lists itself, at its own size */
     var self = { kind: 'manifest', name: SP.NAMES.manifest, bytes: 0 }, text = '', pass;
     man.files = files.concat([self]);
